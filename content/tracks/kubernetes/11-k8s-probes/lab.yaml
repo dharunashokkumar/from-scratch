@@ -205,12 +205,18 @@ steps:
       per=$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].startupProbe.periodSeconds}' 2>/dev/null)
       test -n "$fth" && test -n "$per" && test $((fth * per)) -ge 30 || exit 1
       kubectl rollout status deploy/notes --timeout=60s >/dev/null 2>&1 || exit 1
-      ok=0
-      for p in $(kubectl get pods -l app=notes -o jsonpath='{range .items[?(@.status.containerStatuses[0].ready==true)]}{.metadata.name}{" "}{end}'); do
-        test "$(kubectl get pod "$p" -o jsonpath='{.status.containerStatuses[0].restartCount}')" = 0 || exit 1
-        ok=1
+      # Old crash-looping pods may still be terminating right after the rollout:
+      # retry until only fresh pods are left (up to ~60 s).
+      for try in $(seq 1 30); do
+        good=0; bad=0
+        for p in $(kubectl get pods -l app=notes -o jsonpath='{range .items[?(@.status.containerStatuses[0].ready==true)]}{.metadata.name}{" "}{end}'); do
+          test -n "$(kubectl get pod "$p" -o jsonpath='{.metadata.deletionTimestamp}')" && continue
+          if test "$(kubectl get pod "$p" -o jsonpath='{.status.containerStatuses[0].restartCount}')" = 0; then good=1; else bad=1; fi
+        done
+        test $good = 1 && test $bad = 0 && exit 0
+        sleep 2
       done
-      test $ok = 1
+      exit 1
     solution: |
       cat > /lab/notes.yaml <<'EOF'
       apiVersion: apps/v1
