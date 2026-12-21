@@ -1,0 +1,86 @@
+questions:
+  - type: mcq
+    q: "Ravi's Postgres server needs a disk for its data directory with low-latency random writes. Which storage fits?"
+    options:
+      - "An S3 bucket, mounted as a folder"
+      - "An EBS gp3 volume attached to the server"
+      - "S3 Glacier Deep Archive"
+      - "A presigned URL"
+    answer: 1
+    explain: "A database needs block storage: a raw disk with a filesystem, small random reads and writes, low latency. That is EBS. S3 is object storage reached over HTTPS, not a disk."
+  - type: mcq
+    q: "The EBS volume shop-data is in ap-south-1a. How do you get its data onto a new server in ap-south-1b?"
+    options:
+      - "Attach the volume to the 1b server directly"
+      - "Change the volume's AZ with modify-volume"
+      - "Copy it with aws s3 cp"
+      - "Take a snapshot, then create a new volume from the snapshot in ap-south-1b"
+    answer: 3
+    explain: "A volume lives in one AZ. Snapshots are regional, so a snapshot can create a volume in any AZ of the region (and be copied to other regions)."
+  - type: mcq
+    q: "In S3, what is config/ in the key config/prices.txt?"
+    options:
+      - "Part of the key name; S3 is flat and only shows it as a 'folder' (common prefix)"
+      - "A real directory that must be created first"
+      - "A separate bucket"
+      - "The storage class"
+    answer: 0
+    explain: "Keys are just strings. The console and aws s3 ls group keys by '/' to look like folders (PRE config/), but there are no directories."
+  - type: mcq
+    q: "Versioning is ON. Anu runs aws s3 rm s3://shop-assets-123456789012/config/prices.txt. What happens?"
+    options:
+      - "All versions are deleted for good"
+      - "S3 refuses the delete"
+      - "A delete marker becomes the latest version; the old versions stay and the file can be restored by deleting the marker"
+      - "The object moves to Glacier"
+    answer: 2
+    explain: "A simple delete in a versioned bucket adds a delete marker. Deleting a specific version id is the only permanent delete."
+  - type: mcq
+    q: "Which lifecycle rule keeps log storage cheap for a year and then removes it?"
+    options:
+      - "Transition logs/ to STANDARD_IA after 30 days, expire after 365 days"
+      - "Expire logs/ after 1 day, transition after 365 days"
+      - "Turn off versioning"
+      - "Move logs to an EBS st1 volume"
+    answer: 0
+    explain: "Transitions move older objects to cheaper classes (STANDARD_IA needs at least 30 days in Standard), and Expiration deletes them when they are no longer needed."
+  - type: mcq
+    q: "S3 Standard is designed for 99.999999999% durability and 99.99% availability. What is the difference?"
+    options:
+      - "They are the same thing written twice"
+      - "Durability is about encryption, availability is about speed"
+      - "Durability applies to EBS, availability applies to S3"
+      - "Durability = chance the data is not lost; availability = chance you can reach it right now"
+    answer: 3
+    explain: "11 nines durability means losing an object is extremely unlikely. 99.99% availability means the service can be briefly unreachable (minutes per month) without losing anything."
+  - type: mcq
+    q: "Block Public Access is fully ON. A developer applies a bucket policy with Principal \"*\" and Action s3:GetObject. What does real S3 do?"
+    options:
+      - "Accepts it and makes every object public"
+      - "Rejects the policy (AccessDenied) because BlockPublicPolicy is on"
+      - "Accepts it but only for .html files"
+      - "Turns versioning off"
+    answer: 1
+    explain: "BlockPublicPolicy makes S3 refuse any bucket policy that grants public access. (The lab's fake AWS stores the setting but does not enforce it.)"
+  - type: short
+    q: "You run aws s3 presign without --expires-in. For how many seconds is the URL valid?"
+    answer: "3600"
+    explain: "The default is one hour (X-Amz-Expires=3600). Use --expires-in to set it, up to 7 days for long-term keys."
+  - type: mcq
+    q: "Which is NOT true about EBS snapshots?"
+    options:
+      - "They are incremental after the first one"
+      - "They can be copied to another region"
+      - "Deleting an older snapshot breaks the newer ones"
+      - "They capture the disk at a point in time"
+    answer: 2
+    explain: "AWS keeps every block a remaining snapshot needs, so deleting an old snapshot never breaks a newer one."
+  - type: order
+    q: "Put the steps to give a new server in ap-south-1b a copy of shop-data in order."
+    options:
+      - "create-volume --snapshot-id ... --availability-zone ap-south-1b"
+      - "create-snapshot of shop-data"
+      - "mount the filesystem on the server"
+      - "attach-volume to the 1b server"
+    answer: [1, 0, 3, 2]
+    explain: "Snapshot the source, create a volume from it in the target AZ, attach it to a server in that AZ, then mount it (no mkfs: the filesystem came with the data)."

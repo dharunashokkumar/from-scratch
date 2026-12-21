@@ -1,0 +1,28 @@
+direction: down
+
+region: "Region ap-south-1 (Mumbai)" {
+  vpc: "shop-vpc  10.0.0.0/16  (65,536 addresses, isolated, no internet path yet)" {
+    aza: "AZ ap-south-1a" {
+      pa: "public-a\n10.0.1.0/24\n251 usable\nauto public IP: on" {style.fill: "#d0ebff"}
+      pra: "private-a\n10.0.11.0/24\n251 usable\nauto public IP: off" {style.fill: "#d3f9d8"}
+    }
+    azb: "AZ ap-south-1b" {
+      pb: "public-b\n10.0.2.0/24\n251 usable\nauto public IP: on" {style.fill: "#d0ebff"}
+      prb: "private-b\n10.0.12.0/24\n251 usable\nauto public IP: off" {style.fill: "#d3f9d8"}
+    }
+    rt: "main route table\n10.0.0.0/16 -> local" {shape: page; style.fill: "#fff3bf"}
+  }
+  def: "default VPC 172.31.0.0/16\n3 x /20, all public\n(fine for tests only)" {style.fill: "#f1f3f5"}
+}
+
+notes: "notes-vpc 10.1.0.0/16\n(no overlap -> can be peered later)" {style.fill: "#e5dbff"}
+
+reserved: "Every subnet loses 5 addresses:\n.0 network | .1 VPC router\n.2 DNS | .3 reserved | .255 last" {shape: page; style.fill: "#ffe3e3"}
+
+bad: "10.0.1.128/25\nREFUSED: overlaps public-a" {style.fill: "#ffc9c9"; style.stroke-dash: 3}
+
+region.vpc.rt -> region.vpc.aza: "every subnet can\nreach every other"
+region.vpc.rt -> region.vpc.azb
+bad -> region.vpc.aza.pa: "conflict" {style.stroke: "#e03131"}
+reserved -> region.vpc.aza.pa {style.stroke-dash: 3}
+notes -> region.vpc: "peering possible\n(ranges differ)" {style.stroke-dash: 3}

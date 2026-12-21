@@ -1,0 +1,159 @@
+id: cloud-shared-responsibility-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/inherited
+  # --- An "inherited" account: built by a contractor who has left. ---
+  # Bucket 1: fine (private, public access blocked).
+  aws s3api create-bucket --bucket shop-assets-123456789012 \
+    --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  aws s3api put-public-access-block --bucket shop-assets-123456789012 \
+    --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  # Bucket 2: Anu's database backups, readable by EVERYONE on the internet.
+  aws s3api create-bucket --bucket notes-backups-123456789012 \
+    --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  aws s3api put-bucket-ownership-controls --bucket notes-backups-123456789012 \
+    --ownership-controls 'Rules=[{ObjectOwnership=BucketOwnerPreferred}]'
+  aws s3api put-bucket-acl --bucket notes-backups-123456789012 --acl public-read
+  echo "pg_dump of notes db, 2026-12-20" > /tmp/notes-2026-12-20.sql
+  aws s3 cp /tmp/notes-2026-12-20.sql s3://notes-backups-123456789012/db/notes-2026-12-20.sql >/dev/null
+  # Security group: SSH open to the whole internet.
+  dvpc=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
+  sg=$(aws ec2 create-security-group --group-name notes-api-sg --description "notes API servers" \
+    --vpc-id "$dvpc" --query GroupId --output text)
+  aws ec2 create-tags --resources "$sg" --tags Key=Name,Value=notes-api-sg
+  aws ec2 authorize-security-group-ingress --group-id "$sg" --protocol tcp --port 443 --cidr 0.0.0.0/0 >/dev/null
+  aws ec2 authorize-security-group-ingress --group-id "$sg" --protocol tcp --port 22 --cidr 0.0.0.0/0 >/dev/null
+  # IAM user for the CI pipeline: admin rights and two access keys, one leaked.
+  aws iam create-user --user-name old-deployer --tags Key=owner,Value=contractor >/dev/null
+  cat > /tmp/everything.json <<'EOF'
+  {"Version": "2012-10-17",
+   "Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}
+  EOF
+  aws iam put-user-policy --user-name old-deployer --policy-name everything \
+    --policy-document file:///tmp/everything.json
+  leaked=$(aws iam create-access-key --user-name old-deployer --query AccessKey.AccessKeyId --output text)
+  aws iam create-access-key --user-name old-deployer >/dev/null
+  echo "$leaked" > /lab/inherited/leaked-key.txt
+  cat > /lab/inherited/NOTES.txt <<'EOF'
+  Handover notes (contractor left on 2026-12-19)
+  - CI pipeline user: old-deployer. Its ONLY job: upload database backups to
+    s3://notes-backups-123456789012/  (s3:PutObject)
+  - GitHub secret scanning alert, 2026-12-20: the access key id in
+    leaked-key.txt was found in a PUBLIC repo. The OTHER key is the one CI uses.
+  - Office public IP (for SSH): 203.0.113.10
+  - The notes API itself is public on HTTPS 443 and must stay reachable.
+  EOF
+  cat > /lab/inherited/tasks.txt <<'EOF'
+  Who is responsible: AWS or the customer?  (answer one word per line, in this order)
+  1. Replacing a failed hard disk in the Mumbai data centre
+  2. Installing security patches on the Ubuntu OS of Ravi's EC2 server
+  3. Patching the Postgres engine of an Amazon RDS database
+  4. Deciding who may read the objects in an S3 bucket
+  5. Patching the servers and OS that run Lambda functions
+  6. Making sure the code inside a Lambda function does not log passwords
+  EOF
+steps:
+  - prompt: >-
+      Read /lab/inherited/NOTES.txt. Then audit S3: there are two buckets.
+      Find the one whose ACL grants READ to the group AllUsers (everyone on the
+      internet) and write its name into /lab/answers/public-bucket.txt.
+    hint: "aws s3 ls, then for each bucket: aws s3api get-bucket-acl --bucket NAME (look for URI .../global/AllUsers). Also try aws s3api get-public-access-block --bucket NAME."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/public-bucket.txt 2>/dev/null | tr 'A-Z' 'a-z')" = notes-backups-123456789012
+    solution: |
+      for b in $(aws s3api list-buckets --query 'Buckets[].Name' --output text); do
+        echo "== $b"
+        aws s3api get-bucket-acl --bucket "$b" --query 'Grants[].[Grantee.URI,Permission]' --output text
+      done
+      echo notes-backups-123456789012 > /lab/answers/public-bucket.txt
+  - prompt: >-
+      Fix it, two layers deep. (1) Set the ACL of notes-backups-123456789012
+      back to private, so AllUsers has no grant. (2) Turn on all four S3
+      Block Public Access settings for that bucket, so a future mistake cannot
+      make it public again.
+    hint: "aws s3api put-bucket-acl --bucket notes-backups-123456789012 --acl private ; aws s3api put-public-access-block --bucket notes-backups-123456789012 --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"
+    check: |
+      b=notes-backups-123456789012
+      pub=$(aws s3api get-bucket-acl --bucket $b --query "Grants[?Grantee.URI=='http://acs.amazonaws.com/groups/global/AllUsers'] | length(@)" --output text) || exit 1
+      test "$pub" = 0 || exit 1
+      test "$(aws s3api get-public-access-block --bucket $b --query 'PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]' --output text 2>/dev/null)" = "$(printf 'True\tTrue\tTrue\tTrue')"
+    solution: |
+      aws s3api put-bucket-acl --bucket notes-backups-123456789012 --acl private
+      aws s3api put-public-access-block --bucket notes-backups-123456789012 \
+        --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  - prompt: >-
+      The security group notes-api-sg lets the whole internet (0.0.0.0/0) try
+      SSH on port 22. Remove that rule and allow SSH only from the office IP
+      203.0.113.10/32. Keep HTTPS 443 open to 0.0.0.0/0: the API is public on
+      purpose.
+    hint: "SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=notes-api-sg --query 'SecurityGroups[0].GroupId' --output text); aws ec2 revoke-security-group-ingress --group-id $SG --protocol tcp --port 22 --cidr 0.0.0.0/0; aws ec2 authorize-security-group-ingress --group-id $SG --protocol tcp --port 22 --cidr 203.0.113.10/32"
+    check: |
+      q() { aws ec2 describe-security-groups --filters Name=group-name,Values=notes-api-sg --query "$1" --output text; }
+      test "$(q "SecurityGroups[0].IpPermissions[?FromPort==\`22\`].IpRanges[].CidrIp | sort(@) | join(',', @)")" = 203.0.113.10/32 || exit 1
+      test "$(q "SecurityGroups[0].IpPermissions[?FromPort==\`443\`].IpRanges[].CidrIp | join(',', @)")" = 0.0.0.0/0
+    solution: |
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=notes-api-sg --query 'SecurityGroups[0].GroupId' --output text)
+      aws ec2 revoke-security-group-ingress --group-id "$SG" --protocol tcp --port 22 --cidr 0.0.0.0/0
+      aws ec2 authorize-security-group-ingress --group-id "$SG" --protocol tcp --port 22 --cidr 203.0.113.10/32
+  - prompt: >-
+      The access key id in /lab/inherited/leaked-key.txt was found in a public
+      GitHub repo. Delete THAT key from the user old-deployer (in real life
+      you would first set it Inactive, check nothing breaks, then delete). Do
+      not touch the other key: CI still uses it.
+    hint: "K=$(cat /lab/inherited/leaked-key.txt); aws iam update-access-key --user-name old-deployer --access-key-id $K --status Inactive; aws iam delete-access-key --user-name old-deployer --access-key-id $K"
+    check: |
+      k=$(tr -d '[:space:]' < /lab/inherited/leaked-key.txt)
+      test -n "$k" || exit 1
+      test "$(aws iam list-access-keys --user-name old-deployer --query "AccessKeyMetadata[?AccessKeyId=='$k'] | length(@)" --output text)" = 0 || exit 1
+      test "$(aws iam list-access-keys --user-name old-deployer --query "AccessKeyMetadata[?Status=='Active'] | length(@)" --output text)" = 1
+    solution: |
+      K=$(cat /lab/inherited/leaked-key.txt)
+      aws iam list-access-keys --user-name old-deployer --query 'AccessKeyMetadata[].[AccessKeyId,Status]' --output table
+      aws iam update-access-key --user-name old-deployer --access-key-id "$K" --status Inactive
+      aws iam delete-access-key --user-name old-deployer --access-key-id "$K"
+  - prompt: >-
+      old-deployer has an inline policy named "everything" (Action "*" on
+      Resource "*"): full admin, for a user whose only job is uploading
+      backups. Delete that inline policy and give the user a new inline policy
+      named upload-backups that allows only s3:PutObject on
+      arn:aws:s3:::notes-backups-123456789012/* . Prove it with policy-eval.
+    hint: "aws iam delete-user-policy --user-name old-deployer --policy-name everything; write the JSON to /lab/upload-backups.json; aws iam put-user-policy --user-name old-deployer --policy-name upload-backups --policy-document file:///lab/upload-backups.json; policy-eval --user old-deployer --action s3:PutObject --resource arn:aws:s3:::notes-backups-123456789012/db/x.sql"
+    check: |
+      test "$(aws iam list-user-policies --user-name old-deployer --query 'PolicyNames' --output text)" = upload-backups || exit 1
+      test "$(aws iam list-attached-user-policies --user-name old-deployer --query 'length(AttachedPolicies)' --output text)" = 0 || exit 1
+      test "$(policy-eval --user old-deployer --action s3:PutObject --resource arn:aws:s3:::notes-backups-123456789012/db/new.sql --quiet)" = ALLOW || exit 1
+      test "$(policy-eval --user old-deployer --action iam:CreateUser --resource '*' --quiet)" = IMPLICIT_DENY || exit 1
+      test "$(policy-eval --user old-deployer --action s3:GetObject --resource arn:aws:s3:::notes-backups-123456789012/db/notes-2026-12-20.sql --quiet)" = IMPLICIT_DENY || exit 1
+      test "$(policy-eval --user old-deployer --action s3:PutObject --resource arn:aws:s3:::shop-assets-123456789012/x --quiet)" = IMPLICIT_DENY
+    solution: |
+      aws iam delete-user-policy --user-name old-deployer --policy-name everything
+      cat > /lab/upload-backups.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "UploadBackupsOnly",
+            "Effect": "Allow",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::notes-backups-123456789012/*"
+          }
+        ]
+      }
+      EOF
+      aws iam put-user-policy --user-name old-deployer --policy-name upload-backups \
+        --policy-document file:///lab/upload-backups.json
+      policy-eval --user old-deployer --action s3:PutObject --resource arn:aws:s3:::notes-backups-123456789012/db/new.sql
+      policy-eval --user old-deployer --action iam:CreateUser --resource '*'
+  - prompt: >-
+      Reasoning. Open /lab/inherited/tasks.txt. For each of the 6 tasks decide
+      who is responsible under the shared responsibility model, aws or
+      customer, and write the answers into /lab/answers/who.txt, ONE word per
+      line, in the same order (6 lines).
+    hint: "Security OF the cloud (hardware, buildings, the managed layers of RDS and Lambda) is AWS. Security IN the cloud (your OS on EC2, your data, who can access it, your code) is the customer."
+    check: |
+      test -f /lab/answers/who.txt || exit 1
+      got=$(tr 'A-Z' 'a-z' < /lab/answers/who.txt | tr -d ' \t\r' | grep -v '^$' | tr '\n' ',')
+      test "$got" = "aws,customer,aws,customer,aws,customer,"
+    solution: |
+      printf 'aws\ncustomer\naws\ncustomer\naws\ncustomer\n' > /lab/answers/who.txt

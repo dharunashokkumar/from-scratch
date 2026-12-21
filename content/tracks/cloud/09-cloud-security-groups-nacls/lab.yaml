@@ -1,0 +1,212 @@
+id: cloud-security-groups-nacls-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  # Ravi's shop network from the VPC lessons: one VPC, a public subnet for the
+  # load balancer, a private subnet for the app servers, a private subnet for Postgres.
+  mkdir -p /lab/answers
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]' \
+    --query Vpc.VpcId --output text)
+  mk() {
+    aws ec2 create-subnet --vpc-id "$VPC" --cidr-block "$2" --availability-zone "$3" \
+      --tag-specifications "ResourceType=subnet,Tags=[{Key=Name,Value=$1}]" >/dev/null
+  }
+  mk shop-public-a 10.0.1.0/24 ap-south-1a
+  mk shop-app-a 10.0.11.0/24 ap-south-1a
+  mk shop-db-a 10.0.21.0/24 ap-south-1a
+  IGW=$(aws ec2 create-internet-gateway \
+    --tag-specifications 'ResourceType=internet-gateway,Tags=[{Key=Name,Value=shop-igw}]' \
+    --query InternetGateway.InternetGatewayId --output text)
+  aws ec2 attach-internet-gateway --internet-gateway-id "$IGW" --vpc-id "$VPC"
+  cat > /lab/README.txt <<'EOF'
+  shop-vpc 10.0.0.0/16
+    shop-public-a  10.0.1.0/24   (the load balancer lives here)
+    shop-app-a     10.0.11.0/24  (app servers, port 8080)
+    shop-db-a      10.0.21.0/24  (Postgres, port 5432)
+  Reasoning answers go in /lab/answers/<name>.txt (one word).
+  EOF
+steps:
+  - prompt: >-
+      Create a security group named alb-sg in shop-vpc (description "shop load
+      balancer"). It must allow exactly one inbound rule: TCP 443 from
+      0.0.0.0/0 (anyone on the internet may open HTTPS to the load balancer).
+      No other inbound rules.
+    hint: >-
+      Find the VPC id with aws ec2 describe-vpcs --filters
+      Name=tag:Name,Values=shop-vpc. Then aws ec2 create-security-group
+      --group-name alb-sg --description "shop load balancer" --vpc-id $VPC, and
+      aws ec2 authorize-security-group-ingress --group-id <id> --protocol tcp
+      --port 443 --cidr 0.0.0.0/0.
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=alb-sg \
+        --query 'SecurityGroups[0]' --output json \
+      | jq -e '(.IpPermissions | length) == 1
+               and .IpPermissions[0].IpProtocol == "tcp"
+               and .IpPermissions[0].FromPort == 443 and .IpPermissions[0].ToPort == 443
+               and ([.IpPermissions[0].IpRanges[].CidrIp] == ["0.0.0.0/0"])' >/dev/null
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      ALB_SG=$(aws ec2 create-security-group --group-name alb-sg --description "shop load balancer" \
+        --vpc-id "$VPC" --query GroupId --output text)
+      aws ec2 authorize-security-group-ingress --group-id "$ALB_SG" --protocol tcp --port 443 --cidr 0.0.0.0/0
+  - prompt: >-
+      Create app-sg in shop-vpc (description "shop app servers"). Its only
+      inbound rule: TCP 8080 with the SOURCE being the security group alb-sg
+      (not a CIDR). So only things wearing the alb-sg badge may reach the app
+      on 8080.
+    hint: >-
+      Same create-security-group command, then authorize-security-group-ingress
+      --group-id <app-sg id> --protocol tcp --port 8080 --source-group <alb-sg id>.
+      Look the alb-sg id up by name and VPC with describe-security-groups.
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      sg() { aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=$1 --query 'SecurityGroups[0].GroupId' --output text; }
+      ALB=$(sg alb-sg)
+      aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=app-sg \
+        --query 'SecurityGroups[0]' --output json \
+      | jq -e --arg src "$ALB" '(.IpPermissions | length) == 1
+               and .IpPermissions[0].IpProtocol == "tcp"
+               and .IpPermissions[0].FromPort == 8080 and .IpPermissions[0].ToPort == 8080
+               and (.IpPermissions[0].IpRanges | length) == 0
+               and ([.IpPermissions[0].UserIdGroupPairs[].GroupId] == [$src])' >/dev/null
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      ALB_SG=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=alb-sg \
+        --query 'SecurityGroups[0].GroupId' --output text)
+      APP_SG=$(aws ec2 create-security-group --group-name app-sg --description "shop app servers" \
+        --vpc-id "$VPC" --query GroupId --output text)
+      aws ec2 authorize-security-group-ingress --group-id "$APP_SG" --protocol tcp --port 8080 --source-group "$ALB_SG"
+  - prompt: >-
+      Create db-sg in shop-vpc (description "shop postgres"). Its only inbound
+      rule: TCP 5432 with source security group app-sg. Now the chain is
+      internet -> alb-sg (443) -> app-sg (8080) -> db-sg (5432).
+    hint: "authorize-security-group-ingress --group-id <db-sg id> --protocol tcp --port 5432 --source-group <app-sg id>"
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      sg() { aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=$1 --query 'SecurityGroups[0].GroupId' --output text; }
+      APP=$(sg app-sg)
+      aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=db-sg \
+        --query 'SecurityGroups[0]' --output json \
+      | jq -e --arg src "$APP" '(.IpPermissions | length) == 1
+               and .IpPermissions[0].IpProtocol == "tcp"
+               and .IpPermissions[0].FromPort == 5432 and .IpPermissions[0].ToPort == 5432
+               and (.IpPermissions[0].IpRanges | length) == 0
+               and ([.IpPermissions[0].UserIdGroupPairs[].GroupId] == [$src])' >/dev/null
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      APP_SG=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=app-sg \
+        --query 'SecurityGroups[0].GroupId' --output text)
+      DB_SG=$(aws ec2 create-security-group --group-name db-sg --description "shop postgres" \
+        --vpc-id "$VPC" --query GroupId --output text)
+      aws ec2 authorize-security-group-ingress --group-id "$DB_SG" --protocol tcp --port 5432 --source-group "$APP_SG"
+  - prompt: >-
+      Every new security group comes with one outbound rule "all traffic to
+      0.0.0.0/0". The database never starts a connection to anyone, so remove
+      that default outbound rule from db-sg (leave app-sg and alb-sg as they
+      are). Then answer: after this change, can Postgres still SEND ITS REPLIES
+      back to the app server? Write yes or no into /lab/answers/db-reply.txt.
+    hint: >-
+      aws ec2 revoke-security-group-egress --group-id <db-sg id> --protocol -1
+      --cidr 0.0.0.0/0 (or --ip-permissions with IpProtocol=-1). For the
+      question: security groups are stateful. A reply to a connection that
+      was allowed IN is allowed OUT automatically.
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      n=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=db-sg \
+        --query 'length(SecurityGroups[0].IpPermissionsEgress)' --output text)
+      test "$n" = 0 || exit 1
+      a=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=app-sg \
+        --query 'length(SecurityGroups[0].IpPermissionsEgress)' --output text)
+      test "$a" = 1 || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/db-reply.txt | tr 'A-Z' 'a-z')" = yes
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      DB_SG=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values=$VPC Name=group-name,Values=db-sg \
+        --query 'SecurityGroups[0].GroupId' --output text)
+      aws ec2 revoke-security-group-egress --group-id "$DB_SG" --protocol -1 --cidr 0.0.0.0/0
+      echo yes > /lab/answers/db-reply.txt
+  - prompt: >-
+      Now the subnet-level fence. Create a network ACL in shop-vpc tagged
+      Name=db-nacl with exactly these rules. INBOUND rule 50: deny ALL
+      traffic (protocol -1) from 10.0.11.66/32 (Anu's old test box in the app
+      subnet, now quarantined). INBOUND rule 100: allow TCP 5432 from
+      10.0.11.0/24. OUTBOUND rule 100: allow TCP 1024-65535 to 10.0.11.0/24
+      (the replies go back to the app's ephemeral ports). Do not attach it to a
+      subnet yet.
+    hint: >-
+      aws ec2 create-network-acl --vpc-id $VPC --tag-specifications
+      'ResourceType=network-acl,Tags=[{Key=Name,Value=db-nacl}]', then three
+      aws ec2 create-network-acl-entry calls: --ingress or --egress,
+      --rule-number, --protocol (-1 or tcp), --port-range From=..,To=.. (tcp
+      only), --cidr-block, --rule-action allow|deny.
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 describe-network-acls --filters Name=vpc-id,Values=$VPC Name=tag:Name,Values=db-nacl \
+        --query 'NetworkAcls[0].Entries' --output json \
+      | jq -e '
+          [ .[] | select(.RuleNumber < 32767) ] as $e
+          | ($e | length) == 3
+          and ($e | any(.Egress == false and .RuleNumber == 50 and .RuleAction == "deny"
+                        and (.Protocol == "-1" or .Protocol == "all") and .CidrBlock == "10.0.11.66/32"))
+          and ($e | any(.Egress == false and .RuleNumber == 100 and .RuleAction == "allow"
+                        and (.Protocol == "6" or .Protocol == "tcp") and .CidrBlock == "10.0.11.0/24"
+                        and .PortRange.From == 5432 and .PortRange.To == 5432))
+          and ($e | any(.Egress == true and .RuleNumber == 100 and .RuleAction == "allow"
+                        and (.Protocol == "6" or .Protocol == "tcp") and .CidrBlock == "10.0.11.0/24"
+                        and .PortRange.From == 1024 and .PortRange.To == 65535))' >/dev/null
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      NACL=$(aws ec2 create-network-acl --vpc-id "$VPC" \
+        --tag-specifications 'ResourceType=network-acl,Tags=[{Key=Name,Value=db-nacl}]' \
+        --query NetworkAcl.NetworkAclId --output text)
+      aws ec2 create-network-acl-entry --network-acl-id "$NACL" --ingress --rule-number 50 \
+        --protocol -1 --cidr-block 10.0.11.66/32 --rule-action deny
+      aws ec2 create-network-acl-entry --network-acl-id "$NACL" --ingress --rule-number 100 \
+        --protocol tcp --port-range From=5432,To=5432 --cidr-block 10.0.11.0/24 --rule-action allow
+      aws ec2 create-network-acl-entry --network-acl-id "$NACL" --egress --rule-number 100 \
+        --protocol tcp --port-range From=1024,To=65535 --cidr-block 10.0.11.0/24 --rule-action allow
+  - prompt: >-
+      A subnet always has exactly one network ACL. shop-db-a is still using the
+      VPC's default NACL (allow everything). Swap it so shop-db-a uses db-nacl.
+    hint: >-
+      Find the current association id: aws ec2 describe-network-acls --filters
+      Name=association.subnet-id,Values=<shop-db-a id>, look in
+      Associations[] for that subnet's NetworkAclAssociationId. Then aws ec2
+      replace-network-acl-association --association-id <it> --network-acl-id
+      <db-nacl id>.
+    check: |
+      SUB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-db-a --query 'Subnets[0].SubnetId' --output text)
+      aws ec2 describe-network-acls --filters Name=association.subnet-id,Values=$SUB --output json \
+      | jq -e --arg s "$SUB" '[.NetworkAcls[] | select(any(.Associations[]; .SubnetId == $s))] as $a
+          | ($a | length) == 1 and ($a[0].Tags | any(.Key == "Name" and .Value == "db-nacl"))' >/dev/null
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      SUB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-db-a --query 'Subnets[0].SubnetId' --output text)
+      NACL=$(aws ec2 describe-network-acls --filters Name=vpc-id,Values=$VPC Name=tag:Name,Values=db-nacl \
+        --query 'NetworkAcls[0].NetworkAclId' --output text)
+      ASSOC=$(aws ec2 describe-network-acls --filters Name=association.subnet-id,Values=$SUB --output json \
+        | jq -r --arg s "$SUB" '.NetworkAcls[].Associations[] | select(.SubnetId == $s) | .NetworkAclAssociationId')
+      aws ec2 replace-network-acl-association --association-id "$ASSOC" --network-acl-id "$NACL"
+  - prompt: >-
+      Reason it out (one word per file). (a) /lab/answers/no-ephemeral.txt: if
+      db-nacl had NO outbound rule for 1024-65535, would Postgres's reply reach
+      the app server? (yes/no). (b) /lab/answers/deny-150.txt: if the deny for
+      10.0.11.66/32 were rule 150 instead of 50 (so the allow at 100 comes
+      first), could 10.0.11.66 open a connection to port 5432 through the NACL?
+      (yes/no). (c) /lab/answers/block-one-ip.txt: an attacker at 203.0.113.7
+      hammers the load balancer and you must block just that one address. Which
+      can do it: sg or nacl?
+    hint: >-
+      NACLs are stateless: the reply is checked against the outbound rules like
+      a brand-new packet. NACL rules are read from the lowest number up and the
+      FIRST match wins. Security groups only have allow rules: they cannot say
+      "everyone except this one".
+    check: |
+      a() { tr -d '[:space:]' < "/lab/answers/$1.txt" | tr 'A-Z' 'a-z'; }
+      test "$(a no-ephemeral)" = no && test "$(a deny-150)" = yes && test "$(a block-one-ip)" = nacl
+    solution: |
+      echo no > /lab/answers/no-ephemeral.txt
+      echo yes > /lab/answers/deny-150.txt
+      echo nacl > /lab/answers/block-one-ip.txt

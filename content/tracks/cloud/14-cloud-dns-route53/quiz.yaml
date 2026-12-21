@@ -1,0 +1,85 @@
+questions:
+  - type: mcq
+    q: "Why can't shop.example.in (the zone apex) be a CNAME?"
+    options:
+      - "CNAMEs only work for IPv6"
+      - "A name with a CNAME may have no other records, but the apex must have NS and SOA records"
+      - "Route 53 charges extra for apex CNAMEs"
+      - "CNAMEs cannot point to load balancers"
+    answer: 1
+    explain: "The DNS standard forbids other records next to a CNAME. The apex always carries NS and SOA, so the CNAME is not allowed there. Use an alias A record instead."
+  - type: mcq
+    q: "What does a Route 53 alias record pointing to an ALB do?"
+    options:
+      - "Redirects the browser with an HTTP 301"
+      - "Creates a CNAME that the client must follow"
+      - "Route 53 looks up the ALB's current IPs itself and answers with A records, even at the apex"
+      - "Copies the ALB's IPs into the zone once; you must update them by hand"
+    answer: 2
+    explain: "An alias is an A/AAAA record whose value Route 53 resolves from the AWS resource at query time, so it follows IP changes and is allowed at the apex."
+  - type: mcq
+    q: "www had TTL 3600. Ravi changes its IP at 10:00. A resolver cached the old answer at 09:50. When does that resolver's users get the new IP?"
+    options:
+      - "Right away at 10:00"
+      - "At 10:01, when Route 53 says INSYNC"
+      - "Only after the registrar updates"
+      - "At about 10:50, when the cached entry expires"
+    answer: 3
+    explain: "The resolver does not ask again until the TTL (3600 s from 09:50) runs out at 10:50. Until then it serves the cached old IP."
+  - type: mcq
+    q: "Ravi bought shop.example.in at GoDaddy and created a public hosted zone in Route 53. Nobody can resolve his records. What is most likely missing?"
+    options:
+      - "The NS records at GoDaddy still point to GoDaddy's name servers instead of the four Route 53 name servers"
+      - "A private hosted zone"
+      - "An MX record"
+      - "A health check"
+    answer: 0
+    explain: "The registrar tells the .in TLD which name servers are authoritative. Until the four Route 53 NS names are set there, the internet never asks Route 53."
+  - type: mcq
+    q: "Which routing policy sends about 10% of users to v2 for a canary?"
+    options:
+      - "Latency"
+      - "Weighted"
+      - "Geolocation"
+      - "Simple"
+    answer: 1
+    explain: "Weighted routing answers each record in proportion to weight / total weight, for example 90 and 10."
+  - type: mcq
+    q: "What does failover routing need so that it can switch to the SECONDARY record?"
+    options:
+      - "A TTL of 0"
+      - "A private hosted zone"
+      - "A health check (or an alias with EvaluateTargetHealth) on the PRIMARY record"
+      - "A CNAME at the apex"
+    answer: 2
+    explain: "Route 53 answers with the primary while it is healthy. Without a health check it can never know the primary is down."
+  - type: mcq
+    q: "Ravi wants db.shop.internal to resolve for his servers in shop-vpc but not on the internet. What does he create?"
+    options:
+      - "A public hosted zone with a long TTL"
+      - "A TXT record"
+      - "A weighted record with weight 0"
+      - "A private hosted zone associated with shop-vpc"
+    answer: 3
+    explain: "A private hosted zone answers only for resolvers in the VPCs attached to it."
+  - type: short
+    q: "Which change-batch Action creates a record if it is missing and replaces it if it exists?"
+    answer: "UPSERT"
+    explain: "CREATE fails if the record exists, DELETE needs the exact current record, UPSERT creates or replaces."
+  - type: order
+    q: "Order the servers a resolver with an empty cache contacts to resolve www.shop.example.in."
+    options:
+      - "A root server"
+      - "A .in TLD server"
+      - "A Route 53 name server for shop.example.in"
+    answer: [0, 1, 2]
+    explain: "Root points to the .in servers, .in points to the zone's NS (set at the registrar), and the authoritative Route 53 server gives the final answer."
+  - type: order
+    q: "Order the steps of a safe server move with DNS."
+    options:
+      - "Lower the record's TTL to 60"
+      - "Wait at least the OLD TTL"
+      - "Change the record to the new IP"
+      - "Keep the old server running for a while, then raise the TTL again"
+    answer: [0, 1, 2, 3]
+    explain: "Lowering the TTL only helps once the old long-TTL answers have expired from caches; then the switch spreads within about a minute."

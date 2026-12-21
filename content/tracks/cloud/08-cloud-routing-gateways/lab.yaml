@@ -1,0 +1,200 @@
+id: cloud-routing-gateways-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]' \
+    --query Vpc.VpcId --output text)
+  mk() {
+    aws ec2 create-subnet --vpc-id "$VPC" --cidr-block "$2" --availability-zone "$3" \
+      --tag-specifications "ResourceType=subnet,Tags=[{Key=Name,Value=$1}]" \
+      --query Subnet.SubnetId --output text
+  }
+  PA=$(mk public-a 10.0.1.0/24 ap-south-1a)
+  PB=$(mk public-b 10.0.2.0/24 ap-south-1b)
+  mk private-a 10.0.11.0/24 ap-south-1a >/dev/null
+  mk private-b 10.0.12.0/24 ap-south-1b >/dev/null
+  aws ec2 modify-subnet-attribute --subnet-id "$PA" --map-public-ip-on-launch
+  aws ec2 modify-subnet-attribute --subnet-id "$PB" --map-public-ip-on-launch
+  cat > /lab/env.sh <<'EOF'
+  # source /lab/env.sh  -> sets VPC and the four subnet ids, looked up by Name tag
+  VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+  sub() { aws ec2 describe-subnets --filters Name=tag:Name,Values=$1 Name=vpc-id,Values=$VPC --query 'Subnets[0].SubnetId' --output text; }
+  PUB_A=$(sub public-a); PUB_B=$(sub public-b); PRIV_A=$(sub private-a); PRIV_B=$(sub private-b)
+  echo "VPC=$VPC PUB_A=$PUB_A PUB_B=$PUB_B PRIV_A=$PRIV_A PRIV_B=$PRIV_B"
+  EOF
+  cat > /lab/README-lab.txt <<'EOF'
+  shop-vpc 10.0.0.0/16 with public-a 10.0.1.0/24 (1a), public-b 10.0.2.0/24 (1b),
+  private-a 10.0.11.0/24 (1a), private-b 10.0.12.0/24 (1b) already exists (lesson 07).
+  Run:  source /lab/env.sh   to get $VPC $PUB_A $PUB_B $PRIV_A $PRIV_B.
+  Tag everything you create with a Name (the checks find things by Name).
+  The fake AWS stores routes but sends no real packets.
+  EOF
+steps:
+  - prompt: >-
+      Create an internet gateway tagged Name=shop-igw and attach it to
+      shop-vpc. (Run source /lab/env.sh first to get $VPC.)
+    hint: >-
+      IGW=$(aws ec2 create-internet-gateway --tag-specifications
+      'ResourceType=internet-gateway,Tags=[{Key=Name,Value=shop-igw}]' --query
+      InternetGateway.InternetGatewayId --output text) then aws ec2
+      attach-internet-gateway --internet-gateway-id $IGW --vpc-id $VPC
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      test "$(aws ec2 describe-internet-gateways --filters Name=tag:Name,Values=shop-igw \
+        --query 'InternetGateways[0].Attachments[0].VpcId' --output text 2>/dev/null)" = "$VPC"
+    solution: |
+      source /lab/env.sh
+      IGW=$(aws ec2 create-internet-gateway \
+        --tag-specifications 'ResourceType=internet-gateway,Tags=[{Key=Name,Value=shop-igw}]' \
+        --query InternetGateway.InternetGatewayId --output text)
+      aws ec2 attach-internet-gateway --internet-gateway-id $IGW --vpc-id $VPC
+  - prompt: >-
+      Create a route table tagged Name=shop-public-rt in shop-vpc, add the
+      route 0.0.0.0/0 -> shop-igw, and associate it with public-a and
+      public-b.
+    hint: >-
+      aws ec2 create-route-table --vpc-id $VPC --tag-specifications
+      'ResourceType=route-table,Tags=[{Key=Name,Value=shop-public-rt}]', then
+      aws ec2 create-route --route-table-id $RT --destination-cidr-block 0.0.0.0/0 --gateway-id $IGW,
+      then aws ec2 associate-route-table --route-table-id $RT --subnet-id $PUB_A (and $PUB_B)
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      IGW=$(aws ec2 describe-internet-gateways --filters Name=tag:Name,Values=shop-igw --query 'InternetGateways[0].InternetGatewayId' --output text 2>/dev/null)
+      sub() { aws ec2 describe-subnets --filters Name=tag:Name,Values=$1 Name=vpc-id,Values=$VPC --query 'Subnets[0].SubnetId' --output text; }
+      F="Name=tag:Name,Values=shop-public-rt Name=vpc-id,Values=$VPC"
+      test "$(aws ec2 describe-route-tables --filters $F \
+        --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId" --output text 2>/dev/null)" = "$IGW" || exit 1
+      assoc=$(aws ec2 describe-route-tables --filters $F --query 'RouteTables[0].Associations[].SubnetId' --output text)
+      for s in $(sub public-a) $(sub public-b); do echo "$assoc" | tr '\t' '\n' | grep -qx "$s" || exit 1; done
+    solution: |
+      source /lab/env.sh
+      IGW=$(aws ec2 describe-internet-gateways --filters Name=tag:Name,Values=shop-igw \
+        --query 'InternetGateways[0].InternetGatewayId' --output text)
+      RT=$(aws ec2 create-route-table --vpc-id $VPC \
+        --tag-specifications 'ResourceType=route-table,Tags=[{Key=Name,Value=shop-public-rt}]' \
+        --query RouteTable.RouteTableId --output text)
+      aws ec2 create-route --route-table-id $RT --destination-cidr-block 0.0.0.0/0 --gateway-id $IGW
+      aws ec2 associate-route-table --route-table-id $RT --subnet-id $PUB_A
+      aws ec2 associate-route-table --route-table-id $RT --subnet-id $PUB_B
+  - prompt: >-
+      Which of the four subnets are public now? Write their Name tags,
+      separated by a comma, into /lab/answers/public-subnets.txt (for example
+      "public-x,private-y"). Prove it to yourself first with describe-route-tables:
+      which subnets are associated with a table that has 0.0.0.0/0 -> igw-...?
+    hint: >-
+      A subnet is public only if ITS route table sends 0.0.0.0/0 to an internet
+      gateway. Subnets with no explicit association use the main route table,
+      which only has the local route.
+    check: |
+      got=$(tr ', \t\n' '\n\n\n\n' < /lab/answers/public-subnets.txt 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed '/^$/d' | sort | paste -sd, -)
+      test "$got" = "public-a,public-b"
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 describe-route-tables --filters Name=vpc-id,Values=$VPC \
+        --query 'RouteTables[].{table:Tags[?Key==`Name`]|[0].Value,subnets:Associations[].SubnetId,routes:Routes[].[DestinationCidrBlock,GatewayId]}'
+      echo "public-a,public-b" > /lab/answers/public-subnets.txt
+  - prompt: >-
+      The app servers in the private subnets need outbound internet (OS
+      updates, payment API) but must never accept connections from the
+      internet. Allocate an Elastic IP tagged Name=shop-nat-eip, then create a
+      NAT gateway tagged Name=shop-nat in public-a using that Elastic IP.
+    hint: >-
+      aws ec2 allocate-address --domain vpc --tag-specifications
+      'ResourceType=elastic-ip,Tags=[{Key=Name,Value=shop-nat-eip}]', then
+      aws ec2 create-nat-gateway --subnet-id $PUB_A --allocation-id <eipalloc-...>
+      --tag-specifications 'ResourceType=natgateway,Tags=[{Key=Name,Value=shop-nat}]'
+      (the NAT gateway must sit in a PUBLIC subnet).
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      PA=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=public-a Name=vpc-id,Values=$VPC --query 'Subnets[0].SubnetId' --output text)
+      ALLOC=$(aws ec2 describe-addresses --filters Name=tag:Name,Values=shop-nat-eip --query 'Addresses[0].AllocationId' --output text 2>/dev/null)
+      case "$ALLOC" in eipalloc-*) ;; *) exit 1;; esac
+      out=$(aws ec2 describe-nat-gateways --filter Name=tag:Name,Values=shop-nat \
+        --query 'NatGateways[?State!=`deleted`]|[0].[SubnetId,NatGatewayAddresses[0].AllocationId,State]' --output text 2>/dev/null)
+      test "$out" = "$(printf '%s\t%s\tavailable' "$PA" "$ALLOC")"
+    solution: |
+      source /lab/env.sh
+      aws ec2 allocate-address --domain vpc \
+        --tag-specifications 'ResourceType=elastic-ip,Tags=[{Key=Name,Value=shop-nat-eip}]'
+      ALLOC=$(aws ec2 describe-addresses --filters Name=tag:Name,Values=shop-nat-eip \
+        --query 'Addresses[0].AllocationId' --output text)
+      aws ec2 create-nat-gateway --subnet-id $PUB_A --allocation-id $ALLOC \
+        --tag-specifications 'ResourceType=natgateway,Tags=[{Key=Name,Value=shop-nat}]'
+  - prompt: >-
+      Create a route table tagged Name=shop-private-rt in shop-vpc with the
+      route 0.0.0.0/0 -> shop-nat, and associate it with private-a and
+      private-b.
+    hint: >-
+      Same as the public table, but create-route uses --nat-gateway-id instead
+      of --gateway-id. Find the NAT id with aws ec2 describe-nat-gateways
+      --filter Name=tag:Name,Values=shop-nat
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      NAT=$(aws ec2 describe-nat-gateways --filter Name=tag:Name,Values=shop-nat --query 'NatGateways[?State!=`deleted`]|[0].NatGatewayId' --output text 2>/dev/null)
+      sub() { aws ec2 describe-subnets --filters Name=tag:Name,Values=$1 Name=vpc-id,Values=$VPC --query 'Subnets[0].SubnetId' --output text; }
+      F="Name=tag:Name,Values=shop-private-rt Name=vpc-id,Values=$VPC"
+      test "$(aws ec2 describe-route-tables --filters $F \
+        --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].NatGatewayId" --output text 2>/dev/null)" = "$NAT" || exit 1
+      assoc=$(aws ec2 describe-route-tables --filters $F --query 'RouteTables[0].Associations[].SubnetId' --output text)
+      for s in $(sub private-a) $(sub private-b); do echo "$assoc" | tr '\t' '\n' | grep -qx "$s" || exit 1; done
+      ! aws ec2 describe-route-tables --filters $F --query 'RouteTables[0].Routes[].GatewayId' --output text | grep -q igw-
+    solution: |
+      source /lab/env.sh
+      NAT=$(aws ec2 describe-nat-gateways --filter Name=tag:Name,Values=shop-nat \
+        --query 'NatGateways[0].NatGatewayId' --output text)
+      PRT=$(aws ec2 create-route-table --vpc-id $VPC \
+        --tag-specifications 'ResourceType=route-table,Tags=[{Key=Name,Value=shop-private-rt}]' \
+        --query RouteTable.RouteTableId --output text)
+      aws ec2 create-route --route-table-id $PRT --destination-cidr-block 0.0.0.0/0 --nat-gateway-id $NAT
+      aws ec2 associate-route-table --route-table-id $PRT --subnet-id $PRIV_A
+      aws ec2 associate-route-table --route-table-id $PRT --subnet-id $PRIV_B
+  - prompt: >-
+      The app servers upload product images to S3 all day. Through the NAT
+      gateway every gigabyte costs a processing fee. Create an S3 gateway
+      endpoint (service com.amazonaws.ap-south-1.s3) in shop-vpc, attached to
+      shop-private-rt, tagged Name=shop-s3-endpoint. Then look at the private
+      route table again: a new route appeared.
+    hint: >-
+      aws ec2 create-vpc-endpoint --vpc-id $VPC --vpc-endpoint-type Gateway
+      --service-name com.amazonaws.ap-south-1.s3 --route-table-ids $PRT
+      --tag-specifications 'ResourceType=vpc-endpoint,Tags=[{Key=Name,Value=shop-s3-endpoint}]'
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      PRT=$(aws ec2 describe-route-tables --filters Name=tag:Name,Values=shop-private-rt Name=vpc-id,Values=$VPC \
+        --query 'RouteTables[0].RouteTableId' --output text 2>/dev/null)
+      out=$(aws ec2 describe-vpc-endpoints --filters Name=tag:Name,Values=shop-s3-endpoint \
+        --query 'VpcEndpoints[0].[VpcId,VpcEndpointType,ServiceName]' --output text 2>/dev/null)
+      test "$out" = "$(printf '%s\tGateway\tcom.amazonaws.ap-south-1.s3' "$VPC")" || exit 1
+      aws ec2 describe-vpc-endpoints --filters Name=tag:Name,Values=shop-s3-endpoint \
+        --query 'VpcEndpoints[0].RouteTableIds' --output text | tr '\t' '\n' | grep -qx "$PRT" || exit 1
+      aws ec2 describe-route-tables --route-table-ids "$PRT" \
+        --query 'RouteTables[0].Routes[?DestinationPrefixListId].GatewayId' --output text | grep -q '^vpce-'
+    solution: |
+      source /lab/env.sh
+      PRT=$(aws ec2 describe-route-tables --filters Name=tag:Name,Values=shop-private-rt \
+        --query 'RouteTables[0].RouteTableId' --output text)
+      aws ec2 create-vpc-endpoint --vpc-id $VPC --vpc-endpoint-type Gateway \
+        --service-name com.amazonaws.ap-south-1.s3 --route-table-ids $PRT \
+        --tag-specifications 'ResourceType=vpc-endpoint,Tags=[{Key=Name,Value=shop-s3-endpoint}]'
+      aws ec2 describe-route-tables --route-table-ids $PRT --query 'RouteTables[0].Routes'
+  - prompt: >-
+      Be the VPC router. An app server in private-a (10.0.11.25) sends two
+      packets. Using longest prefix match on its route table, write the TARGET
+      TYPE for each: one word from local, igw, nat or vpce. Packet 1 goes to
+      Ravi's Postgres standby at 10.0.12.40: write the answer into
+      /lab/answers/hop-db.txt. Packet 2 goes to the payment API at
+      203.0.113.10: write it into /lab/answers/hop-payment.txt.
+    hint: >-
+      shop-private-rt has 10.0.0.0/16 -> local, 0.0.0.0/0 -> nat, and the S3
+      prefix list -> vpce. 10.0.12.40 matches both 10.0.0.0/16 (16 bits) and
+      0.0.0.0/0 (0 bits): the longer prefix wins. 203.0.113.10 is not S3 and
+      not inside 10.0.0.0/16.
+    check: |
+      a() { tr -d '[:space:]' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(a hop-db)" = local || exit 1
+      test "$(a hop-payment)" = nat
+    solution: |
+      echo local > /lab/answers/hop-db.txt
+      echo nat > /lab/answers/hop-payment.txt

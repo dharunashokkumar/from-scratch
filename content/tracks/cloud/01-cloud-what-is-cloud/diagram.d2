@@ -1,0 +1,33 @@
+direction: right
+
+you: "Ravi (laptop / CI)" {
+  console: "Console\n(website, click)"
+  cli: "CLI\naws s3 mb ..."
+  sdk: "SDK / code\nboto3, Go SDK"
+  iac: "IaC\nTerraform files"
+}
+
+api: "Provider API\n(signed HTTPS requests)\nec2.ap-south-1.amazonaws.com" {shape: hexagon; style.fill: "#fff3bf"}
+
+aws: "AWS account 123456789012" {
+  region: "region ap-south-1 (Mumbai)" {
+    iaas: "IaaS: EC2 virtual machine\nYOU patch OS, runtime, app" {style.fill: "#ffe3e3"}
+    paas: "PaaS: RDS Postgres\nAWS patches OS + engine,\nyou own schema + data" {style.fill: "#fff3bf"}
+    faas: "Serverless: Lambda\nyou upload a function,\npay per request" {style.fill: "#e7f5ff"}
+    s3: "S3 bucket\nshop-assets-123456789012\nsite/index.html (55 B)" {style.fill: "#d8f3dc"}
+  }
+  bill: "monthly bill (OpEx)\npay per hour / GB / request"
+}
+
+saas: "SaaS: Gmail, Slack, Zoho\nyou only use the app" {style.fill: "#d8f3dc"}
+
+onprem: "On-prem: your own server room\nbuy up front (CapEx), you run EVERYTHING" {style.fill: "#e9ecef"}
+
+you.console -> api
+you.cli -> api
+you.sdk -> api
+you.iac -> api
+api -> aws.region: "create / list / delete"
+aws.region -> aws.bill: "meter runs while it exists"
+you -> saas: "just log in"
+you -> onprem: "the old way" {style.stroke-dash: 4}

@@ -1,0 +1,88 @@
+questions:
+  - type: order
+    q: "Put the 'web server unreachable from the internet' checklist in the order a request travels."
+    options:
+      - "Security group inbound rule on the port"
+      - "DNS record points to the server's public address"
+      - "Subnet route table has 0.0.0.0/0 to an attached internet gateway"
+      - "Instance is running and has a public IP or Elastic IP"
+      - "Network ACL allows the request in and the reply out"
+      - "The OS accepts it: process listening, host firewall"
+    answer: [1, 3, 2, 4, 0, 5]
+    explain: "Name, then the box and its address, then the road into the subnet (route + IGW), then the subnet's guard (NACL), then the instance's doorman (SG), then the machine itself."
+  - type: mcq
+    q: "Inbound NACL rule 100 allows tcp 443 from 0.0.0.0/0. Outbound has rule 90 DENY tcp 1024-65535 to 0.0.0.0/0 and rule 110 ALLOW tcp 1024-65535 to 0.0.0.0/0. What happens to a browser's HTTPS request?"
+    options:
+      - "It works: rule 110 allows the reply"
+      - "It reaches the instance, but the reply is dropped by outbound rule 90"
+      - "It is dropped on the way in"
+      - "It works, because NACLs are stateful"
+    answer: 1
+    explain: "NACLs are stateless and read rules from the lowest number up; the first match wins. The reply goes to the browser's ephemeral port, matches rule 90 (deny) and never reaches rule 110."
+  - type: mcq
+    q: "What makes a subnet 'public' in AWS?"
+    options:
+      - "Its name contains the word public"
+      - "Its network ACL allows 0.0.0.0/0"
+      - "The route table associated with it sends 0.0.0.0/0 to an internet gateway attached to the VPC"
+      - "It has an Elastic IP"
+    answer: 2
+    explain: "Only the route decides. Names, NACLs and addresses do not make a subnet public; without the IGW route, even an instance with an Elastic IP is unreachable."
+  - type: mcq
+    q: "A security group allows inbound tcp 443 from 0.0.0.0/0 and has no outbound rules at all. Does the HTTPS reply get out?"
+    options:
+      - "Yes: security groups are stateful, so the reply to an allowed request is allowed automatically"
+      - "No: you must add outbound 1024-65535"
+      - "Only if the NACL is stateful too"
+      - "No: security groups deny all outbound by default"
+    answer: 0
+    explain: "Security groups track connections. Outbound rules only matter for connections the instance starts itself (for example calling an API)."
+  - type: mcq
+    q: "policy-eval says EXPLICIT_DENY with reason 'resource policy bucket shop-assets-123456789012, statement QuarantineAppRole'. What is the right fix?"
+    options:
+      - "Attach a policy with s3:* on * to the role"
+      - "Delete the whole bucket policy"
+      - "Turn off Block Public Access"
+      - "Remove only the QuarantineAppRole statement, after checking it is no longer needed"
+    answer: 3
+    explain: "An explicit Deny beats every Allow, so adding Allows changes nothing. Deleting the whole policy would also remove protections such as DenyInsecureTransport. Block Public Access has nothing to do with a role in your own account."
+  - type: mcq
+    q: "A role policy allows s3:GetObject on arn:aws:s3:::shop-assets-123456789012. The app reads images/logo.png from that bucket. Result?"
+    options:
+      - "ALLOW, it is the same bucket"
+      - "IMPLICIT_DENY, because GetObject acts on objects (arn:aws:s3:::shop-assets-123456789012/*), not on the bucket"
+      - "EXPLICIT_DENY"
+      - "ALLOW only in ap-south-1"
+    answer: 1
+    explain: "Bucket actions (ListBucket) use the bucket ARN; object actions (GetObject, PutObject) use bucket/key. No statement matches the object ARN, so the default deny applies."
+  - type: mcq
+    q: "Your own `aws s3 cp s3://shop-assets-123456789012/images/logo.png .` works from your laptop, but the app on EC2 still gets Access Denied. Why does your test prove little?"
+    options:
+      - "S3 caches results per laptop"
+      - "Your laptop is in another region"
+      - "You are a different caller with different policies; the app uses the role from its instance profile"
+      - "The CLI ignores bucket policies"
+    answer: 2
+    explain: "Always start with who is calling. On the instance, aws sts get-caller-identity would show assumed-role/shop-app-role/i-...; your laptop shows your own user or SSO role."
+  - type: mcq
+    q: "Objects are encrypted with a customer managed KMS key. The role's S3 policy and the bucket policy both allow GetObject, yet the app gets Access Denied. What is missing?"
+    options:
+      - "kms:Decrypt for the role, allowed by its identity policy and the key policy"
+      - "s3:ListBucket"
+      - "A public bucket"
+      - "An Elastic IP"
+    answer: 0
+    explain: "Reading an SSE-KMS object also calls KMS. The key policy must allow it (directly or by delegating to IAM) and the role needs kms:Decrypt; otherwise S3 reports Access Denied."
+  - type: short
+    q: "Which port range should a public subnet's NACL allow OUTBOUND so that replies to internet clients get out? (from-to)"
+    answer: "1024-65535"
+    explain: "Clients pick a random ephemeral source port: Linux 32768-60999, Windows 49152-65535, NAT devices and load balancers anywhere from 1024. AWS recommends 1024-65535."
+  - type: mcq
+    q: "While fixing 'unreachable', which change is a security regression even if the site starts working?"
+    options:
+      - "Adding 0.0.0.0/0 -> igw to the public route table"
+      - "Deleting a NACL outbound deny on 1024-65535"
+      - "Opening tcp 443 from 0.0.0.0/0 on the web security group"
+      - "Opening tcp 22 from 0.0.0.0/0 on the web security group"
+    answer: 3
+    explain: "SSH open to the whole internet is never needed to serve a website. Keep SSH to the office range (or use SSM Session Manager and no SSH at all)."

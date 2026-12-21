@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "What should you do with the AWS root user right after creating an account?"
+    options:
+      - "Create access keys for it so scripts always work"
+      - "Turn on MFA, make sure it has no access keys, and use a separate identity for daily work"
+      - "Delete it"
+      - "Share its password with the team lead"
+    answer: 1
+    explain: "Root cannot be deleted and cannot be limited by IAM policies. Protect it with MFA, give it no access keys, and keep it for the few tasks only root can do."
+  - type: mcq
+    q: "Ten developers need the same read-only access. What is the best way?"
+    options:
+      - "Attach the policy to each of the ten users"
+      - "Give all ten the root password"
+      - "Put them in a group and attach the policy to the group"
+      - "Create one shared IAM user for all ten"
+    answer: 2
+    explain: "Groups make joiners, movers and leavers a one-line change, and there is one place to read what developers can do. Shared users destroy accountability."
+  - type: mcq
+    q: "A brand-new IAM user with no groups and no policies runs aws s3 ls. On real AWS, what happens?"
+    options:
+      - "It works, new users can read everything"
+      - "It works only in us-east-1"
+      - "It works because IAM is global"
+      - "AccessDenied: nothing allows it, so the default deny applies"
+    answer: 3
+    explain: "IAM starts from deny. Something must explicitly allow every action. (The lab's fake AWS does not enforce this, which is why you use policy-eval.)"
+  - type: mcq
+    q: "Which kind of policy is deleted automatically when the user it belongs to is deleted?"
+    options:
+      - "Inline policy"
+      - "Customer managed policy"
+      - "AWS managed policy"
+      - "Service control policy"
+    answer: 0
+    explain: "An inline policy is embedded in one identity. Managed policies are standalone objects that can be attached to many identities."
+  - type: short
+    q: "How many access keys can one IAM user have at the same time? (a number)"
+    answer: "2"
+    explain: "The limit is two. The second slot exists so you can rotate without downtime: create the new key, switch, then remove the old one."
+  - type: order
+    q: "Put a zero-downtime access key rotation in order."
+    options:
+      - "Create a second access key"
+      - "Update every place that used the old key to the new key, and test"
+      - "Set the old key to Inactive"
+      - "Watch get-access-key-last-used / errors for a while"
+      - "Delete the old key"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Inactive before delete gives you an undo button if something still used the old key."
+  - type: mcq
+    q: "Which part of an access key is safe to show in a log, and which must stay secret?"
+    options:
+      - "Both are safe, they are only used together"
+      - "The access key ID (AKIA...) may appear in logs; the secret access key must stay secret"
+      - "The secret may appear in logs; the ID must stay secret"
+      - "Neither may ever appear anywhere, even in AWS's own CloudTrail"
+    answer: 1
+    explain: "The ID identifies the key (CloudTrail logs it). The secret signs requests and is shown only once when the key is created."
+  - type: mcq
+    q: "Why does enabling a virtual MFA device ask for TWO codes in a row?"
+    options:
+      - "One code is for the console and one for the CLI"
+      - "To charge for two devices"
+      - "To prove the authenticator app and AWS share the same secret and clock"
+      - "Because the first code is always wrong"
+    answer: 2
+    explain: "Two consecutive codes show that the app generates the same sequence AWS expects."
+  - type: mcq
+    q: "The AWS managed policy ReadOnlyAccess is attached to an intern's group. What is a real risk?"
+    options:
+      - "The intern can delete EC2 instances"
+      - "None, read-only means harmless"
+      - "The intern can create new IAM users"
+      - "The intern can read every object in every S3 bucket, which may include sensitive data"
+    answer: 3
+    explain: "Read-only still means reading data. Least privilege may mean a narrower custom policy, for example Describe/List but no s3:GetObject on sensitive buckets."
+  - type: mcq
+    q: "For human access to many AWS accounts, what does AWS recommend today instead of IAM users with long-lived keys?"
+    options:
+      - "IAM Identity Center (single sign-on) with temporary credentials"
+      - "Sharing the root user"
+      - "One IAM user per team with a shared password"
+      - "Access keys stored in a Git repository"
+    answer: 0
+    explain: "Identity Center gives short-lived credentials per session, central joiner/leaver control and MFA, with no long-lived keys to leak."

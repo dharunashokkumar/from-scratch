@@ -1,0 +1,37 @@
+direction: down
+
+user: "Priya in Chennai\nhttps://shop.ravishop.in" {shape: person}
+edge: "Route 53 (DNS) + CloudFront + WAF\n(images from the edge, TLS with ACM)" {style.fill: "#e7f5ff"}
+
+region: "Region ap-south-1 (Mumbai)" {
+  vpc: "VPC shop-prod-vpc 10.0.0.0/16" {
+    igw: "internet gateway" {style.fill: "#d8f3dc"}
+    az1: "AZ ap-south-1a" {
+      pub1: "public 10.0.1.0/24\nALB node + NAT gateway" {style.fill: "#d8f3dc"}
+      app1: "app 10.0.11.0/24\nEC2 app server :8080" {style.fill: "#fff3bf"}
+      db1: "db 10.0.21.0/24\nRDS Postgres PRIMARY :5432" {style.fill: "#ffe3e3"}
+    }
+    az2: "AZ ap-south-1b" {
+      pub2: "public 10.0.2.0/24\nALB node" {style.fill: "#d8f3dc"}
+      app2: "app 10.0.12.0/24\nEC2 app server :8080" {style.fill: "#fff3bf"}
+      db2: "db 10.0.22.0/24\nRDS STANDBY (Multi-AZ)" {style.fill: "#ffe3e3"}
+    }
+    igw -> az1.pub1: "443"
+    igw -> az2.pub2: "443"
+    az1.pub1 -> az1.app1: "8080\nshop-app-sg: from shop-alb-sg"
+    az1.pub1 -> az2.app2
+    az2.pub2 -> az2.app2
+    az1.app1 -> az1.db1: "5432\nshop-db-sg: from shop-app-sg"
+    az2.app2 -> az1.db1
+    az1.db1 -> az2.db2: "sync copy,\nfailover" {style.stroke-dash: 3}
+    az1.app1 -> az1.pub1: "patches via NAT" {style.stroke-dash: 3}
+  }
+  s3: "S3 shop-prod-assets-123456789012\nBlock Public Access, versioning, SSE" {style.fill: "#e7f5ff"}
+  vpc.az1.app1 -> s3: "IAM role:\nGet/PutObject only"
+}
+
+user -> edge: "1. DNS, TLS"
+edge -> region.vpc.igw: "2. pages to the ALB"
+edge -> region.s3: "images (origin access control)"
+
+frame: "answer shape:\n1 clarify  2 estimate  3 boxes\n4 walk a request  5 failure modes\n6 security  7 cost  8 trade-offs\nAI-pair: what is wrong, the fix, how you verify" {shape: page}

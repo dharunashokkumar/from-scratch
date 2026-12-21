@@ -1,0 +1,237 @@
+id: cloud-iam-roles-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/roles /lab/answers
+  aws s3api create-bucket --bucket shop-assets-123456789012 \
+    --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  aws iam create-user --user-name ravi >/dev/null
+  aws iam create-user --user-name anu >/dev/null
+  cat > /lab/README-lab.txt <<'EOF'
+  Account 123456789012, region ap-south-1, bucket shop-assets-123456789012.
+  Users: ravi, anu. Write JSON files in /lab/roles/, answers in /lab/answers/.
+  Look at a role:        aws iam get-role --role-name NAME
+  Decide like AWS does:  policy-eval --role NAME --action ACTION --resource ARN
+  Check a trust policy:  policy-eval --resource-policy TRUST.json --principal ARN_OR_SERVICE \
+                           --action sts:AssumeRole --resource arn:aws:iam::123456789012:role/NAME
+  Remember: the fake AWS stores roles but does not enforce trust or permissions.
+  EOF
+steps:
+  - prompt: >-
+      Ravi's shop app will run on EC2. Write a trust policy
+      /lab/roles/ec2-trust.json that lets ONLY the EC2 service
+      (ec2.amazonaws.com) call sts:AssumeRole, then create the role
+      shop-app-role with it (description "Ravi shop app on EC2").
+    hint: >-
+      Trust policy statement: {"Effect": "Allow", "Principal": {"Service":
+      "ec2.amazonaws.com"}, "Action": "sts:AssumeRole"} (no Resource in a trust
+      policy). Then aws iam create-role --role-name shop-app-role
+      --assume-role-policy-document file:///lab/roles/ec2-trust.json
+    check: |
+      t=$(mktemp)
+      aws iam get-role --role-name shop-app-role --query Role.AssumeRolePolicyDocument --output json > "$t" 2>/dev/null || { rm -f "$t"; exit 1; }
+      R=arn:aws:iam::123456789012:role/shop-app-role
+      pe() { policy-eval --quiet --resource-policy "$t" --principal "$1" --action sts:AssumeRole --resource $R 2>/dev/null; }
+      ok=1
+      test "$(pe ec2.amazonaws.com)" = ALLOW || ok=0
+      test "$(pe lambda.amazonaws.com)" = IMPLICIT_DENY || ok=0
+      test "$(pe arn:aws:iam::123456789012:user/ravi)" = IMPLICIT_DENY || ok=0
+      jq -e '.Statement[0].Principal.Service' /lab/roles/ec2-trust.json >/dev/null 2>&1 || ok=0
+      rm -f "$t"
+      test $ok = 1
+    solution: |
+      cat > /lab/roles/ec2-trust.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "EC2CanAssume",
+            "Effect": "Allow",
+            "Principal": {"Service": "ec2.amazonaws.com"},
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      }
+      EOF
+      aws iam create-role --role-name shop-app-role \
+        --assume-role-policy-document file:///lab/roles/ec2-trust.json \
+        --description "Ravi shop app on EC2"
+  - prompt: >-
+      Give the role least privilege. Write /lab/roles/shop-app-s3.json that
+      allows s3:GetObject and s3:PutObject only on objects under images/ in
+      shop-assets-123456789012. Create it as managed policy shop-app-s3 and
+      attach it to shop-app-role. Prove with policy-eval --role shop-app-role
+      that reading and writing images/ is ALLOW and deleting is IMPLICIT_DENY.
+    hint: >-
+      Resource arn:aws:s3:::shop-assets-123456789012/images/* . Then
+      aws iam create-policy --policy-name shop-app-s3 --policy-document file:///lab/roles/shop-app-s3.json
+      and aws iam attach-role-policy --role-name shop-app-role --policy-arn arn:aws:iam::123456789012:policy/shop-app-s3
+    check: |
+      aws iam list-attached-role-policies --role-name shop-app-role --query 'AttachedPolicies[].PolicyName' \
+        --output text 2>/dev/null | tr '\t' '\n' | grep -qx shop-app-s3 || exit 1
+      B=arn:aws:s3:::shop-assets-123456789012
+      pe() { policy-eval --quiet --role shop-app-role --action "$1" --resource "$2" 2>/dev/null; }
+      test "$(pe s3:GetObject $B/images/logo.png)" = ALLOW || exit 1
+      test "$(pe s3:PutObject $B/images/new.png)" = ALLOW || exit 1
+      test "$(pe s3:DeleteObject $B/images/logo.png)" = IMPLICIT_DENY || exit 1
+      test "$(pe s3:GetObject $B/invoices/inv-001.pdf)" = IMPLICIT_DENY || exit 1
+      test "$(pe s3:DeleteBucket $B)" = IMPLICIT_DENY || exit 1
+      test "$(pe ec2:TerminateInstances '*')" = IMPLICIT_DENY
+    solution: |
+      cat > /lab/roles/shop-app-s3.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AppReadsWritesImages",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject"],
+            "Resource": "arn:aws:s3:::shop-assets-123456789012/images/*"
+          }
+        ]
+      }
+      EOF
+      aws iam create-policy --policy-name shop-app-s3 --policy-document file:///lab/roles/shop-app-s3.json
+      aws iam attach-role-policy --role-name shop-app-role \
+        --policy-arn arn:aws:iam::123456789012:policy/shop-app-s3
+      policy-eval --role shop-app-role --action s3:PutObject \
+        --resource arn:aws:s3:::shop-assets-123456789012/images/new.png
+  - prompt: >-
+      An EC2 instance cannot use a role directly: it uses an instance profile
+      (a holder for exactly one role). Create instance profile shop-app-profile
+      and add shop-app-role to it.
+    hint: >-
+      aws iam create-instance-profile --instance-profile-name shop-app-profile
+      then aws iam add-role-to-instance-profile --instance-profile-name shop-app-profile --role-name shop-app-role
+    check: |
+      test "$(aws iam get-instance-profile --instance-profile-name shop-app-profile \
+        --query 'InstanceProfile.Roles[].RoleName' --output text 2>/dev/null)" = shop-app-role
+    solution: |
+      aws iam create-instance-profile --instance-profile-name shop-app-profile
+      aws iam add-role-to-instance-profile --instance-profile-name shop-app-profile \
+        --role-name shop-app-role
+      aws iam get-instance-profile --instance-profile-name shop-app-profile \
+        --query 'InstanceProfile.Roles[].RoleName'
+  - prompt: >-
+      Ravi deploys releases. Instead of giving his user deploy rights, create a
+      role he can step into. Write /lab/roles/deploy-trust.json that trusts ONLY
+      the user arn:aws:iam::123456789012:user/ravi for sts:AssumeRole, and
+      create role deploy-role with it. Give the role an inline policy named
+      deploy-perms (file /lab/roles/deploy-perms.json) that allows s3:* and
+      ec2:* on "*" (yes, too wide: you will cap it in the last step). Before
+      checking, answer in /lab/answers/anu-assume.txt with yes or no: may user
+      anu assume deploy-role?
+    hint: >-
+      Principal {"AWS": "arn:aws:iam::123456789012:user/ravi"}. Inline policy:
+      aws iam put-role-policy --role-name deploy-role --policy-name deploy-perms --policy-document file:///lab/roles/deploy-perms.json
+      Only principals named in the trust policy can assume the role.
+    check: |
+      ans() { tr -d '[:space:]' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(ans anu-assume)" = no || exit 1
+      t=$(mktemp)
+      aws iam get-role --role-name deploy-role --query Role.AssumeRolePolicyDocument --output json > "$t" 2>/dev/null || { rm -f "$t"; exit 1; }
+      R=arn:aws:iam::123456789012:role/deploy-role
+      pe() { policy-eval --quiet --resource-policy "$t" --principal "$1" --action sts:AssumeRole --resource $R 2>/dev/null; }
+      ok=1
+      test "$(pe arn:aws:iam::123456789012:user/ravi)" = ALLOW || ok=0
+      test "$(pe arn:aws:iam::123456789012:user/anu)" = IMPLICIT_DENY || ok=0
+      test "$(pe ec2.amazonaws.com)" = IMPLICIT_DENY || ok=0
+      rm -f "$t"
+      test $ok = 1 || exit 1
+      aws iam get-role-policy --role-name deploy-role --policy-name deploy-perms >/dev/null 2>&1 || exit 1
+      test "$(policy-eval --quiet --role deploy-role --action s3:PutObject \
+        --resource arn:aws:s3:::shop-assets-123456789012/releases/v2.tar.gz 2>/dev/null)" = ALLOW
+    solution: |
+      cat > /lab/roles/deploy-trust.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "RaviCanAssume",
+            "Effect": "Allow",
+            "Principal": {"AWS": "arn:aws:iam::123456789012:user/ravi"},
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      }
+      EOF
+      cat > /lab/roles/deploy-perms.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {"Sid": "DeployEverything", "Effect": "Allow", "Action": ["s3:*", "ec2:*"], "Resource": "*"}
+        ]
+      }
+      EOF
+      echo no > /lab/answers/anu-assume.txt
+      aws iam create-role --role-name deploy-role \
+        --assume-role-policy-document file:///lab/roles/deploy-trust.json
+      aws iam put-role-policy --role-name deploy-role --policy-name deploy-perms \
+        --policy-document file:///lab/roles/deploy-perms.json
+  - prompt: >-
+      Step into the role. Call aws sts assume-role for deploy-role with session
+      name ravi-deploy and a duration of 900 seconds (15 minutes, the minimum),
+      and save the whole JSON answer to /lab/roles/deploy-session.json. Look at
+      it: an AccessKeyId that starts with ASIA, a SessionToken and an
+      Expiration time.
+    hint: >-
+      aws sts assume-role --role-arn arn:aws:iam::123456789012:role/deploy-role
+      --role-session-name ravi-deploy --duration-seconds 900 > /lab/roles/deploy-session.json
+    check: |
+      f=/lab/roles/deploy-session.json
+      jq -e '.Credentials.AccessKeyId | startswith("ASIA")' "$f" >/dev/null 2>&1 || exit 1
+      jq -e '(.Credentials.SecretAccessKey | length) > 0 and (.Credentials.SessionToken | length) > 0' "$f" >/dev/null || exit 1
+      jq -e '.Credentials.Expiration | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")' "$f" >/dev/null || exit 1
+      jq -e '.AssumedRoleUser.Arn == "arn:aws:sts::123456789012:assumed-role/deploy-role/ravi-deploy"' "$f" >/dev/null
+    solution: |
+      aws sts assume-role --role-arn arn:aws:iam::123456789012:role/deploy-role \
+        --role-session-name ravi-deploy --duration-seconds 900 > /lab/roles/deploy-session.json
+      jq '.Credentials.Expiration, .AssumedRoleUser.Arn' /lab/roles/deploy-session.json
+  - prompt: >-
+      Cap deploy-role with a permissions boundary. Write
+      /lab/roles/deploy-boundary.json that allows s3:* only on the bucket
+      shop-assets-123456789012 and its objects, plus ec2:Describe* on "*".
+      Create it as managed policy deploy-boundary and set it as the
+      permissions boundary of deploy-role. Before checking, predict what
+      policy-eval --role deploy-role says for ec2:TerminateInstances on "*" and
+      write it into /lab/answers/terminate.txt (ALLOW, IMPLICIT_DENY or
+      EXPLICIT_DENY).
+    hint: >-
+      aws iam put-role-permissions-boundary --role-name deploy-role
+      --permissions-boundary arn:aws:iam::123456789012:policy/deploy-boundary .
+      Effective permissions = what the role's policies allow AND what the
+      boundary allows. A boundary grants nothing by itself.
+    check: |
+      ans() { tr -d '[:space:]_-' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(ans terminate)" = implicitdeny || exit 1
+      test "$(aws iam get-role --role-name deploy-role --query Role.PermissionsBoundary.PermissionsBoundaryArn \
+        --output text 2>/dev/null)" = arn:aws:iam::123456789012:policy/deploy-boundary || exit 1
+      pe() { policy-eval --quiet --role deploy-role --action "$1" --resource "$2" 2>/dev/null; }
+      test "$(pe ec2:TerminateInstances '*')" = IMPLICIT_DENY || exit 1
+      test "$(pe ec2:DescribeInstances '*')" = ALLOW || exit 1
+      test "$(pe s3:PutObject arn:aws:s3:::shop-assets-123456789012/releases/v2.tar.gz)" = ALLOW || exit 1
+      test "$(pe s3:PutObject arn:aws:s3:::someone-elses-bucket/x)" = IMPLICIT_DENY
+    solution: |
+      cat > /lab/roles/deploy-boundary.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "OnlyShopBucket",
+            "Effect": "Allow",
+            "Action": "s3:*",
+            "Resource": [
+              "arn:aws:s3:::shop-assets-123456789012",
+              "arn:aws:s3:::shop-assets-123456789012/*"
+            ]
+          },
+          {"Sid": "ReadEC2", "Effect": "Allow", "Action": "ec2:Describe*", "Resource": "*"}
+        ]
+      }
+      EOF
+      echo IMPLICIT_DENY > /lab/answers/terminate.txt
+      aws iam create-policy --policy-name deploy-boundary \
+        --policy-document file:///lab/roles/deploy-boundary.json
+      aws iam put-role-permissions-boundary --role-name deploy-role \
+        --permissions-boundary arn:aws:iam::123456789012:policy/deploy-boundary
+      policy-eval --role deploy-role --action ec2:TerminateInstances --resource '*'

@@ -1,0 +1,176 @@
+id: cloud-dns-route53-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/dns
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]' \
+    --query Vpc.VpcId --output text)
+  P1=$(aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.1.0/24 --availability-zone ap-south-1a \
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-public-a}]' --query Subnet.SubnetId --output text)
+  P2=$(aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.2.0/24 --availability-zone ap-south-1b \
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-public-b}]' --query Subnet.SubnetId --output text)
+  aws elbv2 create-load-balancer --name shop-alb --type application --scheme internet-facing \
+    --subnets "$P1" "$P2" >/dev/null
+  echo "Ready: shop-vpc, public subnets shop-public-a/b, load balancer shop-alb."
+  echo "Write your change batches as JSON files in /lab/dns/."
+steps:
+  - prompt: >-
+      Ravi registered shop.example.in at a registrar. Create a PUBLIC Route 53
+      hosted zone named shop.example.in (any caller reference). Then print the
+      four name servers Route 53 gave the zone: those are what Ravi would type
+      into the registrar's "custom nameservers" box.
+    hint: >-
+      aws route53 create-hosted-zone --name shop.example.in --caller-reference shop-1;
+      then aws route53 get-hosted-zone --id <id> --query DelegationSet.NameServers
+    check: |
+      n=$(aws route53 list-hosted-zones \
+        --query "length(HostedZones[?Name=='shop.example.in.' && Config.PrivateZone==\`false\`])" --output text)
+      test "$n" = 1
+    solution: |
+      aws route53 create-hosted-zone --name shop.example.in --caller-reference "shop-$(date +%s)" \
+        --hosted-zone-config Comment="Ravi shop public zone"
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      aws route53 get-hosted-zone --id "$Z" --query DelegationSet.NameServers
+  - prompt: >-
+      Add an A record www.shop.example.in pointing to 203.0.113.10 with TTL
+      300. Use change-resource-record-sets with a JSON change batch (save it as
+      /lab/dns/www.json). Find the zone id by name, never paste it from memory.
+    hint: >-
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id"
+      --output text). Batch: {"Changes":[{"Action":"CREATE","ResourceRecordSet":
+      {"Name":"www.shop.example.in","Type":"A","TTL":300,"ResourceRecords":[{"Value":"203.0.113.10"}]}}]}
+    check: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      test -n "$Z" || exit 1
+      v=$(aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query "ResourceRecordSets[?Name=='www.shop.example.in.' && Type=='A'].ResourceRecords[].Value" --output text)
+      test "$v" = 203.0.113.10
+    solution: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      cat > /lab/dns/www.json <<'J'
+      {"Comment": "www A record",
+       "Changes": [{"Action": "CREATE", "ResourceRecordSet": {
+         "Name": "www.shop.example.in", "Type": "A", "TTL": 300,
+         "ResourceRecords": [{"Value": "203.0.113.10"}]}}]}
+      J
+      aws route53 change-resource-record-sets --hosted-zone-id "$Z" --change-batch file:///lab/dns/www.json
+  - prompt: >-
+      Anu's notes API should answer at api.shop.example.in, and for now it is
+      served by the same machine. Make api.shop.example.in a CNAME to
+      www.shop.example.in with TTL 300.
+    hint: "Same as before with \"Type\":\"CNAME\" and \"ResourceRecords\":[{\"Value\":\"www.shop.example.in\"}]"
+    check: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      test -n "$Z" || exit 1
+      v=$(aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query "ResourceRecordSets[?Name=='api.shop.example.in.' && Type=='CNAME'].ResourceRecords[].Value" --output text)
+      test "${v%.}" = www.shop.example.in
+    solution: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      cat > /lab/dns/api.json <<'J'
+      {"Changes": [{"Action": "CREATE", "ResourceRecordSet": {
+         "Name": "api.shop.example.in", "Type": "CNAME", "TTL": 300,
+         "ResourceRecords": [{"Value": "www.shop.example.in"}]}}]}
+      J
+      aws route53 change-resource-record-sets --hosted-zone-id "$Z" --change-batch file:///lab/dns/api.json
+  - prompt: >-
+      Customers type plain shop.example.in (the zone apex). A CNAME is not
+      allowed there, so create an ALIAS A record for shop.example.in that
+      points to the load balancer shop-alb, with EvaluateTargetHealth true.
+      Read the ALB's DNSName and CanonicalHostedZoneId with
+      aws elbv2 describe-load-balancers --names shop-alb.
+    hint: >-
+      read DNS HZ <<<"$(aws elbv2 describe-load-balancers --names shop-alb --query
+      'LoadBalancers[0].[DNSName,CanonicalHostedZoneId]' --output text)". Record:
+      {"Name":"shop.example.in","Type":"A","AliasTarget":{"HostedZoneId":"$HZ",
+      "DNSName":"$DNS","EvaluateTargetHealth":true}} (no TTL, no ResourceRecords).
+    check: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      test -n "$Z" || exit 1
+      DNS=$(aws elbv2 describe-load-balancers --names shop-alb --query 'LoadBalancers[0].DNSName' --output text)
+      got=$(aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query "ResourceRecordSets[?Name=='shop.example.in.' && Type=='A'].AliasTarget.DNSName" --output text)
+      got=${got%.}
+      test "$(echo "$got" | tr 'A-Z' 'a-z')" = "$(echo "$DNS" | tr 'A-Z' 'a-z')" || exit 1
+      eth=$(aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query "ResourceRecordSets[?Name=='shop.example.in.' && Type=='A'].AliasTarget.EvaluateTargetHealth" --output text)
+      test "$eth" = True
+    solution: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      read DNS HZ <<<"$(aws elbv2 describe-load-balancers --names shop-alb \
+        --query 'LoadBalancers[0].[DNSName,CanonicalHostedZoneId]' --output text)"
+      cat > /lab/dns/apex.json <<J
+      {"Changes": [{"Action": "CREATE", "ResourceRecordSet": {
+         "Name": "shop.example.in", "Type": "A",
+         "AliasTarget": {"HostedZoneId": "$HZ", "DNSName": "$DNS", "EvaluateTargetHealth": true}}}]}
+      J
+      aws route53 change-resource-record-sets --hosted-zone-id "$Z" --change-batch file:///lab/dns/apex.json
+  - prompt: >-
+      Ravi wants a canary for v2 of the shop. Create TWO weighted A records
+      for app.shop.example.in, both TTL 60: SetIdentifier blue, Weight 90,
+      value 203.0.113.10 (v1) and SetIdentifier green, Weight 10, value
+      203.0.113.20 (v2). Do it in ONE change batch.
+    hint: >-
+      Two CREATE changes in one "Changes" list; each record has "SetIdentifier",
+      "Weight", "TTL": 60 and its own ResourceRecords.
+    check: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      test -n "$Z" || exit 1
+      out=$(aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query "ResourceRecordSets[?Name=='app.shop.example.in.' && Type=='A'].[SetIdentifier,Weight,TTL,ResourceRecords[0].Value]" \
+        --output text | sort)
+      test "$out" = "$(printf 'blue\t90\t60\t203.0.113.10\ngreen\t10\t60\t203.0.113.20')"
+    solution: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      cat > /lab/dns/canary.json <<'J'
+      {"Comment": "canary: 90% v1, 10% v2",
+       "Changes": [
+        {"Action": "CREATE", "ResourceRecordSet": {"Name": "app.shop.example.in", "Type": "A",
+          "SetIdentifier": "blue", "Weight": 90, "TTL": 60, "ResourceRecords": [{"Value": "203.0.113.10"}]}},
+        {"Action": "CREATE", "ResourceRecordSet": {"Name": "app.shop.example.in", "Type": "A",
+          "SetIdentifier": "green", "Weight": 10, "TTL": 60, "ResourceRecords": [{"Value": "203.0.113.20"}]}}]}
+      J
+      aws route53 change-resource-record-sets --hosted-zone-id "$Z" --change-batch file:///lab/dns/canary.json
+  - prompt: >-
+      Tomorrow Ravi moves www to a new server. A day before a move you lower
+      the TTL so caches forget the old answer quickly. Change the TTL of
+      www.shop.example.in to 60 (keep the value 203.0.113.10). Use UPSERT. Then
+      save a list of every record in the zone as text, one per line with name,
+      type and TTL, into /lab/dns/records.txt using --query and --output text.
+    hint: >-
+      UPSERT = create or replace. Then: aws route53 list-resource-record-sets --hosted-zone-id
+      "$Z" --query 'ResourceRecordSets[].[Name,Type,TTL]' --output text > /lab/dns/records.txt
+    check: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      test -n "$Z" || exit 1
+      out=$(aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query "ResourceRecordSets[?Name=='www.shop.example.in.' && Type=='A'].[TTL,ResourceRecords[0].Value]" --output text)
+      test "$out" = "$(printf '60\t203.0.113.10')" || exit 1
+      grep -q 'app.shop.example.in' /lab/dns/records.txt && grep -q 'api.shop.example.in' /lab/dns/records.txt \
+        && grep -Eq 'www.shop.example.in.?[[:space:]]+A[[:space:]]+60' /lab/dns/records.txt
+    solution: |
+      Z=$(aws route53 list-hosted-zones --query "HostedZones[?Name=='shop.example.in.'].Id" --output text)
+      cat > /lab/dns/www-ttl.json <<'J'
+      {"Changes": [{"Action": "UPSERT", "ResourceRecordSet": {
+         "Name": "www.shop.example.in", "Type": "A", "TTL": 60,
+         "ResourceRecords": [{"Value": "203.0.113.10"}]}}]}
+      J
+      aws route53 change-resource-record-sets --hosted-zone-id "$Z" --change-batch file:///lab/dns/www-ttl.json
+      aws route53 list-resource-record-sets --hosted-zone-id "$Z" \
+        --query 'ResourceRecordSets[].[Name,Type,TTL]' --output text > /lab/dns/records.txt
+      cat /lab/dns/records.txt
+  - prompt: >-
+      Think about caches. Suppose www still had TTL 300 and pointed to
+      203.0.113.10. At 10:00:00 a phone's resolver asked and cached the answer.
+      At 10:01:00 Ravi changed www to 203.0.113.50. (a) Which IP does a client
+      of that resolver get at 10:03:00? Write it to /lab/answers/at-1003.txt.
+      (b) Which IP at 10:05:30? Write it to /lab/answers/at-1005.txt.
+    hint: "The cache entry lives TTL seconds from 10:00:00, so it expires at 10:05:00. Before that the resolver never asks Route 53 again."
+    check: |
+      a=$(tr -d '[:space:]' < /lab/answers/at-1003.txt 2>/dev/null)
+      b=$(tr -d '[:space:]' < /lab/answers/at-1005.txt 2>/dev/null)
+      test "$a" = 203.0.113.10 && test "$b" = 203.0.113.50
+    solution: |
+      echo 203.0.113.10 > /lab/answers/at-1003.txt
+      echo 203.0.113.50 > /lab/answers/at-1005.txt

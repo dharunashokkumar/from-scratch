@@ -1,0 +1,145 @@
+id: cloud-monitoring-logging-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/logs
+  # Ravi's web server (in the fake AWS it never really boots, but it has an id and tags).
+  ami=$(aws ec2 describe-images --owners amazon --query 'Images[0].ImageId' --output text)
+  aws ec2 run-instances --image-id "$ami" --instance-type t3.micro --count 1 \
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=shop-web-1},{Key=Project,Value=shop}]' >/dev/null
+  # Six log lines from the shop app (three are errors).
+  cat > /lab/logs/app-lines.txt <<'EOF'
+  INFO GET /products 200 12ms
+  ERROR POST /checkout 500 db timeout after 3000ms
+  INFO GET /cart 200 8ms
+  ERROR POST /checkout 500 payment gateway returned 502
+  INFO POST /login 200 31ms
+  ERROR GET /orders/981 500 null pointer in order mapper
+  EOF
+steps:
+  - prompt: >-
+      Send a custom metric. Put two datapoints, value 12 and then value 7, for metric
+      OrdersPlaced in namespace Shop/Orders with the dimension Service=checkout and unit Count.
+      Then list the metrics in Shop/Orders to see it.
+    hint: "aws cloudwatch put-metric-data --namespace Shop/Orders --metric-name OrdersPlaced --dimensions Service=checkout --value 12 --unit Count (run it again with --value 7), then aws cloudwatch list-metrics --namespace Shop/Orders"
+    check: |
+      test "$(aws cloudwatch list-metrics --namespace Shop/Orders --metric-name OrdersPlaced --dimensions Name=Service,Value=checkout --query 'length(Metrics)' --output text)" -ge 1 || exit 1
+      n=$(aws cloudwatch get-metric-statistics --namespace Shop/Orders --metric-name OrdersPlaced \
+        --dimensions Name=Service,Value=checkout --start-time "$(date -u -d '-6 hours' +%Y-%m-%dT%H:%M:%SZ)" \
+        --end-time "$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" --period 3600 --statistics SampleCount \
+        --query 'sum(Datapoints[].SampleCount)' --output text)
+      python3 -c "import sys; sys.exit(0 if float('$n' if '$n' not in ('','None') else 0) >= 2 else 1)"
+    solution: |
+      aws cloudwatch put-metric-data --namespace Shop/Orders --metric-name OrdersPlaced --dimensions Service=checkout --value 12 --unit Count
+      aws cloudwatch put-metric-data --namespace Shop/Orders --metric-name OrdersPlaced --dimensions Service=checkout --value 7 --unit Count
+      aws cloudwatch list-metrics --namespace Shop/Orders
+  - prompt: >-
+      Create an SNS topic named shop-alerts and subscribe the email address ravi@example.com
+      to it (protocol email). This is where alarms will send their messages.
+    hint: "aws sns create-topic --name shop-alerts (note the TopicArn), then aws sns subscribe --topic-arn <arn> --protocol email --notification-endpoint ravi@example.com"
+    check: |
+      arn=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':shop-alerts')].TopicArn | [0]" --output text)
+      test -n "$arn" && test "$arn" != None || exit 1
+      aws sns list-subscriptions-by-topic --topic-arn "$arn" --query "Subscriptions[?Protocol=='email'].Endpoint" --output text | grep -qx 'ravi@example.com'
+    solution: |
+      arn=$(aws sns create-topic --name shop-alerts --query TopicArn --output text)
+      aws sns subscribe --topic-arn "$arn" --protocol email --notification-endpoint ravi@example.com
+  - prompt: >-
+      Create an alarm named cpu-high on the instance tagged Name=shop-web-1: namespace AWS/EC2,
+      metric CPUUtilization, dimension InstanceId=<that instance's id>, statistic Average,
+      period 60 seconds, 3 evaluation periods, 3 datapoints to alarm, threshold 80,
+      comparison GreaterThanThreshold. Its alarm action AND its OK action are the shop-alerts topic.
+    hint: >-
+      Find the id: aws ec2 describe-instances --filters Name=tag:Name,Values=shop-web-1 --query
+      'Reservations[0].Instances[0].InstanceId' --output text. Then aws cloudwatch put-metric-alarm
+      --alarm-name cpu-high --namespace AWS/EC2 --metric-name CPUUtilization --dimensions
+      Name=InstanceId,Value=$ID --statistic Average --period 60 --evaluation-periods 3
+      --datapoints-to-alarm 3 --threshold 80 --comparison-operator GreaterThanThreshold
+      --alarm-actions $ARN --ok-actions $ARN
+    check: |
+      id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=shop-web-1 --query 'Reservations[0].Instances[0].InstanceId' --output text)
+      arn=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':shop-alerts')].TopicArn | [0]" --output text)
+      a=$(aws cloudwatch describe-alarms --alarm-names cpu-high --query 'MetricAlarms[0]' --output json)
+      test "$a" != null || exit 1
+      j() { printf '%s' "$a" | jq -r "$1"; }
+      test "$(j .Namespace)/$(j .MetricName)" = AWS/EC2/CPUUtilization || exit 1
+      test "$(j '.Dimensions[] | select(.Name=="InstanceId") | .Value')" = "$id" || exit 1
+      test "$(j .Statistic) $(j .Period) $(j .EvaluationPeriods) $(j .DatapointsToAlarm)" = "Average 60 3 3" || exit 1
+      test "$(j .Threshold) $(j .ComparisonOperator)" = "80.0 GreaterThanThreshold" || exit 1
+      j '.AlarmActions[]' | grep -qxF "$arn" || exit 1
+      j '.OKActions[]' | grep -qxF "$arn"
+    solution: |
+      id=$(aws ec2 describe-instances --filters Name=tag:Name,Values=shop-web-1 --query 'Reservations[0].Instances[0].InstanceId' --output text)
+      arn=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':shop-alerts')].TopicArn | [0]" --output text)
+      aws cloudwatch put-metric-alarm --alarm-name cpu-high --namespace AWS/EC2 --metric-name CPUUtilization \
+        --dimensions Name=InstanceId,Value="$id" --statistic Average --period 60 --evaluation-periods 3 \
+        --datapoints-to-alarm 3 --threshold 80 --comparison-operator GreaterThanThreshold \
+        --alarm-actions "$arn" --ok-actions "$arn"
+  - prompt: >-
+      Think like the alarm (no commands needed). cpu-high is in OK. Case 1: the last three
+      one-minute averages are 85, 91, 78. Case 2: they are 82, 90, 95. For each case write the
+      state cpu-high ends in (OK or ALARM): case 1 into /lab/answers/alarm-case1.txt and case 2
+      into /lab/answers/alarm-case2.txt.
+    hint: "3 of 3 means ALL three datapoints in the window must be above 80. 80 itself is not 'greater than'."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/alarm-case1.txt 2>/dev/null | tr a-z A-Z)" = OK || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/alarm-case2.txt 2>/dev/null | tr a-z A-Z)" = ALARM
+    solution: |
+      echo OK > /lab/answers/alarm-case1.txt
+      echo ALARM > /lab/answers/alarm-case2.txt
+  - prompt: >-
+      Logs. Create the log group /shop/app with a retention of 14 days, a log stream web-1 in it,
+      and send the six lines of /lab/logs/app-lines.txt as log events (one event per line, in order).
+    hint: >-
+      aws logs create-log-group --log-group-name /shop/app; aws logs put-retention-policy
+      --log-group-name /shop/app --retention-in-days 14; aws logs create-log-stream ... --log-stream-name web-1.
+      Build the events JSON with jq: jq -R -n --arg t "$(date +%s000)" '[inputs | {timestamp: ($t|tonumber), message: .}]'
+      /lab/logs/app-lines.txt > /tmp/events.json, then put-log-events --log-events file:///tmp/events.json
+    check: |
+      test "$(aws logs describe-log-groups --log-group-name-prefix /shop/app --query "logGroups[?logGroupName=='/shop/app'].retentionInDays | [0]" --output text)" = 14 || exit 1
+      aws logs describe-log-streams --log-group-name /shop/app --query 'logStreams[].logStreamName' --output text | grep -qw web-1 || exit 1
+      test "$(aws logs filter-log-events --log-group-name /shop/app --query 'length(events)' --output text)" -ge 6 || exit 1
+      test "$(aws logs filter-log-events --log-group-name /shop/app --filter-pattern ERROR --query 'length(events)' --output text)" -ge 3
+    solution: |
+      aws logs create-log-group --log-group-name /shop/app
+      aws logs put-retention-policy --log-group-name /shop/app --retention-in-days 14
+      aws logs create-log-stream --log-group-name /shop/app --log-stream-name web-1
+      jq -R -n --arg t "$(date +%s000)" '[inputs | {timestamp: ($t|tonumber), message: .}]' /lab/logs/app-lines.txt > /tmp/events.json
+      aws logs put-log-events --log-group-name /shop/app --log-stream-name web-1 --log-events file:///tmp/events.json
+  - prompt: >-
+      Count errors and pull them out. On /shop/app create a metric filter named shop-errors with
+      filter pattern ERROR that publishes metric AppErrors in namespace Shop/App with value 1
+      (default value 0). Then use filter-log-events with the pattern ERROR to save ONLY the
+      error messages, one per line, into /lab/answers/errors.txt.
+    hint: >-
+      aws logs put-metric-filter --log-group-name /shop/app --filter-name shop-errors --filter-pattern ERROR
+      --metric-transformations metricName=AppErrors,metricNamespace=Shop/App,metricValue=1,defaultValue=0 ;
+      aws logs filter-log-events --log-group-name /shop/app --filter-pattern ERROR --output json | jq -r '.events[].message' > /lab/answers/errors.txt
+    check: |
+      mf=$(aws logs describe-metric-filters --log-group-name /shop/app --filter-name-prefix shop-errors --query 'metricFilters[0]' --output json)
+      test "$mf" != null || exit 1
+      test "$(printf '%s' "$mf" | jq -r '.filterPattern')" = ERROR || exit 1
+      test "$(printf '%s' "$mf" | jq -r '.metricTransformations[0] | .metricNamespace + "/" + .metricName + "=" + .metricValue')" = "Shop/App/AppErrors=1" || exit 1
+      test -s /lab/answers/errors.txt || exit 1
+      test "$(grep -c . /lab/answers/errors.txt)" = 3 || exit 1
+      ! grep -v 'ERROR' /lab/answers/errors.txt | grep -q . || exit 1
+      grep -q 'payment gateway returned 502' /lab/answers/errors.txt
+    solution: |
+      aws logs put-metric-filter --log-group-name /shop/app --filter-name shop-errors --filter-pattern ERROR \
+        --metric-transformations metricName=AppErrors,metricNamespace=Shop/App,metricValue=1,defaultValue=0
+      aws logs filter-log-events --log-group-name /shop/app --filter-pattern ERROR --output json | jq -r '.events[].message' > /lab/answers/errors.txt
+      cat /lab/answers/errors.txt
+  - prompt: >-
+      Fire drill. Force cpu-high into ALARM with set-alarm-state and the reason
+      "Drill: CPU 93% for 3 minutes", the way teams test that alerts reach people. Then read the
+      alarm's current state and reason with describe-alarms, and write the state value into
+      /lab/answers/alarm-now.txt.
+    hint: "aws cloudwatch set-alarm-state --alarm-name cpu-high --state-value ALARM --state-reason 'Drill: CPU 93% for 3 minutes'; aws cloudwatch describe-alarms --alarm-names cpu-high --query 'MetricAlarms[0].[StateValue,StateReason]' --output text"
+    check: |
+      test "$(aws cloudwatch describe-alarms --alarm-names cpu-high --query 'MetricAlarms[0].StateValue' --output text)" = ALARM || exit 1
+      aws cloudwatch describe-alarms --alarm-names cpu-high --query 'MetricAlarms[0].StateReason' --output text | grep -qi drill || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/alarm-now.txt 2>/dev/null | tr a-z A-Z)" = ALARM
+    solution: |
+      aws cloudwatch set-alarm-state --alarm-name cpu-high --state-value ALARM --state-reason 'Drill: CPU 93% for 3 minutes'
+      aws cloudwatch describe-alarms --alarm-names cpu-high --query 'MetricAlarms[0].[StateValue,StateReason]' --output text
+      aws cloudwatch describe-alarms --alarm-names cpu-high --query 'MetricAlarms[0].StateValue' --output text > /lab/answers/alarm-now.txt

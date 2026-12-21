@@ -1,0 +1,146 @@
+id: cloud-iam-basics-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/policies
+  cat > /lab/policies/read-only.json <<'EOF'
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "LookButDoNotTouch",
+        "Effect": "Allow",
+        "Action": [
+          "ec2:Describe*",
+          "s3:Get*",
+          "s3:List*",
+          "iam:Get*",
+          "iam:List*",
+          "rds:Describe*",
+          "cloudwatch:Get*",
+          "cloudwatch:List*",
+          "cloudwatch:Describe*"
+        ],
+        "Resource": "*"
+      }
+    ]
+  }
+  EOF
+  aws s3 mb s3://shop-assets-123456789012 >/dev/null
+steps:
+  - prompt: >-
+      Create an IAM group named developers. Create two IAM users: ravi with
+      the tag team=shop, and anu with the tag team=notes. Add both users to
+      the developers group.
+    hint: "aws iam create-group --group-name developers; aws iam create-user --user-name ravi --tags Key=team,Value=shop; (same for anu); aws iam add-user-to-group --group-name developers --user-name ravi"
+    check: |
+      test "$(aws iam get-group --group-name developers --query 'Users[].UserName' --output text 2>/dev/null | tr -s '[:space:]' '\n' | sort | tr '\n' ' ')" = "anu ravi " || exit 1
+      test "$(aws iam list-user-tags --user-name ravi --query "Tags[?Key=='team'].Value" --output text)" = shop || exit 1
+      t=$(aws iam list-user-tags --user-name anu --query "Tags[?Key=='team'].Value" --output text)
+      test "$t" = notes || test "$t" = shop
+    solution: |
+      aws iam create-group --group-name developers
+      aws iam create-user --user-name ravi --tags Key=team,Value=shop
+      aws iam create-user --user-name anu --tags Key=team,Value=notes
+      aws iam add-user-to-group --group-name developers --user-name ravi
+      aws iam add-user-to-group --group-name developers --user-name anu
+  - prompt: >-
+      Give the GROUP (not the users) read-only access. First try the AWS
+      managed policy arn:aws:iam::aws:policy/ReadOnlyAccess. The fake AWS in
+      this lab does not ship AWS managed policies, so you will get NoSuchEntity.
+      Then do what you would do in a real account that needs something
+      similar: create a customer managed policy named developers-read-only from
+      /lab/policies/read-only.json and attach it to the developers group.
+    hint: "aws iam create-policy --policy-name developers-read-only --policy-document file:///lab/policies/read-only.json; aws iam attach-group-policy --group-name developers --policy-arn arn:aws:iam::123456789012:policy/developers-read-only"
+    check: |
+      arns=$(aws iam list-attached-group-policies --group-name developers --query 'AttachedPolicies[].PolicyArn' --output text)
+      echo "$arns" | grep -qE 'arn:aws:iam::123456789012:policy/developers-read-only|arn:aws:iam::aws:policy/ReadOnlyAccess' || exit 1
+      for u in ravi anu; do
+        test "$(aws iam list-attached-user-policies --user-name $u --query 'length(AttachedPolicies)' --output text)" = 0 || exit 1
+        test "$(aws iam list-user-policies --user-name $u --query 'length(PolicyNames)' --output text)" = 0 || exit 1
+      done
+    solution: |
+      aws iam attach-group-policy --group-name developers --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess \
+        || {
+          aws iam create-policy --policy-name developers-read-only \
+            --description "Look but do not touch" \
+            --policy-document file:///lab/policies/read-only.json
+          aws iam attach-group-policy --group-name developers \
+            --policy-arn arn:aws:iam::123456789012:policy/developers-read-only
+        }
+      aws iam list-attached-group-policies --group-name developers
+  - prompt: >-
+      Ravi needs to use the CLI from his laptop. Create an access key for ravi.
+      The command prints the secret ONCE: in real life it goes straight into
+      his password manager or "aws configure", never into a file or a chat.
+      Save only the access key ID (starts with AKIA) into
+      /lab/answers/ravi-key-1.txt.
+    hint: "aws iam create-access-key --user-name ravi --query AccessKey.AccessKeyId --output text > /lab/answers/ravi-key-1.txt"
+    check: |
+      k=$(tr -d '[:space:]' < /lab/answers/ravi-key-1.txt 2>/dev/null)
+      echo "$k" | grep -qE '^AKIA[A-Z0-9]{12,}$' || exit 1
+      test "$(aws iam list-access-keys --user-name ravi --query 'length(AccessKeyMetadata)' --output text)" -ge 1
+    solution: |
+      aws iam create-access-key --user-name ravi --query AccessKey.AccessKeyId --output text > /lab/answers/ravi-key-1.txt
+      aws iam list-access-keys --user-name ravi --output table
+  - prompt: >-
+      90 days later: rotate Ravi's key with no downtime. Create a SECOND key
+      and save its ID into /lab/answers/ravi-key-2.txt. (Ravi updates his
+      laptop to the new key.) Then set the OLD key (ravi-key-1.txt) Inactive,
+      and finally delete it. Ravi must end with exactly one key: the new one.
+    hint: "aws iam create-access-key ... > /lab/answers/ravi-key-2.txt; aws iam update-access-key --user-name ravi --access-key-id $(cat /lab/answers/ravi-key-1.txt) --status Inactive; aws iam delete-access-key --user-name ravi --access-key-id $(cat /lab/answers/ravi-key-1.txt)"
+    check: |
+      k1=$(tr -d '[:space:]' < /lab/answers/ravi-key-1.txt 2>/dev/null)
+      k2=$(tr -d '[:space:]' < /lab/answers/ravi-key-2.txt 2>/dev/null)
+      test -n "$k1" && test -n "$k2" && test "$k1" != "$k2" || exit 1
+      test "$(aws iam list-access-keys --user-name ravi --query 'AccessKeyMetadata[].[AccessKeyId,Status]' --output text)" = "$(printf '%s\tActive' "$k2")"
+    solution: |
+      aws iam create-access-key --user-name ravi --query AccessKey.AccessKeyId --output text > /lab/answers/ravi-key-2.txt
+      OLD=$(cat /lab/answers/ravi-key-1.txt)
+      aws iam update-access-key --user-name ravi --access-key-id "$OLD" --status Inactive
+      aws iam list-access-keys --user-name ravi --query 'AccessKeyMetadata[].[AccessKeyId,Status]' --output table
+      aws iam delete-access-key --user-name ravi --access-key-id "$OLD"
+  - prompt: >-
+      Turn on MFA for ravi. Create a virtual MFA device named ravi-phone and
+      enable it for ravi. In real life you scan the QR code with an
+      authenticator app and type two codes in a row from the app; the fake AWS
+      accepts any two 6-digit numbers, for example 123456 and 654321.
+    hint: "aws iam create-virtual-mfa-device --virtual-mfa-device-name ravi-phone --outfile /lab/ravi-qr.png --bootstrap-method QRCodePNG; aws iam enable-mfa-device --user-name ravi --serial-number arn:aws:iam::123456789012:mfa/ravi-phone --authentication-code1 123456 --authentication-code2 654321"
+    check: |
+      aws iam list-mfa-devices --user-name ravi --query 'MFADevices[].SerialNumber' --output text | grep -qx 'arn:aws:iam::123456789012:mfa/ravi-phone'
+    solution: |
+      aws iam create-virtual-mfa-device --virtual-mfa-device-name ravi-phone \
+        --outfile /lab/ravi-qr.png --bootstrap-method QRCodePNG
+      aws iam enable-mfa-device --user-name ravi \
+        --serial-number arn:aws:iam::123456789012:mfa/ravi-phone \
+        --authentication-code1 123456 --authentication-code2 654321
+      aws iam list-mfa-devices --user-name ravi
+  - prompt: >-
+      Anu has moved to the shop team. Change her team tag to shop (tagging an
+      existing key again overwrites its value) and add a second tag
+      role=backend to her.
+    hint: "aws iam tag-user --user-name anu --tags Key=team,Value=shop Key=role,Value=backend"
+    check: |
+      test "$(aws iam list-user-tags --user-name anu --query "Tags[?Key=='team'].Value" --output text)" = shop || exit 1
+      test "$(aws iam list-user-tags --user-name anu --query "Tags[?Key=='role'].Value" --output text)" = backend
+    solution: |
+      aws iam tag-user --user-name anu --tags Key=team,Value=shop Key=role,Value=backend
+      aws iam list-user-tags --user-name anu --output table
+  - prompt: >-
+      What does the group really allow Ravi? The fake AWS does not enforce
+      permissions, so ask policy-eval, which reads ravi's group policies from
+      the fake AWS. Write the decision (ALLOW, IMPLICIT_DENY or EXPLICIT_DENY)
+      for ec2:DescribeInstances on resource * into
+      /lab/answers/ravi-describe.txt, and the decision for s3:PutObject on
+      arn:aws:s3:::shop-assets-123456789012/index.html into
+      /lab/answers/ravi-put.txt.
+    hint: "policy-eval --user ravi --action ec2:DescribeInstances --resource '*' (add --quiet to print only the decision)"
+    check: |
+      a() { tr -d '[:space:]' < "/lab/answers/$1.txt" 2>/dev/null | tr 'a-z' 'A-Z'; }
+      test "$(a ravi-describe)" = "$(policy-eval --user ravi --action ec2:DescribeInstances --resource '*' --quiet)" || exit 1
+      test "$(a ravi-put)" = "$(policy-eval --user ravi --action s3:PutObject --resource arn:aws:s3:::shop-assets-123456789012/index.html --quiet)"
+    solution: |
+      policy-eval --user ravi --action ec2:DescribeInstances --resource '*'
+      policy-eval --user ravi --action s3:PutObject --resource arn:aws:s3:::shop-assets-123456789012/index.html
+      policy-eval --user ravi --action ec2:DescribeInstances --resource '*' --quiet > /lab/answers/ravi-describe.txt
+      policy-eval --user ravi --action s3:PutObject --resource arn:aws:s3:::shop-assets-123456789012/index.html --quiet > /lab/answers/ravi-put.txt

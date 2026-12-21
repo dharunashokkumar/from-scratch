@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "In ECS, what keeps 3 copies of shop-web running and replaces one that crashes?"
+    options:
+      - "The task definition"
+      - "The ECR repository"
+      - "The service"
+      - "The cluster's security group"
+    answer: 2
+    explain: "A service holds the desired count. When running < desired (a crash, a stopped task), it starts new tasks; it also performs rolling deployments."
+  - type: mcq
+    q: "A new task fails with CannotPullContainerError: not authorized to perform ecr:BatchGetImage. Which role do you fix?"
+    options:
+      - "The execution role"
+      - "The task role"
+      - "The EKS node role"
+      - "The ALB's role"
+    answer: 0
+    explain: "ECS pulls the image and writes logs using the execution role, before your code runs. The task role is only for the app's own AWS calls."
+  - type: mcq
+    q: "Ravi's app inside the container gets AccessDenied when it calls s3:GetObject on shop-assets. Image pull and logs work. What is missing?"
+    options:
+      - "ecr:BatchGetImage on the execution role"
+      - "s3:GetObject on the task role"
+      - "A public IP on the task"
+      - "A new ECR repository"
+    answer: 1
+    explain: "Code inside the container uses the task role's temporary credentials. Pull and logs working proves the execution role is fine."
+  - type: mcq
+    q: "What does networkMode awsvpc give each task?"
+    options:
+      - "A public IP address always"
+      - "A shared Docker bridge with the host's IP"
+      - "A dedicated EC2 instance"
+      - "Its own network interface (ENI) with a private IP and its own security groups"
+    answer: 3
+    explain: "With awsvpc each task is a first-class VPC citizen: own ENI, private IP, security groups. Fargate requires it; the ALB target group uses target type ip."
+  - type: mcq
+    q: "Which is the main reason to choose Fargate over the EC2 launch type?"
+    options:
+      - "No EC2 instances to provision, patch or scale; you pay per task"
+      - "It is always cheaper at any scale"
+      - "It supports GPUs and privileged daemon tasks"
+      - "It allows SSH into the host"
+    answer: 0
+    explain: "Fargate removes host management. EC2 launch type can be cheaper at steady high load and supports GPUs and host-level access."
+  - type: mcq
+    q: "Why turn on IMMUTABLE tags on the ECR repository?"
+    options:
+      - "Images become smaller"
+      - "Images are scanned faster"
+      - "A tag like shop:1.0 can never be overwritten, so deploys and rollbacks always use the same bytes"
+      - "It makes the repository public"
+    answer: 2
+    explain: "With mutable tags someone can push a different image as 1.0 and running services silently change on the next task start."
+  - type: mcq
+    q: "In EKS, what does AWS manage for you?"
+    options:
+      - "Your pods' YAML files"
+      - "Your Helm charts"
+      - "The application's database"
+      - "The Kubernetes control plane (API server, etcd) across AZs"
+    answer: 3
+    explain: "EKS runs the control plane. You run workloads and choose compute: managed node groups, Karpenter or Fargate profiles."
+  - type: mcq
+    q: "A 5-person team runs 4 web services and 2 workers on AWS only and wants the least operational work. Best fit?"
+    options:
+      - "Self-managed Kubernetes on EC2"
+      - "ECS on Fargate"
+      - "EKS with self-managed nodes"
+      - "One big EC2 instance with docker compose"
+    answer: 1
+    explain: "ECS on Fargate gives orchestration, rolling deploys, ALB integration and IAM roles with no control plane or nodes to run. EKS pays off when you need the Kubernetes ecosystem."
+  - type: short
+    q: "Which aws ecs command and flag scale an existing service to 3 tasks? (e.g. aws ecs something --flag 3)"
+    answer: "aws ecs update-service --desired-count 3"
+    explain: "update-service changes the desired count (and the task definition revision for deployments). create-service would make a second service."
+  - type: order
+    q: "Order the steps to run Ravi's image on ECS Fargate."
+    options:
+      - "Create the ECR repository and push shop:1.0"
+      - "Create the ECS cluster"
+      - "Register the task definition that points at the image"
+      - "Create the service with desired count, subnets and security group"
+      - "Scale or deploy new revisions with update-service"
+    answer: [0, 1, 2, 3, 4]
+    explain: "The image must exist before tasks pull it, the cluster and task definition before the service that uses them, and updates come last."

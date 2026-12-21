@@ -1,0 +1,271 @@
+id: cloud-iam-policies-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/policies /lab/answers
+  aws s3api create-bucket --bucket shop-assets-123456789012 \
+    --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  echo "logo" > /tmp/logo.png
+  aws s3 cp /tmp/logo.png s3://shop-assets-123456789012/images/logo.png >/dev/null
+  aws s3 cp /tmp/logo.png s3://shop-assets-123456789012/invoices/inv-001.pdf >/dev/null
+  aws iam create-user --user-name ravi >/dev/null
+  aws iam create-user --user-name anu >/dev/null
+  cat > /lab/README-lab.txt <<'EOF'
+  Bucket : shop-assets-123456789012  (objects: images/logo.png, invoices/inv-001.pdf)
+  Users  : ravi, anu  (no policies yet)
+  Write policy files in /lab/policies/, answers in /lab/answers/.
+  Test a policy file:  policy-eval --policy FILE --principal arn:aws:iam::123456789012:user/ravi \
+                         --action s3:GetObject --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png
+  Test live policies:  policy-eval --user ravi --action ... --resource ...
+  Remember: the fake AWS does not enforce IAM. policy-eval shows what real AWS would decide.
+  EOF
+steps:
+  - prompt: >-
+      Write /lab/policies/ravi-images.json (Version 2012-10-17) so that Ravi can
+      ONLY read product images: statement "ReadImages" allows s3:GetObject on
+      every object under images/ in bucket shop-assets-123456789012, and
+      statement "ListImagesPrefix" allows s3:ListBucket on the bucket itself
+      only when the condition key s3:prefix is like images/*. Nothing else.
+      Test it with policy-eval: images/logo.png must be ALLOW, invoices/inv-001.pdf
+      must be IMPLICIT_DENY.
+    hint: >-
+      Two ARNs: objects are arn:aws:s3:::shop-assets-123456789012/images/* and the
+      bucket is arn:aws:s3:::shop-assets-123456789012 (no /*). The condition is
+      {"StringLike": {"s3:prefix": ["images/*"]}}. Check a list request with
+      --action s3:ListBucket --resource arn:aws:s3:::shop-assets-123456789012 --context s3:prefix=images/
+    check: |
+      f=/lab/policies/ravi-images.json
+      jq -e '.Version == "2012-10-17"' "$f" >/dev/null 2>&1 || exit 1
+      B=arn:aws:s3:::shop-assets-123456789012
+      pe() { policy-eval --quiet --policy "$f" --principal arn:aws:iam::123456789012:user/ravi "$@" 2>/dev/null; }
+      test "$(pe --action s3:GetObject --resource $B/images/logo.png)" = ALLOW || exit 1
+      test "$(pe --action s3:GetObject --resource $B/images/2026/banner.png)" = ALLOW || exit 1
+      test "$(pe --action s3:GetObject --resource $B/invoices/inv-001.pdf)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:PutObject --resource $B/images/new.png)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:GetObject --resource arn:aws:s3:::other-bucket/images/logo.png)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:ListBucket --resource $B --context s3:prefix=images/)" = ALLOW || exit 1
+      test "$(pe --action s3:ListBucket --resource $B --context s3:prefix=invoices/)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:ListBucket --resource $B)" = IMPLICIT_DENY
+    solution: |
+      cat > /lab/policies/ravi-images.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "ReadImages",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject"],
+            "Resource": "arn:aws:s3:::shop-assets-123456789012/images/*"
+          },
+          {
+            "Sid": "ListImagesPrefix",
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::shop-assets-123456789012",
+            "Condition": {"StringLike": {"s3:prefix": ["images/*"]}}
+          }
+        ]
+      }
+      EOF
+      policy-eval --policy /lab/policies/ravi-images.json --principal arn:aws:iam::123456789012:user/ravi \
+        --action s3:GetObject --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png
+  - prompt: >-
+      Predict first, then verify. Without running anything, decide what
+      policy-eval will answer for Ravi doing s3:DeleteObject on images/logo.png
+      with ravi-images.json: ALLOW, IMPLICIT_DENY or EXPLICIT_DENY. Write only
+      that word into /lab/answers/delete-logo.txt. Then run policy-eval and see
+      if you were right.
+    hint: >-
+      Is there any Deny line in the file? Is there an Allow line whose Action
+      covers DeleteObject? If neither, the default answer applies.
+    check: |
+      ans() { tr -d '[:space:]_-' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(ans delete-logo)" = implicitdeny || exit 1
+      test "$(policy-eval --quiet --policy /lab/policies/ravi-images.json --action s3:DeleteObject \
+        --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png)" = IMPLICIT_DENY
+    solution: |
+      echo IMPLICIT_DENY > /lab/answers/delete-logo.txt
+      policy-eval --policy /lab/policies/ravi-images.json --principal arn:aws:iam::123456789012:user/ravi \
+        --action s3:DeleteObject --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png
+  - prompt: >-
+      The ops team wants a broad "S3 helper" policy with one safety line. First
+      write your prediction for "s3:DeleteBucket on the shop bucket" into
+      /lab/answers/delete-bucket.txt (ALLOW, IMPLICIT_DENY or EXPLICIT_DENY).
+      Then write /lab/policies/s3-admin-guard.json with two statements:
+      "AllS3" allows s3:* on "*", and "NeverDeleteBuckets" denies
+      s3:DeleteBucket on "*". Verify with policy-eval: DeleteBucket must be
+      EXPLICIT_DENY while s3:PutObject on any object is still ALLOW.
+    hint: >-
+      Explicit Deny beats every Allow, even s3:*. Test DeleteBucket with
+      --resource arn:aws:s3:::shop-assets-123456789012 (the bucket ARN).
+    check: |
+      ans() { tr -d '[:space:]_-' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(ans delete-bucket)" = explicitdeny || exit 1
+      f=/lab/policies/s3-admin-guard.json
+      B=arn:aws:s3:::shop-assets-123456789012
+      pe() { policy-eval --quiet --policy "$f" "$@" 2>/dev/null; }
+      test "$(pe --action s3:DeleteBucket --resource $B)" = EXPLICIT_DENY || exit 1
+      test "$(pe --action s3:DeleteBucket --resource arn:aws:s3:::any-other-bucket)" = EXPLICIT_DENY || exit 1
+      test "$(pe --action s3:PutObject --resource $B/invoices/inv-002.pdf)" = ALLOW || exit 1
+      test "$(pe --action s3:GetObject --resource $B/images/logo.png)" = ALLOW || exit 1
+      test "$(pe --action ec2:TerminateInstances --resource '*')" = IMPLICIT_DENY
+    solution: |
+      echo EXPLICIT_DENY > /lab/answers/delete-bucket.txt
+      cat > /lab/policies/s3-admin-guard.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {"Sid": "AllS3", "Effect": "Allow", "Action": "s3:*", "Resource": "*"},
+          {"Sid": "NeverDeleteBuckets", "Effect": "Deny", "Action": "s3:DeleteBucket", "Resource": "*"}
+        ]
+      }
+      EOF
+      policy-eval --policy /lab/policies/s3-admin-guard.json --action s3:DeleteBucket \
+        --resource arn:aws:s3:::shop-assets-123456789012
+  - prompt: >-
+      Ravi may upload images only from the shop office network 203.0.113.0/24.
+      Write /lab/policies/office-upload.json with one statement "OfficeOnly"
+      that allows s3:PutObject on shop-assets-123456789012/images/* only when
+      aws:SourceIp is in 203.0.113.0/24. Before testing, predict the decision
+      for an upload from Ravi's home IP 49.37.10.8 and write it into
+      /lab/answers/upload-from-home.txt. Then test both IPs with
+      policy-eval --context aws:SourceIp=...
+    hint: >-
+      "Condition": {"IpAddress": {"aws:SourceIp": "203.0.113.0/24"}}. When the
+      condition is false the Allow line simply does not apply. Is there a Deny?
+    check: |
+      ans() { tr -d '[:space:]_-' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(ans upload-from-home)" = implicitdeny || exit 1
+      f=/lab/policies/office-upload.json
+      O=arn:aws:s3:::shop-assets-123456789012/images/new.png
+      pe() { policy-eval --quiet --policy "$f" "$@" 2>/dev/null; }
+      test "$(pe --action s3:PutObject --resource $O --context aws:SourceIp=203.0.113.25)" = ALLOW || exit 1
+      test "$(pe --action s3:PutObject --resource $O --context aws:SourceIp=203.0.113.250)" = ALLOW || exit 1
+      test "$(pe --action s3:PutObject --resource $O --context aws:SourceIp=49.37.10.8)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:PutObject --resource $O)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:PutObject --resource arn:aws:s3:::shop-assets-123456789012/invoices/x.pdf \
+        --context aws:SourceIp=203.0.113.25)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:DeleteObject --resource $O --context aws:SourceIp=203.0.113.25)" = IMPLICIT_DENY
+    solution: |
+      echo IMPLICIT_DENY > /lab/answers/upload-from-home.txt
+      cat > /lab/policies/office-upload.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "OfficeOnly",
+            "Effect": "Allow",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::shop-assets-123456789012/images/*",
+            "Condition": {"IpAddress": {"aws:SourceIp": "203.0.113.0/24"}}
+          }
+        ]
+      }
+      EOF
+      policy-eval --policy /lab/policies/office-upload.json --action s3:PutObject \
+        --resource arn:aws:s3:::shop-assets-123456789012/images/new.png --context aws:SourceIp=49.37.10.8
+  - prompt: >-
+      Give every user a private home folder with ONE policy. Write
+      /lab/policies/home-folders.json with statement "OwnHomeFolder" that allows
+      s3:GetObject and s3:PutObject on
+      arn:aws:s3:::shop-assets-123456789012/home/${aws:username}/* (write the
+      ${aws:username} text literally). Prove with policy-eval
+      --principal arn:aws:iam::123456789012:user/ravi that Ravi can write
+      home/ravi/notes.txt but cannot read home/anu/notes.txt.
+    hint: >-
+      Use a quoted heredoc (<<'EOF') so the shell does not try to expand
+      ${aws:username}. policy-eval fills the variable from the --principal user name.
+    check: |
+      f=/lab/policies/home-folders.json
+      grep -qF 'home/${aws:username}/*' "$f" || exit 1
+      B=arn:aws:s3:::shop-assets-123456789012
+      pe() { policy-eval --quiet --policy "$f" --principal "arn:aws:iam::123456789012:user/$1" --action "$2" --resource "$3" 2>/dev/null; }
+      test "$(pe ravi s3:PutObject $B/home/ravi/notes.txt)" = ALLOW || exit 1
+      test "$(pe ravi s3:GetObject $B/home/ravi/notes.txt)" = ALLOW || exit 1
+      test "$(pe ravi s3:GetObject $B/home/anu/notes.txt)" = IMPLICIT_DENY || exit 1
+      test "$(pe anu s3:GetObject $B/home/anu/notes.txt)" = ALLOW || exit 1
+      test "$(pe ravi s3:DeleteObject $B/home/ravi/notes.txt)" = IMPLICIT_DENY || exit 1
+      test "$(pe ravi s3:GetObject $B/images/logo.png)" = IMPLICIT_DENY
+    solution: |
+      cat > /lab/policies/home-folders.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "OwnHomeFolder",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject"],
+            "Resource": "arn:aws:s3:::shop-assets-123456789012/home/${aws:username}/*"
+          }
+        ]
+      }
+      EOF
+      policy-eval --policy /lab/policies/home-folders.json --principal arn:aws:iam::123456789012:user/ravi \
+        --action s3:GetObject --resource arn:aws:s3:::shop-assets-123456789012/home/anu/notes.txt
+  - prompt: >-
+      Make it real. Create a customer managed policy named shop-images-read in
+      the fake AWS from /lab/policies/ravi-images.json and attach it to user
+      ravi. Then prove it on the live user with policy-eval --user ravi:
+      reading images/logo.png is ALLOW, deleting it is IMPLICIT_DENY.
+    hint: >-
+      aws iam create-policy --policy-name shop-images-read --policy-document file:///lab/policies/ravi-images.json
+      then aws iam attach-user-policy --user-name ravi --policy-arn arn:aws:iam::123456789012:policy/shop-images-read
+    check: |
+      aws iam list-attached-user-policies --user-name ravi --query 'AttachedPolicies[].PolicyName' \
+        --output text 2>/dev/null | tr '\t' '\n' | grep -qx shop-images-read || exit 1
+      B=arn:aws:s3:::shop-assets-123456789012
+      pe() { policy-eval --quiet --user ravi "$@" 2>/dev/null; }
+      test "$(pe --action s3:GetObject --resource $B/images/logo.png)" = ALLOW || exit 1
+      test "$(pe --action s3:DeleteObject --resource $B/images/logo.png)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:GetObject --resource $B/invoices/inv-001.pdf)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:ListBucket --resource $B --context s3:prefix=images/)" = ALLOW
+    solution: |
+      aws iam create-policy --policy-name shop-images-read \
+        --policy-document file:///lab/policies/ravi-images.json \
+        --description "Ravi reads shop images only"
+      aws iam attach-user-policy --user-name ravi \
+        --policy-arn arn:aws:iam::123456789012:policy/shop-images-read
+      policy-eval --user ravi --action s3:GetObject \
+        --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png
+  - prompt: >-
+      Anu has NO identity policies. Let her read images through the bucket
+      instead: put a bucket policy on shop-assets-123456789012 with statement
+      "AnuReadsImages" that allows principal
+      arn:aws:iam::123456789012:user/anu to s3:GetObject on images/*. Save the
+      JSON as /lab/policies/bucket-policy.json first. Before checking, predict
+      what policy-eval --user anu --bucket shop-assets-123456789012 says for
+      GetObject images/logo.png and write it into /lab/answers/anu-read.txt.
+    hint: >-
+      A resource policy needs "Principal": {"AWS": "arn:aws:iam::123456789012:user/anu"}.
+      aws s3api put-bucket-policy --bucket shop-assets-123456789012 --policy file:///lab/policies/bucket-policy.json
+      In one account, either the identity policy or the resource policy allowing is enough.
+    check: |
+      ans() { tr -d '[:space:]_-' < "/lab/answers/$1.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]'; }
+      test "$(ans anu-read)" = allow || exit 1
+      B=arn:aws:s3:::shop-assets-123456789012
+      pe() { policy-eval --quiet --user anu --bucket shop-assets-123456789012 "$@" 2>/dev/null; }
+      test "$(pe --action s3:GetObject --resource $B/images/logo.png)" = ALLOW || exit 1
+      test "$(pe --action s3:PutObject --resource $B/images/logo.png)" = IMPLICIT_DENY || exit 1
+      test "$(pe --action s3:GetObject --resource $B/invoices/inv-001.pdf)" = IMPLICIT_DENY || exit 1
+      test "$(policy-eval --quiet --user ravi --bucket shop-assets-123456789012 --action s3:GetObject \
+        --resource $B/invoices/inv-001.pdf 2>/dev/null)" = IMPLICIT_DENY
+    solution: |
+      cat > /lab/policies/bucket-policy.json <<'EOF'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AnuReadsImages",
+            "Effect": "Allow",
+            "Principal": {"AWS": "arn:aws:iam::123456789012:user/anu"},
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::shop-assets-123456789012/images/*"
+          }
+        ]
+      }
+      EOF
+      echo ALLOW > /lab/answers/anu-read.txt
+      aws s3api put-bucket-policy --bucket shop-assets-123456789012 \
+        --policy file:///lab/policies/bucket-policy.json
+      policy-eval --user anu --bucket shop-assets-123456789012 --action s3:GetObject \
+        --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png

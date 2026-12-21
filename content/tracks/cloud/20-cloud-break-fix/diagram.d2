@@ -1,0 +1,41 @@
+direction: right
+
+customer: "customer's browser\nhttps://shop.ravishop.in" {shape: person}
+
+dns: "1. DNS\nshop.ravishop.in A -> EIP\n(OK)" {style.fill: "#d8f3dc"}
+
+aws: "AWS account 123456789012, ap-south-1" {
+  igw: "shop-igw\n(attached to shop-vpc)" {style.fill: "#d8f3dc"}
+  vpc: "shop-vpc 10.0.0.0/16" {
+    rt: "4. shop-public-rt\nFAULT 1: no 0.0.0.0/0 -> igw" {style.fill: "#ffe3e3"}
+    subnet: "subnet shop-public-1a 10.0.1.0/24" {
+      nacl: "5. shop-public-nacl (stateless)\nFAULT 2: out rule 90 DENY 1024-65535\n(before allow 110)" {style.fill: "#ffe3e3"}
+      web: "web-1 (2. running, 3. EIP)" {
+        sg: "6. shop-web-sg (stateful)\nFAULT 3: 443 only from 10.0.0.0/16\n(keep 22 office-only)" {style.fill: "#ffe3e3"}
+        os: "7. OS + app on 443\n(cannot test in the fake AWS)" {style.fill: "#e7f5ff"}
+        sg -> os
+      }
+      nacl -> web.sg
+    }
+    rt -> subnet.nacl
+  }
+  igw -> vpc.rt: "route?"
+  iam: "IAM" {
+    prof: "1. caller: shop-app-profile\n-> role shop-app-role" {style.fill: "#d8f3dc"}
+    pol: "2. identity policy shop-app-s3\nFAULT 4: GetObject on bucket ARN\n(needs .../*)" {style.fill: "#ffe3e3"}
+    prof -> pol
+  }
+  s3: "S3 shop-assets-123456789012" {
+    bp: "3. bucket policy\nkeep DenyInsecureTransport\nFAULT 5: QuarantineAppRole Deny" {style.fill: "#ffe3e3"}
+    bpa: "6. Block Public Access: all on\n(keep it)" {style.fill: "#d8f3dc"}
+    obj: "images/logo.png"
+    bp -> obj
+  }
+  vpc.subnet.web.os -> iam.prof: "app runs as"
+  iam.pol -> s3.bp: "s3:GetObject"
+}
+
+customer -> dns: "look up"
+dns -> aws.igw: "443 to the EIP"
+
+method: "walk in order, one fix at a time:\nnetwork: DNS > state > EIP > route+IGW\n> NACL in AND out > SG > OS\naccess: caller > identity policy > bucket policy\n> boundary/SCP > KMS > BPA > exact ARN\nre-check after every fix" {shape: page}

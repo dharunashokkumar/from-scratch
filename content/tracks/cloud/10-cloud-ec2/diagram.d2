@@ -1,0 +1,37 @@
+direction: right
+
+recipe: "run-instances = the order form" {
+  style.fill: "#f8f9fa"
+  ami: "AMI\nami-0717b6e82876e98bf\n(Amazon Linux 2023 disk image)" {style.fill: "#e7f5ff"}
+  type: "instance type t3.micro\n2 vCPU, 1 GiB, burstable" {style.fill: "#e7f5ff"}
+  key: "key pair shop-key\n(public half goes in)" {style.fill: "#e7f5ff"}
+  ud: "user data\n/lab/user-data.sh\n(cloud-init, first boot)" {style.fill: "#e7f5ff"}
+  net: "subnet shop-app-a\n+ security group app-sg" {style.fill: "#e7f5ff"}
+}
+
+host: "physical host in ap-south-1a" {
+  style.fill: "#fff9db"
+  vm: "instance web-1\nprivate IP 10.0.11.5\ntags Name=web-1 app=shop env=dev" {style.fill: "#d8f3dc"}
+  imds: "metadata service\n169.254.169.254\nIMDSv2: token required" {style.fill: "#f3f0ff"}
+  store: "instance store (local NVMe)\nonly on some types\nLOST on stop" {style.fill: "#ffe3e3"}
+  vm -> imds: "PUT token, then GET"
+  vm -> store
+}
+
+ebs: "EBS root volume 8 GiB\n(network disk, survives stop)\nDeleteOnTermination=true" {style.fill: "#d8f3dc"}
+
+life: "lifecycle" {
+  style.fill: "#f8f9fa"
+  pending -> running: "booted\n(billing starts)"
+  running -> stopping: "stop"
+  stopping -> stopped: "compute billing stops\nEBS still billed"
+  stopped -> pending: "start\n(new host, same EBS,\nsame private IP)"
+  running -> shutting-down: "terminate"
+  stopped -> shutting-down: "terminate"
+  shutting-down -> terminated: "root EBS deleted\n(gone for good)"
+  terminated.style.fill: "#ffe3e3"
+}
+
+recipe -> host.vm: "launch"
+host.vm -> ebs: "boots from"
+host.vm -> life.running: "state now" {style.stroke-dash: 4}

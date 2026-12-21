@@ -1,0 +1,26 @@
+direction: right
+
+root: "root user (account owner email)\ncan do EVERYTHING, IAM cannot limit it\nMFA on, NO access keys, keep in the locker" {style.fill: "#ffe3e3"}
+
+account: "AWS account 123456789012 (IAM is global)" {
+  group: "group: developers" {
+    ravi: "user ravi\ntags team=shop\naccess key AKIA... (max 2)\nMFA ravi-phone" {style.fill: "#d8f3dc"}
+    anu: "user anu\ntags team=shop, role=backend" {style.fill: "#d8f3dc"}
+  }
+  pol: "customer managed policy\ndevelopers-read-only\nAllow ec2:Describe*, s3:Get*, s3:List* ..." {shape: page; style.fill: "#fff3bf"}
+  awsm: "AWS managed policy\nReadOnlyAccess\n(missing in the lab's fake AWS)" {shape: page; style.fill: "#e9ecef"}
+  inline: "inline policy\nglued to ONE identity" {shape: page; style.fill: "#e9ecef"}
+  pol -> group: "attached to the GROUP"
+}
+
+req: "request: who + action + resource" {
+  r1: "ravi -> ec2:DescribeInstances on *\n= ALLOW (via group)" {style.fill: "#d8f3dc"}
+  r2: "ravi -> s3:PutObject on shop-assets/index.html\n= IMPLICIT_DENY (nothing allows it)" {style.fill: "#ffe3e3"}
+}
+
+rot: "key rotation\n1 create key2\n2 switch laptop to key2\n3 key1 Inactive\n4 watch last-used\n5 delete key1" {shape: page}
+
+root -> account: "owns, use rarely" {style.stroke-dash: 4}
+account.group.ravi -> req.r1
+account.group.ravi -> req.r2
+account.group.ravi -> rot: "every ~90 days"

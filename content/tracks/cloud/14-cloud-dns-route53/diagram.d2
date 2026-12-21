@@ -1,0 +1,26 @@
+direction: right
+
+user: "Anu's phone\n\"shop.example.in?\"" {shape: person}
+resolver: "resolver (ISP / Wi-Fi / VPC .2)\ncache: name -> answer, TTL countdown" {style.fill: "#e7f5ff"}
+root: "root servers\n\"ask the .in servers\"" {shape: cylinder}
+tld: ".in TLD servers\n\"example.in NS = ns-2048.awsdns-64.com ...\"" {shape: cylinder}
+registrar: "registrar\n(Cloudflare / GoDaddy / Route 53 Domains)\nsets the NS records" {shape: page; style.fill: "#f1f3f5"}
+
+r53: "Route 53: public hosted zone shop.example.in" {
+  style.fill: "#fff3bf"
+  apex: "shop.example.in A ALIAS -> shop-alb\n(works at the apex, no TTL to set)"
+  www: "www A 203.0.113.10 TTL 300 -> 60"
+  api: "api CNAME www.shop.example.in"
+  app: "app A weighted\nblue 90 -> 203.0.113.10\ngreen 10 -> 203.0.113.20"
+  hc: "health check HTTPS /health\n(for failover records)" {shape: hexagon}
+}
+
+alb: "ALB shop-alb\nshop-alb-1.ap-south-1.elb.amazonaws.com\n(its IPs change over time)" {style.fill: "#d8f3dc"}
+
+user -> resolver: "1 question"
+resolver -> root: "2 (cache miss)"
+resolver -> tld: "3"
+resolver -> r53: "4 authoritative answer + TTL"
+resolver -> user: "5 answer (cached until TTL ends)"
+registrar -> tld: "delegation: NS for example.in" {style.stroke-dash: 4}
+r53.apex -> alb: "Route 53 looks up\nthe ALB's current IPs"

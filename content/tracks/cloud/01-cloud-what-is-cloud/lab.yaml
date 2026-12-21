@@ -1,0 +1,97 @@
+id: cloud-what-is-cloud-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/site
+  cat > /lab/site/index.html <<'EOF'
+  <html><body><h1>Ravi's shop is open</h1></body></html>
+  EOF
+  cat > /lab/README.txt <<'EOF'
+  This lab talks to a FAKE AWS that runs inside this container (http://localhost:4566).
+  Account 123456789012, region ap-south-1 (Mumbai). Nothing here touches a real
+  account and nothing costs money. Plain "aws ..." commands already point at it.
+  EOF
+steps:
+  - prompt: >-
+      First question in any new cloud terminal: "who am I and in which account?"
+      Run aws sts get-caller-identity and look at the JSON. Then save ONLY the
+      12-digit account number (no quotes, no JSON) into /lab/account-id.txt.
+    hint: "aws sts get-caller-identity --query Account --output text > /lab/account-id.txt"
+    check: |
+      test -f /lab/account-id.txt || exit 1
+      test "$(tr -d '[:space:]' < /lab/account-id.txt)" = "$(aws sts get-caller-identity --query Account --output text)"
+    solution: |
+      aws sts get-caller-identity
+      aws sts get-caller-identity --query Account --output text > /lab/account-id.txt
+  - prompt: >-
+      List every region this AWS knows about. Use describe-regions with
+      --query "Regions[].RegionName" and --output text, and save the result
+      (all region names) into /lab/regions.txt.
+    hint: "aws ec2 describe-regions --query \"Regions[].RegionName\" --output text > /lab/regions.txt"
+    check: |
+      test -f /lab/regions.txt || exit 1
+      grep -qw ap-south-1 /lab/regions.txt || exit 1
+      grep -qw us-east-1 /lab/regions.txt || exit 1
+      test "$(wc -w < /lab/regions.txt)" -eq "$(aws ec2 describe-regions --query 'length(Regions)' --output text)"
+    solution: |
+      aws ec2 describe-regions --query "Regions[].RegionName" --output text > /lab/regions.txt
+  - prompt: >-
+      How many regions have a name that starts with "ap-" (Asia Pacific)? Let
+      AWS count for you with a JMESPath filter in --query (starts_with and
+      length), and write just the number into /lab/answers/ap-regions.txt.
+    hint: "aws ec2 describe-regions --query \"length(Regions[?starts_with(RegionName, 'ap-')])\" --output text > /lab/answers/ap-regions.txt"
+    check: |
+      test -f /lab/answers/ap-regions.txt || exit 1
+      want=$(aws ec2 describe-regions --query "length(Regions[?starts_with(RegionName, 'ap-')])" --output text)
+      test "$(tr -d '[:space:]' < /lab/answers/ap-regions.txt)" = "$want"
+    solution: |
+      aws ec2 describe-regions --query "Regions[?starts_with(RegionName, 'ap-')].RegionName" --output table
+      aws ec2 describe-regions --query "length(Regions[?starts_with(RegionName, 'ap-')])" --output text > /lab/answers/ap-regions.txt
+  - prompt: >-
+      Rent your first piece of cloud storage: create an S3 bucket named exactly
+      shop-assets-123456789012 in ap-south-1.
+    hint: "aws s3 mb s3://shop-assets-123456789012   (bucket names are global, so we add the account number)"
+    check: |
+      aws s3api head-bucket --bucket shop-assets-123456789012 >/dev/null 2>&1 || exit 1
+      test "$(aws s3api get-bucket-location --bucket shop-assets-123456789012 --query LocationConstraint --output text)" = ap-south-1
+    solution: |
+      aws s3 mb s3://shop-assets-123456789012
+  - prompt: >-
+      Upload Ravi's home page /lab/site/index.html into the bucket under the
+      key site/index.html (so its address is
+      s3://shop-assets-123456789012/site/index.html). Then list the bucket with
+      aws s3 ls ... --recursive to see it.
+    hint: "aws s3 cp /lab/site/index.html s3://shop-assets-123456789012/site/index.html, then aws s3 ls s3://shop-assets-123456789012 --recursive"
+    check: |
+      aws s3api head-object --bucket shop-assets-123456789012 --key site/index.html >/dev/null 2>&1 || exit 1
+      aws s3 cp s3://shop-assets-123456789012/site/index.html - 2>/dev/null | grep -q "Ravi's shop is open"
+    solution: |
+      aws s3 cp /lab/site/index.html s3://shop-assets-123456789012/site/index.html
+      aws s3 ls s3://shop-assets-123456789012 --recursive
+  - prompt: >-
+      Ask the S3 API (aws s3api list-objects-v2) for the size in bytes of
+      site/index.html. Use --query to pick only that number and --output text.
+      Write the number into /lab/answers/index-size.txt.
+    hint: "aws s3api list-objects-v2 --bucket shop-assets-123456789012 --query \"Contents[?Key=='site/index.html'].Size\" --output text > /lab/answers/index-size.txt"
+    check: |
+      test -f /lab/answers/index-size.txt || exit 1
+      want=$(aws s3api head-object --bucket shop-assets-123456789012 --key site/index.html --query ContentLength --output text)
+      test "$(tr -d '[:space:]' < /lab/answers/index-size.txt)" = "$want"
+    solution: |
+      aws s3api list-objects-v2 --bucket shop-assets-123456789012 --output json
+      aws s3api list-objects-v2 --bucket shop-assets-123456789012 --query "Contents[?Key=='site/index.html'].Size" --output text > /lab/answers/index-size.txt
+  - prompt: >-
+      Reasoning. Ravi now rents three things. (1) An EC2 virtual machine where
+      he installs Ubuntu updates and Postgres himself. (2) Amazon RDS, where AWS
+      patches the operating system and the Postgres engine and Ravi only creates
+      tables. (3) Gmail for the shop's email, where he only uses the app. Write
+      the model of each, iaas, paas or saas, into /lab/answers/ec2.txt,
+      /lab/answers/rds.txt and /lab/answers/gmail.txt (one word each).
+    hint: "Who manages the operating system? You: IaaS. The provider, you still manage your data and code: PaaS. You only use the finished app: SaaS."
+    check: |
+      a() { tr -d '[:space:]' < "/lab/answers/$1.txt" 2>/dev/null | tr 'A-Z' 'a-z'; }
+      test "$(a ec2)" = iaas && test "$(a rds)" = paas && test "$(a gmail)" = saas
+    solution: |
+      echo iaas > /lab/answers/ec2.txt
+      echo paas > /lab/answers/rds.txt
+      echo saas > /lab/answers/gmail.txt

@@ -1,0 +1,36 @@
+direction: right
+
+region: "Region ap-south-1 (Mumbai)" {
+  style.fill: "#f8f9fa"
+
+  az_a: "AZ ap-south-1a" {
+    style.fill: "#fff9db"
+    db: "EC2 db-1\n(Postgres)" {style.fill: "#d8f3dc"}
+    vol: "EBS shop-data\ngp3 20 GiB, 3000 IOPS\nBLOCK storage: a raw disk\nlives in ONE AZ" {style.fill: "#e7f5ff"}
+    db -> vol: "attached as /dev/sdf\n(one server at a time)"
+  }
+
+  az_b: "AZ ap-south-1b" {
+    style.fill: "#fff9db"
+    vol2: "new volume shop-data-1b\n(made from the snapshot)" {style.fill: "#e7f5ff"}
+  }
+
+  snap: "snapshot shop-data-snap-1\nstored in S3 behind the scenes\nregional, incremental" {style.fill: "#f3f0ff"}
+
+  s3: "S3 bucket shop-assets-123456789012\nOBJECT storage: key -> bytes + metadata\nregional, 11 nines durability" {
+    style.fill: "#d8f3dc"
+    k1: "config/prices.txt\nv2 (latest) + v1 (versioning)"
+    k2: "logs/app-2026-12-21.log\nlifecycle: IA at 30 d, delete at 365 d"
+    pab: "Block Public Access: all 4 ON" {style.fill: "#ffe3e3"}
+  }
+
+  efs: "EFS (FILE storage)\nNFS share, many servers\nacross AZs mount it" {style.fill: "#e7f5ff"}
+}
+
+supplier: "supplier's laptop" {shape: person}
+
+region.az_a.vol -> region.snap: "create-snapshot"
+region.snap -> region.az_b.vol2: "create-volume --snapshot-id\n(the only way across AZs)"
+region.az_a.db -> region.s3: "PUT / GET over HTTPS\n(API calls, not a mount)"
+region.az_a.db -> region.efs: "mount -t nfs4" {style.stroke-dash: 4}
+supplier -> region.s3.k1: "presigned URL\nX-Amz-Expires=900 (15 min)"

@@ -1,0 +1,153 @@
+id: cloud-vpc-subnets-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers
+  cat > /lab/README-lab.txt <<'EOF'
+  Region ap-south-1 (Mumbai), AZs ap-south-1a / 1b / 1c. Default VPC 172.31.0.0/16 already exists.
+  Find things by their Name tag, for example:
+    aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc
+    aws ec2 describe-subnets --filters Name=tag:Name,Values=public-a
+  Tag while creating:  --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=public-a}]'
+  Answers go in /lab/answers/<name>.txt (one short line).
+  EOF
+steps:
+  - prompt: >-
+      Create Ravi's VPC: CIDR 10.0.0.0/16, tagged Name=shop-vpc. Save its id in
+      a shell variable as you go, for example
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+    hint: >-
+      aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications
+      'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]'
+    check: |
+      test "$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'length(Vpcs)' --output text 2>/dev/null)" = 1 || exit 1
+      test "$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].CidrBlock' --output text)" = 10.0.0.0/16
+    solution: |
+      aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+        --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]'
+  - prompt: >-
+      Create the two public subnets in shop-vpc, one per Availability Zone:
+      public-a = 10.0.1.0/24 in ap-south-1a, public-b = 10.0.2.0/24 in
+      ap-south-1b. Tag each with its Name.
+    hint: >-
+      aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.1.0/24
+      --availability-zone ap-south-1a --tag-specifications
+      'ResourceType=subnet,Tags=[{Key=Name,Value=public-a}]' (then the same for public-b)
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      sub() { aws ec2 describe-subnets --filters Name=tag:Name,Values=$1 Name=vpc-id,Values=$VPC \
+        --query 'Subnets[0].[CidrBlock,AvailabilityZone]' --output text 2>/dev/null; }
+      test "$(sub public-a)" = "$(printf '10.0.1.0/24\tap-south-1a')" || exit 1
+      test "$(sub public-b)" = "$(printf '10.0.2.0/24\tap-south-1b')"
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.1.0/24 --availability-zone ap-south-1a \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=public-a}]'
+      aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.2.0/24 --availability-zone ap-south-1b \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=public-b}]'
+  - prompt: >-
+      Create the two private subnets (for the Postgres database later):
+      private-a = 10.0.11.0/24 in ap-south-1a, private-b = 10.0.12.0/24 in
+      ap-south-1b, tagged by Name. Then list all four subnets of shop-vpc with
+      their CIDR, AZ and AvailableIpAddressCount.
+    hint: >-
+      Same create-subnet command as before. To list: aws ec2 describe-subnets
+      --filters Name=vpc-id,Values=$VPC --query
+      'Subnets[].[Tags[?Key==`Name`]|[0].Value,CidrBlock,AvailabilityZone,AvailableIpAddressCount]' --output table
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      sub() { aws ec2 describe-subnets --filters Name=tag:Name,Values=$1 Name=vpc-id,Values=$VPC \
+        --query 'Subnets[0].[CidrBlock,AvailabilityZone]' --output text 2>/dev/null; }
+      test "$(sub private-a)" = "$(printf '10.0.11.0/24\tap-south-1a')" || exit 1
+      test "$(sub private-b)" = "$(printf '10.0.12.0/24\tap-south-1b')"
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.11.0/24 --availability-zone ap-south-1a \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=private-a}]'
+      aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.12.0/24 --availability-zone ap-south-1b \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=private-b}]'
+      aws ec2 describe-subnets --filters Name=vpc-id,Values=$VPC \
+        --query 'Subnets[].[Tags[?Key==`Name`]|[0].Value,CidrBlock,AvailabilityZone,AvailableIpAddressCount]' \
+        --output table
+  - prompt: >-
+      A /24 has 256 addresses. How many can you give to servers in an AWS /24
+      subnet? Work it out (AWS reserves some in every subnet), write just the
+      number into /lab/answers/usable-ips.txt, then compare with the
+      AvailableIpAddressCount the fake AWS shows for private-a.
+    hint: >-
+      AWS keeps 5 addresses per subnet: the network address (.0), the VPC
+      router (.1), DNS (.2), one reserved for the future (.3) and the last one
+      (.255).
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/usable-ips.txt 2>/dev/null)" = 251
+    solution: |
+      echo 251 > /lab/answers/usable-ips.txt
+      aws ec2 describe-subnets --filters Name=tag:Name,Values=private-a \
+        --query 'Subnets[0].AvailableIpAddressCount' --output text
+  - prompt: >-
+      Anu suggests one more subnet, 10.0.1.128/25, for a small admin tier. Can
+      it be added to shop-vpc next to your four subnets? Write yes or no into
+      /lab/answers/overlap.txt. Then try the create-subnet command and read the
+      error (or success) yourself. Leave shop-vpc with only your four subnets.
+    hint: >-
+      10.0.1.128/25 covers 10.0.1.128 - 10.0.1.255. Which existing subnet
+      already covers 10.0.1.0 - 10.0.1.255? Subnets in one VPC may never overlap.
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/overlap.txt 2>/dev/null | tr '[:upper:]' '[:lower:]')" = no || exit 1
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      test "$(aws ec2 describe-subnets --filters Name=vpc-id,Values=$VPC Name=cidr-block,Values=10.0.1.128/25 \
+        --query 'length(Subnets)' --output text)" = 0
+    solution: |
+      echo no > /lab/answers/overlap.txt
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.1.128/25 --availability-zone ap-south-1a || true
+  - prompt: >-
+      Servers in the public subnets should get a public IPv4 address
+      automatically when they launch. Turn on "auto-assign public IP"
+      (MapPublicIpOnLaunch) for public-a and public-b only. The private
+      subnets must stay off.
+    hint: >-
+      aws ec2 modify-subnet-attribute --subnet-id <id of public-a>
+      --map-public-ip-on-launch (look the id up by its Name tag first)
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text 2>/dev/null)
+      m() { aws ec2 describe-subnets --filters Name=tag:Name,Values=$1 Name=vpc-id,Values=$VPC \
+        --query 'Subnets[0].MapPublicIpOnLaunch' --output text 2>/dev/null; }
+      test "$(m public-a)" = True || exit 1
+      test "$(m public-b)" = True || exit 1
+      test "$(m private-a)" = False || exit 1
+      test "$(m private-b)" = False
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      for n in public-a public-b; do
+        id=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=$n Name=vpc-id,Values=$VPC \
+          --query 'Subnets[0].SubnetId' --output text)
+        aws ec2 modify-subnet-attribute --subnet-id $id --map-public-ip-on-launch
+      done
+      aws ec2 describe-subnets --filters Name=vpc-id,Values=$VPC \
+        --query 'Subnets[].[Tags[?Key==`Name`]|[0].Value,MapPublicIpOnLaunch]' --output text
+  - prompt: >-
+      Anu's notes API will get its own VPC, and later the two VPCs will be
+      connected (peering), so their ranges must not overlap with shop-vpc
+      (10.0.0.0/16) or the default VPC (172.31.0.0/16). Pick a /16 inside
+      10.0.0.0/8 that does not overlap either, write it into
+      /lab/answers/notes-cidr.txt (for example 10.1.0.0/16), and create a VPC
+      with exactly that CIDR tagged Name=notes-vpc.
+    hint: >-
+      10.1.0.0/16, 10.20.0.0/16 ... any 10.X.0.0/16 with X not 0 works.
+      aws ec2 create-vpc --cidr-block 10.1.0.0/16 --tag-specifications
+      'ResourceType=vpc,Tags=[{Key=Name,Value=notes-vpc}]'
+    check: |
+      c=$(tr -d '[:space:]' < /lab/answers/notes-cidr.txt 2>/dev/null)
+      test -n "$c" || exit 1
+      test "$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=notes-vpc --query 'Vpcs[0].CidrBlock' --output text 2>/dev/null)" = "$c" || exit 1
+      python3 -c '
+      import ipaddress, sys
+      n = ipaddress.ip_network(sys.argv[1])
+      ok = n.prefixlen == 16 and n.subnet_of(ipaddress.ip_network("10.0.0.0/8"))
+      ok = ok and not n.overlaps(ipaddress.ip_network("10.0.0.0/16")) and not n.overlaps(ipaddress.ip_network("172.31.0.0/16"))
+      sys.exit(0 if ok else 1)' "$c"
+    solution: |
+      echo 10.1.0.0/16 > /lab/answers/notes-cidr.txt
+      aws ec2 create-vpc --cidr-block 10.1.0.0/16 \
+        --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=notes-vpc}]'

@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: "db-sg allows inbound tcp 5432 from app-sg and has NO outbound rules at all. The app connects to Postgres. What happens to Postgres's reply?"
+    options:
+      - "It is dropped, because db-sg has no outbound rule"
+      - "It goes out, because security groups are stateful and the reply belongs to an allowed connection"
+      - "It goes out only if the NACL allows port 5432 outbound"
+      - "It is converted to UDP and sent anyway"
+    answer: 1
+    explain: "Security groups track connections. A reply to a connection that was allowed in is allowed out automatically, whatever the outbound rules say."
+  - type: mcq
+    q: "Which firewall can say 'block traffic from 203.0.113.7 but allow everyone else'?"
+    options:
+      - "A security group, with a deny rule"
+      - "A security group, by leaving 203.0.113.7 out of the rule"
+      - "Neither, AWS has no way to block one IP"
+      - "A network ACL, with a low-numbered deny rule before the allow"
+    answer: 3
+    explain: "Security groups only have allow rules, so they cannot express 'everyone except one'. A NACL has deny rules and reads them in number order, so 'deny 203.0.113.7/32' at rule 50 before 'allow 0.0.0.0/0' at rule 100 does it."
+  - type: mcq
+    q: "db-nacl inbound has: rule 100 allow tcp 5432 from 10.0.11.0/24, rule 150 deny all from 10.0.11.66/32. Can 10.0.11.66 reach port 5432 through this NACL?"
+    options:
+      - "Yes, rule 100 matches first and the NACL stops reading"
+      - "No, deny rules always win over allow rules"
+      - "No, the most specific CIDR (/32) wins"
+      - "Only if its security group also allows it outbound"
+    answer: 0
+    explain: "NACLs read rules from the lowest number up and apply the first match. 10.0.11.66 is inside 10.0.11.0/24, so rule 100 allows it and rule 150 is never read. Put the deny at a LOWER number (for example 50)."
+  - type: mcq
+    q: "The NACL on the database subnet allows inbound tcp 5432 from the app subnet and allows outbound tcp 5432 to the app subnet. Connections from the app time out. Why?"
+    options:
+      - "Postgres needs UDP too"
+      - "The reply goes to the app's ephemeral port (for example 49152), not to 5432, and the stateless NACL blocks it on the way out"
+      - "NACLs need a reboot after changes"
+      - "The security group must also allow outbound 5432"
+    answer: 1
+    explain: "Replies go from server port 5432 to the client's random high port. A NACL is stateless, so its outbound list must allow 1024-65535 to the app subnet."
+  - type: mcq
+    q: "You create a brand-new security group and a brand-new custom NACL and add no rules. What do they allow?"
+    options:
+      - "SG: everything in and out. NACL: everything in and out."
+      - "SG: nothing in, nothing out. NACL: everything in, nothing out."
+      - "SG: nothing in, everything out. NACL: nothing in, nothing out."
+      - "SG: everything in, nothing out. NACL: nothing in, everything out."
+    answer: 2
+    explain: "A new SG has no inbound rules and one 'all traffic out' rule. A new custom NACL has only the implicit '*' deny rules in both directions. (The VPC's DEFAULT NACL is the one that allows everything.)"
+  - type: mcq
+    q: "Why use 'source = app-sg' in db-sg instead of 'source = 10.0.11.0/24'?"
+    options:
+      - "Group references are faster for the network"
+      - "CIDR sources are not allowed for port 5432"
+      - "Because NACLs cannot see security groups"
+      - "Only cards wearing app-sg get in, even as app servers come and go, and other machines in that subnet do not"
+    answer: 3
+    explain: "A group reference matches the private IPs of whatever network cards currently wear that group. Auto-scaled servers get in automatically, and a random box in the same subnet without the badge does not."
+  - type: mcq
+    q: "Two app servers sit in the SAME subnet. Which firewalls check a packet from one to the other?"
+    options:
+      - "Both servers' security groups only; the NACL checks only traffic that crosses the subnet edge"
+      - "Only the subnet's NACL"
+      - "The NACL twice and the security groups once"
+      - "Nothing, traffic inside a subnet is never filtered"
+    answer: 0
+    explain: "NACLs sit at the subnet boundary. Security groups sit on every network card, so they also filter neighbours in the same subnet."
+  - type: short
+    q: "What port range should a NACL allow for return traffic so every client OS and NAT device is covered? (write it like 100-200)"
+    answer: "1024-65535"
+    explain: "Linux uses 32768-60999, Windows 49152-65535, NAT gateways and load balancers 1024-65535. AWS recommends allowing 1024-65535."
+  - type: order
+    q: "A packet goes from the app server (app subnet) to Postgres (db subnet). Put the checkpoints in the order the packet meets them."
+    options:
+      - "app subnet NACL, outbound"
+      - "db-sg, inbound"
+      - "app-sg, outbound"
+      - "db subnet NACL, inbound"
+    answer: [2, 0, 3, 1]
+    explain: "The sender's security group first (on its card), then the sender's subnet edge, then the receiver's subnet edge, then the receiver's card."

@@ -1,0 +1,44 @@
+direction: right
+
+customer: "CUSTOMER: security IN the cloud" {
+  style.fill: "#fff3bf"
+  data: "your data + encryption choices"
+  iam: "who can access it (IAM users, roles, policies, keys)"
+  net: "network rules (security groups, public buckets)"
+  code: "your code + libraries"
+  os: "guest OS patches (EC2 only)"
+}
+
+aws: "AWS: security OF the cloud" {
+  style.fill: "#e7f5ff"
+  managed: "managed layers: OS + engine of RDS,\nservers + runtime of Lambda"
+  hv: "hypervisor / virtualisation"
+  hw: "servers, disks, network hardware"
+  dc: "data centres: power, cooling, guards"
+}
+
+line: "the line moves with the service:\nEC2 (IaaS) -> RDS (PaaS) -> Lambda (serverless)\nthe more managed, the more AWS does" {shape: page}
+
+breaches: "customer mistakes behind real breaches" {
+  style.fill: "#ffe3e3"
+  b1: "public bucket (AllUsers READ)"
+  b2: "access key leaked on GitHub"
+  b3: "SSH 22 open to 0.0.0.0/0"
+  b4: "admin policy for a one-job user"
+}
+
+fixes: "fixes in the lab" {
+  style.fill: "#d8f3dc"
+  f1: "ACL private + Block Public Access x4"
+  f2: "deactivate -> delete key, then use roles"
+  f3: "22 only from 203.0.113.10/32"
+  f4: "least privilege: s3:PutObject on one bucket"
+}
+
+customer.os -> line {style.stroke-dash: 3}
+line -> aws.managed {style.stroke-dash: 3}
+breaches.b1 -> fixes.f1
+breaches.b2 -> fixes.f2
+breaches.b3 -> fixes.f3
+breaches.b4 -> fixes.f4
+customer.net -> breaches: "your half" {style.stroke-dash: 4}

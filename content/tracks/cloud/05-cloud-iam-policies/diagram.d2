@@ -1,0 +1,25 @@
+direction: right
+
+req: "Request\nravi -> s3:DeleteBucket\non arn:aws:s3:::shop-assets-123456789012\n(+ context: SourceIp, MFA, s3:prefix)" {shape: rectangle; style.fill: "#e7f5ff"}
+
+cards: "All policies that apply" {
+  id: "identity policies\n(on ravi, his groups)\nshop-images-read\ns3-admin-guard" {style.fill: "#d8f3dc"}
+  res: "resource policy\n(on the bucket)\nAnuReadsImages" {style.fill: "#fff3bf"}
+}
+
+q1: "1. Any Deny statement\nmatches?" {shape: diamond}
+q2: "2. Any Allow statement\nmatches?" {shape: diamond}
+
+ed: "EXPLICIT_DENY\n(no Allow can rescue it)" {style.fill: "#ffc9c9"; style.bold: true}
+al: "ALLOW" {style.fill: "#b2f2bb"; style.bold: true}
+id: "IMPLICIT_DENY\n(default: fix by adding an Allow)" {style.fill: "#ffe3e3"}
+
+stmt: "A statement matches only if ALL fit:\nEffect + Action (or NotAction)\n+ Resource ARN (wildcards *)\n+ Principal (resource policies)\n+ every Condition" {shape: page; style.fill: "#f1f3f5"}
+
+req -> cards: "IAM reads every card"
+cards -> q1
+q1 -> ed: "yes"
+q1 -> q2: "no"
+q2 -> al: "yes"
+q2 -> id: "no"
+stmt -> q1: "how 'matches' is decided" {style.stroke-dash: 3}

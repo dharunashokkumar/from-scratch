@@ -1,0 +1,522 @@
+id: cloud-interview-drill-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/design /lab/drill/ai-review /lab/answers
+  cat > /lab/drill/provider.tf <<'EOF'
+  provider "aws" {
+    region                      = "ap-south-1"
+    # Lab only: the fake AWS has no real login. Real projects drop these 4 lines.
+    skip_credentials_validation = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    s3_use_path_style           = true
+  }
+  EOF
+  cat > /lab/drill/SCENARIO.txt <<'EOF'
+  MOCK CLOUD INTERVIEW, design round (45 minutes)
+
+  "Ravi's startup sells handmade goods online to customers across India. Today it is one
+  EC2 instance running the web app and Postgres together, and it went down twice during the
+  Diwali sale. Design a highly available, secure 3-tier web app for it on AWS."
+
+  What the interviewer will tell you if you ask:
+  - users: about 50,000 visits a day, peaks of 10x during sales; almost all in India
+  - data: orders and customers in Postgres (about 20 GB); product images about 50 GB
+  - availability: the shop must survive the loss of one data centre (availability zone)
+  - data rules: customer data should stay in India
+  - team: 3 developers, nobody on call at night; budget is tight
+  - deadline: before the next big sale in 3 months
+  EOF
+  cat > /lab/drill/ai-review/app-policy-ai.json <<'EOF'
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AppStorage",
+        "Effect": "Allow",
+        "Action": "s3:*",
+        "Resource": "*"
+      },
+      {
+        "Sid": "LetTheAppLaunchWorkers",
+        "Effect": "Allow",
+        "Action": "iam:PassRole",
+        "Resource": "*"
+      }
+    ]
+  }
+  EOF
+  cat > /lab/drill/ai-review/NOTE.txt <<'EOF'
+  An AI assistant wrote app-policy-ai.json for the app servers' role and said:
+  "This gives the app everything it needs for product images. Ship it."
+  The app only needs to read and upload objects in s3://shop-prod-assets-123456789012.
+  EOF
+  cat > /lab/design/QUESTIONS.txt <<'EOF'
+  Rapid-fire round. One word or name per file, in /lab/answers/:
+  internet-tier.txt  Which tier's subnets send 0.0.0.0/0 to the internet gateway? (public, app or db)
+  patches.txt        App servers in private subnets download OS patches through which resource? (two words)
+  db-source.txt      Which security group (its name) may connect to shop-db-sg on 5432?
+  idle-cost.txt      Which one costs money every hour even with zero traffic: security group, nat gateway, iam role?
+  EOF
+  cd /lab/drill && terraform init -input=false -no-color >/dev/null
+steps:
+- prompt: |
+    Design first, like the first 15 minutes of the round. Read /lab/drill/SCENARIO.txt (an
+    Indian e-commerce startup, one EC2 box today, must survive the loss of one AZ). Write
+    /lab/design/architecture.md with these headings: `## Requirements`, `## Architecture`,
+    `## Request path`, `## Failure modes`, `## Security`, `## Cost`. At least 200 words. It must
+    mention the region ap-south-1, the load balancer (ALB), Auto Scaling, private subnets, the NAT
+    gateway, RDS with Multi-AZ, S3 and security groups.
+  hint: 'Follow the lesson''s answer shape: requirements you clarified, boxes per tier, a numbered walk of one request, what happens when each box or an AZ dies, the security group chain and IAM role, and the 2-3 biggest costs.'
+  check: |
+    f=/lab/design/architecture.md
+    [ -s "$f" ] || { echo "write /lab/design/architecture.md"; exit 1; }
+    for h in "requirements" "architecture" "request path" "failure modes" "security" "cost"; do
+      grep -Eiq "^#+[[:space:]]*$h" "$f" || { echo "missing heading '## $h' in architecture.md"; exit 1; }
+    done
+    for k in "ap-south-1" "multi-az" "auto scaling" "private subnet" "nat" "s3" "security group" "rds"; do
+      grep -iq -- "$k" "$f" || { echo "architecture.md never mentions '$k'"; exit 1; }
+    done
+    grep -Eiq "load balancer|alb" "$f" || { echo "architecture.md never mentions the load balancer (ALB)"; exit 1; }
+    [ "$(wc -w < "$f")" -ge 200 ] || { echo "architecture.md is too short: aim for 200+ words"; exit 1; }
+  solution: |
+    cat > /lab/design/architecture.md <<'EOF'
+    # Ravi's shop on AWS: highly available 3-tier design
+
+    ## Requirements
+    - Functional: browse products, cart, checkout, order history, admin uploads product images.
+    - Load: about 50,000 visits a day, 10x peaks during sales; users almost all in India.
+    - Availability: survive the loss of one availability zone; target 99.9% for the shop.
+    - Data: orders and customers in Postgres (about 20 GB, must not be lost); images about 50 GB.
+    - Data stays in India: region ap-south-1 (Mumbai), backups too.
+    - Small team, tight budget: managed services over self-run ones, no night on-call.
+
+    ## Architecture
+    - Region ap-south-1, one VPC shop-prod-vpc 10.0.0.0/16 across two AZs (ap-south-1a, ap-south-1b).
+    - Public subnets (10.0.1.0/24, 10.0.2.0/24): the ALB and one NAT gateway. Route 0.0.0.0/0 -> internet gateway.
+    - Private app subnets (10.0.11.0/24, 10.0.12.0/24): EC2 app servers in an Auto Scaling group (min 2, one per AZ), behind the ALB. Route 0.0.0.0/0 -> NAT gateway for patches.
+    - Private db subnets (10.0.21.0/24, 10.0.22.0/24): RDS for PostgreSQL, Multi-AZ (standby in the other AZ), automated backups and point-in-time restore.
+    - S3 bucket shop-prod-assets-123456789012 for product images, Block Public Access on, served through CloudFront with origin access control.
+    - Route 53 for shop DNS (alias to CloudFront / the ALB), ACM certificate for HTTPS.
+
+    ## Request path
+    1. Browser looks up shop.ravishop.in in Route 53 and gets CloudFront / the ALB.
+    2. Images come from CloudFront (edge in India), which reads the private S3 bucket.
+    3. Page requests hit the ALB on 443 (TLS ends there), which forwards to a healthy app server on 8080 in either AZ.
+    4. The app server queries RDS Postgres on 5432 (the primary), and reads/writes images in S3 through its IAM role.
+    5. The response goes back the same way.
+
+    ## Failure modes
+    - One app server dies: the ALB health check (/health) fails, traffic goes to the others, the Auto Scaling group replaces it.
+    - One AZ fails: the ALB and the ASG use the other AZ; RDS Multi-AZ fails over to the standby (about a minute or two, same DNS name).
+    - NAT gateway AZ fails: only outbound patching from the other AZ stops; a second NAT gateway removes this (cost trade-off).
+    - Bad deploy: rolling or blue-green deploy with health checks, roll back by version.
+    - Data corruption or deletion: RDS point-in-time restore, S3 versioning.
+    - Sale spike: ASG scales on CPU / request count, CloudFront absorbs image traffic; load test before the sale.
+
+    ## Security
+    - Security group chain: shop-alb-sg (443, 80 from the internet) -> shop-app-sg (8080 only from shop-alb-sg) -> shop-db-sg (5432 only from shop-app-sg).
+    - No SSH: app servers in private subnets, reached with SSM Session Manager.
+    - IAM role for the app servers with least privilege: s3:GetObject and s3:PutObject on the assets bucket only. No access keys on servers.
+    - Encryption: TLS at the ALB and CloudFront, RDS and S3 encrypted at rest (KMS), secrets in Secrets Manager.
+    - AWS WAF on the ALB / CloudFront, CloudTrail on, GuardDuty on, alarms in CloudWatch.
+
+    ## Cost
+    - Biggest fixed costs: RDS Multi-AZ (two instances), the NAT gateway (hourly plus per GB), the ALB (hourly plus usage).
+    - Savings: right-size instances, Savings Plans for the steady minimum, scale in at night, CloudFront to cut data transfer, S3 lifecycle rules for old images.
+    - One NAT gateway instead of two, and VPC endpoints for S3, to save NAT data charges.
+    - Budgets and cost alarms per environment, tags app=shop env=prod on everything.
+    EOF
+- prompt: |
+    Now build the core of the design with Terraform in /lab/drill (provider.tf is there, init
+    is done). Write network.tf and apply it:
+    - VPC 10.0.0.0/16 tagged Name=shop-prod-vpc
+    - 6 subnets, two per tier, one in ap-south-1a and one in ap-south-1b, each tagged `tier`:
+      public 10.0.1.0/24 + 10.0.2.0/24 (tier=public), app 10.0.11.0/24 + 10.0.12.0/24 (tier=app),
+      db 10.0.21.0/24 + 10.0.22.0/24 (tier=db)
+    - an internet gateway; a public route table with 0.0.0.0/0 -> the internet gateway, associated
+      with both public subnets
+    - one NAT gateway (with an Elastic IP) in the first public subnet; a private route table with
+      0.0.0.0/0 -> the NAT gateway, associated with the 4 app and db subnets
+    Run terraform apply -auto-approve -input=false.
+  hint: Use count = 2 with a list of AZs and cidr_block = "10.0.${count.index + 1}.0/24". aws_nat_gateway needs allocation_id = aws_eip.nat.id and subnet_id = aws_subnet.public[0].id. One aws_route_table_association per subnet (count = 2 per tier).
+  check: |
+    fail() { echo "$1"; exit 1; }
+    VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-prod-vpc Name=cidr,Values=10.0.0.0/16 --query 'Vpcs[0].VpcId' --output text)
+    [ -n "$VPC" ] && [ "$VPC" != None ] || fail "no VPC tagged Name=shop-prod-vpc with 10.0.0.0/16"
+    terraform -chdir=/lab/drill state list 2>/dev/null | grep -q '^aws_vpc\.' || fail "build it with Terraform in /lab/drill (no aws_vpc in the state)"
+    for t in public app db; do
+      n=$(aws ec2 describe-subnets --filters Name=vpc-id,Values="$VPC" Name=tag:tier,Values=$t --query 'length(Subnets)' --output text)
+      azs=$(aws ec2 describe-subnets --filters Name=vpc-id,Values="$VPC" Name=tag:tier,Values=$t --query 'Subnets[].AvailabilityZone' --output text | tr '\t' '\n' | sort -u | wc -l)
+      [ "$n" = 2 ] && [ "$azs" = 2 ] || fail "need 2 subnets tagged tier=$t in 2 different AZs (found $n subnets in $azs AZs)"
+    done
+    default_gw() {  # default-route target of the subnet's route table (explicit association, else main)
+      rt=$(aws ec2 describe-route-tables --filters Name=association.subnet-id,Values="$1" --query 'RouteTables[0].RouteTableId' --output text)
+      [ -n "$rt" ] && [ "$rt" != None ] || rt=$(aws ec2 describe-route-tables --filters Name=vpc-id,Values="$VPC" Name=association.main,Values=true --query 'RouteTables[0].RouteTableId' --output text)
+      aws ec2 describe-route-tables --route-table-ids "$rt" --query 'RouteTables[0].Routes[?DestinationCidrBlock==`0.0.0.0/0`].[GatewayId,NatGatewayId] | [0]' --output text
+    }
+    for s in $(aws ec2 describe-subnets --filters Name=vpc-id,Values="$VPC" Name=tag:tier,Values=public --query 'Subnets[].SubnetId' --output text); do
+      default_gw "$s" | grep -q 'igw-' || fail "public subnet $s has no 0.0.0.0/0 route to an internet gateway"
+    done
+    for s in $(aws ec2 describe-subnets --filters Name=vpc-id,Values="$VPC" Name=tag:tier,Values=app,db --query 'Subnets[].SubnetId' --output text); do
+      g=$(default_gw "$s")
+      echo "$g" | grep -q 'igw-' && fail "private subnet $s routes 0.0.0.0/0 to the internet gateway: it would be public"
+      echo "$g" | grep -q 'nat-' || fail "private subnet $s needs 0.0.0.0/0 -> the NAT gateway (for patches)"
+    done
+    NAT=$(aws ec2 describe-nat-gateways --filter Name=vpc-id,Values="$VPC" Name=state,Values=available,pending --query 'NatGateways[0].SubnetId' --output text)
+    aws ec2 describe-subnets --subnet-ids "$NAT" --query 'Subnets[0].Tags[?Key==`tier`].Value' --output text 2>/dev/null | grep -qx public || fail "the NAT gateway must sit in a public subnet"
+  solution: |
+    cat > /lab/drill/network.tf <<'EOF'
+    locals {
+      azs = ["ap-south-1a", "ap-south-1b"]
+      tags = { app = "shop", env = "prod" }
+    }
+
+    resource "aws_vpc" "main" {
+      cidr_block           = "10.0.0.0/16"
+      enable_dns_hostnames = true
+      tags                 = merge(local.tags, { Name = "shop-prod-vpc" })
+    }
+
+    resource "aws_internet_gateway" "igw" {
+      vpc_id = aws_vpc.main.id
+      tags   = merge(local.tags, { Name = "shop-prod-igw" })
+    }
+
+    resource "aws_subnet" "public" {
+      count                   = 2
+      vpc_id                  = aws_vpc.main.id
+      cidr_block              = "10.0.${count.index + 1}.0/24"
+      availability_zone       = local.azs[count.index]
+      map_public_ip_on_launch = true
+      tags                    = merge(local.tags, { Name = "shop-public-${count.index + 1}", tier = "public" })
+    }
+
+    resource "aws_subnet" "app" {
+      count             = 2
+      vpc_id            = aws_vpc.main.id
+      cidr_block        = "10.0.${count.index + 11}.0/24"
+      availability_zone = local.azs[count.index]
+      tags              = merge(local.tags, { Name = "shop-app-${count.index + 1}", tier = "app" })
+    }
+
+    resource "aws_subnet" "db" {
+      count             = 2
+      vpc_id            = aws_vpc.main.id
+      cidr_block        = "10.0.${count.index + 21}.0/24"
+      availability_zone = local.azs[count.index]
+      tags              = merge(local.tags, { Name = "shop-db-${count.index + 1}", tier = "db" })
+    }
+
+    resource "aws_route_table" "public" {
+      vpc_id = aws_vpc.main.id
+      route {
+        cidr_block = "0.0.0.0/0"
+        gateway_id = aws_internet_gateway.igw.id
+      }
+      tags = merge(local.tags, { Name = "shop-public-rt" })
+    }
+
+    resource "aws_route_table_association" "public" {
+      count          = 2
+      subnet_id      = aws_subnet.public[count.index].id
+      route_table_id = aws_route_table.public.id
+    }
+
+    resource "aws_eip" "nat" {
+      domain = "vpc"
+      tags   = merge(local.tags, { Name = "shop-nat-eip" })
+    }
+
+    resource "aws_nat_gateway" "nat" {
+      allocation_id = aws_eip.nat.id
+      subnet_id     = aws_subnet.public[0].id
+      tags          = merge(local.tags, { Name = "shop-nat" })
+      depends_on    = [aws_internet_gateway.igw]
+    }
+
+    resource "aws_route_table" "private" {
+      vpc_id = aws_vpc.main.id
+      route {
+        cidr_block     = "0.0.0.0/0"
+        nat_gateway_id = aws_nat_gateway.nat.id
+      }
+      tags = merge(local.tags, { Name = "shop-private-rt" })
+    }
+
+    resource "aws_route_table_association" "app" {
+      count          = 2
+      subnet_id      = aws_subnet.app[count.index].id
+      route_table_id = aws_route_table.private.id
+    }
+
+    resource "aws_route_table_association" "db" {
+      count          = 2
+      subnet_id      = aws_subnet.db[count.index].id
+      route_table_id = aws_route_table.private.id
+    }
+    EOF
+    cd /lab/drill && terraform init -input=false -no-color >/dev/null && terraform apply -auto-approve -input=false -no-color
+- prompt: |
+    Add the security group chain in security.tf and apply:
+    - shop-alb-sg: inbound 443 and 80 from 0.0.0.0/0
+    - shop-app-sg: inbound 8080 ONLY from shop-alb-sg (a security group reference, no CIDR)
+    - shop-db-sg: inbound 5432 ONLY from shop-app-sg (a security group reference, no CIDR)
+    Use exactly these `name`s, all in shop-prod-vpc.
+  hint: 'In an ingress block, security_groups = [aws_security_group.alb.id] instead of cidr_blocks. Remember the egress block: Terraform removes the default allow-all egress unless you write it.'
+  check: |
+    fail() { echo "$1"; exit 1; }
+    VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-prod-vpc --query 'Vpcs[0].VpcId' --output text)
+    sg() { aws ec2 describe-security-groups --filters Name=vpc-id,Values="$VPC" Name=group-name,Values="$1" --query 'SecurityGroups[0].GroupId' --output text; }
+    ALB=$(sg shop-alb-sg); APP=$(sg shop-app-sg); DB=$(sg shop-db-sg)
+    for g in "$ALB" "$APP" "$DB"; do case "$g" in sg-*) ;; *) fail "need security groups shop-alb-sg, shop-app-sg and shop-db-sg in shop-prod-vpc";; esac; done
+    terraform -chdir=/lab/drill state list 2>/dev/null | grep -q '^aws_security_group\.' || fail "create the security groups with Terraform in /lab/drill"
+    aws ec2 describe-security-groups --group-ids "$ALB" --query 'SecurityGroups[0].IpPermissions[?FromPort==`443`].IpRanges[].CidrIp' --output text | grep -qw 0.0.0.0/0 || fail "shop-alb-sg must allow 443 from 0.0.0.0/0"
+    src=$(aws ec2 describe-security-groups --group-ids "$APP" --query 'SecurityGroups[0].IpPermissions[?FromPort==`8080`].UserIdGroupPairs[].GroupId' --output text)
+    [ "$src" = "$ALB" ] || fail "shop-app-sg must allow 8080 from shop-alb-sg (a security group reference), found '$src'"
+    src=$(aws ec2 describe-security-groups --group-ids "$DB" --query 'SecurityGroups[0].IpPermissions[?FromPort==`5432`].UserIdGroupPairs[].GroupId' --output text)
+    [ "$src" = "$APP" ] || fail "shop-db-sg must allow 5432 from shop-app-sg (a security group reference), found '$src'"
+    for g in "$APP" "$DB"; do
+      c=$(aws ec2 describe-security-groups --group-ids "$g" --query 'length(SecurityGroups[0].IpPermissions[].IpRanges[])' --output text)
+      [ "$c" = 0 ] || fail "shop-app-sg and shop-db-sg must not allow any CIDR range inbound, only the security group in front of them"
+    done
+  solution: |
+    cat > /lab/drill/security.tf <<'EOF'
+    resource "aws_security_group" "alb" {
+      name        = "shop-alb-sg"
+      description = "shop ALB: HTTPS and HTTP from the internet"
+      vpc_id      = aws_vpc.main.id
+      ingress {
+        description = "HTTPS from anywhere"
+        from_port   = 443
+        to_port     = 443
+        protocol    = "tcp"
+        cidr_blocks = ["0.0.0.0/0"]
+      }
+      ingress {
+        description = "HTTP from anywhere (redirected to HTTPS)"
+        from_port   = 80
+        to_port     = 80
+        protocol    = "tcp"
+        cidr_blocks = ["0.0.0.0/0"]
+      }
+      egress {
+        from_port   = 0
+        to_port     = 0
+        protocol    = "-1"
+        cidr_blocks = ["0.0.0.0/0"]
+      }
+      tags = merge(local.tags, { Name = "shop-alb-sg" })
+    }
+
+    resource "aws_security_group" "app" {
+      name        = "shop-app-sg"
+      description = "shop app servers: 8080 only from the ALB"
+      vpc_id      = aws_vpc.main.id
+      ingress {
+        description     = "app port from the ALB only"
+        from_port       = 8080
+        to_port         = 8080
+        protocol        = "tcp"
+        security_groups = [aws_security_group.alb.id]
+      }
+      egress {
+        from_port   = 0
+        to_port     = 0
+        protocol    = "-1"
+        cidr_blocks = ["0.0.0.0/0"]
+      }
+      tags = merge(local.tags, { Name = "shop-app-sg" })
+    }
+
+    resource "aws_security_group" "db" {
+      name        = "shop-db-sg"
+      description = "shop Postgres: 5432 only from the app servers"
+      vpc_id      = aws_vpc.main.id
+      ingress {
+        description     = "Postgres from the app tier only"
+        from_port       = 5432
+        to_port         = 5432
+        protocol        = "tcp"
+        security_groups = [aws_security_group.app.id]
+      }
+      tags = merge(local.tags, { Name = "shop-db-sg" })
+    }
+    EOF
+    cd /lab/drill && terraform apply -auto-approve -input=false -no-color
+- prompt: |
+    Add the front door and the database's home in alb.tf and apply:
+    - an application load balancer named shop-alb (internet-facing) in the two public subnets,
+      with security group shop-alb-sg
+    - a target group shop-app-tg: HTTP on port 8080, health check path /health
+    - a listener on the ALB (port 80 forwarding to shop-app-tg is fine in the lab; real life: 443 with an ACM certificate)
+    - a DB subnet group shop-db-subnets over the two db subnets (RDS Multi-AZ needs subnets in 2 AZs)
+    (The Auto Scaling group and the RDS instance itself stay on paper: the fake AWS cannot boot them.)
+  hint: aws_lb with load_balancer_type = "application", internal = false, subnets = aws_subnet.public[*].id. aws_lb_target_group with a health_check { path = "/health" } block. aws_db_subnet_group with subnet_ids = aws_subnet.db[*].id.
+  check: |
+    fail() { echo "$1"; exit 1; }
+    VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-prod-vpc --query 'Vpcs[0].VpcId' --output text)
+    LB=$(aws elbv2 describe-load-balancers --names shop-alb --output json 2>/dev/null) || fail "no load balancer named shop-alb"
+    [ "$(echo "$LB" | jq -r '.LoadBalancers[0].Type')" = application ] || fail "shop-alb must be an application load balancer"
+    [ "$(echo "$LB" | jq -r '.LoadBalancers[0].VpcId')" = "$VPC" ] || fail "shop-alb must be in shop-prod-vpc"
+    [ "$(echo "$LB" | jq -r '[.LoadBalancers[0].AvailabilityZones[].ZoneName] | unique | length')" = 2 ] || fail "shop-alb must span 2 AZs"
+    for s in $(echo "$LB" | jq -r '.LoadBalancers[0].AvailabilityZones[].SubnetId'); do
+      aws ec2 describe-subnets --subnet-ids "$s" --query 'Subnets[0].Tags[?Key==`tier`].Value' --output text | grep -qx public || fail "shop-alb must sit in the public subnets"
+    done
+    ALB_SG=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values="$VPC" Name=group-name,Values=shop-alb-sg --query 'SecurityGroups[0].GroupId' --output text)
+    echo "$LB" | jq -r '.LoadBalancers[0].SecurityGroups[]' | grep -qx "$ALB_SG" || fail "shop-alb must use shop-alb-sg"
+    TG=$(aws elbv2 describe-target-groups --names shop-app-tg --query 'TargetGroups[0].[Port,HealthCheckPath]' --output text 2>/dev/null) || fail "no target group named shop-app-tg"
+    [ "$(echo "$TG" | tr -s '\t' ' ')" = "8080 /health" ] || fail "shop-app-tg must use port 8080 and health check path /health (found: $TG)"
+    LARN=$(echo "$LB" | jq -r '.LoadBalancers[0].LoadBalancerArn')
+    [ "$(aws elbv2 describe-listeners --load-balancer-arn "$LARN" --query 'length(Listeners)' --output text)" -ge 1 ] || fail "shop-alb has no listener"
+    z=$(aws rds describe-db-subnet-groups --db-subnet-group-name shop-db-subnets --query 'DBSubnetGroups[0].Subnets[].SubnetAvailabilityZone.Name' --output text 2>/dev/null | tr '\t' '\n' | sort -u | wc -l)
+    [ "$z" = 2 ] || fail "need DB subnet group shop-db-subnets over the 2 db subnets (2 AZs)"
+  solution: |
+    cat > /lab/drill/alb.tf <<'EOF'
+    resource "aws_lb" "web" {
+      name               = "shop-alb"
+      internal           = false
+      load_balancer_type = "application"
+      security_groups    = [aws_security_group.alb.id]
+      subnets            = aws_subnet.public[*].id
+      tags               = local.tags
+    }
+
+    resource "aws_lb_target_group" "app" {
+      name     = "shop-app-tg"
+      port     = 8080
+      protocol = "HTTP"
+      vpc_id   = aws_vpc.main.id
+      health_check {
+        path    = "/health"
+        matcher = "200"
+      }
+      tags = local.tags
+    }
+
+    resource "aws_lb_listener" "http" {
+      load_balancer_arn = aws_lb.web.arn
+      port              = 80
+      protocol          = "HTTP"
+      default_action {
+        type             = "forward"
+        target_group_arn = aws_lb_target_group.app.arn
+      }
+    }
+
+    resource "aws_db_subnet_group" "db" {
+      name       = "shop-db-subnets"
+      subnet_ids = aws_subnet.db[*].id
+      tags       = local.tags
+    }
+    EOF
+    cd /lab/drill && terraform apply -auto-approve -input=false -no-color
+- prompt: |
+    Add the image bucket in storage.tf and apply: bucket shop-prod-assets-123456789012 with
+    Block Public Access fully on (all four settings true), versioning Enabled and default
+    server-side encryption (AES256 or aws:kms). terraform validate must pass in /lab/drill.
+  hint: 'Since AWS provider v4 these are separate resources: aws_s3_bucket, aws_s3_bucket_public_access_block, aws_s3_bucket_versioning, aws_s3_bucket_server_side_encryption_configuration.'
+  check: |
+    fail() { echo "$1"; exit 1; }
+    B=shop-prod-assets-123456789012
+    aws s3api head-bucket --bucket $B 2>/dev/null || fail "no bucket $B"
+    for k in BlockPublicAcls IgnorePublicAcls BlockPublicPolicy RestrictPublicBuckets; do
+      [ "$(aws s3api get-public-access-block --bucket $B --query "PublicAccessBlockConfiguration.$k" --output text 2>/dev/null)" = True ] || fail "Block Public Access: $k must be true on $B"
+    done
+    [ "$(aws s3api get-bucket-versioning --bucket $B --query Status --output text)" = Enabled ] || fail "turn on versioning for $B"
+    aws s3api get-bucket-encryption --bucket $B --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text 2>/dev/null | grep -Eq 'AES256|aws:kms' || fail "set default encryption on $B"
+    terraform -chdir=/lab/drill state list 2>/dev/null | grep -q '^aws_s3_bucket\.' || fail "create the bucket with Terraform in /lab/drill"
+    terraform -chdir=/lab/drill validate -no-color >/dev/null 2>&1 || fail "terraform validate fails in /lab/drill"
+  solution: |
+    cat > /lab/drill/storage.tf <<'EOF'
+    resource "aws_s3_bucket" "assets" {
+      bucket = "shop-prod-assets-123456789012"
+      tags   = merge(local.tags, { Name = "shop-prod-assets" })
+    }
+
+    resource "aws_s3_bucket_public_access_block" "assets" {
+      bucket                  = aws_s3_bucket.assets.id
+      block_public_acls       = true
+      ignore_public_acls      = true
+      block_public_policy     = true
+      restrict_public_buckets = true
+    }
+
+    resource "aws_s3_bucket_versioning" "assets" {
+      bucket = aws_s3_bucket.assets.id
+      versioning_configuration {
+        status = "Enabled"
+      }
+    }
+
+    resource "aws_s3_bucket_server_side_encryption_configuration" "assets" {
+      bucket = aws_s3_bucket.assets.id
+      rule {
+        apply_server_side_encryption_by_default {
+          sse_algorithm = "AES256"
+        }
+      }
+    }
+    EOF
+    cd /lab/drill && terraform apply -auto-approve -input=false -no-color
+- prompt: |
+    AI-pair round. Read /lab/drill/ai-review/NOTE.txt and app-policy-ai.json: an AI wrote the
+    policy for the app servers' role. Run policy-eval on the AI's policy for action s3:DeleteBucket
+    on arn:aws:s3:::shop-prod-assets-123456789012 and write the decision word it prints
+    (ALLOW, IMPLICIT_DENY or EXPLICIT_DENY) to /lab/answers/ai-policy.txt. Then write your fixed,
+    least-privilege policy to /lab/drill/app-policy.json: the app may only get and put objects in
+    shop-prod-assets-123456789012. Prove it with policy-eval.
+  hint: 'policy-eval --policy ai-review/app-policy-ai.json --action s3:DeleteBucket --resource arn:aws:s3:::shop-prod-assets-123456789012. Your fix: one statement, Action ["s3:GetObject", "s3:PutObject"], Resource arn:aws:s3:::shop-prod-assets-123456789012/* (objects need /*). No iam:PassRole at all.'
+  check: |
+    fail() { echo "$1"; exit 1; }
+    a=$(tr -d '[:space:]' < /lab/answers/ai-policy.txt 2>/dev/null | tr a-z A-Z)
+    [ "$a" = ALLOW ] || fail "/lab/answers/ai-policy.txt: what does policy-eval decide for the AI policy and s3:DeleteBucket?"
+    p=/lab/drill/app-policy.json
+    [ -s $p ] || fail "write your fixed policy to /lab/drill/app-policy.json"
+    B=arn:aws:s3:::shop-prod-assets-123456789012
+    ev() { policy-eval --quiet --policy $p --action "$1" --resource "$2" 2>&1; }
+    [ "$(ev s3:GetObject $B/products/42.jpg)" = ALLOW ] || fail "the app must be able to s3:GetObject objects in the bucket"
+    [ "$(ev s3:PutObject $B/uploads/new.jpg)" = ALLOW ] || fail "the app must be able to s3:PutObject objects in the bucket"
+    [ "$(ev s3:DeleteBucket $B)" != ALLOW ] || fail "too wide: the app could delete the bucket"
+    [ "$(ev s3:PutBucketPolicy $B)" != ALLOW ] || fail "too wide: the app could change the bucket policy"
+    [ "$(ev s3:DeleteObject $B/products/42.jpg)" != ALLOW ] || fail "too wide: the app does not need to delete objects"
+    [ "$(ev s3:GetObject arn:aws:s3:::payroll-123456789012/salaries.csv)" != ALLOW ] || fail "too wide: the app could read other buckets"
+    [ "$(ev iam:PassRole arn:aws:iam::123456789012:role/admin)" != ALLOW ] || fail "too wide: iam:PassRole on * lets the app hand any role (even admin) to a new resource"
+  solution: |
+    cd /lab/drill
+    policy-eval --policy ai-review/app-policy-ai.json --action s3:DeleteBucket --resource arn:aws:s3:::shop-prod-assets-123456789012
+    echo ALLOW > /lab/answers/ai-policy.txt
+    cat > /lab/drill/app-policy.json <<'EOF'
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadWriteProductImages",
+          "Effect": "Allow",
+          "Action": ["s3:GetObject", "s3:PutObject"],
+          "Resource": "arn:aws:s3:::shop-prod-assets-123456789012/*"
+        }
+      ]
+    }
+    EOF
+    policy-eval --policy app-policy.json --action s3:GetObject --resource arn:aws:s3:::shop-prod-assets-123456789012/products/42.jpg
+    policy-eval --policy app-policy.json --action s3:DeleteBucket --resource arn:aws:s3:::shop-prod-assets-123456789012
+- prompt: |
+    Rapid-fire round: answer the four questions in /lab/design/QUESTIONS.txt, one answer per
+    file in /lab/answers/ (internet-tier.txt, patches.txt, db-source.txt, idle-cost.txt). Your
+    Terraform and the lesson have every answer. Say each one out loud with a one-line reason.
+  hint: Only the public route table points at the internet gateway. Private servers go out through a NAT gateway. The database trusts the security group of the tier in front of it. A NAT gateway is billed per hour even when idle; security groups and IAM roles are free.
+  check: |
+    fail() { echo "$1"; exit 1; }
+    ans() { tr -s '[:space:]' ' ' < "/lab/answers/$1.txt" 2>/dev/null | sed 's/^ //; s/ $//' | tr A-Z a-z; }
+    [ "$(ans internet-tier)" = public ] || fail "internet-tier.txt: not yet right"
+    case "$(ans patches)" in "nat gateway"|nat|"nat-gateway") ;; *) fail "patches.txt: not yet right";; esac
+    [ "$(ans db-source)" = shop-app-sg ] || fail "db-source.txt: not yet right"
+    case "$(ans idle-cost)" in "nat gateway"|nat|"nat-gateway") ;; *) fail "idle-cost.txt: not yet right";; esac
+  solution: |
+    cat /lab/design/QUESTIONS.txt
+    echo public > /lab/answers/internet-tier.txt
+    echo "nat gateway" > /lab/answers/patches.txt
+    echo shop-app-sg > /lab/answers/db-source.txt
+    echo "nat gateway" > /lab/answers/idle-cost.txt

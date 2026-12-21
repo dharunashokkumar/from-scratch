@@ -1,0 +1,28 @@
+direction: right
+
+who: "Who wants to act" {
+  ec2: "EC2 server\n(shop app)" {style.fill: "#e7f5ff"}
+  ravi: "user ravi\n(deploying)" {style.fill: "#e7f5ff"}
+  anu: "user anu" {style.fill: "#f1f3f5"}
+}
+
+sts: "STS\n(counter clerk)\nchecks the TRUST policy" {shape: hexagon; style.fill: "#fff3bf"}
+
+roles: "Roles (duty jackets, no stored keys)" {
+  app: "shop-app-role\ntrust: ec2.amazonaws.com\nperms: s3 Get/Put images/*" {style.fill: "#d8f3dc"}
+  dep: "deploy-role\ntrust: user/ravi\nperms: s3:*, ec2:*\nboundary: shop bucket + ec2:Describe*" {style.fill: "#d8f3dc"}
+}
+
+prof: "instance profile\nshop-app-profile\n(hook holding 1 role)" {shape: cylinder}
+
+slip: "temporary credentials\nASIA... key + secret\n+ SessionToken\n+ Expiration (15 min - 12 h)" {shape: page; style.fill: "#ffe3e3"}
+
+aws: "AWS APIs (S3, EC2...)\nonly the ROLE's policies count\n(capped by the boundary)" {style.fill: "#e5dbff"}
+
+who.ec2 -> prof: "launched with"
+prof -> sts: "AssumeRole for the instance"
+who.ravi -> sts: "sts assume-role\n--role-session-name ravi-deploy"
+who.anu -> sts: "not on the trust list\n-> AccessDenied" {style.stroke: "#e03131"; style.stroke-dash: 3}
+sts -> roles: "trust OK?"
+sts -> slip: "issues"
+slip -> aws: "signed calls as\nassumed-role/NAME/SESSION"

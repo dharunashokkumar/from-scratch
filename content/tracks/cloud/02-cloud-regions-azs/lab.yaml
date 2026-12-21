@@ -1,0 +1,112 @@
+id: cloud-regions-azs-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers
+  # Anu's notes API, built in a hurry: one app subnet only, plus a database
+  # subnet whose AZ nobody wrote down (picked at random each time).
+  vpc=$(aws ec2 create-vpc --cidr-block 10.1.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=notes-vpc}]' \
+    --query Vpc.VpcId --output text)
+  aws ec2 create-subnet --vpc-id "$vpc" --cidr-block 10.1.1.0/24 --availability-zone ap-south-1c \
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=notes-app-a}]' >/dev/null
+  zones=(ap-south-1a ap-south-1b ap-south-1c)
+  dbz=${zones[$((RANDOM % 3))]}
+  aws ec2 create-subnet --vpc-id "$vpc" --cidr-block 10.1.9.0/24 --availability-zone "$dbz" \
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=notes-db}]' >/dev/null
+steps:
+  - prompt: >-
+      Which Availability Zones does the region ap-south-1 (Mumbai) have? Use
+      aws ec2 describe-availability-zones with --query to get only the zone
+      NAMES, and write them into /lab/answers/azs.txt (one line or one per
+      line, both are fine).
+    hint: "aws ec2 describe-availability-zones --query \"AvailabilityZones[].ZoneName\" --output text > /lab/answers/azs.txt"
+    check: |
+      test -f /lab/answers/azs.txt || exit 1
+      got=$(tr -s '[:space:]' '\n' < /lab/answers/azs.txt | grep -v '^$' | sort | tr '\n' ' ')
+      want=$(aws ec2 describe-availability-zones --query "AvailabilityZones[].ZoneName" --output text | tr -s '[:space:]' '\n' | grep -v '^$' | sort | tr '\n' ' ')
+      test -n "$want" && test "$got" = "$want"
+    solution: |
+      aws ec2 describe-availability-zones --query "AvailabilityZones[].[ZoneName,ZoneId,State]" --output table
+      aws ec2 describe-availability-zones --query "AvailabilityZones[].ZoneName" --output text > /lab/answers/azs.txt
+  - prompt: >-
+      Zone NAMES (ap-south-1b) can point at different buildings in different
+      accounts; zone IDs (aps1-az...) are the same for everyone. Find the zone
+      ID behind ap-south-1b in this account and write it into
+      /lab/answers/az-id-1b.txt.
+    hint: "aws ec2 describe-availability-zones --zone-names ap-south-1b --query \"AvailabilityZones[0].ZoneId\" --output text"
+    check: |
+      test -f /lab/answers/az-id-1b.txt || exit 1
+      want=$(aws ec2 describe-availability-zones --zone-names ap-south-1b --query "AvailabilityZones[0].ZoneId" --output text)
+      test "$(tr -d '[:space:]' < /lab/answers/az-id-1b.txt | tr 'A-Z' 'a-z')" = "$want"
+    solution: |
+      aws ec2 describe-availability-zones --zone-names ap-south-1b --query "AvailabilityZones[0].ZoneId" --output text > /lab/answers/az-id-1b.txt
+  - prompt: >-
+      Create Ravi's private network: a VPC with CIDR 10.0.0.0/16 and the tag
+      Name=shop-vpc. (A VPC lives in ONE region and stretches over all its AZs.)
+    hint: "aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]'"
+    check: |
+      test "$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'length(Vpcs)' --output text)" = 1 || exit 1
+      test "$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].CidrBlock' --output text)" = 10.0.0.0/16
+    solution: |
+      aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+        --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]'
+  - prompt: >-
+      A subnet lives in exactly ONE AZ. Inside shop-vpc create two subnets in
+      two different AZs: shop-a with 10.0.1.0/24 in ap-south-1a, and shop-b
+      with 10.0.2.0/24 in ap-south-1b. Tag each with its Name.
+    hint: "VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text); aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.1.0/24 --availability-zone ap-south-1a --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-a}]' (then the same for shop-b)"
+    check: |
+      vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      t() { aws ec2 describe-subnets --filters Name=tag:Name,Values="$1" Name=vpc-id,Values="$vpc" --query 'Subnets[0].[CidrBlock,AvailabilityZone]' --output text 2>/dev/null; }
+      test "$(t shop-a)" = "$(printf '10.0.1.0/24\tap-south-1a')" || exit 1
+      test "$(t shop-b)" = "$(printf '10.0.2.0/24\tap-south-1b')"
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.1.0/24 --availability-zone ap-south-1a \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-a}]'
+      aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.2.0/24 --availability-zone ap-south-1b \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-b}]'
+  - prompt: >-
+      Anu's notes-vpc was built before you joined and nobody wrote down where
+      her database subnet notes-db lives. Ask the API which AZ the subnet
+      tagged notes-db is in and write the zone name into
+      /lab/answers/notes-db-az.txt. (It changes every time the lab starts, so
+      you have to look.)
+    hint: "aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-db --query \"Subnets[0].AvailabilityZone\" --output text"
+    check: |
+      test -f /lab/answers/notes-db-az.txt || exit 1
+      want=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-db --query "Subnets[0].AvailabilityZone" --output text)
+      test "$(tr -d '[:space:]' < /lab/answers/notes-db-az.txt | tr 'A-Z' 'a-z')" = "$want"
+    solution: |
+      aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-app-a,notes-db \
+        --query "Subnets[].[Tags[?Key=='Name']|[0].Value,CidrBlock,AvailabilityZone]" --output table
+      aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-db --query "Subnets[0].AvailabilityZone" --output text > /lab/answers/notes-db-az.txt
+  - prompt: >-
+      Reasoning. A power failure takes down the whole of ap-south-1a. Ravi runs
+      one copy of his shop app in shop-a and one in shop-b. Which of the two
+      subnets still serves customers? Write its name (shop-a or shop-b) into
+      /lab/answers/survivor.txt.
+    hint: "Look at step 4: which subnet is NOT in ap-south-1a? A subnet never spans two AZs."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/survivor.txt 2>/dev/null | tr 'A-Z' 'a-z')" = shop-b
+    solution: |
+      echo shop-b > /lab/answers/survivor.txt
+  - prompt: >-
+      Anu's API runs only in notes-app-a, so one AZ failure takes it fully
+      down. Give it a second home: in notes-vpc create a subnet tagged
+      notes-app-b with CIDR 10.1.2.0/24 in ANY AZ other than the one
+      notes-app-a uses.
+    hint: "First look up notes-app-a's AZ (describe-subnets with the tag filter), then create-subnet --vpc-id <notes-vpc id> --cidr-block 10.1.2.0/24 --availability-zone <a different one>."
+    check: |
+      vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=notes-vpc --query 'Vpcs[0].VpcId' --output text)
+      a=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-app-a --query 'Subnets[0].AvailabilityZone' --output text)
+      b=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-app-b Name=vpc-id,Values="$vpc" --query 'Subnets[0].[CidrBlock,AvailabilityZone]' --output text)
+      test "$(echo "$b" | cut -f1)" = 10.1.2.0/24 || exit 1
+      bz=$(echo "$b" | cut -f2)
+      test -n "$bz" && test "$bz" != None && test "$bz" != "$a"
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=notes-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws ec2 describe-subnets --filters Name=tag:Name,Values=notes-app-a --query 'Subnets[0].AvailabilityZone' --output text
+      aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.1.2.0/24 --availability-zone ap-south-1a \
+        --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=notes-app-b}]'

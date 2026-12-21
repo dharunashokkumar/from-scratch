@@ -1,0 +1,86 @@
+questions:
+  - type: mcq
+    q: "What is an Availability Zone?"
+    options:
+      - "A country where AWS sells services"
+      - "One or more data centres with independent power, cooling and networking, inside a region"
+      - "A small cache site near users that serves images"
+      - "A private network you create for your app"
+    answer: 1
+    explain: "An AZ is a separate building (or group of buildings) inside one region. Edge locations are the small cache sites; a VPC is the private network."
+  - type: mcq
+    q: "Ravi creates subnet shop-a in ap-south-1a. How many AZs can that subnet span?"
+    options:
+      - "Exactly one"
+      - "Two"
+      - "All AZs in the region"
+      - "All AZs in all regions"
+    answer: 0
+    explain: "A subnet lives in exactly one AZ. A VPC covers every AZ of its region. To use two AZs you create two subnets."
+  - type: mcq
+    q: "You and a partner company must place servers in the SAME physical AZ for the lowest latency. What do you compare?"
+    options:
+      - "AZ names such as ap-south-1a"
+      - "VPC CIDR blocks"
+      - "Region names"
+      - "AZ IDs such as aps1-az1"
+    answer: 3
+    explain: "AZ names can map to different buildings in different accounts. AZ IDs name the physical location and are the same for everyone."
+  - type: mcq
+    q: "Which of these is a global AWS service, not tied to one region?"
+    options:
+      - "EC2 virtual machines"
+      - "RDS databases"
+      - "IAM users and policies"
+      - "VPC subnets"
+    answer: 2
+    explain: "IAM is global for the account (so are Route 53 and CloudFront). EC2, RDS and VPCs live in one region."
+  - type: mcq
+    q: "An Indian payments start-up must store payment system data only in India (RBI rule). Its users are in India. Which region is the natural first choice?"
+    options:
+      - "ap-south-1 (Mumbai)"
+      - "us-east-1, because new services arrive there first"
+      - "ap-southeast-1 (Singapore), because it is close"
+      - "Any region, the law does not apply to the cloud"
+    answer: 0
+    explain: "Data residency comes first, then latency, service availability and price. Mumbai (or Hyderabad) satisfies the rule and is close to users."
+  - type: mcq
+    q: "ap-south-1a loses power. Ravi has one app copy in shop-a (1a) and one in shop-b (1b) behind a load balancer. What happens?"
+    options:
+      - "The whole shop goes down until 1a is back"
+      - "The load balancer stops sending traffic to the copy in 1a; the copy in 1b keeps serving"
+      - "AWS moves the subnet shop-a to 1b automatically"
+      - "Both copies keep running because they are in the same VPC"
+    answer: 1
+    explain: "Subnets do not move between AZs. Health checks take the 1a copy out of rotation and the 1b copy serves everyone (if it has enough capacity)."
+  - type: short
+    q: "Which term means 'how much data, measured in time, the business can afford to lose' (for example 'at most 5 minutes of orders')? Give the acronym."
+    answer: "RPO"
+    explain: "RPO = Recovery Point Objective. RTO (Recovery Time Objective) is how long you may be down."
+  - type: mcq
+    q: "Why does the subnet 10.0.1.0/24 show 251 available addresses instead of 256?"
+    options:
+      - "The fake AWS has a bug"
+      - "The default VPC uses 5 of them"
+      - "AWS reserves 5 addresses in every subnet (network, router, DNS, future use, broadcast)"
+      - "5 addresses are kept for edge locations"
+    answer: 2
+    explain: "Every AWS subnet loses the first four addresses and the last one to AWS."
+  - type: order
+    q: "Put the questions for choosing a region in a sensible order."
+    options:
+      - "Where is this data legally allowed to live?"
+      - "Where are most of my users (latency)?"
+      - "Does the region have every service and instance type I need?"
+      - "What does it cost there?"
+    answer: [0, 1, 2, 3]
+    explain: "Law first (a cheap region you may not use is useless), then latency, then service availability, then price."
+  - type: mcq
+    q: "What do edge locations mainly do?"
+    options:
+      - "Run your databases close to users"
+      - "Cache and serve content (CDN) and answer DNS close to users"
+      - "Store your backups in a second region"
+      - "Hold your IAM users"
+    answer: 1
+    explain: "Edge locations run CloudFront, Route 53 and some security services. Your VMs and databases live in a region's AZs."

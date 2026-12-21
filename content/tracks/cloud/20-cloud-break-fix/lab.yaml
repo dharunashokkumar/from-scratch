@@ -1,0 +1,273 @@
+id: cloud-break-fix-lab
+kind: break-fix
+env: docker:cloud-sim
+time_limit_minutes: 40
+setup: |
+  mkdir -p /lab/answers /lab/incident
+  cd /lab/incident
+  tagspec() { echo "ResourceType=$1,Tags=[{Key=Name,Value=$2},{Key=app,Value=shop}]"; }
+
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications "$(tagspec vpc shop-vpc)" --query Vpc.VpcId --output text)
+  aws ec2 modify-vpc-attribute --vpc-id "$VPC" --enable-dns-hostnames '{"Value":true}'
+  SUB=$(aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.1.0/24 --availability-zone ap-south-1a --tag-specifications "$(tagspec subnet shop-public-1a)" --query Subnet.SubnetId --output text)
+  IGW=$(aws ec2 create-internet-gateway --tag-specifications "$(tagspec internet-gateway shop-igw)" --query InternetGateway.InternetGatewayId --output text)
+  aws ec2 attach-internet-gateway --internet-gateway-id "$IGW" --vpc-id "$VPC"
+  RT=$(aws ec2 create-route-table --vpc-id "$VPC" --tag-specifications "$(tagspec route-table shop-public-rt)" --query RouteTable.RouteTableId --output text)
+  aws ec2 associate-route-table --route-table-id "$RT" --subnet-id "$SUB" >/dev/null
+  # FAULT 1: no 0.0.0.0/0 -> igw route (it was deleted in a "route cleanup")
+
+  NACL=$(aws ec2 create-network-acl --vpc-id "$VPC" --tag-specifications "$(tagspec network-acl shop-public-nacl)" --query NetworkAcl.NetworkAclId --output text)
+  e() { aws ec2 create-network-acl-entry --network-acl-id "$NACL" "$@"; }
+  e --ingress --rule-number 100 --protocol tcp --port-range From=443,To=443 --cidr-block 0.0.0.0/0 --rule-action allow
+  e --ingress --rule-number 110 --protocol tcp --port-range From=22,To=22 --cidr-block 203.0.113.0/24 --rule-action allow
+  e --ingress --rule-number 120 --protocol tcp --port-range From=1024,To=65535 --cidr-block 0.0.0.0/0 --rule-action allow
+  e --egress --rule-number 100 --protocol tcp --port-range From=443,To=443 --cidr-block 0.0.0.0/0 --rule-action allow
+  # FAULT 2: "tighten egress" rule denies the ephemeral ports that replies go to
+  e --egress --rule-number 90 --protocol tcp --port-range From=1024,To=65535 --cidr-block 0.0.0.0/0 --rule-action deny
+  e --egress --rule-number 110 --protocol tcp --port-range From=1024,To=65535 --cidr-block 0.0.0.0/0 --rule-action allow
+  OLD=$(aws ec2 describe-network-acls --filters Name=association.subnet-id,Values="$SUB" --query 'NetworkAcls[0].Associations[?SubnetId==`'"$SUB"'`].NetworkAclAssociationId' --output text)
+  aws ec2 replace-network-acl-association --association-id "$OLD" --network-acl-id "$NACL" >/dev/null
+
+  SG=$(aws ec2 create-security-group --group-name shop-web-sg --description "shop web tier" --vpc-id "$VPC" --tag-specifications "$(tagspec security-group shop-web-sg)" --query GroupId --output text)
+  # FAULT 3: HTTPS allowed only from inside the VPC
+  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=10.0.0.0/16,Description=https}]' >/dev/null
+  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions 'IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=203.0.113.0/24,Description=office-ssh}]' >/dev/null
+
+  aws iam create-role --role-name shop-app-role --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null
+  # FAULT 4: GetObject granted on the bucket ARN, not on the objects in it
+  aws iam put-role-policy --role-name shop-app-role --policy-name shop-app-s3 --policy-document '{"Version":"2012-10-17","Statement":[{"Sid":"ListAssets","Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::shop-assets-123456789012"},{"Sid":"ReadAssets","Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::shop-assets-123456789012"}]}'
+  aws iam create-instance-profile --instance-profile-name shop-app-profile >/dev/null
+  aws iam add-role-to-instance-profile --instance-profile-name shop-app-profile --role-name shop-app-role
+
+  AMI=$(aws ec2 describe-images --owners amazon --query 'Images[0].ImageId' --output text)
+  IID=$(aws ec2 run-instances --image-id "$AMI" --instance-type t3.micro --subnet-id "$SUB" --security-group-ids "$SG" --iam-instance-profile Name=shop-app-profile --tag-specifications "$(tagspec instance web-1)" --query 'Instances[0].InstanceId' --output text)
+  ALLOC=$(aws ec2 allocate-address --domain vpc --tag-specifications "$(tagspec elastic-ip shop-web-eip)" --query AllocationId --output text)
+  aws ec2 associate-address --allocation-id "$ALLOC" --instance-id "$IID" >/dev/null
+  EIP=$(aws ec2 describe-addresses --allocation-ids "$ALLOC" --query 'Addresses[0].PublicIp' --output text)
+  ZONE=$(aws route53 create-hosted-zone --name ravishop.in --caller-reference "shop-$(date +%s)" --query HostedZone.Id --output text)
+  aws route53 change-resource-record-sets --hosted-zone-id "$ZONE" --change-batch '{"Changes":[{"Action":"UPSERT","ResourceRecordSet":{"Name":"shop.ravishop.in","Type":"A","TTL":300,"ResourceRecords":[{"Value":"'"$EIP"'"}]}}]}' >/dev/null
+
+  aws s3api create-bucket --bucket shop-assets-123456789012 --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  aws s3api put-public-access-block --bucket shop-assets-123456789012 --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  echo logo > /tmp/logo.png && aws s3 cp /tmp/logo.png s3://shop-assets-123456789012/images/logo.png >/dev/null && rm /tmp/logo.png
+  # FAULT 5: a quarantine Deny from an old incident was never removed
+  aws s3api put-bucket-policy --bucket shop-assets-123456789012 --policy '{"Version":"2012-10-17","Statement":[{"Sid":"DenyInsecureTransport","Effect":"Deny","Principal":"*","Action":"s3:*","Resource":["arn:aws:s3:::shop-assets-123456789012","arn:aws:s3:::shop-assets-123456789012/*"],"Condition":{"Bool":{"aws:SecureTransport":"false"}}},{"Sid":"QuarantineAppRole","Effect":"Deny","Principal":{"AWS":"arn:aws:iam::123456789012:role/shop-app-role"},"Action":["s3:GetObject","s3:PutObject"],"Resource":"arn:aws:s3:::shop-assets-123456789012/*"}]}'
+
+  cat > INCIDENT.txt <<'EOF'
+  INC-3107  SEV1  opened 09:04 IST by support
+  Two problems since last night's changes to Ravi's shop (account 123456789012, ap-south-1):
+
+  1. Customers: "https://shop.ravishop.in does not open, the browser just spins, then times out."
+     Expected path: shop.ravishop.in -> Elastic IP of web-1 -> HTTPS (443) -> web-1 in subnet shop-public-1a of shop-vpc.
+  2. The shop app on web-1 cannot load product images from S3 (see app.log):
+     it reads s3://shop-assets-123456789012/images/... with its instance role.
+
+  Fixed means: both work again, and nothing was "fixed" by opening things wider than needed.
+  Note for this lab: the fake AWS cannot send packets or run the app. Prove the network path
+  by reading the configuration, and prove the app's access with policy-eval
+  (policy-eval --role shop-app-role --bucket shop-assets-123456789012 ...).
+  Note 2: your own `aws s3 cp` of objects gets 403 in this lab because you talk to the fake AWS
+  over plain http and the bucket rightly denies non-TLS requests. That is not the app's problem.
+  EOF
+
+  cat > CHANGES.txt <<'EOF'
+  Recent changes to the shop account (from the team's change log)
+  2026-11-28 16:20  security  INC-1840: suspected leaked keys for shop-app-role. Added a quarantine
+                              statement to the shop-assets bucket policy. TODO: lift after key rotation.
+  2026-11-29 11:05  security  INC-1840 closed: keys rotated.
+  2026-12-20 21:50  ravi      shop-app-s3 role policy rewritten to "least privilege" with an AI assistant.
+  2026-12-20 22:10  ops-bot   route cleanup: removed unused routes from shop-public-rt.
+  2026-12-20 22:40  security  tighten egress on shop-public-nacl: new outbound rule 90.
+  2026-12-20 23:05  anu       load test: shop-web-sg HTTPS limited to inside the VPC. TODO: revert.
+  EOF
+
+  cat > app.log <<'EOF'
+  2026-12-21T03:31:07Z INFO  shop starting, region=ap-south-1, bucket=shop-assets-123456789012
+  2026-12-21T03:31:07Z INFO  credentials: instance profile (role shop-app-role)
+  2026-12-21T03:31:09Z ERROR load images/logo.png: botocore.exceptions.ClientError: An error occurred (AccessDenied) when calling the GetObject operation: Access Denied
+  2026-12-21T03:31:09Z ERROR load images/banner.jpg: botocore.exceptions.ClientError: An error occurred (AccessDenied) when calling the GetObject operation: Access Denied
+  EOF
+goal: |
+  Incident INC-3107 (read /lab/incident/INCIDENT.txt, CHANGES.txt and app.log). You are on
+  call for Ravi's shop in the fake AWS (account 123456789012, region ap-south-1). Two symptoms:
+  (a) customers cannot open https://shop.ravishop.in, which should reach the instance web-1
+  (Elastic IP, port 443) in subnet shop-public-1a of shop-vpc; (b) the app on web-1, running as
+  the role shop-app-role, gets Access Denied reading s3://shop-assets-123456789012/images/logo.png.
+
+  Fixed means all of this is true:
+  1. The whole inbound path to web-1 on 443 is open from the internet: DNS, a running instance
+     with its Elastic IP, a default route to an attached internet gateway, the subnet's network
+     ACL (both directions, replies included) and web-1's security group.
+  2. `policy-eval --role shop-app-role --bucket shop-assets-123456789012 --action s3:GetObject
+     --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png` prints ALLOW.
+  3. Nothing is opened wider than needed: SSH (22) stays closed to the world, the role stays
+     read-only on that one bucket, the bucket keeps Block Public Access fully on and keeps its
+     DenyInsecureTransport statement, web-1 keeps its instance profile shop-app-profile.
+  4. /lab/answers/incident.md has the headings `## Root cause`, `## Fix` and `## Prevention`.
+
+  There is more than one fault. Walk the checklist in order, fix one thing, re-check, go on.
+hints:
+- 'Read CHANGES.txt: every change last night is a suspect. Then walk the path in order: DNS record -> instance state -> Elastic IP -> the subnet''s route table -> the subnet''s network ACL (in AND out) -> the instance''s security group. Find each piece by its Name tag.'
+- 'Routing: aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=<subnet id>. A public subnet needs 0.0.0.0/0 pointing at an igw- that is attached to shop-vpc. Is the route there?'
+- 'Network ACL: aws ec2 describe-network-acls --filters Name=association.subnet-id,Values=<subnet id>. Rules are read lowest number first and the first match wins, separately for inbound and outbound. Replies to a browser go OUT to its ephemeral port (1024-65535). Which outbound rule matches first?'
+- 'Security group: which source may reach 443? 10.0.0.0/16 is only the inside of the VPC. Change that rule, and leave the SSH rule for 203.0.113.0/24 alone.'
+- 'Access Denied: run policy-eval --role shop-app-role --bucket shop-assets-123456789012 --action s3:GetObject --resource arn:aws:s3:::shop-assets-123456789012/images/logo.png and read the reason line. An explicit Deny in the bucket policy beats every Allow: which statement, and does CHANGES.txt say it should still be there?'
+- After the Deny is gone, policy-eval says IMPLICIT_DENY. Compare the Resource of the role's s3:GetObject statement with the object ARN. Object actions need arn:aws:s3:::bucket/* (the objects), not arn:aws:s3:::bucket (the bucket itself).
+rubric:
+- Read the ticket, the change log and the app log first, and named the suspects before changing anything.
+- Walked the network path in order (DNS, instance, EIP, route table + IGW, NACL in and out, security group) and said that the OS firewall and the listening process are the next layers, which the fake AWS cannot show.
+- 'Found all three network faults: no 0.0.0.0/0 route to the IGW, NACL outbound deny on ephemeral ports before the allow, security group 443 only from 10.0.0.0/16.'
+- For Access Denied, identified the caller (instance profile -> shop-app-role) and walked identity policy, bucket policy, guardrails (boundary, SCP, KMS, Block Public Access) and the exact ARN.
+- 'Found both IAM faults: the QuarantineAppRole explicit Deny left over from INC-1840, and GetObject granted on the bucket ARN instead of bucket/*.'
+- 'Fixed minimally: removed one bucket policy statement (not the whole policy), kept DenyInsecureTransport, Block Public Access, the SSH restriction and a read-only role; did not attach a broad policy.'
+- Re-checked after every change and noticed that one fault hid the next (the IAM error changed from EXPLICIT_DENY to IMPLICIT_DENY).
+- 'incident.md: root cause with evidence, the exact fixes, and prevention that changes the system (IaC review, expiry on temporary changes, synthetic checks, policy linting).'
+check: |
+  fail() { echo "not fixed yet: $1"; exit 1; }
+  B=shop-assets-123456789012
+  OBJ=arn:aws:s3:::$B/images/logo.png
+  VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+  SUB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-1a --query 'Subnets[0].SubnetId' --output text)
+  case "$VPC$SUB" in *None*|"") fail "shop-vpc or subnet shop-public-1a is missing";; esac
+  IID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 Name=instance-state-name,Values=pending,running --query 'Reservations[0].Instances[0].InstanceId' --output text)
+  [ -n "$IID" ] && [ "$IID" != None ] || fail "web-1 is not running"
+  EIP=$(aws ec2 describe-addresses --filters Name=instance-id,Values="$IID" --query 'Addresses[0].PublicIp' --output text)
+  [ -n "$EIP" ] && [ "$EIP" != None ] || fail "web-1 has no Elastic IP associated"
+  ZONE=$(aws route53 list-hosted-zones-by-name --dns-name ravishop.in --query 'HostedZones[?Name==`ravishop.in.`].Id | [0]' --output text)
+  A=$(aws route53 list-resource-record-sets --hosted-zone-id "$ZONE" --query 'ResourceRecordSets[?Name==`shop.ravishop.in.` && Type==`A`].ResourceRecords[0].Value | [0]' --output text 2>/dev/null)
+  [ "$A" = "$EIP" ] || fail "shop.ravishop.in must point at the Elastic IP of web-1 ($EIP), it says '$A'"
+  # routing: the subnet's route table (explicit association, else the VPC's main table)
+  RT=$(aws ec2 describe-route-tables --filters Name=association.subnet-id,Values="$SUB" --query 'RouteTables[0].RouteTableId' --output text)
+  [ -n "$RT" ] && [ "$RT" != None ] || RT=$(aws ec2 describe-route-tables --filters Name=vpc-id,Values="$VPC" Name=association.main,Values=true --query 'RouteTables[0].RouteTableId' --output text)
+  GW=$(aws ec2 describe-route-tables --route-table-ids "$RT" --query 'RouteTables[0].Routes[?DestinationCidrBlock==`0.0.0.0/0` && State!=`blackhole`].GatewayId | [0]' --output text)
+  case "$GW" in igw-*) ;; *) fail "internet traffic still cannot reach web-1 (routing layer)";; esac
+  ATT=$(aws ec2 describe-internet-gateways --internet-gateway-ids "$GW" --query 'InternetGateways[0].Attachments[?VpcId==`'"$VPC"'`].State | [0]' --output text)
+  case "$ATT" in available|attached) ;; *) fail "the internet gateway in the route is not attached to shop-vpc";; esac
+  # network ACL of the subnet, evaluated like AWS: lowest matching rule number wins
+  NACL=$(aws ec2 describe-network-acls --filters Name=association.subnet-id,Values="$SUB" --output json)
+  SGS=$(aws ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text)
+  SGJ=$(aws ec2 describe-security-groups --group-ids $SGS --output json)
+  export NACL SGJ
+  python3 - <<'PY' || exit 1
+  import ipaddress, json, os, sys
+  client = ipaddress.ip_address("198.51.100.7")
+  entries = json.loads(os.environ["NACL"])["NetworkAcls"][0]["Entries"]
+  def nacl(egress, port):
+      for e in sorted((e for e in entries if e["Egress"] == egress), key=lambda e: e["RuleNumber"]):
+          if e["RuleNumber"] >= 32767:
+              continue
+          if e["Protocol"] not in ("-1", "6"):
+              continue
+          pr = e.get("PortRange")
+          if e["Protocol"] == "6" and pr and not (pr["From"] <= port <= pr["To"]):
+              continue
+          if client not in ipaddress.ip_network(e.get("CidrBlock", "0.0.0.0/32")):
+              continue
+          return e["RuleAction"]
+      return "deny"
+  if nacl(False, 443) != "allow":
+      print("not fixed yet: HTTPS from the internet is stopped before it reaches web-1 (subnet layer, inbound)"); sys.exit(1)
+  for p in (1024, 32768, 50000, 60999, 65535):
+      if nacl(True, p) != "allow":
+          print("not fixed yet: the replies from web-1 never leave the subnet (subnet layer, outbound)"); sys.exit(1)
+  def covers(perm, port):
+      if perm["IpProtocol"] == "-1":
+          return True
+      return perm["IpProtocol"] in ("tcp", "6") and perm.get("FromPort", 0) <= port <= perm.get("ToPort", 65535)
+  https_ok = False
+  for g in json.loads(os.environ["SGJ"])["SecurityGroups"]:
+      for perm in g["IpPermissions"]:
+          world = [r["CidrIp"] for r in perm.get("IpRanges", []) if r["CidrIp"] == "0.0.0.0/0"]
+          world += [r["CidrIpv6"] for r in perm.get("Ipv6Ranges", []) if r["CidrIpv6"] == "::/0"]
+          if world and covers(perm, 22):
+              print(f"not fixed yet: security group {g['GroupName']} opens SSH (port 22) to the whole internet"); sys.exit(1)
+          if "0.0.0.0/0" in world and covers(perm, 443):
+              https_ok = True
+  if not https_ok:
+      print("not fixed yet: the instance firewall of web-1 still drops HTTPS from the internet (instance layer)"); sys.exit(1)
+  PY
+  # who is the caller: web-1 must still run as shop-app-role through shop-app-profile
+  PROF=$(aws ec2 describe-iam-instance-profile-associations --filters Name=instance-id,Values="$IID" --query 'IamInstanceProfileAssociations[?State==`associated`].IamInstanceProfile.Arn | [0]' --output text)
+  case "$PROF" in */shop-app-profile) ;; *) fail "web-1 must keep the instance profile shop-app-profile";; esac
+  aws iam get-instance-profile --instance-profile-name shop-app-profile --query 'InstanceProfile.Roles[].RoleName' --output text | grep -qw shop-app-role || fail "shop-app-profile must contain the role shop-app-role"
+  # the app's S3 read
+  d=$(policy-eval --quiet --role shop-app-role --bucket $B --action s3:GetObject --resource $OBJ --context aws:SecureTransport=true)
+  [ "$d" = ALLOW ] || fail "the app still gets Access Denied on s3:GetObject (policy-eval says $d)"
+  d=$(policy-eval --quiet --role shop-app-role --bucket $B --action s3:GetObject --resource $OBJ)
+  [ "$d" = ALLOW ] || fail "the app still gets Access Denied on s3:GetObject (policy-eval says $d)"
+  # protections that must stay
+  d=$(policy-eval --quiet --role shop-app-role --bucket $B --action s3:DeleteObject --resource $OBJ --context aws:SecureTransport=true)
+  [ "$d" != ALLOW ] || fail "too wide: shop-app-role may now delete objects (least privilege: it only needs to read)"
+  d=$(policy-eval --quiet --role shop-app-role --action s3:GetObject --resource arn:aws:s3:::payroll-123456789012/salaries.csv)
+  [ "$d" != ALLOW ] || fail "too wide: shop-app-role may now read other buckets"
+  d=$(policy-eval --quiet --role shop-app-role --bucket $B --action s3:GetObject --resource $OBJ --context aws:SecureTransport=false)
+  [ "$d" = EXPLICIT_DENY ] || fail "the bucket policy must still deny requests without TLS (statement DenyInsecureTransport)"
+  for k in BlockPublicAcls IgnorePublicAcls BlockPublicPolicy RestrictPublicBuckets; do
+    v=$(aws s3api get-public-access-block --bucket $B --query "PublicAccessBlockConfiguration.$k" --output text 2>/dev/null)
+    [ "$v" = True ] || fail "Block Public Access must stay fully on for $B ($k is '$v')"
+  done
+  f=/lab/answers/incident.md
+  [ -s "$f" ] || fail "write your incident note in /lab/answers/incident.md"
+  for h in 'root cause' 'fix' 'prevention'; do
+    grep -Eiq "^#+[[:space:]]*$h" "$f" || fail "incident.md needs a heading '## ${h^}'"
+  done
+  echo "all good: shop.ravishop.in -> $EIP reachable on 443, shop-app-role can read $B/images/logo.png, protections intact"
+solution: |
+  cd /lab/incident
+  cat INCIDENT.txt CHANGES.txt
+  B=shop-assets-123456789012
+  VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+  SUB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-1a --query 'Subnets[0].SubnetId' --output text)
+  # 1-3. DNS, instance state, Elastic IP: all fine
+  aws route53 list-resource-record-sets --hosted-zone-id "$(aws route53 list-hosted-zones-by-name --dns-name ravishop.in --query 'HostedZones[0].Id' --output text)" --query 'ResourceRecordSets[?Type==`A`].[Name,ResourceRecords[0].Value]' --output text
+  aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 --query 'Reservations[].Instances[].[InstanceId,State.Name,PublicIpAddress]' --output text
+  # 4. Fault 1: the public route table has no default route to the internet gateway
+  RT=$(aws ec2 describe-route-tables --filters Name=association.subnet-id,Values="$SUB" --query 'RouteTables[0].RouteTableId' --output text)
+  IGW=$(aws ec2 describe-internet-gateways --filters Name=attachment.vpc-id,Values="$VPC" --query 'InternetGateways[0].InternetGatewayId' --output text)
+  aws ec2 create-route --route-table-id "$RT" --destination-cidr-block 0.0.0.0/0 --gateway-id "$IGW"
+  # 5. Fault 2: NACL outbound rule 90 denies the ephemeral ports the replies use (rule 110 already allows them)
+  NACL=$(aws ec2 describe-network-acls --filters Name=association.subnet-id,Values="$SUB" --query 'NetworkAcls[0].NetworkAclId' --output text)
+  aws ec2 delete-network-acl-entry --network-acl-id "$NACL" --egress --rule-number 90
+  # 6. Fault 3: the security group allows 443 only from inside the VPC
+  SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=shop-web-sg Name=vpc-id,Values="$VPC" --query 'SecurityGroups[0].GroupId' --output text)
+  aws ec2 revoke-security-group-ingress --group-id "$SG" --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=10.0.0.0/16}]'
+  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=0.0.0.0/0,Description=https-from-internet}]'
+  # Access Denied: walk caller -> identity policy -> bucket policy -> guardrails
+  aws iam get-instance-profile --instance-profile-name shop-app-profile --query 'InstanceProfile.Roles[].RoleName' --output text
+  policy-eval --role shop-app-role --bucket $B --action s3:GetObject --resource arn:aws:s3:::$B/images/logo.png || true
+  # Fault 5: a quarantine Deny from INC-1840 was never lifted. Remove only that statement.
+  aws s3api get-bucket-policy --bucket $B --query Policy --output text > /tmp/bucket-policy.json
+  jq '.Statement |= map(select(.Sid != "QuarantineAppRole"))' /tmp/bucket-policy.json > /tmp/bucket-policy-fixed.json
+  aws s3api put-bucket-policy --bucket $B --policy file:///tmp/bucket-policy-fixed.json
+  policy-eval --role shop-app-role --bucket $B --action s3:GetObject --resource arn:aws:s3:::$B/images/logo.png || true
+  # Fault 4: GetObject was granted on the bucket ARN; objects need bucket/*
+  cat > /tmp/shop-app-s3.json <<EOF
+  {"Version":"2012-10-17","Statement":[
+    {"Sid":"ListAssets","Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::$B"},
+    {"Sid":"ReadAssets","Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::$B/*"}]}
+  EOF
+  aws iam put-role-policy --role-name shop-app-role --policy-name shop-app-s3 --policy-document file:///tmp/shop-app-s3.json
+  policy-eval --role shop-app-role --bucket $B --action s3:GetObject --resource arn:aws:s3:::$B/images/logo.png
+  mkdir -p /lab/answers
+  cat > /lab/answers/incident.md <<'EOF'
+  # INC-3107 incident note
+
+  ## Root cause
+  Five changes from the change log, found by walking the path in order:
+  - Network: shop-public-rt lost its 0.0.0.0/0 -> shop-igw route in the "route cleanup", so the subnet was no longer public.
+  - Network: shop-public-nacl outbound rule 90 denied tcp 1024-65535, the ephemeral ports every HTTPS reply goes to; it sat before the allow rule 110.
+  - Network: shop-web-sg allowed 443 only from 10.0.0.0/16 (load-test change never reverted).
+  - S3: role policy shop-app-s3 allowed s3:GetObject on arn:aws:s3:::shop-assets-123456789012 (the bucket), not .../* (the objects).
+  - S3: the bucket policy still had the INC-1840 QuarantineAppRole explicit Deny for shop-app-role.
+
+  ## Fix
+  Added 0.0.0.0/0 -> igw to shop-public-rt, deleted NACL egress rule 90, changed the 443 source in shop-web-sg to 0.0.0.0/0,
+  set ReadAssets to arn:aws:s3:::shop-assets-123456789012/*, removed only the QuarantineAppRole statement.
+  Kept: SSH only from 203.0.113.0/24, DenyInsecureTransport, Block Public Access, read-only role.
+  Verified: route table, NACL and SG re-read; policy-eval -> ALLOW for GetObject, IMPLICIT_DENY for DeleteObject.
+
+  ## Prevention
+  All of this in Terraform with plan review in CI; temporary changes (quarantine, load test) get an expiry and a ticket;
+  a synthetic check that fetches https://shop.ravishop.in and one S3 image every minute and pages on failure;
+  an IAM policy linter (Access Analyzer) on every policy change.
+  EOF

@@ -1,0 +1,35 @@
+direction: right
+
+internet: "Internet\n(customer phone 49.36.10.20)" {shape: cloud}
+
+vpc: "shop-vpc 10.0.0.0/16" {
+  pub: "shop-public-a 10.0.1.0/24\nNACL: default (allow all)" {
+    style.fill: "#e7f5ff"
+    alb: "ALB\nbadge: alb-sg\nIN: tcp 443 from 0.0.0.0/0" {style.fill: "#d8f3dc"}
+  }
+  app: "shop-app-a 10.0.11.0/24\nNACL: default (allow all)" {
+    style.fill: "#fff9db"
+    web: "app server 10.0.11.25\nbadge: app-sg\nIN: tcp 8080 from alb-sg" {style.fill: "#d8f3dc"}
+    bad: "10.0.11.66 (quarantined)\nno badge needed: NACL rule 50 denies it" {style.fill: "#ffe3e3"}
+  }
+  db: "shop-db-a 10.0.21.0/24\nNACL: db-nacl (stateless, numbered)" {
+    style.fill: "#f3f0ff"
+    pg: "Postgres 10.0.21.10\nbadge: db-sg\nIN: tcp 5432 from app-sg\nOUT: none (replies still go: stateful)" {style.fill: "#d8f3dc"}
+  }
+}
+
+rules: |md
+  **db-nacl**
+  IN  50  deny  all  10.0.11.66/32
+  IN  100 allow tcp 5432 10.0.11.0/24
+  IN  *   deny  all  (implicit)
+  OUT 100 allow tcp 1024-65535 10.0.11.0/24
+  OUT *   deny  all  (implicit)
+| {style.fill: "#f8f9fa"}
+
+internet -> vpc.pub.alb: "HTTPS 443"
+vpc.pub.alb -> vpc.app.web: "8080 (source = alb-sg)"
+vpc.app.web -> vpc.db.pg: "5432 (source = app-sg)\nNACL IN 100 allows"
+vpc.db.pg -> vpc.app.web: "reply to port 49152\nSG: auto (stateful)\nNACL OUT 100 must allow" {style.stroke-dash: 4}
+vpc.app.bad -> vpc.db.pg: "blocked: NACL IN 50 deny" {style.stroke: "#e03131"}
+rules -> vpc.db: "checked at the subnet edge"

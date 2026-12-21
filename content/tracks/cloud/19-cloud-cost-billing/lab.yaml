@@ -1,0 +1,244 @@
+id: cloud-cost-billing-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/billing /var/lib/lab-cost
+  ami=$(aws ec2 describe-images --owners amazon --query 'Images[0].ImageId' --output text)
+  # Legit: Ravi's web server, its data volume, its Elastic IP, a nightly snapshot of the data volume.
+  web=$(aws ec2 run-instances --image-id "$ami" --instance-type t3.micro --placement AvailabilityZone=ap-south-1a \
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=shop-web-1},{Key=Project,Value=shop},{Key=Env,Value=prod}]' \
+    --query 'Instances[0].InstanceId' --output text)
+  data=$(aws ec2 create-volume --availability-zone ap-south-1a --size 30 --volume-type gp3 \
+    --tag-specifications 'ResourceType=volume,Tags=[{Key=Name,Value=shop-web-1-data},{Key=Project,Value=shop}]' --query VolumeId --output text)
+  aws ec2 attach-volume --volume-id "$data" --instance-id "$web" --device /dev/sdf >/dev/null
+  ip=$(aws ec2 allocate-address --domain vpc --tag-specifications 'ResourceType=elastic-ip,Tags=[{Key=Name,Value=shop-web-ip},{Key=Project,Value=shop}]' --query AllocationId --output text)
+  aws ec2 associate-address --allocation-id "$ip" --instance-id "$web" >/dev/null
+  aws ec2 create-snapshot --volume-id "$data" --description "shop-web-1-data nightly" \
+    --tag-specifications 'ResourceType=snapshot,Tags=[{Key=Name,Value=shop-web-1-data-nightly},{Key=Project,Value=shop}]' >/dev/null
+  # Waste 1: two unattached volumes.
+  v1=$(aws ec2 create-volume --availability-zone ap-south-1a --size 100 --volume-type gp3 \
+    --tag-specifications 'ResourceType=volume,Tags=[{Key=Name,Value=old-db-data},{Key=Project,Value=shop}]' --query VolumeId --output text)
+  v2=$(aws ec2 create-volume --availability-zone ap-south-1b --size 50 --volume-type gp2 --query VolumeId --output text)
+  # Waste 2: an Elastic IP attached to nothing.
+  eip=$(aws ec2 allocate-address --domain vpc --tag-specifications 'ResourceType=elastic-ip,Tags=[{Key=Name,Value=old-bastion-ip}]' --query AllocationId --output text)
+  # Waste 3: snapshots of an old database volume that was deleted long ago.
+  old=$(aws ec2 create-volume --availability-zone ap-south-1a --size 8 --volume-type gp2 --query VolumeId --output text)
+  s1=$(aws ec2 create-snapshot --volume-id "$old" --description "shop-db backup 2025-03-01" \
+    --tag-specifications 'ResourceType=snapshot,Tags=[{Key=Name,Value=shop-db-2025-03},{Key=Project,Value=shop}]' --query SnapshotId --output text)
+  s2=$(aws ec2 create-snapshot --volume-id "$old" --description "shop-db backup 2025-04-01" \
+    --tag-specifications 'ResourceType=snapshot,Tags=[{Key=Name,Value=shop-db-2025-04},{Key=Project,Value=shop}]' --query SnapshotId --output text)
+  aws ec2 delete-volume --volume-id "$old"
+  # Waste 4: Anu's forgotten load-test box: big, running, no tags at all.
+  big=$(aws ec2 run-instances --image-id "$ami" --instance-type m5.2xlarge --query 'Instances[0].InstanceId' --output text)
+  # Waste 5: log groups that keep logs forever, and one that is fine.
+  aws logs create-log-group --log-group-name /shop/app
+  aws logs put-retention-policy --log-group-name /shop/app --retention-in-days 14
+  aws logs create-log-group --log-group-name /notes/api-debug
+  aws logs create-log-group --log-group-name /shop/old-cron
+  # Waste 6: a log bucket with no lifecycle rule (the assets bucket has one).
+  aws s3api create-bucket --bucket shop-assets-123456789012 --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  aws s3api put-bucket-lifecycle-configuration --bucket shop-assets-123456789012 --lifecycle-configuration \
+    '{"Rules":[{"ID":"abort-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":7}}]}'
+  aws s3api create-bucket --bucket shop-logs-123456789012 --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  # What the checks compare against (ids are random every run).
+  printf '%s\n' "$v1" "$v2" | sort > /var/lib/lab-cost/volumes
+  printf '%s\n' "$s1" "$s2" | sort > /var/lib/lab-cost/snapshots
+  echo "$eip" > /var/lib/lab-cost/eip
+  echo "$big" > /var/lib/lab-cost/instance
+  echo "$web" > /var/lib/lab-cost/web
+  # Last month's bill (made-up numbers in the shape of a real Cost and Usage Report).
+  cat > /lab/billing/cur.csv <<'EOF'
+  line_item_usage_start_date,product_servicecode,line_item_usage_type,line_item_resource_id,line_item_usage_amount,line_item_unblended_cost,resource_tags_user_project
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-BoxUsage:m5.2xlarge,i-0f3e9a7c51d2b8e40,720,290.88,
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-BoxUsage:t3.micro,i-0a1b2c3d4e5f60718,720,8.06,shop
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-NatGateway-Hours,nat-0c4d5e6f7a8b9c0d1,720,40.32,shop
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-NatGateway-Bytes,nat-0c4d5e6f7a8b9c0d1,900,50.40,shop
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-EBS:VolumeUsage.gp3,vol-0aa1bb2cc3dd4ee5f,30,2.74,shop
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-EBS:VolumeUsage.gp3,vol-0123456789abcdef0,100,9.12,shop
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-EBS:VolumeUsage.gp2,vol-0fedcba9876543210,50,5.70,
+  2026-11-01T00:00:00Z,AmazonEC2,APS3-EBS:SnapshotUsage,snap-0a0b0c0d0e0f01020,16,0.80,shop
+  2026-11-01T00:00:00Z,AWSDataTransfer,APS3-DataTransfer-Out-Bytes,,400,43.72,
+  2026-11-01T00:00:00Z,AWSDataTransfer,APS3-DataTransfer-Regional-Bytes,,300,6.00,
+  2026-11-01T00:00:00Z,AmazonVPC,APS3-PublicIPv4:InUseAddress,eipalloc-0b1c2d3e4f5a6b7c8,720,3.60,shop
+  2026-11-01T00:00:00Z,AmazonVPC,APS3-PublicIPv4:IdleAddress,eipalloc-0d9e8f7a6b5c4d3e2,720,3.60,
+  2026-11-01T00:00:00Z,AmazonRDS,APS3-InstanceUsage:db.t3.micro,shop-db,720,25.92,shop
+  2026-11-01T00:00:00Z,AmazonRDS,APS3-RDS:GP3-Storage,shop-db,20,2.62,shop
+  2026-11-01T00:00:00Z,AmazonCloudWatch,APS3-DataProcessing-Bytes,/notes/api-debug,52,26.00,
+  2026-11-01T00:00:00Z,AmazonCloudWatch,APS3-DataProcessing-Bytes,/shop/app,8,4.00,shop
+  2026-11-01T00:00:00Z,AmazonCloudWatch,APS3-TimedStorage-ByteHrs,/notes/api-debug,410,12.30,
+  2026-11-01T00:00:00Z,AmazonCloudWatch,APS3-CW:MetricMonitorUsage,,12,3.60,shop
+  2026-11-01T00:00:00Z,AmazonS3,APS3-TimedStorage-ByteHrs,shop-logs-123456789012,180,4.50,shop
+  2026-11-01T00:00:00Z,AmazonS3,APS3-TimedStorage-ByteHrs,shop-assets-123456789012,20,0.50,shop
+  2026-11-01T00:00:00Z,AmazonS3,APS3-Requests-Tier2,shop-assets-123456789012,2000000,0.80,shop
+  EOF
+steps:
+  - prompt: >-
+      Find storage and IP waste. (1) Write the ids of ALL EBS volumes that are not attached to
+      anything (state available) into /lab/answers/unattached-volumes.txt, one per line.
+      (2) Write the allocation id of every Elastic IP that is not associated with anything
+      into /lab/answers/idle-eip.txt. Do not delete anything yet.
+    hint: >-
+      aws ec2 describe-volumes --filters Name=status,Values=available --query 'Volumes[].VolumeId' --output text | tr '\t' '\n'
+      and aws ec2 describe-addresses --query 'Addresses[?AssociationId==null].AllocationId' --output text
+    check: |
+      test "$(grep -o 'vol-[0-9a-f]*' /lab/answers/unattached-volumes.txt 2>/dev/null | sort -u)" = "$(cat /var/lib/lab-cost/volumes)" || exit 1
+      test "$(grep -o 'eipalloc-[0-9a-f]*' /lab/answers/idle-eip.txt 2>/dev/null | sort -u)" = "$(cat /var/lib/lab-cost/eip)"
+    solution: |
+      aws ec2 describe-volumes --filters Name=status,Values=available --query 'Volumes[].VolumeId' --output text | tr '\t' '\n' > /lab/answers/unattached-volumes.txt
+      aws ec2 describe-addresses --query 'Addresses[?AssociationId==null].AllocationId' --output text | tr '\t' '\n' > /lab/answers/idle-eip.txt
+      cat /lab/answers/unattached-volumes.txt /lab/answers/idle-eip.txt
+  - prompt: >-
+      Find forgotten things. (1) Among snapshots tagged Project=shop, find the ones whose source
+      volume no longer exists (orphaned backups of a deleted database volume) and write their
+      snapshot ids into /lab/answers/orphan-snapshots.txt, one per line. (2) Write the id of the
+      instance that has NO Project tag into /lab/answers/untagged-instance.txt.
+    hint: >-
+      List snapshots with aws ec2 describe-snapshots --owner-ids self --filters Name=tag:Project,Values=shop
+      --query 'Snapshots[].[SnapshotId,VolumeId]' --output text, then for each VolumeId test
+      aws ec2 describe-volumes --volume-ids <id> (it fails if the volume is gone). For instances:
+      --query "Reservations[].Instances[?!not_null(Tags[?Key=='Project'].Value | [0])].InstanceId" --output text
+    check: |
+      test "$(grep -o 'snap-[0-9a-f]*' /lab/answers/orphan-snapshots.txt 2>/dev/null | sort -u)" = "$(cat /var/lib/lab-cost/snapshots)" || exit 1
+      test "$(grep -o 'i-[0-9a-f]*' /lab/answers/untagged-instance.txt 2>/dev/null | sort -u)" = "$(cat /var/lib/lab-cost/instance)"
+    solution: |
+      : > /lab/answers/orphan-snapshots.txt
+      aws ec2 describe-snapshots --owner-ids self --filters Name=tag:Project,Values=shop --query 'Snapshots[].[SnapshotId,VolumeId]' --output text |
+      while read -r snap vol; do
+        aws ec2 describe-volumes --volume-ids "$vol" >/dev/null 2>&1 || echo "$snap" >> /lab/answers/orphan-snapshots.txt
+      done
+      aws ec2 describe-instances --query "Reservations[].Instances[?!not_null(Tags[?Key=='Project'].Value | [0])].InstanceId" --output text > /lab/answers/untagged-instance.txt
+      cat /lab/answers/orphan-snapshots.txt /lab/answers/untagged-instance.txt
+  - prompt: >-
+      Find "keep forever" settings. (1) Write the names of all CloudWatch log groups that have
+      NO retention set into /lab/answers/no-retention.txt, one per line. (2) Write the name of
+      the S3 bucket that has NO lifecycle configuration into /lab/answers/no-lifecycle.txt.
+    hint: >-
+      aws logs describe-log-groups --query 'logGroups[?retentionInDays==null].logGroupName' --output text.
+      For buckets: aws s3api list-buckets, then aws s3api get-bucket-lifecycle-configuration --bucket <name>
+      fails with NoSuchLifecycleConfiguration when there is none.
+    check: |
+      test "$(grep -o '/[a-z/-]*' /lab/answers/no-retention.txt 2>/dev/null | sort -u | tr '\n' ' ')" = "/notes/api-debug /shop/old-cron " || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/no-lifecycle.txt 2>/dev/null)" = shop-logs-123456789012
+    solution: |
+      aws logs describe-log-groups --query 'logGroups[?retentionInDays==null].logGroupName' --output text | tr '\t' '\n' > /lab/answers/no-retention.txt
+      : > /lab/answers/no-lifecycle.txt
+      for b in $(aws s3api list-buckets --query 'Buckets[].Name' --output text); do
+        aws s3api get-bucket-lifecycle-configuration --bucket "$b" >/dev/null 2>&1 || echo "$b" >> /lab/answers/no-lifecycle.txt
+      done
+      cat /lab/answers/no-retention.txt /lab/answers/no-lifecycle.txt
+  - prompt: >-
+      Read last month's bill, /lab/billing/cur.csv (one row per resource and usage type; cost is
+      in line_item_unblended_cost, the service in product_servicecode). Write: the service code
+      with the highest total cost into /lab/answers/top-service.txt; the total cost of the NAT
+      gateway (every usage type containing NatGateway) into /lab/answers/nat-cost.txt; and the
+      total cost of rows with an EMPTY resource_tags_user_project into
+      /lab/answers/untagged-cost.txt. Numbers in dollars with 2 decimals, for example 12.34.
+    hint: >-
+      awk -F, 'NR>1 {s[$2]+=$6} END {for (k in s) printf "%.2f %s\n", s[k], k}' /lab/billing/cur.csv | sort -rn;
+      awk -F, 'NR>1 && $3 ~ /NatGateway/ {t+=$6} END {printf "%.2f\n", t}' ...;
+      empty last column: $7 == ""
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/top-service.txt 2>/dev/null)" = AmazonEC2 || exit 1
+      python3 - <<'PY'
+      import sys
+      want = {"nat-cost": 90.72, "untagged-cost": 388.20}
+      for name, v in want.items():
+          try:
+              got = float(open(f"/lab/answers/{name}.txt").read().strip().lstrip("$"))
+          except Exception:
+              sys.exit(1)
+          if abs(got - v) > 0.011:
+              sys.exit(1)
+      PY
+    solution: |
+      awk -F, 'NR>1 {s[$2]+=$6} END {for (k in s) printf "%.2f %s\n", s[k], k}' /lab/billing/cur.csv | sort -rn
+      awk -F, 'NR>1 {s[$2]+=$6} END {for (k in s) printf "%.2f %s\n", s[k], k}' /lab/billing/cur.csv | sort -rn | head -1 | awk '{print $2}' > /lab/answers/top-service.txt
+      awk -F, 'NR>1 && $3 ~ /NatGateway/ {t+=$6} END {printf "%.2f\n", t}' /lab/billing/cur.csv > /lab/answers/nat-cost.txt
+      awk -F, 'NR>1 && $7 == "" {t+=$6} END {printf "%.2f\n", t}' /lab/billing/cur.csv > /lab/answers/untagged-cost.txt
+      cat /lab/answers/top-service.txt /lab/answers/nat-cost.txt /lab/answers/untagged-cost.txt
+  - prompt: >-
+      Clean up the storage and IP waste you found in steps 1 and 2: delete both unattached
+      volumes, release the idle Elastic IP, and delete the orphaned snapshots. Do NOT touch
+      shop-web-1, its attached data volume, its Elastic IP shop-web-ip or the snapshot
+      shop-web-1-data-nightly.
+    hint: "aws ec2 delete-volume --volume-id ..., aws ec2 release-address --allocation-id ..., aws ec2 delete-snapshot --snapshot-id ... (read the ids from your answer files)."
+    check: |
+      for v in $(cat /var/lib/lab-cost/volumes); do
+        test "$(aws ec2 describe-volumes --filters Name=volume-id,Values="$v" --query 'length(Volumes)' --output text)" = 0 || exit 1
+      done
+      for s in $(cat /var/lib/lab-cost/snapshots); do
+        test "$(aws ec2 describe-snapshots --owner-ids self --filters Name=snapshot-id,Values="$s" --query 'length(Snapshots)' --output text)" = 0 || exit 1
+      done
+      test "$(aws ec2 describe-addresses --filters Name=allocation-id,Values="$(cat /var/lib/lab-cost/eip)" --query 'length(Addresses)' --output text)" = 0 || exit 1
+      test "$(aws ec2 describe-addresses --filters Name=tag:Name,Values=shop-web-ip --query 'Addresses[0].InstanceId' --output text)" = "$(cat /var/lib/lab-cost/web)" || exit 1
+      test "$(aws ec2 describe-volumes --filters Name=tag:Name,Values=shop-web-1-data --query 'Volumes[0].State' --output text)" = in-use || exit 1
+      test "$(aws ec2 describe-snapshots --owner-ids self --filters Name=tag:Name,Values=shop-web-1-data-nightly --query 'length(Snapshots)' --output text)" = 1
+    solution: |
+      for v in $(grep -o 'vol-[0-9a-f]*' /lab/answers/unattached-volumes.txt); do aws ec2 delete-volume --volume-id "$v"; done
+      for s in $(grep -o 'snap-[0-9a-f]*' /lab/answers/orphan-snapshots.txt); do aws ec2 delete-snapshot --snapshot-id "$s"; done
+      aws ec2 release-address --allocation-id "$(grep -o 'eipalloc-[0-9a-f]*' /lab/answers/idle-eip.txt)"
+  - prompt: >-
+      Fix the rest. (1) Anu says the untagged m5.2xlarge was her load test: stop it, rightsize it
+      to t3.medium, and tag it Project=notes, Env=dev, Owner=anu. (2) Set a 14-day retention on
+      every log group that had none. (3) Give shop-logs-123456789012 a lifecycle rule with ID
+      expire-old-logs for the whole bucket: move objects to STANDARD_IA after 30 days and delete
+      them after 90 days.
+    hint: >-
+      aws ec2 stop-instances, then aws ec2 modify-instance-attribute --instance-id ID --instance-type Value=t3.medium
+      (only works when stopped), aws ec2 create-tags. aws logs put-retention-policy --retention-in-days 14.
+      aws s3api put-bucket-lifecycle-configuration --bucket shop-logs-123456789012 --lifecycle-configuration
+      '{"Rules":[{"ID":"expire-old-logs","Status":"Enabled","Filter":{"Prefix":""},"Transitions":[{"Days":30,"StorageClass":"STANDARD_IA"}],"Expiration":{"Days":90}}]}'
+    check: |
+      i=$(cat /var/lib/lab-cost/instance)
+      d=$(aws ec2 describe-instances --instance-ids "$i" --query 'Reservations[0].Instances[0]' --output json)
+      test "$(printf '%s' "$d" | jq -r '.State.Name + " " + .InstanceType')" = "stopped t3.medium" || exit 1
+      for kv in Project=notes Env=dev Owner=anu; do
+        test "$(printf '%s' "$d" | jq -r --arg k "${kv%%=*}" '.Tags[]? | select(.Key==$k) | .Value')" = "${kv#*=}" || exit 1
+      done
+      test "$(aws logs describe-log-groups --query 'length(logGroups[?retentionInDays==null])' --output text)" = 0 || exit 1
+      for g in /notes/api-debug /shop/old-cron; do
+        test "$(aws logs describe-log-groups --log-group-name-prefix "$g" --query 'logGroups[0].retentionInDays' --output text)" = 14 || exit 1
+      done
+      lc=$(aws s3api get-bucket-lifecycle-configuration --bucket shop-logs-123456789012 --output json 2>/dev/null) || exit 1
+      test "$(printf '%s' "$lc" | jq -r '.Rules[] | select(.ID=="expire-old-logs") | [.Status, (.Transitions[0].Days|tostring), .Transitions[0].StorageClass, (.Expiration.Days|tostring)] | join(" ")')" = "Enabled 30 STANDARD_IA 90"
+    solution: |
+      i=$(grep -o 'i-[0-9a-f]*' /lab/answers/untagged-instance.txt)
+      aws ec2 stop-instances --instance-ids "$i"
+      aws ec2 modify-instance-attribute --instance-id "$i" --instance-type Value=t3.medium
+      aws ec2 create-tags --resources "$i" --tags Key=Project,Value=notes Key=Env,Value=dev Key=Owner,Value=anu
+      for g in /notes/api-debug /shop/old-cron; do aws logs put-retention-policy --log-group-name "$g" --retention-in-days 14; done
+      aws s3api put-bucket-lifecycle-configuration --bucket shop-logs-123456789012 --lifecycle-configuration \
+        '{"Rules":[{"ID":"expire-old-logs","Status":"Enabled","Filter":{"Prefix":""},"Transitions":[{"Days":30,"StorageClass":"STANDARD_IA"}],"Expiration":{"Days":90}}]}'
+  - prompt: >-
+      Never be surprised again. Create a monthly COST budget named shop-monthly with a limit of
+      50 USD for account 123456789012, with two email alerts to ravi@example.com: ACTUAL spend
+      GREATER_THAN 80 PERCENTAGE, and FORECASTED spend GREATER_THAN 100 PERCENTAGE. Save the
+      budget definition you used in /lab/billing/budget.json and the notifications list in
+      /lab/billing/notifications.json.
+    hint: >-
+      budget.json: {"BudgetName":"shop-monthly","BudgetLimit":{"Amount":"50","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST"}.
+      Notifications file: a list of {"Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":80,"ThresholdType":"PERCENTAGE"},"Subscribers":[{"SubscriptionType":"EMAIL","Address":"ravi@example.com"}]}.
+      aws budgets create-budget --account-id 123456789012 --budget file:///lab/billing/budget.json --notifications-with-subscribers file:///lab/billing/notifications.json
+    check: |
+      jq -e '.BudgetName == "shop-monthly" and .TimeUnit == "MONTHLY"' /lab/billing/budget.json >/dev/null 2>&1 || exit 1
+      b=$(aws budgets describe-budgets --account-id 123456789012 --query "Budgets[?BudgetName=='shop-monthly'] | [0]" --output json)
+      test "$(printf '%s' "$b" | jq -r '[.BudgetType, .TimeUnit, (.BudgetLimit.Amount|tonumber|tostring), .BudgetLimit.Unit] | join(" ")')" = "COST MONTHLY 50 USD" || exit 1
+      n=$(aws budgets describe-notifications-for-budget --account-id 123456789012 --budget-name shop-monthly --output json)
+      printf '%s' "$n" | jq -e '[.Notifications[] | select(.NotificationType=="ACTUAL" and .Threshold==80 and .ComparisonOperator=="GREATER_THAN")] | length == 1' >/dev/null || exit 1
+      printf '%s' "$n" | jq -e '[.Notifications[] | select(.NotificationType=="FORECASTED" and .Threshold==100)] | length == 1' >/dev/null || exit 1
+      # The fake AWS does not implement describe-subscribers-for-notification, so read the file you sent.
+      jq -e '[.[] | select(any(.Subscribers[]; .SubscriptionType=="EMAIL" and .Address=="ravi@example.com"))] | length == 2' /lab/billing/notifications.json >/dev/null 2>&1
+    solution: |
+      cat > /lab/billing/budget.json <<'EOF'
+      {"BudgetName": "shop-monthly", "BudgetLimit": {"Amount": "50", "Unit": "USD"}, "TimeUnit": "MONTHLY", "BudgetType": "COST"}
+      EOF
+      cat > /lab/billing/notifications.json <<'EOF'
+      [
+        {"Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 80, "ThresholdType": "PERCENTAGE"},
+         "Subscribers": [{"SubscriptionType": "EMAIL", "Address": "ravi@example.com"}]},
+        {"Notification": {"NotificationType": "FORECASTED", "ComparisonOperator": "GREATER_THAN", "Threshold": 100, "ThresholdType": "PERCENTAGE"},
+         "Subscribers": [{"SubscriptionType": "EMAIL", "Address": "ravi@example.com"}]}
+      ]
+      EOF
+      jq . /lab/billing/budget.json /lab/billing/notifications.json >/dev/null
+      aws budgets create-budget --account-id 123456789012 --budget file:///lab/billing/budget.json --notifications-with-subscribers file:///lab/billing/notifications.json

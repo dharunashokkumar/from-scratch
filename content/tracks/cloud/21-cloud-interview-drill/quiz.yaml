@@ -1,0 +1,88 @@
+questions:
+  - type: order
+    q: "Put the steps of a good design answer in order."
+    options:
+      - "Walk one request hop by hop"
+      - "Clarify users, peaks, data, rules, team and budget"
+      - "Name the biggest costs and how to cut them"
+      - "Draw the boxes: tiers, subnets, AZs, managed services"
+      - "Kill each box and one AZ: say what happens"
+      - "Estimate the load with numbers"
+    answer: [1, 5, 3, 0, 4, 2]
+    explain: "Ask, size, draw, walk, break, then cost (security runs through it). Drawing before asking is the most common way to lose the round."
+  - type: mcq
+    q: "The shop must survive the loss of one data centre. What is the minimum for the app and database tiers?"
+    options:
+      - "Two regions"
+      - "One AZ with a bigger instance"
+      - "Two AZs: app servers in both behind an ALB, and RDS Multi-AZ"
+      - "Three load balancers"
+    answer: 2
+    explain: "An availability zone is one or more data centres with separate power and networking. Spreading each tier over two AZs survives one AZ failure; a second region is for disaster recovery, a bigger step."
+  - type: mcq
+    q: "In the security group chain, what should shop-db-sg allow?"
+    options:
+      - "5432 from 10.0.0.0/16"
+      - "5432 from shop-app-sg"
+      - "5432 from 0.0.0.0/0, because the database is in a private subnet anyway"
+      - "All traffic from shop-alb-sg"
+    answer: 1
+    explain: "Referencing the app tier's security group lets only app servers in, whatever their IPs. A whole-VPC CIDR would also let in anything else in the VPC; 0.0.0.0/0 relies on one layer only."
+  - type: mcq
+    q: "Users get 502 Bad Gateway from the ALB. What do you check first?"
+    options:
+      - "The health of the targets in the target group (and its health check port and path)"
+      - "The S3 bucket policy"
+      - "The Route 53 TTL"
+      - "The NAT gateway"
+    answer: 0
+    explain: "A 502/503 from an ALB means it got no good answer from a target: unhealthy or no targets, wrong port, the app SG not allowing the ALB, or the app closing connections."
+  - type: mcq
+    q: "App servers in private subnets cannot download OS updates. Which is the likely cause?"
+    options:
+      - "The ALB has no listener on 443"
+      - "The DB subnet group has only one AZ"
+      - "S3 versioning is off"
+      - "The private route table has no 0.0.0.0/0 route to a NAT gateway that sits in a public subnet"
+    answer: 3
+    explain: "Private subnets reach the internet only through a NAT gateway, which must itself be in a public subnet (route to the IGW)."
+  - type: mcq
+    q: "Which item in this design costs money every hour even when there is zero traffic?"
+    options:
+      - "A security group"
+      - "An IAM role"
+      - "A NAT gateway"
+      - "A route table"
+    answer: 2
+    explain: "NAT gateways (and ALBs, RDS instances, running EC2) bill per hour. Security groups, IAM roles and route tables are free. Check the pricing page for ap-south-1 for the numbers."
+  - type: mcq
+    q: "An AI wrote a role policy with \"Action\": \"iam:PassRole\", \"Resource\": \"*\" for the app servers. Why is that dangerous?"
+    options:
+      - "It is only a warning, PassRole is harmless"
+      - "The app could launch a resource (an instance, a Lambda) with any role, including admin: privilege escalation"
+      - "It makes the bucket public"
+      - "It stops the app from reading S3"
+    answer: 1
+    explain: "PassRole decides which roles you may hand to a service. With * it can hand over the most powerful role in the account. Scope it to the exact role ARN, or remove it if not needed."
+  - type: mcq
+    q: "An AI's Terraform for RDS has publicly_accessible = true, the DB security group open on 5432 to 0.0.0.0/0 and skip_final_snapshot = true. Which answer is best?"
+    options:
+      - "Fine for production if the password is long"
+      - "Only the open port is a problem"
+      - "Only skip_final_snapshot matters"
+      - "All three are wrong: private only, 5432 only from the app SG, and keep a final snapshot; then verify with describe-db-instances and describe-security-groups"
+    answer: 3
+    explain: "A public endpoint plus an open port invites brute force; skipping the final snapshot loses data on delete. A good AI-pair answer lists every fault, the fix and how to check it."
+  - type: short
+    q: "Which AWS feature keeps a synchronous standby copy of an RDS database in a second AZ and fails over to it automatically? (two words, with a hyphen)"
+    answer: "Multi-AZ"
+    explain: "RDS Multi-AZ keeps a standby in another AZ and switches the endpoint to it on failure. Read replicas are different: asynchronous, for reads, promoted by hand."
+  - type: mcq
+    q: "Why does an S3 gateway endpoint lower the bill in this design?"
+    options:
+      - "S3 becomes free"
+      - "Traffic from private servers to S3 in the same region skips the NAT gateway, so no NAT per-GB processing charge"
+      - "It turns off versioning"
+      - "It replaces CloudFront"
+    answer: 1
+    explain: "Gateway endpoints for S3 (and DynamoDB) are added to route tables at no extra charge; the NAT gateway then stops processing that traffic."

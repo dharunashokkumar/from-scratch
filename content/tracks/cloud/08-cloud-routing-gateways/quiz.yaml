@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "What exactly makes a subnet public in AWS?"
+    options:
+      - "Its name contains 'public'"
+      - "Its route table has 0.0.0.0/0 pointing to an internet gateway attached to the VPC"
+      - "It has a NAT gateway route"
+      - "It is in the default VPC"
+    answer: 1
+    explain: "The route to an IGW is the definition. Instances also need a public IP and open security groups to be reachable, but those do not make the subnet public."
+  - type: mcq
+    q: "Where must the NAT gateway for the private subnets be placed?"
+    options:
+      - "In a private subnet, next to the servers it serves"
+      - "Outside the VPC"
+      - "In a public subnet, because it sends traffic out through that subnet's route to the internet gateway"
+      - "In every subnet"
+    answer: 2
+    explain: "The NAT gateway itself needs internet access, which it gets from its subnet's 0.0.0.0/0 -> igw route. Private subnets then route 0.0.0.0/0 to the NAT."
+  - type: mcq
+    q: "shop-private-rt has 10.0.0.0/16 -> local and 0.0.0.0/0 -> nat. A server sends a packet to 10.0.12.40. Where does it go?"
+    options:
+      - "local, because 10.0.0.0/16 is the longer (more specific) matching prefix"
+      - "nat, because 0.0.0.0/0 matches everything"
+      - "It is dropped, because two routes match"
+      - "To the internet gateway"
+    answer: 0
+    explain: "Both routes match, and longest prefix match picks the most specific: /16 beats /0. Traffic inside the VPC always stays local."
+  - type: mcq
+    q: "Can someone on the internet open a new TCP connection to an app server in a private subnet through the NAT gateway?"
+    options:
+      - "Yes, on any port"
+      - "Yes, if they know the Elastic IP"
+      - "Only on port 443"
+      - "No, a NAT gateway only allows replies to connections started from inside"
+    answer: 3
+    explain: "NAT keeps a table of connections opened from inside. An unsolicited packet has no entry and is dropped. Inbound traffic needs a load balancer, bastion or SSM."
+  - type: mcq
+    q: "Your private servers upload terabytes to S3 every month and the NAT gateway bill is huge. What is the cheapest fix?"
+    options:
+      - "Move the servers to public subnets"
+      - "Add an S3 gateway VPC endpoint to the private route tables"
+      - "Add a second NAT gateway"
+      - "Use a bigger instance type"
+    answer: 1
+    explain: "A gateway endpoint for S3 (or DynamoDB) is free and adds a prefix-list route that is more specific than 0.0.0.0/0, so S3 traffic skips the NAT and its per-GB fee."
+  - type: mcq
+    q: "Your NAT gateway is in ap-south-1a and both private subnets route to it. What happens if ap-south-1a has an outage?"
+    options:
+      - "Nothing, NAT gateways are multi-AZ"
+      - "AWS moves the NAT to 1b automatically"
+      - "Private servers in ap-south-1b also lose outbound internet; production uses one NAT gateway and one private route table per AZ"
+      - "Only inbound traffic is affected"
+    answer: 2
+    explain: "A NAT gateway is redundant inside its own AZ only. For AZ independence, put a NAT gateway in each AZ's public subnet and route each private subnet to its own AZ's NAT."
+  - type: short
+    q: "Which target type do you put in the route 0.0.0.0/0 of a private subnet's route table so its servers can reach the internet outbound only? (two words, like 'internet gateway')"
+    answer: "NAT gateway"
+    explain: "0.0.0.0/0 -> nat-... in the private route table. The NAT gateway then uses its own public subnet's route to the internet gateway."
+  - type: mcq
+    q: "VPC A is peered with VPC B, and B is peered with C. Can A reach C through B?"
+    options:
+      - "No, VPC peering is not transitive; peer A and C directly or use a Transit Gateway"
+      - "Yes, routes are shared automatically"
+      - "Yes, if all three are in the same account"
+      - "Only for ICMP"
+    answer: 0
+    explain: "Peering connects exactly two VPCs. A hub-and-spoke design with many VPCs uses Transit Gateway, which routes between attachments."
+  - type: order
+    q: "Order the hops of a packet from an app server in private-a to the payment API on the internet."
+    options:
+      - "VPC router reads shop-private-rt: 0.0.0.0/0 -> NAT gateway"
+      - "NAT gateway rewrites the source to its Elastic IP and records the connection"
+      - "VPC router reads shop-public-rt (the NAT's subnet): 0.0.0.0/0 -> internet gateway"
+      - "Internet gateway sends the packet to the internet"
+      - "The reply comes back to the Elastic IP, and the NAT gateway rewrites it to 10.0.11.25"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Two route tables are involved: the private one sends to the NAT, the public one (where the NAT lives) sends to the IGW. The reply follows the NAT's record back."
+  - type: mcq
+    q: "What happens to a subnet that you never associate with any route table?"
+    options:
+      - "It has no routing at all and cannot be used"
+      - "It is automatically associated with the newest route table"
+      - "It becomes public"
+      - "It uses the VPC's main route table"
+    answer: 3
+    explain: "Unassociated subnets fall back to the main route table. Keeping the main table local-only means a forgotten subnet stays private."

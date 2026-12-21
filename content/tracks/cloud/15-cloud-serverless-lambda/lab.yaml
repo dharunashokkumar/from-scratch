@@ -1,0 +1,279 @@
+id: cloud-serverless-lambda-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/orders /lab/answers
+  cat > /lab/orders/test_handler.py <<'PYTEST'
+  """Local test harness for /lab/orders/handler.py (Lambda cannot run in the fake AWS)."""
+  import importlib
+  import json
+  import os
+  import sys
+
+  sys.dont_write_bytecode = True
+  sys.path.insert(0, os.environ.get("HANDLER_DIR", "/lab/orders"))
+
+
+  class FakeContext:
+      function_name = "shop-orders"
+      memory_limit_in_mb = 256
+      aws_request_id = "test-req-1"
+
+      def get_remaining_time_in_millis(self):
+          return 10000
+
+
+  def call(mod, body):
+      event = {"httpMethod": "POST", "path": "/orders", "body": body if body is None else json.dumps(body)}
+      out = mod.lambda_handler(event, FakeContext())
+      assert isinstance(out, dict), f"handler must return a dict, got {type(out).__name__}"
+      assert "statusCode" in out and "body" in out, "return {'statusCode': ..., 'body': ...}"
+      return out["statusCode"], json.loads(out["body"])
+
+
+  ok = True
+
+
+  def case(name, got, want):
+      global ok
+      good = got == want
+      ok = ok and good
+      print(("PASS " if good else "FAIL ") + name + ("" if good else f": got {got!r}, want {want!r}"))
+
+
+  os.environ["TAX_RATE"] = "0.18"
+  try:
+      mod = importlib.import_module("handler")
+      order = {"order_id": "o-1001", "items": [
+          {"sku": "tea-500g", "price": 180, "qty": 2},
+          {"sku": "rice-5kg", "price": 420, "qty": 1}]}
+      s, b = call(mod, order)
+      case("ravi's order -> 200", s, 200)
+      case("ravi's order -> totals", b, {"order_id": "o-1001", "subtotal": 780, "tax": 140.4, "total": 920.4})
+      s, b = call(mod, {"order_id": "o-1002", "items": []})
+      case("empty items -> 400", (s, b.get("error")), (400, "no items"))
+      s, b = call(mod, None)
+      case("no body -> 400", s, 400)
+      os.environ["TAX_RATE"] = "0.05"
+      mod = importlib.reload(mod)
+      s, b = call(mod, {"order_id": "o-1003", "items": [{"sku": "pen", "price": 10.5, "qty": 4}]})
+      case("TAX_RATE=0.05 from env", b, {"order_id": "o-1003", "subtotal": 42.0, "tax": 2.1, "total": 44.1})
+  except Exception as exc:  # noqa: BLE001
+      ok = False
+      print(f"FAIL handler crashed: {type(exc).__name__}: {exc}")
+
+  print("ALL TESTS PASS" if ok else "SOME TESTS FAIL")
+  sys.exit(0 if ok else 1)
+  PYTEST
+  cat > /lab/orders/handler.py <<'PYSTART'
+  import json
+  import os
+
+
+  def lambda_handler(event, context):
+      # TODO: read TAX_RATE from the environment (default "0.18"),
+      # parse event["body"] (a JSON string), add up price * qty of every item,
+      # and return statusCode 200 with order_id, subtotal, tax and total.
+      # Return statusCode 400 with {"error": "no items"} if there are no items.
+      return {"statusCode": 501, "body": json.dumps({"error": "not implemented"})}
+  PYSTART
+  cat > /lab/orders/sample-event.json <<'JSON'
+  {"httpMethod": "POST", "path": "/orders",
+   "body": "{\"order_id\": \"o-1001\", \"items\": [{\"sku\": \"tea-500g\", \"price\": 180, \"qty\": 2}, {\"sku\": \"rice-5kg\", \"price\": 420, \"qty\": 1}]}"}
+  JSON
+  aws s3api create-bucket --bucket shop-orders-123456789012 \
+    --create-bucket-configuration LocationConstraint=ap-south-1 >/dev/null
+  echo "Ready: /lab/orders/handler.py (starter), test_handler.py (local tests), bucket shop-orders-123456789012"
+steps:
+  - prompt: >-
+      The fake AWS stores Lambda functions but cannot run them, so you test the
+      code locally, exactly like a unit test in CI. Finish
+      /lab/orders/handler.py: lambda_handler(event, context) reads TAX_RATE from
+      the environment (default "0.18"), parses event["body"] (a JSON string with
+      order_id and items of price and qty), and returns statusCode 200 with a
+      JSON body holding order_id, subtotal, tax and total (rounded to 2
+      decimals). No items (or no body) returns statusCode 400 with
+      {"error": "no items"}. Run: cd /lab/orders && python3 -B test_handler.py
+      until it prints ALL TESTS PASS.
+    hint: >-
+      tax_rate = float(os.environ.get("TAX_RATE", "0.18")); order =
+      json.loads(event.get("body") or "{}"); subtotal = round(sum(i["price"] *
+      i["qty"] for i in items), 2); return {"statusCode": 200, "body":
+      json.dumps({...})}. Ravi's sample order (tea 180 x 2 + rice 420) must give
+      subtotal 780, tax 140.4, total 920.4.
+    check: |
+      cd /lab/orders && python3 -B test_handler.py
+    solution: |
+      cat > /lab/orders/handler.py <<'PY'
+      import json
+      import os
+
+
+      def lambda_handler(event, context):
+          """API Gateway (proxy) event in, order total out. Stateless: no globals change."""
+          tax_rate = float(os.environ.get("TAX_RATE", "0.18"))
+          try:
+              order = json.loads(event.get("body") or "{}")
+          except json.JSONDecodeError:
+              return {"statusCode": 400, "body": json.dumps({"error": "body is not JSON"})}
+          items = order.get("items") or []
+          if not items:
+              return {"statusCode": 400, "body": json.dumps({"error": "no items"})}
+          subtotal = round(sum(i["price"] * i["qty"] for i in items), 2)
+          tax = round(subtotal * tax_rate, 2)
+          result = {
+              "order_id": order.get("order_id"),
+              "subtotal": subtotal,
+              "tax": tax,
+              "total": round(subtotal + tax, 2),
+          }
+          return {"statusCode": 200, "body": json.dumps(result)}
+      PY
+      cd /lab/orders && python3 -B test_handler.py
+  - prompt: >-
+      Package the code: create /lab/orders/function.zip with handler.py at the
+      ROOT of the zip (not inside a folder). There is no zip command in the lab;
+      use python3 -m zipfile -c function.zip handler.py (run it inside
+      /lab/orders).
+    hint: "cd /lab/orders && python3 -m zipfile -c function.zip handler.py && python3 -m zipfile -l function.zip"
+    check: |
+      python3 -B - <<'PY'
+      import zipfile, sys
+      z = zipfile.ZipFile("/lab/orders/function.zip")
+      names = z.namelist()
+      ok = "handler.py" in names and z.read("handler.py") == open("/lab/orders/handler.py", "rb").read()
+      sys.exit(0 if ok else 1)
+      PY
+    solution: |
+      cd /lab/orders && rm -f function.zip && python3 -m zipfile -c function.zip handler.py
+      python3 -m zipfile -l function.zip
+  - prompt: >-
+      Create the execution role shop-orders-role that the Lambda service can
+      assume (trust policy principal Service lambda.amazonaws.com). Give it an
+      inline policy named shop-orders-logs that allows logs:CreateLogGroup,
+      logs:CreateLogStream and logs:PutLogEvents (so the function can write to
+      CloudWatch Logs). Save the trust policy as /lab/orders/trust.json.
+    hint: >-
+      trust.json: {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":
+      {"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}; aws iam
+      create-role --role-name shop-orders-role --assume-role-policy-document
+      file://trust.json; aws iam put-role-policy --role-name shop-orders-role
+      --policy-name shop-orders-logs --policy-document file://logs.json
+    check: |
+      p=$(aws iam get-role --role-name shop-orders-role \
+        --query 'Role.AssumeRolePolicyDocument.Statement[0].Principal.Service' --output text 2>/dev/null)
+      test "$p" = lambda.amazonaws.com || exit 1
+      aws iam get-role-policy --role-name shop-orders-role --policy-name shop-orders-logs \
+        --query PolicyDocument --output json 2>/dev/null | grep -q 'logs:PutLogEvents'
+    solution: |
+      cd /lab/orders
+      cat > trust.json <<'J'
+      {"Version": "2012-10-17",
+       "Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"},
+                      "Action": "sts:AssumeRole"}]}
+      J
+      cat > logs.json <<'J'
+      {"Version": "2012-10-17",
+       "Statement": [{"Effect": "Allow",
+                      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+                      "Resource": "*"}]}
+      J
+      aws iam create-role --role-name shop-orders-role --assume-role-policy-document file://trust.json
+      aws iam put-role-policy --role-name shop-orders-role --policy-name shop-orders-logs \
+        --policy-document file://logs.json
+  - prompt: >-
+      Create the function shop-orders from function.zip: runtime python3.12,
+      handler handler.lambda_handler, role shop-orders-role (use its ARN),
+      memory 256 MB, timeout 10 seconds, environment variable TAX_RATE=0.18.
+    hint: >-
+      aws lambda create-function --function-name shop-orders --runtime python3.12
+      --handler handler.lambda_handler --role arn:aws:iam::123456789012:role/shop-orders-role
+      --zip-file fileb://function.zip --memory-size 256 --timeout 10
+      --environment 'Variables={TAX_RATE=0.18}'
+    check: |
+      out=$(aws lambda get-function-configuration --function-name shop-orders \
+        --query '[Runtime,Handler,Role,Timeout,Environment.Variables.TAX_RATE]' --output text 2>/dev/null)
+      test "$out" = "$(printf 'python3.12\thandler.lambda_handler\tarn:aws:iam::123456789012:role/shop-orders-role\t10\t0.18')" || exit 1
+      m=$(aws lambda get-function-configuration --function-name shop-orders --query MemorySize --output text)
+      test "$m" = 256 || test "$m" = 512
+    solution: |
+      cd /lab/orders
+      aws lambda create-function --function-name shop-orders \
+        --runtime python3.12 --handler handler.lambda_handler \
+        --role arn:aws:iam::123456789012:role/shop-orders-role \
+        --zip-file fileb://function.zip \
+        --memory-size 256 --timeout 10 \
+        --environment 'Variables={TAX_RATE=0.18}'
+  - prompt: >-
+      Ravi's tests show the function is CPU-bound, and Lambda gives CPU in
+      proportion to memory. Update the configuration: memory 512 MB, and add a
+      second environment variable CURRENCY=INR while keeping TAX_RATE=0.18
+      (the --environment flag REPLACES the whole set, so pass both). Keep the
+      timeout at 10.
+    hint: "aws lambda update-function-configuration --function-name shop-orders --memory-size 512 --environment 'Variables={TAX_RATE=0.18,CURRENCY=INR}'"
+    check: |
+      out=$(aws lambda get-function-configuration --function-name shop-orders \
+        --query '[MemorySize,Timeout,Environment.Variables.TAX_RATE,Environment.Variables.CURRENCY]' --output text 2>/dev/null)
+      test "$out" = "$(printf '512\t10\t0.18\tINR')"
+    solution: |
+      aws lambda update-function-configuration --function-name shop-orders \
+        --memory-size 512 --environment 'Variables={TAX_RATE=0.18,CURRENCY=INR}'
+  - prompt: >-
+      Trigger: when a file lands under incoming/ with suffix .json in bucket
+      shop-orders-123456789012, S3 should call shop-orders. Two pieces: (1) a
+      resource policy on the function that lets s3.amazonaws.com invoke it
+      (add-permission, statement id s3-invoke, source ARN = the bucket ARN), and
+      (2) a bucket notification for s3:ObjectCreated:* with prefix incoming/ and
+      suffix .json pointing at the function ARN.
+    hint: >-
+      aws lambda add-permission --function-name shop-orders --statement-id s3-invoke
+      --action lambda:InvokeFunction --principal s3.amazonaws.com --source-arn
+      arn:aws:s3:::shop-orders-123456789012 --source-account 123456789012; then
+      aws s3api put-bucket-notification-configuration --bucket shop-orders-123456789012
+      --notification-configuration file://notif.json with LambdaFunctionConfigurations.
+    check: |
+      pol=$(aws lambda get-policy --function-name shop-orders --query Policy --output text 2>/dev/null) || exit 1
+      echo "$pol" | grep -q 's3.amazonaws.com' && echo "$pol" | grep -q 'arn:aws:s3:::shop-orders-123456789012' || exit 1
+      out=$(aws s3api get-bucket-notification-configuration --bucket shop-orders-123456789012 \
+        --query 'LambdaFunctionConfigurations[0].[LambdaFunctionArn,Events[0]]' --output text)
+      test "$out" = "$(printf 'arn:aws:lambda:ap-south-1:123456789012:function:shop-orders\ts3:ObjectCreated:*')" || exit 1
+      rules=$(aws s3api get-bucket-notification-configuration --bucket shop-orders-123456789012 \
+        --query 'LambdaFunctionConfigurations[0].Filter.Key.FilterRules[].[Name,Value]' --output text | tr 'A-Z' 'a-z' | sort | tr '\t\n' ':,')
+      test "$rules" = "prefix:incoming/,suffix:.json,"
+    solution: |
+      cd /lab/orders
+      aws lambda add-permission --function-name shop-orders --statement-id s3-invoke \
+        --action lambda:InvokeFunction --principal s3.amazonaws.com \
+        --source-arn arn:aws:s3:::shop-orders-123456789012 --source-account 123456789012
+      cat > notif.json <<'J'
+      {"LambdaFunctionConfigurations": [{
+         "Id": "new-order-file",
+         "LambdaFunctionArn": "arn:aws:lambda:ap-south-1:123456789012:function:shop-orders",
+         "Events": ["s3:ObjectCreated:*"],
+         "Filter": {"Key": {"FilterRules": [
+           {"Name": "prefix", "Value": "incoming/"},
+           {"Name": "suffix", "Value": ".json"}]}}}]}
+      J
+      aws s3api put-bucket-notification-configuration --bucket shop-orders-123456789012 \
+        --notification-configuration file://notif.json
+  - prompt: >-
+      Release it: publish version 1 of shop-orders and create an alias named
+      live that points to version 1 (callers use the alias, so a rollback is
+      one alias update). Then the cost question: the function gets 3,000,000
+      requests a month, runs 200 ms on average with 512 MB. How many
+      GB-seconds is that per month? Write just the number to
+      /lab/answers/gb-seconds.txt.
+    hint: >-
+      aws lambda publish-version --function-name shop-orders; aws lambda
+      create-alias --function-name shop-orders --name live --function-version 1.
+      GB-seconds = requests x seconds x (MB / 1024): 3,000,000 x 0.2 x 0.5.
+    check: |
+      v=$(aws lambda get-alias --function-name shop-orders --name live --query FunctionVersion --output text 2>/dev/null)
+      test "$v" = 1 || exit 1
+      aws lambda list-versions-by-function --function-name shop-orders --query 'Versions[].Version' --output text | grep -qw 1 || exit 1
+      a=$(tr -d '[:space:],' < /lab/answers/gb-seconds.txt 2>/dev/null)
+      test "$a" = 300000 || test "$a" = 300000.0
+    solution: |
+      aws lambda publish-version --function-name shop-orders --description "first release"
+      aws lambda create-alias --function-name shop-orders --name live --function-version 1
+      echo 300000 > /lab/answers/gb-seconds.txt

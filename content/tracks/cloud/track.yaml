@@ -1,0 +1,32 @@
+id: cloud
+title: Cloud (AWS) from zero
+summary: >-
+  From "what is the cloud?" to fixing an unreachable server and an S3 "Access
+  Denied" under a timer. AWS is the main example, with the Azure and GCP names
+  side by side. Every lesson starts with a picture and an everyday story, then
+  you do it for real with the AWS CLI and Terraform against a fake AWS that runs
+  inside your lab (nothing touches a real account, nothing costs money), then a
+  quiz and real interview questions (with and without AI).
+order:
+  - cloud-what-is-cloud
+  - cloud-regions-azs
+  - cloud-shared-responsibility
+  - cloud-iam-basics
+  - cloud-iam-policies
+  - cloud-iam-roles
+  - cloud-vpc-subnets
+  - cloud-routing-gateways
+  - cloud-security-groups-nacls
+  - cloud-ec2
+  - cloud-storage-ebs-s3
+  - cloud-load-balancers-autoscaling
+  - cloud-managed-databases
+  - cloud-dns-route53
+  - cloud-serverless-lambda
+  - cloud-containers-ecs-eks
+  - cloud-terraform-iac
+  - cloud-monitoring-logging
+  - cloud-cost-billing
+  - cloud-break-fix
+  - cloud-interview-drill
+prerequisites: [linux, networking, docker]

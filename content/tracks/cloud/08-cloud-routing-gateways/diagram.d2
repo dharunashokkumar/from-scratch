@@ -1,0 +1,36 @@
+direction: right
+
+internet: "Internet\n(payment API 203.0.113.10,\nusers, apt mirrors)" {shape: cloud; style.fill: "#f1f3f5"}
+
+vpc: "shop-vpc 10.0.0.0/16" {
+  igw: "shop-igw\n(internet gateway)" {shape: hexagon; style.fill: "#ffd8a8"}
+
+  pub: "public-a / public-b  10.0.1.0/24, 10.0.2.0/24" {
+    style.fill: "#d0ebff"
+    nat: "shop-nat (NAT gateway)\nElastic IP shop-nat-eip" {shape: hexagon; style.fill: "#ffec99"}
+    lb: "load balancer (later)\npublic IPs" {style.fill: "#e7f5ff"}
+  }
+
+  priv: "private-a / private-b  10.0.11.0/24, 10.0.12.0/24" {
+    style.fill: "#d3f9d8"
+    app: "app server 10.0.11.25\n(no public IP)"
+    db: "Postgres 10.0.12.40"
+  }
+
+  pubrt: "shop-public-rt\n10.0.0.0/16 -> local\n0.0.0.0/0 -> igw" {shape: page; style.fill: "#fff3bf"}
+  privrt: "shop-private-rt\n10.0.0.0/16 -> local\n0.0.0.0/0 -> nat\npl-S3 -> vpce" {shape: page; style.fill: "#fff3bf"}
+  vpce: "shop-s3-endpoint\n(gateway endpoint, free)" {shape: hexagon; style.fill: "#e5dbff"}
+}
+
+s3: "Amazon S3\nshop-assets-123456789012" {shape: cylinder; style.fill: "#e5dbff"}
+
+vpc.pubrt -> vpc.pub: "associated"
+vpc.privrt -> vpc.priv: "associated"
+vpc.priv.app -> vpc.pub.nat: "1. 0.0.0.0/0 -> nat"
+vpc.pub.nat -> vpc.igw: "2. source = Elastic IP\n0.0.0.0/0 -> igw"
+vpc.igw -> internet: "3. out"
+internet -> vpc.igw: "replies only\n(no new inbound to private)" {style.stroke-dash: 3}
+vpc.priv.app -> vpc.priv.db: "local (/16 beats /0)"
+vpc.priv.app -> vpc.vpce: "S3 prefix list\n(longer than /0)"
+vpc.vpce -> s3
+internet <-> vpc.pub.lb: "two-way via igw" {style.stroke-dash: 3}

@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "A plan shows `-/+ resource \"aws_subnet\" \"public\"` with `# forces replacement` next to cidr_block. What will apply do?"
+    options:
+      - "Change the CIDR of the existing subnet in place, same id"
+      - "Nothing, -/+ is only a warning"
+      - "Create a second subnet and keep the old one"
+      - "Delete the subnet and create a new one with a new id"
+    answer: 3
+    explain: "-/+ means destroy then create a replacement. The new subnet gets a new id, and anything inside the old one (instances, ENIs) blocks the delete or loses its home. Always look for 'forces replacement' before approving."
+  - type: mcq
+    q: "What is the Terraform state file for?"
+    options:
+      - "It maps each resource address in your code to the real object id and its last known attributes"
+      - "It stores the provider plugins"
+      - "It is a backup of your .tf files"
+      - "It holds the AWS access keys"
+    answer: 0
+    explain: "State is the register: aws_vpc.shop = vpc-cc40... plus all attributes. Without it Terraform cannot tell which real objects it owns. Providers live in .terraform/, code lives in git."
+  - type: mcq
+    q: "Kumar adds a tag Owner=kumar to the VPC in the console. Nobody touches the code. What does the next terraform plan show?"
+    options:
+      - "No changes, Terraform only looks at the state file"
+      - "~ update in-place: Owner = \"kumar\" -> null"
+      - "-/+ replace the VPC"
+      - "An error: state is corrupted"
+    answer: 1
+    explain: "Plan refreshes every object from AWS first, sees the extra tag (drift), and proposes to remove it so the real world matches the code again."
+  - type: mcq
+    q: "Why do teams prefer for_each over count for a list of subnets?"
+    options:
+      - "count is slower"
+      - "for_each works only with maps of strings"
+      - "With for_each each copy is addressed by a stable key, so removing one item does not shift and replace the others"
+      - "count cannot reference variables"
+    answer: 2
+    explain: "count addresses are numbers ([0], [1]). Remove item 0 and every later item gets a new index, so Terraform wants to replace them. for_each addresses are keys like [\"shop-public-a\"]."
+  - type: mcq
+    q: "In a team on AWS, where should Terraform state live?"
+    options:
+      - "In git next to the code, so everyone has it"
+      - "On the laptop of whoever applied last"
+      - "In the .terraform folder"
+      - "In a versioned, encrypted S3 bucket with locking (S3 lock file or a DynamoDB table)"
+    answer: 3
+    explain: "Remote state gives one shared copy, versioning lets you recover, encryption protects the secrets inside it, and the lock stops two applies at the same time. Git would leak secrets and has no lock."
+  - type: mcq
+    q: "You pass a database password as a variable marked sensitive = true. Where can it still be read in plain text?"
+    options:
+      - "Nowhere, sensitive encrypts it"
+      - "In the terraform.tfstate file"
+      - "Only in the AWS console"
+      - "In .terraform.lock.hcl"
+    answer: 1
+    explain: "sensitive only hides the value in plan/apply output. State stores every attribute as plain JSON, so protect the state or let AWS manage the secret (for example Secrets Manager)."
+  - type: short
+    q: "Which terraform subcommand downloads the providers and modules a folder needs? (one word)"
+    answer: "init"
+    explain: "terraform init installs providers into .terraform/ and writes .terraform.lock.hcl. Run it once per folder and again after adding a provider or module."
+  - type: order
+    q: "Put a safe change to Ravi's network in order."
+    options:
+      - "terraform init"
+      - "terraform fmt -check and terraform validate"
+      - "terraform plan -out=shop.tfplan"
+      - "A teammate reviews the saved plan"
+      - "terraform apply shop.tfplan"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Install providers, check style and syntax, save a plan, have it reviewed, then apply exactly the reviewed plan file."
+  - type: mcq
+    q: "Ravi created a bucket by hand months ago and now wants Terraform to manage it without deleting it. What does he use?"
+    options:
+      - "An import block (or terraform import) plus a matching resource block"
+      - "terraform apply, it will notice the bucket"
+      - "Edit terraform.tfstate and paste the bucket in"
+      - "terraform destroy then apply"
+    answer: 0
+    explain: "import adopts an existing object into state. A plain apply would try to create it again and fail with 'already exists'. Never edit state by hand."

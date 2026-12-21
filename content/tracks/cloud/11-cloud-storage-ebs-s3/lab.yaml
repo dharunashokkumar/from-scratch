@@ -1,0 +1,167 @@
+id: cloud-storage-ebs-s3-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/files
+  printf 'masala-chai-mug 499\nsteel-tiffin 349\n' > /lab/files/prices-v1.txt
+  printf 'masala-chai-mug 449\nsteel-tiffin 349\nbrass-diya 199\n' > /lab/files/prices-v2.txt
+  printf '2026-12-21T10:00:01Z GET /cart 200\n2026-12-21T10:00:04Z POST /checkout 201\n' > /lab/files/app-2026-12-21.log
+  cat > /lab/README.txt <<'EOF'
+  Files to upload are in /lab/files.
+  Region ap-south-1 (Mumbai), AZs ap-south-1a / 1b / 1c.
+  Bucket name to use: shop-assets-123456789012
+  Reasoning answers go in /lab/answers/<name>.txt (one word or number).
+  EOF
+steps:
+  - prompt: >-
+      Ravi's Postgres server in ap-south-1a needs a data disk. Create an EBS
+      volume: type gp3, 20 GiB, in availability zone ap-south-1a, tagged
+      Name=shop-data.
+    hint: >-
+      aws ec2 create-volume --availability-zone ap-south-1a --size 20
+      --volume-type gp3 --tag-specifications
+      'ResourceType=volume,Tags=[{Key=Name,Value=shop-data}]'
+    check: |
+      aws ec2 describe-volumes --filters Name=tag:Name,Values=shop-data --query 'Volumes' --output json \
+      | jq -e 'length == 1 and .[0].VolumeType == "gp3" and .[0].Size == 20
+               and .[0].AvailabilityZone == "ap-south-1a"' >/dev/null
+    solution: |
+      aws ec2 create-volume --availability-zone ap-south-1a --size 20 --volume-type gp3 \
+        --tag-specifications 'ResourceType=volume,Tags=[{Key=Name,Value=shop-data}]' \
+        --query VolumeId --output text
+  - prompt: >-
+      Before an upgrade, take a snapshot of shop-data with the description
+      "shop-data before upgrade", tagged Name=shop-data-snap-1. Then answer in
+      /lab/answers/cross-az.txt: can Ravi attach the volume shop-data directly
+      to a server in ap-south-1b? (yes/no)
+    hint: >-
+      aws ec2 create-snapshot --volume-id <id> --description "shop-data before
+      upgrade" --tag-specifications
+      'ResourceType=snapshot,Tags=[{Key=Name,Value=shop-data-snap-1}]'. An EBS
+      volume lives in ONE AZ. To move it, snapshot it and create a new volume
+      from the snapshot in the other AZ.
+    check: |
+      VOL=$(aws ec2 describe-volumes --filters Name=tag:Name,Values=shop-data --query 'Volumes[0].VolumeId' --output text)
+      aws ec2 describe-snapshots --owner-ids self --filters Name=tag:Name,Values=shop-data-snap-1 \
+        --query 'Snapshots' --output json \
+      | jq -e --arg v "$VOL" 'length == 1 and .[0].VolumeId == $v
+               and .[0].Description == "shop-data before upgrade"' >/dev/null || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/cross-az.txt | tr 'A-Z' 'a-z')" = no
+    solution: |
+      VOL=$(aws ec2 describe-volumes --filters Name=tag:Name,Values=shop-data --query 'Volumes[0].VolumeId' --output text)
+      aws ec2 create-snapshot --volume-id "$VOL" --description "shop-data before upgrade" \
+        --tag-specifications 'ResourceType=snapshot,Tags=[{Key=Name,Value=shop-data-snap-1}]' \
+        --query SnapshotId --output text
+      echo no > /lab/answers/cross-az.txt
+  - prompt: >-
+      Create the S3 bucket shop-assets-123456789012 in ap-south-1 and turn
+      versioning ON (Enabled).
+    hint: >-
+      aws s3api create-bucket --bucket shop-assets-123456789012
+      --create-bucket-configuration LocationConstraint=ap-south-1, then aws
+      s3api put-bucket-versioning --bucket ... --versioning-configuration
+      Status=Enabled
+    check: |
+      aws s3api head-bucket --bucket shop-assets-123456789012 >/dev/null 2>&1 || exit 1
+      test "$(aws s3api get-bucket-location --bucket shop-assets-123456789012 --query LocationConstraint --output text)" = ap-south-1 || exit 1
+      test "$(aws s3api get-bucket-versioning --bucket shop-assets-123456789012 --query Status --output text)" = Enabled
+    solution: |
+      aws s3api create-bucket --bucket shop-assets-123456789012 \
+        --create-bucket-configuration LocationConstraint=ap-south-1
+      aws s3api put-bucket-versioning --bucket shop-assets-123456789012 \
+        --versioning-configuration Status=Enabled
+  - prompt: >-
+      Upload /lab/files/prices-v1.txt to the key config/prices.txt, then
+      upload /lab/files/prices-v2.txt to the SAME key config/prices.txt. Count
+      how many versions of config/prices.txt the bucket now keeps and write the
+      number into /lab/answers/versions.txt.
+    hint: >-
+      aws s3 cp /lab/files/prices-v1.txt
+      s3://shop-assets-123456789012/config/prices.txt (twice, with v1 then v2).
+      Then aws s3api list-object-versions --bucket ... --prefix
+      config/prices.txt --query 'length(Versions)'
+    check: |
+      B=shop-assets-123456789012
+      N=$(aws s3api list-object-versions --bucket $B --prefix config/prices.txt \
+        --query 'length(Versions[?Key==`config/prices.txt`])' --output text)
+      test "$N" -ge 2 2>/dev/null || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/versions.txt)" = "$N" || exit 1
+      aws s3 cp s3://$B/config/prices.txt - | grep -q 'brass-diya'
+    solution: |
+      aws s3 cp /lab/files/prices-v1.txt s3://shop-assets-123456789012/config/prices.txt
+      aws s3 cp /lab/files/prices-v2.txt s3://shop-assets-123456789012/config/prices.txt
+      aws s3api list-object-versions --bucket shop-assets-123456789012 --prefix config/prices.txt \
+        --query 'length(Versions)' --output text > /lab/answers/versions.txt
+  - prompt: >-
+      Turn on all four Block Public Access settings for the bucket
+      (BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy,
+      RestrictPublicBuckets all true).
+    hint: >-
+      aws s3api put-public-access-block --bucket ...
+      --public-access-block-configuration
+      BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+    check: |
+      aws s3api get-public-access-block --bucket shop-assets-123456789012 \
+        --query PublicAccessBlockConfiguration --output json \
+      | jq -e '.BlockPublicAcls and .IgnorePublicAcls and .BlockPublicPolicy and .RestrictPublicBuckets' >/dev/null
+    solution: |
+      aws s3api put-public-access-block --bucket shop-assets-123456789012 \
+        --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  - prompt: >-
+      The app writes logs under the prefix logs/. Add a lifecycle rule (ID
+      logs-ia-then-expire, Status Enabled, filter prefix logs/) that moves
+      those objects to STANDARD_IA after 30 days and deletes (expires) them
+      after 365 days. Upload /lab/files/app-2026-12-21.log to
+      logs/app-2026-12-21.log too.
+    hint: >-
+      Write the rule as JSON ({"Rules":[{"ID":...,"Filter":{"Prefix":"logs/"},"Status":"Enabled","Transitions":[{"Days":30,"StorageClass":"STANDARD_IA"}],"Expiration":{"Days":365}}]})
+      and pass it with aws s3api put-bucket-lifecycle-configuration --bucket
+      ... --lifecycle-configuration file://lc.json
+    check: |
+      B=shop-assets-123456789012
+      aws s3api head-object --bucket $B --key logs/app-2026-12-21.log >/dev/null 2>&1 || exit 1
+      aws s3api get-bucket-lifecycle-configuration --bucket $B --output json \
+      | jq -e '[.Rules[] | select(.Status == "Enabled"
+                 and ((.Filter.Prefix // .Prefix // "") == "logs/")
+                 and (.Expiration.Days == 365)
+                 and any(.Transitions[]?; .Days == 30 and .StorageClass == "STANDARD_IA"))] | length >= 1' >/dev/null
+    solution: |
+      cat > /lab/lc.json <<'EOF'
+      {
+        "Rules": [
+          {
+            "ID": "logs-ia-then-expire",
+            "Filter": { "Prefix": "logs/" },
+            "Status": "Enabled",
+            "Transitions": [ { "Days": 30, "StorageClass": "STANDARD_IA" } ],
+            "Expiration": { "Days": 365 }
+          }
+        ]
+      }
+      EOF
+      aws s3api put-bucket-lifecycle-configuration --bucket shop-assets-123456789012 \
+        --lifecycle-configuration file:///lab/lc.json
+      aws s3 cp /lab/files/app-2026-12-21.log s3://shop-assets-123456789012/logs/app-2026-12-21.log
+  - prompt: >-
+      The bucket is private, but a supplier must download config/prices.txt
+      once. Generate a presigned URL for it that is valid for 15 minutes and
+      save the URL into /lab/presigned-url.txt. Then answer in
+      /lab/answers/default-expiry.txt: how many SECONDS is a presigned URL
+      valid if you leave out --expires-in? (Make one and read its
+      X-Amz-Expires value.)
+    hint: >-
+      aws s3 presign s3://shop-assets-123456789012/config/prices.txt
+      --expires-in 900 > /lab/presigned-url.txt. 15 minutes = 900 seconds.
+      Run it once more without --expires-in and look for X-Amz-Expires= in
+      the URL.
+    check: |
+      U=$(cat /lab/presigned-url.txt 2>/dev/null)
+      echo "$U" | grep -q 'shop-assets-123456789012' || exit 1
+      echo "$U" | grep -q 'config/prices.txt' || exit 1
+      echo "$U" | grep -q 'X-Amz-Expires=900\b' || exit 1
+      echo "$U" | grep -q 'X-Amz-Signature=' || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/default-expiry.txt)" = 3600
+    solution: |
+      aws s3 presign s3://shop-assets-123456789012/config/prices.txt --expires-in 900 > /lab/presigned-url.txt
+      aws s3 presign s3://shop-assets-123456789012/config/prices.txt | grep -o 'X-Amz-Expires=[0-9]*'
+      echo 3600 > /lab/answers/default-expiry.txt

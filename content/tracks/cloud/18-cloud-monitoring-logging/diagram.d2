@@ -1,0 +1,45 @@
+direction: right
+
+ec2: "EC2 shop-web-1\n(i-b489...)" {
+  style.fill: "#e7f5ff"
+}
+app: "shop app code" {
+  style.fill: "#e7f5ff"
+}
+
+cw: "CloudWatch" {
+  style.fill: "#fff3bf"
+  m1: "Metric AWS/EC2\nCPUUtilization\nInstanceId=i-b489..."
+  m2: "Custom metric Shop/Orders\nOrdersPlaced\nService=checkout"
+  logs: "Log group /shop/app\nstream web-1\nretention 14 days" {shape: cylinder}
+  mf: "Metric filter shop-errors\npattern ERROR -> Shop/App AppErrors +1"
+  m3: "Metric Shop/App\nAppErrors"
+  alarm: "Alarm cpu-high\nAverage > 80\n3 of 3 periods of 60 s\nOK | ALARM | INSUFFICIENT_DATA" {
+    shape: diamond
+    style.fill: "#ffe3e3"
+  }
+  logs -> mf -> m3
+  m1 -> alarm: "evaluated every period"
+}
+
+sns: "SNS topic shop-alerts" {
+  shape: queue
+  style.fill: "#d8f3dc"
+}
+ravi: "ravi@example.com\n(email subscription)" {
+  shape: person
+}
+trail: "CloudTrail\nwho called which API, when, from where" {
+  shape: page
+  style.fill: "#f3d9fa"
+}
+you: "you / Kumar\n(console, CLI, Terraform)" {
+  shape: person
+}
+
+ec2 -> cw.m1: "CPU every 1-5 min"
+app -> cw.m2: "put-metric-data"
+app -> cw.logs: "log lines"
+cw.alarm -> sns: "on ALARM and on OK"
+sns -> ravi: "email"
+you -> trail: "every API call recorded" {style.stroke-dash: 4}

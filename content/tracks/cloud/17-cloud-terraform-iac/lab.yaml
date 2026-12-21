@@ -1,0 +1,224 @@
+id: cloud-terraform-iac-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/shop-infra /lab/answers
+  # Lab-only provider block (see the track README). Formatted the way terraform fmt wants it.
+  cat > /lab/shop-infra/provider.tf <<'EOF'
+  provider "aws" {
+    region = "ap-south-1"
+    # Lab only: the fake AWS has no real login. Real projects drop these 4 lines.
+    skip_credentials_validation = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    s3_use_path_style           = true
+  }
+  EOF
+steps:
+  - prompt: >-
+      In /lab/shop-infra (provider.tf is already there) write three files.
+      variables.tf: a string variable "vpc_cidr" with default "10.0.0.0/16", and a
+      variable "subnets" of type map(object({ cidr = string, az = string })) with default
+      { "shop-public-a" = { cidr = "10.0.1.0/24", az = "ap-south-1a" },
+      "shop-public-b" = { cidr = "10.0.2.0/24", az = "ap-south-1b" } }.
+      main.tf: a local "common_tags" = { Project = "shop", ManagedBy = "terraform" };
+      resource aws_vpc "shop" (cidr from var.vpc_cidr, tag Name = "shop-vpc" plus the common
+      tags); resource aws_subnet "public" with for_each = var.subnets (vpc_id from the VPC,
+      cidr and az from each.value, tag Name = each.key plus the common tags); resource
+      aws_security_group "web" named "shop-web-sg" in that VPC allowing TCP 80 in from
+      0.0.0.0/0 and all traffic out. outputs.tf: outputs "vpc_id" and "subnet_ids" (a map
+      name => id). Then run terraform init, make terraform fmt -check pass, and run
+      terraform validate.
+    hint: >-
+      Resource names matter for the checks: aws_vpc.shop, aws_subnet.public,
+      aws_security_group.web. Merge tags with merge(local.common_tags, { Name = each.key }).
+      If fmt -check prints a file name, run terraform fmt once to fix the spacing.
+    check: |
+      cd /lab/shop-infra || exit 1
+      test -d .terraform || exit 1
+      grep -q 'variable "subnets"' variables.tf || exit 1
+      grep -q 'resource "aws_subnet" "public"' main.tf || exit 1
+      grep -q 'for_each' main.tf || exit 1
+      grep -q 'resource "aws_security_group" "web"' main.tf || exit 1
+      grep -q 'output "vpc_id"' outputs.tf || exit 1
+      grep -q 'output "subnet_ids"' outputs.tf || exit 1
+      terraform fmt -check >/dev/null || exit 1
+      terraform validate -no-color >/dev/null
+    solution: |
+      cd /lab/shop-infra
+      cat > variables.tf <<'EOF'
+      variable "vpc_cidr" {
+        type    = string
+        default = "10.0.0.0/16"
+      }
+
+      variable "subnets" {
+        type = map(object({
+          cidr = string
+          az   = string
+        }))
+        default = {
+          "shop-public-a" = { cidr = "10.0.1.0/24", az = "ap-south-1a" }
+          "shop-public-b" = { cidr = "10.0.2.0/24", az = "ap-south-1b" }
+        }
+      }
+      EOF
+      cat > main.tf <<'EOF'
+      locals {
+        common_tags = { Project = "shop", ManagedBy = "terraform" }
+      }
+
+      resource "aws_vpc" "shop" {
+        cidr_block = var.vpc_cidr
+        tags       = merge(local.common_tags, { Name = "shop-vpc" })
+      }
+
+      resource "aws_subnet" "public" {
+        for_each          = var.subnets
+        vpc_id            = aws_vpc.shop.id
+        cidr_block        = each.value.cidr
+        availability_zone = each.value.az
+        tags              = merge(local.common_tags, { Name = each.key })
+      }
+
+      resource "aws_security_group" "web" {
+        name        = "shop-web-sg"
+        description = "HTTP from anywhere"
+        vpc_id      = aws_vpc.shop.id
+
+        ingress {
+          from_port   = 80
+          to_port     = 80
+          protocol    = "tcp"
+          cidr_blocks = ["0.0.0.0/0"]
+        }
+
+        egress {
+          from_port   = 0
+          to_port     = 0
+          protocol    = "-1"
+          cidr_blocks = ["0.0.0.0/0"]
+        }
+
+        tags = merge(local.common_tags, { Name = "shop-web-sg" })
+      }
+      EOF
+      cat > outputs.tf <<'EOF'
+      output "vpc_id" {
+        value = aws_vpc.shop.id
+      }
+
+      output "subnet_ids" {
+        value = { for name, s in aws_subnet.public : name => s.id }
+      }
+      EOF
+      terraform init -input=false -no-color
+      terraform fmt
+      terraform fmt -check
+      terraform validate -no-color
+  - prompt: >-
+      Make a plan and SAVE it to the file /lab/shop-infra/shop.tfplan (do not apply yet).
+      Read the plan's last line. Write only the number of resources Terraform will ADD into
+      /lab/answers/plan-adds.txt.
+    hint: "terraform plan -input=false -out=shop.tfplan, then read 'Plan: N to add, ...'. echo N > /lab/answers/plan-adds.txt"
+    check: |
+      cd /lab/shop-infra || exit 1
+      test -f shop.tfplan || exit 1
+      n=$(terraform show -json shop.tfplan | jq '[.resource_changes[] | select(.change.actions == ["create"])] | length')
+      test "$n" = 4 || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/plan-adds.txt 2>/dev/null)" = 4
+    solution: |
+      cd /lab/shop-infra
+      terraform plan -input=false -no-color -out=shop.tfplan
+      echo 4 > /lab/answers/plan-adds.txt
+  - prompt: >-
+      Apply exactly the plan you saved (shop.tfplan), not a new one. Afterwards terraform
+      state list should show 4 resources, and the aws CLI should find the VPC tagged
+      Name=shop-vpc with two subnets and the security group shop-web-sg.
+    hint: "terraform apply -input=false shop.tfplan (a saved plan applies without asking yes)."
+    check: |
+      cd /lab/shop-infra || exit 1
+      st=$(terraform state list 2>/dev/null) || exit 1
+      for a in aws_vpc.shop 'aws_subnet.public["shop-public-a"]' 'aws_subnet.public["shop-public-b"]' aws_security_group.web; do
+        printf '%s\n' "$st" | grep -qxF "$a" || exit 1
+      done
+      vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      test -n "$vpc" && test "$vpc" != None || exit 1
+      test "$(aws ec2 describe-vpcs --vpc-ids "$vpc" --query 'Vpcs[0].CidrBlock' --output text)" = 10.0.0.0/16 || exit 1
+      test "$(aws ec2 describe-subnets --filters Name=vpc-id,Values="$vpc" Name=tag:Name,Values=shop-public-a --query 'Subnets[0].CidrBlock' --output text)" = 10.0.1.0/24 || exit 1
+      test "$(aws ec2 describe-subnets --filters Name=vpc-id,Values="$vpc" Name=tag:Name,Values=shop-public-b --query 'Subnets[0].AvailabilityZone' --output text)" = ap-south-1b || exit 1
+      test "$(aws ec2 describe-security-groups --filters Name=vpc-id,Values="$vpc" Name=group-name,Values=shop-web-sg --query 'SecurityGroups[0].IpPermissions[0].FromPort' --output text)" = 80
+    solution: |
+      cd /lab/shop-infra
+      terraform apply -input=false -no-color shop.tfplan
+  - prompt: >-
+      Drift. Your teammate Kumar "fixed" the VPC by hand in the console. Simulate it by
+      running exactly this:
+      aws ec2 create-tags --resources $(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text) --tags Key=Project,Value=shop-old Key=Owner,Value=kumar .
+      Now run terraform plan (no apply). Write the action Terraform wants on aws_vpc.shop
+      (one word: create, update, replace or destroy) into /lab/answers/drift-action.txt, and
+      the tag KEY that Terraform will remove into /lab/answers/drift-removed-tag.txt.
+    hint: "In the plan, ~ means update in-place. A tag line with '-> null' is being removed."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/drift-action.txt 2>/dev/null | tr A-Z a-z)" = update || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/drift-removed-tag.txt 2>/dev/null | tr A-Z a-z)" = owner
+    solution: |
+      cd /lab/shop-infra
+      aws ec2 create-tags --resources $(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text) --tags Key=Project,Value=shop-old Key=Owner,Value=kumar
+      terraform plan -input=false -no-color || true
+      echo update > /lab/answers/drift-action.txt
+      echo Owner > /lab/answers/drift-removed-tag.txt
+  - prompt: >-
+      Let Terraform put the VPC back to what the code says: run terraform apply (type yes,
+      or use -auto-approve). After it, the VPC tagged Name=shop-vpc must have Project=shop
+      again and no Owner tag.
+    hint: "terraform apply -input=false, read the plan, answer yes. Then check with aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].Tags'"
+    check: |
+      tags=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].Tags' --output json)
+      test "$(printf '%s' "$tags" | jq -r '.[] | select(.Key=="Project") | .Value')" = shop || exit 1
+      test -z "$(printf '%s' "$tags" | jq -r '.[] | select(.Key=="Owner") | .Value')"
+    solution: |
+      cd /lab/shop-infra
+      terraform apply -input=false -no-color -auto-approve
+  - prompt: >-
+      What would happen if you changed the CIDR of shop-public-b? Edit variables.tf so
+      shop-public-b uses 10.0.3.0/24, run terraform plan, and read the action on
+      aws_subnet.public["shop-public-b"]. Write one word (create, update, replace or destroy)
+      into /lab/answers/cidr-change.txt. Then PUT THE CIDR BACK to 10.0.2.0/24 and do NOT
+      apply. The real subnet must stay 10.0.2.0/24.
+    hint: "Look for -/+ and '# forces replacement' in the plan. A subnet cannot change its CIDR in place."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answers/cidr-change.txt 2>/dev/null | tr A-Z a-z)" = replace || exit 1
+      grep -q '10.0.2.0/24' /lab/shop-infra/variables.tf || exit 1
+      ! grep -q '10.0.3.0/24' /lab/shop-infra/variables.tf || exit 1
+      test "$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-b --query 'Subnets[0].CidrBlock' --output text)" = 10.0.2.0/24
+    solution: |
+      cd /lab/shop-infra
+      sed -i 's#10.0.2.0/24#10.0.3.0/24#' variables.tf
+      terraform plan -input=false -no-color | grep -E 'must be replaced|forces replacement|^Plan:' || true
+      sed -i 's#10.0.3.0/24#10.0.2.0/24#' variables.tf
+      echo replace > /lab/answers/cidr-change.txt
+  - prompt: >-
+      Add a third output "web_sg_id" (the id of aws_security_group.web) to outputs.tf, keep
+      terraform fmt -check clean, and apply. Then save all outputs as JSON:
+      terraform output -json > /lab/answers/outputs.json
+    hint: "output \"web_sg_id\" { value = aws_security_group.web.id }, then terraform apply -input=false -auto-approve (only outputs change)."
+    check: |
+      cd /lab/shop-infra || exit 1
+      sg=$(aws ec2 describe-security-groups --filters Name=group-name,Values=shop-web-sg --query 'SecurityGroups[0].GroupId' --output text)
+      vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      test "$(jq -r '.web_sg_id.value' /lab/answers/outputs.json 2>/dev/null)" = "$sg" || exit 1
+      test "$(jq -r '.vpc_id.value' /lab/answers/outputs.json)" = "$vpc" || exit 1
+      test "$(jq -r '.subnet_ids.value | length' /lab/answers/outputs.json)" = 2 || exit 1
+      test "$(terraform output -raw web_sg_id 2>/dev/null)" = "$sg"
+    solution: |
+      cd /lab/shop-infra
+      cat >> outputs.tf <<'EOF'
+
+      output "web_sg_id" {
+        value = aws_security_group.web.id
+      }
+      EOF
+      terraform fmt -check
+      terraform apply -input=false -no-color -auto-approve
+      terraform output -json > /lab/answers/outputs.json

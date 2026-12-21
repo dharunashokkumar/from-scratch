@@ -1,0 +1,29 @@
+direction: down
+
+users: "Users in Chennai, Delhi, Pune" {shape: person}
+
+edge: "Edge locations (many cities)\nCloudFront cache, Route 53 DNS\n'ATMs, not branches'" {style.fill: "#e7f5ff"}
+
+mumbai: "Region ap-south-1 (Mumbai)" {
+  vpc: "shop-vpc 10.0.0.0/16 (one region, all its AZs)" {
+    a: "AZ ap-south-1a (id aps1-az1)\nown power, cooling, network" {
+      sa: "subnet shop-a 10.0.1.0/24\nshop copy 1" {style.fill: "#d8f3dc"}
+    }
+    b: "AZ ap-south-1b (id aps1-az3)\nown power, cooling, network" {
+      sb: "subnet shop-b 10.0.2.0/24\nshop copy 2" {style.fill: "#d8f3dc"}
+    }
+    c: "AZ ap-south-1c (id aps1-az2)\nown power, cooling, network" {
+      sc: "(free: room for a third copy)" {style.fill: "#e9ecef"}
+    }
+    a <-> b: "private links,\nsingle-digit ms" {style.stroke-dash: 3}
+    b <-> c: "" {style.stroke-dash: 3}
+  }
+}
+
+hyd: "Region ap-south-2 (Hyderabad)\ndisaster-recovery copy (multi-region)" {style.fill: "#fff3bf"}
+
+users -> edge: "nearest edge"
+edge -> mumbai.vpc: "cache miss: go to the region"
+mumbai -> hyd: "backups / replica\n(only if you copy it)" {style.stroke-dash: 4}
+
+note: "Failure domains:\nserver < AZ < region\nsubnet = exactly ONE AZ\nVPC = ONE region" {shape: page; style.fill: "#ffe3e3"}

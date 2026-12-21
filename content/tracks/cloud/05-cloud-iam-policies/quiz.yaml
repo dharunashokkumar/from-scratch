@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "Ravi has two policies. One allows s3:* on *. The other denies s3:DeleteBucket on *. What happens when he calls DeleteBucket on shop-assets-123456789012?"
+    options:
+      - "ALLOW, because s3:* is more general"
+      - "ALLOW, because the first attached policy wins"
+      - "EXPLICIT_DENY, because a matching Deny always wins"
+      - "IMPLICIT_DENY, because the two policies cancel out"
+    answer: 2
+    explain: "IAM reads every statement that applies. If any Deny matches, the answer is an explicit deny, no matter how many Allows also match. Order of policies does not matter."
+  - type: mcq
+    q: "A user has no policies at all and calls s3:GetObject. What is the decision?"
+    options:
+      - "IMPLICIT_DENY: nothing allows it, and the default is deny"
+      - "EXPLICIT_DENY: users without policies are denied explicitly"
+      - "ALLOW: reads are allowed by default"
+      - "It depends on whether the bucket is in the same region"
+    answer: 0
+    explain: "Everything starts as deny. With no Allow statement, the request ends as an implicit deny. Adding an Allow would fix it, which is not true for an explicit deny."
+  - type: mcq
+    q: "Which Resource is correct for s3:ListBucket on Ravi's bucket?"
+    options:
+      - "arn:aws:s3:::shop-assets-123456789012/*"
+      - "arn:aws:s3:::shop-assets-123456789012"
+      - "arn:aws:s3:ap-south-1:123456789012:shop-assets-123456789012"
+      - "arn:aws:s3:::*/shop-assets-123456789012"
+    answer: 1
+    explain: "ListBucket acts on the bucket, so it needs the bucket ARN with no /*. Object actions like GetObject need bucket/key. S3 ARNs have empty region and account fields."
+  - type: mcq
+    q: "A Condition block has two keys under IpAddress and Bool, and aws:SourceIp lists two CIDRs. How are they combined?"
+    options:
+      - "All keys OR together, all values AND together"
+      - "Only the first key is checked"
+      - "All keys must be true (AND); for one key, any of its values is enough (OR)"
+      - "Conditions are ignored for Allow statements"
+    answer: 2
+    explain: "Different operators and keys are ANDed. Several values for one key are ORed, so the IP may be in either CIDR."
+  - type: mcq
+    q: "Which statement gives each IAM user read and write access only to their own folder home/<their-user-name>/ with one policy?"
+    options:
+      - "Resource arn:aws:s3:::shop-assets-123456789012/home/*"
+      - "Resource arn:aws:s3:::shop-assets-123456789012/home/$USER/*"
+      - "One policy per user with their name typed in"
+      - "Resource arn:aws:s3:::shop-assets-123456789012/home/${aws:username}/*"
+    answer: 3
+    explain: "${aws:username} is a policy variable that IAM replaces with the caller's user name at request time. home/* would let everyone read everyone's folder. $USER is a shell variable, IAM does not know it."
+  - type: mcq
+    q: "Why is a statement with Effect Allow and NotAction [\"iam:*\"] dangerous?"
+    options:
+      - "It allows every action in every other AWS service, for example deleting databases"
+      - "It denies all IAM actions"
+      - "It is invalid JSON"
+      - "It only works with MFA"
+    answer: 0
+    explain: "NotAction means 'every action except these'. With Allow and Resource *, that grants almost all of AWS. NotAction is normally used with Deny, as a safety net."
+  - type: short
+    q: "Ravi's policy allows s3:PutObject only when aws:SourceIp is in 203.0.113.0/24. He uploads from 49.37.10.8. Which decision does policy-eval print? (one of ALLOW, IMPLICIT_DENY, EXPLICIT_DENY)"
+    answer: "IMPLICIT_DENY"
+    explain: "The condition is false, so the Allow line does not apply. Nothing else allows the upload and there is no Deny, so the default deny remains: implicit."
+  - type: mcq
+    q: "Anu has no identity policies. The bucket policy on shop-assets-123456789012 allows Principal user/anu to s3:GetObject on images/*. Same account. Can she read images/logo.png?"
+    options:
+      - "No, she needs an identity policy too"
+      - "Yes, in one account either an identity policy or a resource policy allowing is enough"
+      - "No, bucket policies only work for other accounts"
+      - "Yes, but only from the AWS console"
+    answer: 1
+    explain: "Within one account the identity policy and the resource policy are combined: an Allow in either is enough, a Deny in either wins. Across accounts both sides must allow."
+  - type: order
+    q: "Put the steps of building a least-privilege policy in order."
+    options:
+      - "Write down in plain words what the app or person must do"
+      - "Map each verb to exact actions (s3:GetObject, s3:ListBucket)"
+      - "Pick the narrowest resource ARNs and add conditions"
+      - "Test allowed AND refused requests (policy simulator / policy-eval)"
+      - "Create the managed policy and attach it, then watch for AccessDenied"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Start from the need, not from s3:*. Narrow actions, then resources, then prove both the yes and the no cases before attaching it."
+  - type: mcq
+    q: "What does \"Version\": \"2012-10-17\" in a policy mean?"
+    options:
+      - "The date the policy was created"
+      - "The policy expires after that date"
+      - "The version of the IAM policy language; always use this value"
+      - "The version id of the managed policy (v1, v2)"
+    answer: 2
+    explain: "It names the policy grammar. The old 2008-10-17 grammar lacks features such as policy variables. Managed policy versions are separate (v1, v2...)."

@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "A Lambda function's handler setting is handler.lambda_handler. What does that mean?"
+    options:
+      - "Run the file handler.py, function lambda_handler, with (event, context)"
+      - "Run the shell script handler.lambda_handler"
+      - "Run a container image named handler"
+      - "Call the API Gateway stage called handler"
+    answer: 0
+    explain: "For Python, the handler is module.function: Lambda imports handler.py and calls lambda_handler(event, context)."
+  - type: mcq
+    q: "What is a cold start?"
+    options:
+      - "A function that failed and was retried"
+      - "A new execution environment being created: code downloaded, runtime started, init code run, before the handler"
+      - "A function running in a region where it is winter"
+      - "Lambda restarting the whole AWS region"
+    answer: 1
+    explain: "When no warm environment is free, Lambda creates one. That extra setup time is the cold start; later calls on the same environment are warm."
+  - type: mcq
+    q: "A nightly job takes about 40 minutes. Is Lambda a good fit?"
+    options:
+      - "Yes, raise the timeout to 60 minutes"
+      - "Yes, with provisioned concurrency"
+      - "No, Lambda stops a call after at most 15 minutes; use a Fargate task, AWS Batch or split it into steps"
+      - "Yes, if memory is 10,240 MB"
+    answer: 2
+    explain: "The hard limit is 900 seconds per invocation. Longer work belongs in containers/batch or must be split (for example with Step Functions)."
+  - type: mcq
+    q: "Ravi's function must read order files from S3. Where does s3:GetObject go?"
+    options:
+      - "In the function's resource-based policy"
+      - "In the bucket's notification configuration"
+      - "In an environment variable"
+      - "In the execution role's permissions policy"
+    answer: 3
+    explain: "The execution role is what the function's code acts as. The resource-based policy only says who may INVOKE the function."
+  - type: mcq
+    q: "You run aws lambda update-function-configuration --environment 'Variables={CURRENCY=INR}' on a function that had TAX_RATE=0.18. What is the result?"
+    options:
+      - "Only CURRENCY=INR remains; TAX_RATE is removed"
+      - "Both TAX_RATE and CURRENCY are set"
+      - "The call fails because TAX_RATE is missing"
+      - "TAX_RATE becomes INR"
+    answer: 0
+    explain: "--environment replaces the whole variable set. Always pass every variable you want to keep."
+  - type: mcq
+    q: "A function writes its result back into the same S3 prefix that triggers it. What happens?"
+    options:
+      - "Nothing, S3 ignores writes made by Lambda"
+      - "An endless loop: each write triggers the function again, and the bill grows"
+      - "The function is disabled automatically on the first loop"
+      - "S3 rejects the write"
+    answer: 1
+    explain: "Every new object fires a new event. Use a prefix/suffix filter and write results to another prefix or bucket."
+  - type: mcq
+    q: "Why do teams point triggers at an alias like live instead of $LATEST?"
+    options:
+      - "Aliases run faster"
+      - "$LATEST cannot be invoked"
+      - "The alias points to a frozen version, so deploy and rollback are just moving the alias"
+      - "Aliases avoid cold starts"
+    answer: 2
+    explain: "Versions are immutable. Moving the alias from 1 to 2 deploys; moving it back rolls back, without touching triggers."
+  - type: short
+    q: "A function gets 1,000,000 requests a month, runs 500 ms each with 1024 MB. How many GB-seconds is that? (number only)"
+    answer: "500000"
+    explain: "1,000,000 x 0.5 s x 1 GB = 500,000 GB-seconds."
+  - type: mcq
+    q: "500 requests per second arrive, each takes 0.2 s. About how many concurrent executions do you need?"
+    options:
+      - "5"
+      - "2,500"
+      - "500"
+      - "100"
+    answer: 3
+    explain: "Concurrency = rate x duration = 500 x 0.2 = 100 environments busy at the same time."
+  - type: order
+    q: "Order the steps to deploy a new Lambda function triggered by S3."
+    options:
+      - "Write the handler and pass its local tests"
+      - "Zip the code with the handler file at the root"
+      - "Create the execution role (trusted by lambda.amazonaws.com)"
+      - "Create the function with runtime, handler, role, memory and timeout"
+      - "Add permission for s3.amazonaws.com and configure the bucket notification"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Code and package first, then the role the function needs at creation, then the function, and the trigger last because it points at an existing function."

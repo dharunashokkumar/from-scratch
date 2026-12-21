@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "A role has two kinds of policy. What does the trust policy decide?"
+    options:
+      - "Which AWS actions the role may call"
+      - "Who (which users, accounts or services) may assume the role"
+      - "How long the role's credentials last"
+      - "Which region the role works in"
+    answer: 1
+    explain: "The trust policy (assume-role policy) is the role's resource policy: it names the principals allowed to call sts:AssumeRole. Permissions policies decide what the role can do."
+  - type: mcq
+    q: "Your Lambda function has a role with full S3 permissions, but Lambda says it cannot assume the role. What is the most likely cause?"
+    options:
+      - "The role's trust policy does not allow the service principal lambda.amazonaws.com"
+      - "S3 is in another region"
+      - "The function needs an access key"
+      - "Roles cannot be used by Lambda"
+    answer: 0
+    explain: "Permissions are fine, the trust is not: the trust policy must list Principal Service lambda.amazonaws.com with Action sts:AssumeRole."
+  - type: mcq
+    q: "What does aws sts assume-role return?"
+    options:
+      - "A new IAM user"
+      - "A permanent AKIA access key"
+      - "The role's permissions policy JSON"
+      - "Temporary credentials: an ASIA access key id, a secret key, a session token and an expiration time"
+    answer: 3
+    explain: "STS hands out short-lived credentials. All three secret parts are needed, and they stop working at the Expiration time."
+  - type: mcq
+    q: "Why does an EC2 instance need an instance profile?"
+    options:
+      - "It stores the instance's SSH key"
+      - "EC2 points at an instance profile, a container that holds one role; the role's temporary keys are then served at the metadata service"
+      - "It sets the instance type"
+      - "It is only needed for Windows instances"
+    answer: 1
+    explain: "An instance is launched with an instance profile. The SDK on the server reads the role's temporary credentials from 169.254.169.254 and refreshes them automatically."
+  - type: mcq
+    q: "deploy-role's policy allows ec2:*. Its permissions boundary allows only ec2:Describe*. Can the role terminate an instance?"
+    options:
+      - "Yes, the role's own policy wins"
+      - "Yes, boundaries only apply to users"
+      - "No: effective permissions are the overlap of the policy and the boundary, so TerminateInstances is an implicit deny"
+      - "No: the boundary creates an explicit deny"
+    answer: 2
+    explain: "A boundary is a ceiling. The action must be allowed by the identity policy AND by the boundary. The boundary has no Deny statement, so the result is an implicit deny."
+  - type: short
+    q: "Which four characters does the AccessKeyId of temporary (STS) credentials start with?"
+    answer: "ASIA"
+    explain: "Long-lived IAM user keys start with AKIA; temporary STS keys start with ASIA and always come with a session token."
+  - type: mcq
+    q: "Which principal lets the whole AWS account 111122223333 assume your role (that account then decides which of its people may)?"
+    options:
+      - "{\"Service\": \"111122223333.amazonaws.com\"}"
+      - "{\"Federated\": \"111122223333\"}"
+      - "{\"AWS\": \"arn:aws:iam::111122223333:user/*\"}"
+      - "{\"AWS\": \"arn:aws:iam::111122223333:root\"}"
+    answer: 3
+    explain: "The :root ARN means the account. Inside that account, a user or role also needs an identity policy that allows sts:AssumeRole on your role ARN."
+  - type: mcq
+    q: "What is the best way to give a GitHub Actions pipeline access to AWS?"
+    options:
+      - "Store an IAM user's access key as a repository secret"
+      - "An IAM role trusted through GitHub's OIDC provider, assumed with AssumeRoleWithWebIdentity, with a condition on the repo and branch"
+      - "Make the bucket public"
+      - "Use the root account's key, rotated monthly"
+    answer: 1
+    explain: "With OIDC no long-lived secret exists at all. The trust policy's condition on the token's sub claim limits it to your repository and branch."
+  - type: order
+    q: "Put the steps for giving Ravi's shop app on EC2 access to S3 in order."
+    options:
+      - "Write a trust policy that allows ec2.amazonaws.com to sts:AssumeRole"
+      - "Create the role with that trust policy"
+      - "Attach a least-privilege permissions policy to the role"
+      - "Create an instance profile and add the role to it"
+      - "Launch the instance with the instance profile; the SDK picks up temporary keys"
+    answer: [0, 1, 2, 3, 4]
+    explain: "The trust policy is required to create the role; permissions come next; the instance profile wraps the role; the instance uses the profile."
+  - type: mcq
+    q: "Ravi assumed deploy-role. Which policies decide his calls while he uses the session credentials?"
+    options:
+      - "Only his own user policies"
+      - "His user policies plus the role's policies, added together"
+      - "The role's permissions policies (capped by its boundary and any session policy), not his user policies"
+      - "None, sessions are admin by default"
+    answer: 2
+    explain: "With the role's credentials, the caller is assumed-role/deploy-role/ravi-deploy. Only that role's policies apply. CloudTrail still shows the session name, so you know it was Ravi."

@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: "Ravi wants /api/* to go to the API servers and everything else to the web servers, behind one HTTPS address. Which load balancer?"
+    options:
+      - "Network Load Balancer, it is faster"
+      - "Gateway Load Balancer"
+      - "Application Load Balancer with listener rules on the path"
+      - "Two Classic Load Balancers"
+    answer: 2
+    explain: "Path-based routing needs layer 7 (HTTP). An ALB listener rule with path pattern /api/* forwards to the API target group; the default action forwards to the web target group."
+  - type: mcq
+    q: "A game server speaks a custom UDP protocol and partners need a fixed IP address to allow in their firewall. Which load balancer?"
+    options:
+      - "Network Load Balancer"
+      - "Application Load Balancer"
+      - "Classic Load Balancer"
+      - "No load balancer can do UDP"
+    answer: 0
+    explain: "NLB works at layer 4 (TCP/UDP/TLS), handles huge volumes with low latency and gives a static IP per AZ (or your Elastic IPs). ALBs only speak HTTP/HTTPS and have changing IPs."
+  - type: mcq
+    q: "shop-tg checks /health every 10 s, unhealthy threshold 3. A server's /health starts failing at 10:00:00. About when does the ALB stop sending it new requests?"
+    options:
+      - "Immediately at 10:00:00"
+      - "After about 5 minutes"
+      - "Never, the ALB does not use health checks"
+      - "After about 30 seconds (3 failed checks, 10 s apart)"
+    answer: 3
+    explain: "The target is marked unhealthy after 3 consecutive failed checks: about interval x unhealthy threshold = 30 s. Until then it still gets traffic."
+  - type: mcq
+    q: "An instance's VM is running fine but the app on it returns 500 on /health. The ASG uses the default health check type. What happens?"
+    options:
+      - "The ASG replaces it within a minute"
+      - "The ALB stops sending traffic to it, but the ASG keeps it, because type EC2 only looks at the VM's status"
+      - "The ASG reboots it"
+      - "The ALB deletes the instance"
+    answer: 1
+    explain: "With health check type EC2 the ASG only replaces instances whose VM status checks fail. Set the type to ELB so the ASG also acts on the target group's health checks."
+  - type: mcq
+    q: "Target tracking keeps average CPU at 50%. The ASG (min 2, max 6) has 3 instances averaging 80% CPU. Roughly how many instances will it aim for?"
+    options:
+      - "2"
+      - "3"
+      - "5"
+      - "6"
+    answer: 2
+    explain: "New desired = ceil(3 x 80 / 50) = ceil(4.8) = 5, which is within max 6."
+  - type: mcq
+    q: "shop-asg: min 2, desired 2, max 4, one instance in ap-south-1a and one in ap-south-1b. ap-south-1a fails completely. What happens?"
+    options:
+      - "The ASG launches a replacement in ap-south-1b, so 2 instances run again"
+      - "The ASG waits for ap-south-1a to come back"
+      - "The ASG raises desired to 4"
+      - "The whole shop goes down because the ALB needs both AZs"
+    answer: 0
+    explain: "Desired capacity is kept using the AZs that still work. For a short time only 1 instance serves traffic, so size min for 'one AZ down'."
+  - type: mcq
+    q: "Why must user data be base64-encoded inside a launch template's JSON?"
+    options:
+      - "For encryption"
+      - "Because launch templates only accept PowerShell"
+      - "To make it smaller"
+      - "The API field expects base64; the CLI encodes it for run-instances --user-data but not inside raw template JSON"
+    answer: 3
+    explain: "LaunchTemplateData.UserData is a base64 string. Plain text there gives servers whose boot script never runs as intended."
+  - type: short
+    q: "Which ASG setting stops it from killing a just-launched instance that is still booting and failing health checks? (two words, e.g. 'warm pool')"
+    answer: "grace period"
+    explain: "The health check grace period (here 120 s) makes the ASG ignore failed health checks for that long after launch."
+  - type: order
+    q: "A client's request reaches Ravi's app. Put what it passes through in order."
+    options:
+      - "target group shop-tg picks a healthy target"
+      - "the ALB's DNS name resolves to an ALB node"
+      - "listener HTTP :80 and its rules"
+      - "the instance's app on port 8080"
+    answer: [1, 2, 0, 3]
+    explain: "DNS gives the client an ALB node, the listener accepts the connection and its rules pick a target group, the target group picks a healthy target, and the request lands on port 8080."

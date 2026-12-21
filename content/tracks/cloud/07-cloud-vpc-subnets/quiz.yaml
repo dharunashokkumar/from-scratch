@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "How many addresses can you give to servers in an AWS subnet 10.0.1.0/24?"
+    options:
+      - "256"
+      - "254"
+      - "251"
+      - "250"
+    answer: 2
+    explain: "256 minus the 5 that AWS reserves in every subnet: .0 network, .1 VPC router, .2 DNS, .3 reserved for future use, and the last address .255."
+  - type: mcq
+    q: "Which statement about subnets and Availability Zones in AWS is true?"
+    options:
+      - "A subnet lives in exactly one AZ; for high availability you create one subnet per tier in each AZ"
+      - "A subnet automatically spans every AZ in the region"
+      - "A VPC lives in one AZ"
+      - "AZs are only used by RDS"
+    answer: 0
+    explain: "AWS subnets are zonal. The VPC spans the whole region. Multi-AZ designs repeat each tier in two or three subnets, one per AZ."
+  - type: mcq
+    q: "Ravi created subnet public-a with the name 'public' and turned on auto-assign public IP. Is it a public subnet now?"
+    options:
+      - "Yes, the name makes it public"
+      - "Yes, auto-assign public IP makes it public"
+      - "Only if the VPC is the default VPC"
+      - "No, a subnet is public only when its route table sends 0.0.0.0/0 to an internet gateway"
+    answer: 3
+    explain: "There is no public checkbox. The route to an internet gateway makes a subnet public (lesson 08). A public IP without that route cannot reach the internet."
+  - type: mcq
+    q: "shop-vpc is 10.0.0.0/16 and has subnet 10.0.1.0/24. Why does AWS refuse a new subnet 10.0.1.128/25?"
+    options:
+      - "/25 is too small for AWS"
+      - "It overlaps 10.0.1.0/24, which already covers 10.0.1.0 to 10.0.1.255"
+      - "It is outside the VPC range"
+      - "Subnets must end in .0"
+    answer: 1
+    explain: "10.0.1.128/25 is 10.0.1.128 to 10.0.1.255, which is inside public-a. Subnets in one VPC may never overlap (error InvalidSubnet.Conflict)."
+  - type: mcq
+    q: "Anu also picked 10.0.0.0/16 for notes-vpc. Next year the team wants to peer notes-vpc with shop-vpc. What happens?"
+    options:
+      - "Peering works, AWS renumbers one VPC"
+      - "Peering works but only for TCP"
+      - "Peering is refused because the CIDR ranges overlap; one VPC must be rebuilt or re-addressed"
+      - "Peering works if both are in the same AZ"
+    answer: 2
+    explain: "Peering (and routing in general) needs non-overlapping ranges. This is why companies keep one IP plan with a separate /16 per VPC."
+  - type: short
+    q: "What is the CIDR of the default VPC that AWS creates in every region? (write it like 10.0.0.0/16)"
+    answer: "172.31.0.0/16"
+    explain: "Every default VPC uses 172.31.0.0/16 with one public /20 subnet per AZ. That is one more reason not to use it for real work you may connect later."
+  - type: mcq
+    q: "What is the smallest and the largest IPv4 CIDR block AWS allows for a VPC?"
+    options:
+      - "/16 largest, /28 smallest"
+      - "/8 largest, /32 smallest"
+      - "/24 largest, /30 smallest"
+      - "There is no limit"
+    answer: 0
+    explain: "A VPC (and a subnet) must be between /16 (65,536 addresses) and /28 (16 addresses). Need more? Add a secondary CIDR block."
+  - type: mcq
+    q: "In GCP, how does a subnet relate to zones?"
+    options:
+      - "It lives in one zone, like AWS"
+      - "GCP has no subnets"
+      - "It is global"
+      - "It is regional: one subnet covers all zones of its region, and the VPC network itself is global"
+    answer: 3
+    explain: "GCP VPC networks are global and subnets are regional. In AWS the VPC is regional and each subnet sits in one AZ."
+  - type: order
+    q: "Put the steps to build Ravi's network in order."
+    options:
+      - "Write the IP plan: VPC /16, a /24 per tier per AZ, no overlap with other networks"
+      - "Create the VPC 10.0.0.0/16 with a Name tag"
+      - "Create the public and private subnets in ap-south-1a and ap-south-1b"
+      - "Turn on auto-assign public IP for the public subnets only"
+      - "Add the internet gateway and route tables (next lesson)"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Plan first, because the VPC CIDR cannot be changed. Subnets need the VPC; public IP settings need the subnets; routing comes last."

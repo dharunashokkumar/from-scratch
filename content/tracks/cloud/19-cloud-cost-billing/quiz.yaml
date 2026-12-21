@@ -1,0 +1,86 @@
+questions:
+  - type: mcq
+    q: "Ravi STOPS an EC2 instance that has a 100 GB gp3 volume and an Elastic IP. What does he still pay for?"
+    options:
+      - "Nothing, stopped means free"
+      - "Only the compute hours"
+      - "The EBS volume storage and the public IPv4 address"
+      - "Only data transfer"
+    answer: 2
+    explain: "Stopping ends the compute charge only. The volume is still provisioned (per GB-month) and every public IPv4 address is billed per hour, attached or idle."
+  - type: mcq
+    q: "Which of these keeps charging even when there is ZERO traffic through it?"
+    options:
+      - "A NAT gateway (hourly charge)"
+      - "Data transfer out to the internet"
+      - "S3 GET requests"
+      - "Lambda invocations"
+    answer: 0
+    explain: "A NAT gateway costs per hour it exists (about $40/month in Mumbai) plus per GB processed. Transfer, requests and invocations only cost when used."
+  - type: mcq
+    q: "How do you find EBS volumes that are attached to nothing?"
+    options:
+      - "aws ec2 describe-instances --filters Name=state,Values=stopped"
+      - "aws ec2 describe-volumes --filters Name=status,Values=available"
+      - "aws s3 ls"
+      - "aws ec2 describe-snapshots --owner-ids self"
+    answer: 1
+    explain: "An unattached volume has status 'available'; an attached one is 'in-use'. Available volumes still cost per GB-month."
+  - type: mcq
+    q: "A new CloudWatch log group gets 50 GB of DEBUG logs a month. What is the default retention?"
+    options:
+      - "7 days"
+      - "30 days"
+      - "1 year"
+      - "Never expire, so storage grows every month"
+    answer: 3
+    explain: "Log groups keep data forever unless you set retention. You pay ingestion once and storage every month for everything ever kept."
+  - type: mcq
+    q: "You set a budget of $50 with an ACTUAL > 80% alert. Spend reaches $45. What does AWS Budgets do?"
+    options:
+      - "Sends the alert to the subscribers; nothing is stopped"
+      - "Stops all EC2 instances"
+      - "Blocks new resources in the account"
+      - "Nothing until the month ends"
+    answer: 0
+    explain: "Budgets notify (email or SNS). They stop nothing unless you configure Budget Actions. Billing data is also delayed by hours, so treat it as a safety net."
+  - type: short
+    q: "Which AWS feature moves S3 objects to cheaper storage classes and deletes them after a number of days? (two words)"
+    answer: "lifecycle rule"
+    explain: "A lifecycle configuration (rules) can transition objects to Standard-IA or Glacier after N days and expire them after M days."
+  - type: mcq
+    q: "In what order should you cut a cloud bill?"
+    options:
+      - "Buy a 3-year Savings Plan first, then look for waste"
+      - "Rightsize first, then delete waste"
+      - "Delete waste, then rightsize what remains, then commit (Savings Plans/RIs) for the steady baseline"
+      - "Move everything to Spot"
+    answer: 2
+    explain: "Committing first locks in the waste for years. Remove what is unused, size what is left to real usage, then commit only to the baseline you are sure about."
+  - type: mcq
+    q: "Ravi's EC2 servers download 2 TB a month from S3 through a NAT gateway. What is the cheapest fix?"
+    options:
+      - "Use a bigger NAT gateway"
+      - "Add an S3 gateway VPC endpoint so S3 traffic skips the NAT"
+      - "Move the bucket to another region"
+      - "Give every server a public IP"
+    answer: 1
+    explain: "S3 and DynamoDB gateway endpoints are free and keep that traffic off the NAT gateway, which charges per GB processed."
+  - type: order
+    q: "Put the steps of investigating 'our bill doubled' in order."
+    options:
+      - "Open Cost Explorer and group by service for this month vs last month"
+      - "Group the biggest service by usage type and by resource or tag"
+      - "Find the resource and its owner (tags, CloudTrail for who created it)"
+      - "Fix it (delete, rightsize, schedule) and add a budget or anomaly alert"
+    answer: [0, 1, 2, 3]
+    explain: "Go from the biggest number down to one resource and one person, fix it, then make sure the next jump is caught early."
+  - type: mcq
+    q: "Which workload is a good fit for Spot instances?"
+    options:
+      - "The only Postgres primary of the shop"
+      - "A CI runner pool that can retry a job if a machine disappears"
+      - "A single web server with no load balancer"
+      - "A domain controller"
+    answer: 1
+    explain: "Spot capacity can be taken back with 2 minutes' notice. It suits stateless, retryable work like CI, batch and queue workers, not single stateful servers."

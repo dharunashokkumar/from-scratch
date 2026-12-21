@@ -1,0 +1,34 @@
+direction: right
+
+app: "shop web tier\n(EC2 / ECS in private subnets)" {shape: rectangle; style.fill: "#e7f5ff"}
+
+vpc: "VPC shop-vpc 10.0.0.0/16 (ap-south-1)" {
+  sng: "DB subnet group shop-db-subnets" {
+    aza: "AZ ap-south-1a\nprivate 10.0.11.0/24" {
+      primary: "shopdb PRIMARY\nreads + writes\npg: shop-pg16" {shape: cylinder; style.fill: "#d8f3dc"}
+    }
+    azb: "AZ ap-south-1b\nprivate 10.0.12.0/24" {
+      standby: "Multi-AZ STANDBY\nnot readable" {shape: cylinder; style.fill: "#fff3bf"}
+      replica: "shopdb-replica\nREAD REPLICA\nread-only" {shape: cylinder; style.fill: "#ffe3e3"}
+    }
+  }
+}
+
+ep: "endpoint shopdb.xxxx.rds.amazonaws.com\n(same name before and after failover)" {shape: oval}
+rep_ep: "endpoint shopdb-replica.xxxx...\n(its own name)" {shape: oval}
+
+backups: "automated backups\ndaily snapshot + logs every ~5 min\n7 days -> point-in-time restore" {shape: stored_data; style.fill: "#f1f3f5"}
+snap: "manual snapshot shopdb-before-v2\nkept until you delete it" {shape: stored_data; style.fill: "#f1f3f5"}
+
+ddb: "DynamoDB table carts\npartition key user_id + sort key item_id\nPAY_PER_REQUEST (no servers)" {shape: page; style.fill: "#e5dbff"}
+
+app -> ep: "writes + reads (TCP 5432)"
+ep -> vpc.sng.aza.primary
+app -> rep_ep: "heavy reads"
+rep_ep -> vpc.sng.azb.replica
+vpc.sng.aza.primary -> vpc.sng.azb.standby: "SYNC copy\n(commit waits)"
+vpc.sng.aza.primary -> vpc.sng.azb.replica: "ASYNC copy\n(replica lag)" {style.stroke-dash: 4}
+vpc.sng.azb.standby -> ep: "failover: DNS flips here" {style.stroke-dash: 4}
+vpc.sng.aza.primary -> backups
+vpc.sng.aza.primary -> snap: "you ask"
+app -> ddb: "carts: GetItem / PutItem / Query by key"

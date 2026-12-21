@@ -1,0 +1,49 @@
+direction: right
+
+acct: "AWS account 123456789012 (ap-south-1)" {
+  style.fill: "#f8f9fa"
+  run: "Billed per hour while it exists" {
+    style.fill: "#ffe3e3"
+    ec2: "EC2 m5.2xlarge (no tags)\nabout 0.40 USD/h"
+    nat: "NAT gateway\nabout 0.056 USD/h + 0.056 USD/GB"
+    eip: "Idle Elastic IP\nabout 0.005 USD/h"
+  }
+  store: "Billed per GB-month while it exists" {
+    style.fill: "#fff3bf"
+    vol: "Unattached EBS volumes\nstatus = available"
+    snap: "Orphaned snapshots\nsource volume deleted"
+    logs: "Log groups\nretention = never expire"
+    s3: "S3 shop-logs\nno lifecycle rule"
+  }
+  move: "Billed per GB moved" {
+    style.fill: "#e7f5ff"
+    out: "Data OUT to the internet"
+    az: "Cross-AZ traffic (each way)"
+  }
+}
+
+cur: "Cost and Usage Report\n(cur.csv: service, usage type,\nresource, cost, tags)" {
+  shape: page
+  style.fill: "#d8f3dc"
+}
+ce: "Cost Explorer\ngroup by service / usage type / tag" {
+  style.fill: "#d8f3dc"
+}
+budget: "Budget shop-monthly 50 USD\nACTUAL > 80%\nFORECASTED > 100%" {
+  shape: diamond
+  style.fill: "#f3d9fa"
+}
+ravi: "ravi@example.com" {
+  shape: person
+}
+fix: "Fix: delete / release /\nrightsize / retention /\nlifecycle / tag / schedule" {
+  shape: hexagon
+  style.fill: "#d8f3dc"
+}
+
+acct -> cur: "meters add usage x price"
+cur -> ce
+cur -> budget: "spend so far + forecast"
+budget -> ravi: "email alert (does not stop anything)"
+ravi -> fix: "investigate"
+fix -> acct: "lower meters"

@@ -1,0 +1,241 @@
+id: cloud-load-balancers-autoscaling-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  # Ravi's network across TWO availability zones, with the security groups
+  # from lesson 09 (the ALB also takes plain HTTP on 80 here).
+  mkdir -p /lab/answers
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]' \
+    --query Vpc.VpcId --output text)
+  mk() {
+    aws ec2 create-subnet --vpc-id "$VPC" --cidr-block "$2" --availability-zone "$3" \
+      --tag-specifications "ResourceType=subnet,Tags=[{Key=Name,Value=$1}]" >/dev/null
+  }
+  mk shop-public-a 10.0.1.0/24 ap-south-1a
+  mk shop-public-b 10.0.2.0/24 ap-south-1b
+  mk shop-app-a 10.0.11.0/24 ap-south-1a
+  mk shop-app-b 10.0.12.0/24 ap-south-1b
+  IGW=$(aws ec2 create-internet-gateway \
+    --tag-specifications 'ResourceType=internet-gateway,Tags=[{Key=Name,Value=shop-igw}]' \
+    --query InternetGateway.InternetGatewayId --output text)
+  aws ec2 attach-internet-gateway --internet-gateway-id "$IGW" --vpc-id "$VPC"
+  ALB_SG=$(aws ec2 create-security-group --group-name alb-sg --description "shop load balancer" \
+    --vpc-id "$VPC" --query GroupId --output text)
+  aws ec2 authorize-security-group-ingress --group-id "$ALB_SG" --protocol tcp --port 80 --cidr 0.0.0.0/0 >/dev/null
+  aws ec2 authorize-security-group-ingress --group-id "$ALB_SG" --protocol tcp --port 443 --cidr 0.0.0.0/0 >/dev/null
+  APP_SG=$(aws ec2 create-security-group --group-name app-sg --description "shop app servers" \
+    --vpc-id "$VPC" --query GroupId --output text)
+  aws ec2 authorize-security-group-ingress --group-id "$APP_SG" --protocol tcp --port 8080 \
+    --source-group "$ALB_SG" >/dev/null
+  cat > /lab/user-data.sh <<'EOF'
+  #!/bin/bash
+  # Boot script for every shop server the Auto Scaling group launches.
+  mkdir -p /srv/shop
+  echo "shop OK from $(hostname)" > /srv/shop/index.html
+  echo "ok" > /srv/shop/health
+  cd /srv/shop && nohup python3 -m http.server 8080 > /var/log/shop.log 2>&1 &
+  EOF
+  cat > /lab/README.txt <<'EOF'
+  shop-vpc 10.0.0.0/16
+    shop-public-a 10.0.1.0/24  (ap-south-1a)   shop-public-b 10.0.2.0/24  (ap-south-1b)
+    shop-app-a    10.0.11.0/24 (ap-south-1a)   shop-app-b    10.0.12.0/24 (ap-south-1b)
+  security groups: alb-sg (80, 443 from anywhere), app-sg (8080 from alb-sg)
+  boot script: /lab/user-data.sh
+  AMI: aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  Reasoning answers go in /lab/answers/<name>.txt (one word or number).
+  EOF
+steps:
+  - prompt: >-
+      Create a launch template named shop-lt (the recipe every new shop server
+      is built from): AMI = latest Amazon Linux 2023 x86_64 from the SSM
+      parameter, instance type t3.micro, security group app-sg, IMDSv2
+      required (MetadataOptions HttpTokens=required), and user data = the
+      contents of /lab/user-data.sh. Careful: inside a launch template, user
+      data must be BASE64-encoded by you.
+    hint: >-
+      Build the JSON with jq or a heredoc: {"ImageId":"...","InstanceType":"t3.micro",
+      "SecurityGroupIds":["sg-..."],"MetadataOptions":{"HttpTokens":"required"},
+      "UserData":"'$(base64 -w0 /lab/user-data.sh)'"} and pass it with aws ec2
+      create-launch-template --launch-template-name shop-lt
+      --launch-template-data file://lt.json
+    check: |
+      AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=app-sg --query 'SecurityGroups[0].GroupId' --output text)
+      D=$(aws ec2 describe-launch-template-versions --launch-template-name shop-lt --versions '$Latest' \
+        --query 'LaunchTemplateVersions[0].LaunchTemplateData' --output json 2>/dev/null) || exit 1
+      echo "$D" | jq -e --arg ami "$AMI" --arg sg "$SG" '
+          .ImageId == $ami and .InstanceType == "t3.micro"
+          and ((.SecurityGroupIds // []) + [(.NetworkInterfaces // [])[].Groups[]?] | index($sg)) != null
+          and .MetadataOptions.HttpTokens == "required"' >/dev/null || exit 1
+      echo "$D" | jq -r '.UserData // ""' | base64 -d 2>/dev/null | grep -q 'http.server 8080'
+    solution: |
+      AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
+        --query Parameter.Value --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=app-sg --query 'SecurityGroups[0].GroupId' --output text)
+      jq -n --arg ami "$AMI" --arg sg "$SG" --arg ud "$(base64 -w0 /lab/user-data.sh)" '{
+          ImageId: $ami, InstanceType: "t3.micro", SecurityGroupIds: [$sg],
+          MetadataOptions: {HttpTokens: "required", HttpEndpoint: "enabled"},
+          UserData: $ud,
+          TagSpecifications: [{ResourceType: "instance", Tags: [{Key: "app", Value: "shop"}]}]
+        }' > /lab/lt.json
+      aws ec2 create-launch-template --launch-template-name shop-lt --version-description v1 \
+        --launch-template-data file:///lab/lt.json
+  - prompt: >-
+      Create a target group named shop-tg in shop-vpc: protocol HTTP, port
+      8080, target type instance, health check on path /health with interval
+      10 s, healthy threshold 2, unhealthy threshold 3, success code 200.
+    hint: >-
+      aws elbv2 create-target-group --name shop-tg --protocol HTTP --port 8080
+      --vpc-id $VPC --target-type instance --health-check-path /health
+      --health-check-interval-seconds 10 --healthy-threshold-count 2
+      --unhealthy-threshold-count 3 --matcher HttpCode=200
+    check: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws elbv2 describe-target-groups --names shop-tg --query 'TargetGroups[0]' --output json 2>/dev/null \
+      | jq -e --arg vpc "$VPC" '.VpcId == $vpc and .Protocol == "HTTP" and .Port == 8080
+          and .TargetType == "instance" and .HealthCheckPath == "/health"
+          and .HealthCheckIntervalSeconds == 10 and .HealthyThresholdCount == 2
+          and .UnhealthyThresholdCount == 3 and .Matcher.HttpCode == "200"' >/dev/null
+    solution: |
+      VPC=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop-vpc --query 'Vpcs[0].VpcId' --output text)
+      aws elbv2 create-target-group --name shop-tg --protocol HTTP --port 8080 --vpc-id "$VPC" \
+        --target-type instance --health-check-protocol HTTP --health-check-path /health \
+        --health-check-interval-seconds 10 --healthy-threshold-count 2 --unhealthy-threshold-count 3 \
+        --matcher HttpCode=200
+  - prompt: >-
+      Create an internet-facing Application Load Balancer named shop-alb in
+      the two PUBLIC subnets (shop-public-a and shop-public-b) with security
+      group alb-sg. Add a listener on HTTP port 80 whose default action
+      forwards to shop-tg.
+    hint: >-
+      aws elbv2 create-load-balancer --name shop-alb --type application
+      --scheme internet-facing --subnets <public-a> <public-b>
+      --security-groups <alb-sg>; then aws elbv2 create-listener
+      --load-balancer-arn <alb arn> --protocol HTTP --port 80
+      --default-actions Type=forward,TargetGroupArn=<tg arn>
+    check: |
+      PA=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-a --query 'Subnets[0].SubnetId' --output text)
+      PB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-b --query 'Subnets[0].SubnetId' --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=alb-sg --query 'SecurityGroups[0].GroupId' --output text)
+      TG=$(aws elbv2 describe-target-groups --names shop-tg --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null) || exit 1
+      L=$(aws elbv2 describe-load-balancers --names shop-alb --query 'LoadBalancers[0]' --output json 2>/dev/null) || exit 1
+      echo "$L" | jq -e --arg a "$PA" --arg b "$PB" --arg sg "$SG" '
+          .Type == "application" and .Scheme == "internet-facing"
+          and ([.AvailabilityZones[].SubnetId] | sort) == ([$a, $b] | sort)
+          and .SecurityGroups == [$sg]' >/dev/null || exit 1
+      ARN=$(echo "$L" | jq -r .LoadBalancerArn)
+      aws elbv2 describe-listeners --load-balancer-arn "$ARN" --query 'Listeners' --output json \
+      | jq -e --arg tg "$TG" 'any(.[]; .Port == 80 and .Protocol == "HTTP"
+          and any(.DefaultActions[]; .Type == "forward" and (.TargetGroupArn == $tg
+               or any(.ForwardConfig.TargetGroups[]?; .TargetGroupArn == $tg))))' >/dev/null
+    solution: |
+      PA=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-a --query 'Subnets[0].SubnetId' --output text)
+      PB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-public-b --query 'Subnets[0].SubnetId' --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=alb-sg --query 'SecurityGroups[0].GroupId' --output text)
+      TG=$(aws elbv2 describe-target-groups --names shop-tg --query 'TargetGroups[0].TargetGroupArn' --output text)
+      ALB=$(aws elbv2 create-load-balancer --name shop-alb --type application --scheme internet-facing \
+        --subnets "$PA" "$PB" --security-groups "$SG" --query 'LoadBalancers[0].LoadBalancerArn' --output text)
+      aws elbv2 create-listener --load-balancer-arn "$ALB" --protocol HTTP --port 80 \
+        --default-actions Type=forward,TargetGroupArn="$TG"
+  - prompt: >-
+      Create the Auto Scaling group shop-asg: launch template shop-lt (version
+      $Latest), min 2, desired 2, max 4, in the two PRIVATE app subnets
+      (shop-app-a and shop-app-b), attached to target group shop-tg, health
+      check type ELB with a grace period of 120 seconds. It should start 2
+      instances.
+    hint: >-
+      aws autoscaling create-auto-scaling-group --auto-scaling-group-name
+      shop-asg --launch-template 'LaunchTemplateName=shop-lt,Version=$Latest'
+      --min-size 2 --desired-capacity 2 --max-size 4 --vpc-zone-identifier
+      "<app-a>,<app-b>" --target-group-arns <tg arn> --health-check-type ELB
+      --health-check-grace-period 120
+    check: |
+      AA=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-app-a --query 'Subnets[0].SubnetId' --output text)
+      AB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-app-b --query 'Subnets[0].SubnetId' --output text)
+      TG=$(aws elbv2 describe-target-groups --names shop-tg --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null) || exit 1
+      aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names shop-asg \
+        --query 'AutoScalingGroups' --output json \
+      | jq -e --arg a "$AA" --arg b "$AB" --arg tg "$TG" '
+          length == 1 and .[0] as $g
+          | $g.MinSize == 2 and $g.DesiredCapacity == 2 and $g.MaxSize == 4
+          and ($g.VPCZoneIdentifier | split(",") | sort) == ([$a, $b] | sort)
+          and ($g.TargetGroupARNs | index($tg)) != null
+          and ($g.LaunchTemplate.LaunchTemplateName // $g.MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateName) == "shop-lt"
+          and $g.HealthCheckType == "ELB"
+          and ([$g.Instances[] | select(.LifecycleState == "InService")] | length) == 2' >/dev/null
+    solution: |
+      AA=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-app-a --query 'Subnets[0].SubnetId' --output text)
+      AB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-app-b --query 'Subnets[0].SubnetId' --output text)
+      TG=$(aws elbv2 describe-target-groups --names shop-tg --query 'TargetGroups[0].TargetGroupArn' --output text)
+      aws autoscaling create-auto-scaling-group --auto-scaling-group-name shop-asg \
+        --launch-template 'LaunchTemplateName=shop-lt,Version=$Latest' \
+        --min-size 2 --desired-capacity 2 --max-size 4 \
+        --vpc-zone-identifier "$AA,$AB" --target-group-arns "$TG" \
+        --health-check-type ELB --health-check-grace-period 120 \
+        --tags Key=Name,Value=shop-web,PropagateAtLaunch=true
+  - prompt: >-
+      Add a target-tracking scaling policy named cpu-50 to shop-asg that keeps
+      the group's average CPU (predefined metric ASGAverageCPUUtilization) at
+      50%.
+    hint: >-
+      aws autoscaling put-scaling-policy --auto-scaling-group-name shop-asg
+      --policy-name cpu-50 --policy-type TargetTrackingScaling
+      --target-tracking-configuration
+      '{"PredefinedMetricSpecification":{"PredefinedMetricType":"ASGAverageCPUUtilization"},"TargetValue":50.0}'
+    check: |
+      aws autoscaling describe-policies --auto-scaling-group-name shop-asg --output json \
+      | jq -e 'any(.ScalingPolicies[]; .PolicyName == "cpu-50" and .PolicyType == "TargetTrackingScaling"
+          and .TargetTrackingConfiguration.TargetValue == 50
+          and .TargetTrackingConfiguration.PredefinedMetricSpecification.PredefinedMetricType == "ASGAverageCPUUtilization")' >/dev/null
+    solution: |
+      aws autoscaling put-scaling-policy --auto-scaling-group-name shop-asg --policy-name cpu-50 \
+        --policy-type TargetTrackingScaling \
+        --target-tracking-configuration '{"PredefinedMetricSpecification":{"PredefinedMetricType":"ASGAverageCPUUtilization"},"TargetValue":50.0}'
+  - prompt: >-
+      Simulate a dead server. Pick ONE instance of shop-asg and terminate it
+      through Auto Scaling WITHOUT lowering the desired capacity. Then watch
+      the group: it must launch a replacement so that 2 instances are
+      InService again.
+    hint: >-
+      Get an instance id from aws autoscaling describe-auto-scaling-groups
+      --auto-scaling-group-names shop-asg --query
+      'AutoScalingGroups[0].Instances[0].InstanceId' --output text, then aws
+      autoscaling terminate-instance-in-auto-scaling-group --instance-id <id>
+      --no-should-decrement-desired-capacity. Describe the group again.
+    check: |
+      aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names shop-asg \
+        --query 'AutoScalingGroups[0]' --output json \
+      | jq -e '.DesiredCapacity == 2 and ([.Instances[] | select(.LifecycleState == "InService")] | length) == 2' >/dev/null || exit 1
+      # the replaced server: launched from shop-lt (AWS tags it with the template id), now gone
+      LT=$(aws ec2 describe-launch-templates --launch-template-names shop-lt \
+        --query 'LaunchTemplates[0].LaunchTemplateId' --output text)
+      N=$(aws ec2 describe-instances --filters Name=tag:aws:ec2launchtemplate:id,Values=$LT \
+        Name=instance-state-name,Values=shutting-down,terminated \
+        --query 'length(Reservations[].Instances[])' --output text)
+      test "$N" -ge 1 2>/dev/null
+    solution: |
+      ID=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names shop-asg \
+        --query 'AutoScalingGroups[0].Instances[0].InstanceId' --output text)
+      aws autoscaling terminate-instance-in-auto-scaling-group --instance-id "$ID" \
+        --no-should-decrement-desired-capacity
+      aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names shop-asg \
+        --query 'AutoScalingGroups[0].Instances[].[InstanceId,AvailabilityZone,LifecycleState,HealthStatus]' --output text
+  - prompt: >-
+      Reason it out. (a) /lab/answers/az-fail.txt: shop-asg (min 2, desired
+      2, max 4) has one instance in ap-south-1a and one in ap-south-1b. The
+      whole of ap-south-1a goes dark. Once Auto Scaling has reacted, how many
+      instances are running? (a number) (b)
+      /lab/answers/health-check-type.txt: the VM is fine but the app's /health
+      page returns 500. Which ASG health check type makes Auto Scaling replace
+      that instance: ec2 or elb?
+    hint: >-
+      Desired capacity is a promise: the group launches replacements in the
+      zones that still work. EC2 health checks only see whether the VM itself
+      is running; ELB health checks use the target group's /health result.
+    check: |
+      a() { tr -d '[:space:]' < "/lab/answers/$1.txt" | tr 'A-Z' 'a-z'; }
+      test "$(a az-fail)" = 2 && test "$(a health-check-type)" = elb
+    solution: |
+      echo 2 > /lab/answers/az-fail.txt
+      echo elb > /lab/answers/health-check-type.txt

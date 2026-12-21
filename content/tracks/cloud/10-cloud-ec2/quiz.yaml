@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: "Ravi STOPS web-1 and starts it again a day later. What is still the same?"
+    options:
+      - "The data in RAM and the instance-store disk"
+      - "The auto-assigned public IPv4 address"
+      - "The instance id, the private IP and the EBS root volume with its files"
+      - "The physical host it runs on"
+    answer: 2
+    explain: "Stop keeps the instance id, private IP, EBS volumes and any Elastic IP. RAM, instance store, the auto-assigned public IP and the host are given up."
+  - type: mcq
+    q: "Anu TERMINATES an instance launched from an AMI with default settings. What happens to its root EBS volume?"
+    options:
+      - "It is deleted, because DeleteOnTermination is true by default for root volumes"
+      - "It is kept and detached, ready to reuse"
+      - "It is turned into an AMI automatically"
+      - "It is moved to S3 Glacier"
+    answer: 0
+    explain: "Root volumes from an AMI default to DeleteOnTermination=true. Extra volumes attached later default to false and survive (and keep billing)."
+  - type: mcq
+    q: "What does the instance type name r7g.xlarge tell you?"
+    options:
+      - "Region 7, GPU, extra large disk"
+      - "Memory-optimised family, 7th generation, Graviton (ARM) processor, xlarge size (4 vCPU)"
+      - "Reserved pricing, 7-day term, general purpose"
+      - "A burstable type with 7 CPU credits per hour"
+    answer: 1
+    explain: "Family r = memory heavy (8 GiB per vCPU), 7 = generation, g = Graviton ARM, xlarge = 4 vCPU. An arm64 AMI is needed for it."
+  - type: mcq
+    q: "Your user data script installs nginx. You stop the instance, change user data, and start it again. Does the new script run?"
+    options:
+      - "Yes, user data runs on every start"
+      - "Yes, but only if the instance type changed"
+      - "No, user data cannot be changed after launch"
+      - "No, by default cloud-init runs user data scripts only on the first boot"
+    answer: 3
+    explain: "cloud-init runs user data scripts once, on the first boot of the instance. Changing the attribute later does not re-run it (unless you configure cloud-init to run every boot)."
+  - type: mcq
+    q: "Why do security teams require IMDSv2 (http-tokens required)?"
+    options:
+      - "An SSRF bug that can only make simple GET requests can no longer read the instance role's temporary credentials from 169.254.169.254"
+      - "It makes the metadata service faster"
+      - "It encrypts the EBS volumes"
+      - "It blocks SSH on port 22"
+    answer: 0
+    explain: "IMDSv2 needs a PUT to get a session token and a header on every request. Typical SSRF bugs cannot do that, so the stolen-credentials attack (Capital One 2019) stops working."
+  - type: mcq
+    q: "A t3.micro web server is at 100% CPU all day, every day. What is the best change?"
+    options:
+      - "Nothing, t3 bursts forever for free"
+      - "Add more user data"
+      - "Move to a non-burstable type like m7i.large or c7i.large; t3 is built for a low baseline with short bursts"
+      - "Switch to IMDSv1"
+    answer: 2
+    explain: "t3.micro's baseline is 10% per vCPU. Constant 100% burns credits; in unlimited mode you pay for every surplus minute, in standard mode it is throttled. Steady load belongs on m/c types."
+  - type: mcq
+    q: "Which workload fits Spot instances best?"
+    options:
+      - "The only Postgres server of the shop"
+      - "A batch of image resizing jobs that can be retried if a worker disappears"
+      - "A server that must keep the same public IP for a partner's firewall"
+      - "A domain controller that must never reboot"
+    answer: 1
+    explain: "Spot can be reclaimed with a 2-minute warning. It suits interruptible, retryable, stateless work."
+  - type: short
+    q: "Which AWS CLI command (three words after aws, like 'aws ec2 something') blocks until an instance reaches the stopped state?"
+    answer: "aws ec2 wait instance-stopped"
+    explain: "The waiter polls describe-instances until the state is stopped (or fails after about 10 minutes). There are waiters for instance-running, instance-terminated and more."
+  - type: order
+    q: "Put the steps to change web-1 from t3.micro to t3.small in the right order."
+    options:
+      - "aws ec2 modify-instance-attribute --instance-type t3.small"
+      - "aws ec2 stop-instances"
+      - "aws ec2 start-instances"
+      - "aws ec2 wait instance-stopped"
+    answer: [1, 3, 0, 2]
+    explain: "Stop it, wait until it is really stopped, change the type, then start it. Real AWS refuses to change the type of a running instance."

@@ -1,0 +1,206 @@
+id: cloud-ec2-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  # Ravi's network (from the VPC and security group lessons) plus one old
+  # server, web-2, that he wants to get rid of.
+  mkdir -p /lab/answers
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]' \
+    --query Vpc.VpcId --output text)
+  mk() {
+    aws ec2 create-subnet --vpc-id "$VPC" --cidr-block "$2" --availability-zone "$3" \
+      --tag-specifications "ResourceType=subnet,Tags=[{Key=Name,Value=$1}]" \
+      --query Subnet.SubnetId --output text
+  }
+  mk shop-public-a 10.0.1.0/24 ap-south-1a >/dev/null
+  APP_SUB=$(mk shop-app-a 10.0.11.0/24 ap-south-1a)
+  APP_SG=$(aws ec2 create-security-group --group-name app-sg --description "shop app servers" \
+    --vpc-id "$VPC" --query GroupId --output text)
+  aws ec2 authorize-security-group-ingress --group-id "$APP_SG" --protocol tcp --port 8080 \
+    --cidr 10.0.0.0/16 >/dev/null
+  AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
+    --query Parameter.Value --output text)
+  aws ec2 run-instances --image-id "$AMI" --instance-type t3.micro --subnet-id "$APP_SUB" \
+    --security-group-ids "$APP_SG" \
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=web-2},{Key=app,Value=shop}]' \
+      'ResourceType=volume,Tags=[{Key=Name,Value=web-2-root}]' >/dev/null
+  cat > /lab/user-data.sh <<'EOF'
+  #!/bin/bash
+  # cloud-init runs this ONCE, as root, on the instance's first boot.
+  mkdir -p /srv/shop
+  echo "shop web-1 OK" > /srv/shop/index.html
+  cd /srv/shop && nohup python3 -m http.server 8080 > /var/log/shop.log 2>&1 &
+  EOF
+  cat > /lab/README.txt <<'EOF'
+  shop-vpc 10.0.0.0/16, subnets shop-public-a 10.0.1.0/24 and shop-app-a 10.0.11.0/24
+  security group app-sg (8080 from inside the VPC)
+  old server web-2 is running in shop-app-a
+  user data for web-1: /lab/user-data.sh
+  AMI: aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  Reasoning answers go in /lab/answers/<name>.txt (one word).
+  EOF
+steps:
+  - prompt: >-
+      Create an EC2 key pair named shop-key. Save its private key to
+      /lab/shop-key.pem and make that file readable by its owner only (600),
+      the way ssh insists on.
+    hint: >-
+      aws ec2 create-key-pair --key-name shop-key --query KeyMaterial --output
+      text > /lab/shop-key.pem, then chmod 600 /lab/shop-key.pem. AWS shows the
+      private key only once: lose the file and you must make a new pair.
+    check: |
+      aws ec2 describe-key-pairs --key-names shop-key >/dev/null 2>&1 || exit 1
+      test -f /lab/shop-key.pem || exit 1
+      test "$(stat -c %a /lab/shop-key.pem)" = 600 || exit 1
+      head -1 /lab/shop-key.pem | grep -q 'BEGIN .*PRIVATE KEY'
+    solution: |
+      aws ec2 create-key-pair --key-name shop-key --query KeyMaterial --output text > /lab/shop-key.pem
+      chmod 600 /lab/shop-key.pem
+  - prompt: >-
+      Launch ONE instance for Ravi's shop: AMI = the latest Amazon Linux 2023
+      (x86_64) from the public SSM parameter in /lab/README.txt, type
+      t3.micro, key pair shop-key, subnet shop-app-a, security group app-sg,
+      user data from /lab/user-data.sh, and tags Name=web-1, app=shop,
+      env=dev.
+    hint: >-
+      Look up the AMI with aws ssm get-parameter ... --query Parameter.Value
+      --output text, the subnet and group ids by name. Then aws ec2
+      run-instances --image-id $AMI --instance-type t3.micro --key-name
+      shop-key --subnet-id $SUB --security-group-ids $SG --user-data
+      file:///lab/user-data.sh --tag-specifications
+      'ResourceType=instance,Tags=[{Key=Name,Value=web-1},{Key=app,Value=shop},{Key=env,Value=dev}]'
+    check: |
+      AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+      SUB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-app-a --query 'Subnets[0].SubnetId' --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=app-sg --query 'SecurityGroups[0].GroupId' --output text)
+      J=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+            Name=instance-state-name,Values=pending,running,stopping,stopped \
+            --query 'Reservations[].Instances[]' --output json)
+      echo "$J" | jq -e --arg ami "$AMI" --arg sub "$SUB" --arg sg "$SG" '
+          length == 1
+          and .[0].ImageId == $ami and .[0].SubnetId == $sub and .[0].KeyName == "shop-key"
+          and ([.[0].SecurityGroups[].GroupId] == [$sg])
+          and (.[0].InstanceType == "t3.micro" or .[0].InstanceType == "t3.small")
+          and (.[0].Tags | any(.Key == "app" and .Value == "shop"))
+          and (.[0].Tags | any(.Key == "env" and .Value == "dev"))' >/dev/null || exit 1
+      ID=$(echo "$J" | jq -r '.[0].InstanceId')
+      aws ec2 describe-instance-attribute --instance-id "$ID" --attribute userData \
+        --query UserData.Value --output text | base64 -d | grep -q 'http.server 8080'
+    solution: |
+      AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
+        --query Parameter.Value --output text)
+      SUB=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-app-a --query 'Subnets[0].SubnetId' --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=app-sg --query 'SecurityGroups[0].GroupId' --output text)
+      aws ec2 run-instances --image-id "$AMI" --instance-type t3.micro --key-name shop-key \
+        --subnet-id "$SUB" --security-group-ids "$SG" --user-data file:///lab/user-data.sh \
+        --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=web-1},{Key=app,Value=shop},{Key=env,Value=dev}]' \
+        --query 'Instances[0].InstanceId' --output text
+  - prompt: >-
+      Read web-1's private IPv4 address with a single describe-instances call
+      that finds it by its Name tag and prints ONLY the address (use --query
+      and --output text). Save that address into /lab/answers/web1-ip.txt.
+    hint: >-
+      aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 --query
+      'Reservations[].Instances[].PrivateIpAddress' --output text >
+      /lab/answers/web1-ip.txt
+    check: |
+      IP=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[].PrivateIpAddress' --output text)
+      test -n "$IP" && test "$(tr -d '[:space:]' < /lab/answers/web1-ip.txt)" = "$IP"
+    solution: |
+      aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[].PrivateIpAddress' --output text > /lab/answers/web1-ip.txt
+  - prompt: >-
+      web-1 needs more memory. Resize it the right way: stop it, wait until it
+      is stopped, change its instance type to t3.small, start it again. Then
+      answer in /lab/answers/ip-after-restart.txt: is its PRIVATE IP the same
+      or new after the stop and start?
+    hint: >-
+      aws ec2 stop-instances, aws ec2 wait instance-stopped, aws ec2
+      modify-instance-attribute --instance-id $ID --instance-type
+      '{"Value":"t3.small"}', aws ec2 start-instances. Real AWS refuses to
+      change the type of a running instance. Compare the IP with your
+      web1-ip.txt.
+    check: |
+      J=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[]' --output json)
+      echo "$J" | jq -e 'length == 1 and .[0].State.Name == "running" and .[0].InstanceType == "t3.small"' >/dev/null || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/ip-after-restart.txt | tr 'A-Z' 'a-z')" = same
+    solution: |
+      ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[].InstanceId' --output text)
+      aws ec2 stop-instances --instance-ids "$ID" >/dev/null
+      aws ec2 wait instance-stopped --instance-ids "$ID"
+      aws ec2 modify-instance-attribute --instance-id "$ID" --instance-type '{"Value": "t3.small"}'
+      aws ec2 start-instances --instance-ids "$ID" >/dev/null
+      aws ec2 wait instance-running --instance-ids "$ID"
+      echo same > /lab/answers/ip-after-restart.txt
+  - prompt: >-
+      Lock down web-1's metadata service: require IMDSv2 (session tokens) so
+      the old token-less IMDSv1 requests are refused. Keep the endpoint
+      enabled.
+    hint: >-
+      aws ec2 modify-instance-metadata-options --instance-id $ID --http-tokens
+      required --http-endpoint enabled
+    check: |
+      aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[].MetadataOptions' --output json \
+      | jq -e 'length == 1 and .[0].HttpTokens == "required" and .[0].HttpEndpoint == "enabled"' >/dev/null
+    solution: |
+      ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-1 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[].InstanceId' --output text)
+      aws ec2 modify-instance-metadata-options --instance-id "$ID" --http-tokens required --http-endpoint enabled
+  - prompt: >-
+      Terminate the old server web-2 (find it by its Name tag). Its root disk
+      was tagged Name=web-2-root at launch. Look for that volume afterwards and
+      write what happened to it into /lab/answers/web2-root.txt: kept or
+      deleted.
+    hint: >-
+      aws ec2 terminate-instances --instance-ids <web-2 id>. Then aws ec2
+      describe-volumes --filters Name=tag:Name,Values=web-2-root. Root volumes
+      launched from an AMI have DeleteOnTermination=true by default.
+    check: |
+      S=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-2 \
+        --query 'Reservations[].Instances[].State.Name' --output text)
+      case "$S" in shutting-down|terminated) ;; *) exit 1 ;; esac
+      N=$(aws ec2 describe-volumes --filters Name=tag:Name,Values=web-2-root --query 'length(Volumes)' --output text)
+      test "$N" = 0 || exit 1
+      test "$(tr -d '[:space:]' < /lab/answers/web2-root.txt | tr 'A-Z' 'a-z')" = deleted
+    solution: |
+      ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=web-2 \
+        Name=instance-state-name,Values=pending,running,stopping,stopped \
+        --query 'Reservations[].Instances[].InstanceId' --output text)
+      aws ec2 describe-instances --instance-ids "$ID" \
+        --query 'Reservations[].Instances[].BlockDeviceMappings[].[DeviceName,Ebs.VolumeId,Ebs.DeleteOnTermination]' --output text
+      aws ec2 terminate-instances --instance-ids "$ID" >/dev/null
+      aws ec2 describe-volumes --filters Name=tag:Name,Values=web-2-root --query 'Volumes[].VolumeId' --output text
+      echo deleted > /lab/answers/web2-root.txt
+  - prompt: >-
+      Reason it out (one word per file). (a) /lab/answers/batch-pricing.txt:
+      Anu's nightly report job can be stopped at any moment and simply runs
+      again; which pricing model is cheapest: ondemand, savings or spot? (b)
+      /lab/answers/public-ip-after-stop.txt: an instance in a public subnet
+      got an auto-assigned public IPv4 (no Elastic IP). After a stop and
+      start, is that public IP same or new? (c)
+      /lab/answers/instance-store-after-stop.txt: files on an instance store
+      (local NVMe) disk after a stop and start: kept or lost?
+    hint: >-
+      Spot = spare capacity at a big discount that AWS can take back with a
+      2-minute warning. Stop releases the auto-assigned public IP and the
+      physical host (and with it the instance store); the EBS root volume and
+      the private IP stay.
+    check: |
+      a() { tr -d '[:space:]' < "/lab/answers/$1.txt" | tr 'A-Z' 'a-z'; }
+      test "$(a batch-pricing)" = spot && test "$(a public-ip-after-stop)" = new \
+        && test "$(a instance-store-after-stop)" = lost
+    solution: |
+      echo spot > /lab/answers/batch-pricing.txt
+      echo new > /lab/answers/public-ip-after-stop.txt
+      echo lost > /lab/answers/instance-store-after-stop.txt

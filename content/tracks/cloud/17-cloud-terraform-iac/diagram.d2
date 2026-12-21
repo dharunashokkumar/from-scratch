@@ -1,0 +1,51 @@
+direction: right
+
+code: "Your code (git)\n/lab/shop-infra/*.tf" {
+  shape: page
+  style.fill: "#e7f5ff"
+}
+
+tf: "terraform plan / apply" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+state: "terraform.tfstate\n(site register)\naws_vpc.shop = vpc-cc40...\naws_subnet.public[...] = subnet-..." {
+  shape: cylinder
+  style.fill: "#f3d9fa"
+}
+
+aws: "Real AWS (ap-south-1)" {
+  style.fill: "#d8f3dc"
+  vpc: "VPC shop-vpc\n10.0.0.0/16"
+  a: "subnet shop-public-a\n10.0.1.0/24"
+  b: "subnet shop-public-b\n10.0.2.0/24"
+  sg: "SG shop-web-sg\nTCP 80 in"
+  vpc -> a
+  vpc -> b
+  vpc -> sg
+}
+
+plan: "Work order (plan)\n+ create  ~ update\n- destroy  -/+ replace" {
+  shape: document
+  style.fill: "#ffe3e3"
+}
+
+human: "Ravi / teammate\nreviews the plan" {
+  shape: person
+}
+
+kumar: "Kumar clicks in console\n(drift)" {
+  shape: person
+  style.fill: "#ffc9c9"
+}
+
+code -> tf: "1. desired state"
+state -> tf: "2. what I built before"
+aws -> tf: "3. refresh: what exists now"
+tf -> plan: "4. diff = plan"
+plan -> human: "5. review"
+human -> tf: "6. approve (apply)"
+tf -> aws: "7. API calls in graph order"
+tf -> state: "8. write new ids"
+kumar -> aws: "changes a tag outside Terraform" {style.stroke-dash: 4}

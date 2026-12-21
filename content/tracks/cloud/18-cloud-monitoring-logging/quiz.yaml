@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "Which signal would you use to find WHY one checkout request failed at 02:10?"
+    options:
+      - "The CPUUtilization metric"
+      - "The application logs for that time"
+      - "The monthly bill"
+      - "The alarm's threshold"
+    answer: 1
+    explain: "Metrics tell you THAT something is wrong (error rate went up). Logs hold the details of each event (db timeout, payment 502). Traces would show which hop was slow."
+  - type: mcq
+    q: "Alarm: Average CPU > 80, period 60 s, 3 evaluation periods, 3 datapoints to alarm. The last three minutes were 85, 91, 78. What is the state?"
+    options:
+      - "ALARM, because two of the minutes were above 80"
+      - "INSUFFICIENT_DATA"
+      - "OK, because 3 of 3 must breach and 78 does not"
+      - "ALARM, because the average of the three is above 80"
+    answer: 2
+    explain: "3 of 3 means every datapoint in the window must cross the threshold. 78 is under 80, so the window does not meet the rule. Each period is judged on its own, not averaged together."
+  - type: mcq
+    q: "A web server crashes and stops sending CPU metrics. The cpu-high alarm uses treat-missing-data = missing. What does the alarm show after a few minutes?"
+    options:
+      - "INSUFFICIENT_DATA, and nobody is paged"
+      - "ALARM, because the server is down"
+      - "OK, because CPU is 0"
+      - "It deletes itself"
+    answer: 0
+    explain: "No data is not the same as high CPU. To catch a dead server use treat-missing-data breaching or a StatusCheckFailed / HealthyHostCount alarm."
+  - type: mcq
+    q: "98 requests take 50 ms and 2 take 10 s. Why do SREs alarm on p99 instead of the average?"
+    options:
+      - "p99 is cheaper to store"
+      - "The average does not exist for latency"
+      - "p99 ignores the slow requests"
+      - "The average (about 250 ms) hides the 10 s requests, while p99 shows the slowest 1% users really feel"
+    answer: 3
+    explain: "Averages smooth out the tail. Percentiles show what the unlucky users experience, which is what latency alarms should protect."
+  - type: mcq
+    q: "You create the log group /shop/app and never set retention. What happens?"
+    options:
+      - "Logs are deleted after 30 days"
+      - "Logs are kept forever and you pay for their storage every month"
+      - "Logs are kept for 14 days"
+      - "Nothing is stored until you set retention"
+    answer: 1
+    explain: "The default is 'never expire'. Set retention (for example 14 or 30 days) on every log group, or export old logs to cheaper S3 storage."
+  - type: short
+    q: "Which AWS service answers 'who deleted the security group sg-0abc yesterday, and from which IP?' (one word)"
+    answer: "CloudTrail"
+    explain: "CloudTrail records API calls (DeleteSecurityGroup) with the caller identity, time and source IP. Event history keeps 90 days of management events."
+  - type: mcq
+    q: "What does a CloudWatch Logs metric filter do?"
+    options:
+      - "Deletes log lines that match a pattern"
+      - "Sends every log line to an email"
+      - "Counts matching NEW log lines into a CloudWatch metric that you can alarm on"
+      - "Encrypts the log group"
+    answer: 2
+    explain: "Pattern ERROR with metricValue 1 adds 1 to Shop/App AppErrors per matching line. Lines that arrived before the filter existed are not counted."
+  - type: mcq
+    q: "Ravi adds a dimension UserId to his custom metric OrdersPlaced. He has 200,000 users. What is the problem?"
+    options:
+      - "Every unique dimension value is a separate metric, so he now has up to 200,000 metrics to pay for"
+      - "Dimensions cannot contain numbers"
+      - "CloudWatch merges them into one metric anyway"
+      - "There is no problem"
+    answer: 0
+    explain: "Each dimension combination is its own metric with its own monthly charge. Keep high-cardinality values (user id, order id) in logs, not in metric dimensions."
+  - type: order
+    q: "Put the alarm-to-human chain in order."
+    options:
+      - "EC2 publishes CPUUtilization datapoints"
+      - "The alarm evaluates the last 3 periods"
+      - "The alarm changes state to ALARM"
+      - "The alarm action publishes to the SNS topic shop-alerts"
+      - "SNS delivers the email to ravi@example.com"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Datapoints feed the alarm, the alarm changes state, the state change runs its actions, and SNS fans out to every confirmed subscription."
+  - type: mcq
+    q: "Which of these is NOT one of the four golden signals?"
+    options:
+      - "Latency"
+      - "Errors"
+      - "Number of IAM users"
+      - "Saturation"
+    answer: 2
+    explain: "The golden signals are latency, traffic, errors and saturation. They describe how a service behaves for its users."

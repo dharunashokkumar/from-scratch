@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "Which sentence best describes 'the cloud'?"
+    options:
+      - "Renting pieces of someone else's data centre by the minute, requested through an API"
+      - "Any website that stores your photos"
+      - "A special kind of server that never fails"
+      - "Free computing power shared by everyone on the internet"
+    answer: 0
+    explain: "The key parts are: someone else's hardware, small pieces, paid while they exist, asked for through an API (console, CLI, SDK and Terraform all call it)."
+  - type: mcq
+    q: "Ravi rents a virtual machine and installs and patches Ubuntu and Postgres on it himself. Which model is that?"
+    options:
+      - "SaaS"
+      - "PaaS"
+      - "IaaS"
+      - "Serverless"
+    answer: 2
+    explain: "If you patch the operating system, it is IaaS (Infrastructure as a Service), like AWS EC2."
+  - type: mcq
+    q: "Anu moves her database to Amazon RDS. AWS now patches the OS and the Postgres engine; Anu creates tables and owns the data. Which model?"
+    options:
+      - "On-premises"
+      - "IaaS"
+      - "SaaS"
+      - "PaaS"
+    answer: 3
+    explain: "The provider runs the platform (OS, engine, patches); you still own code, schema and data. That is PaaS."
+  - type: mcq
+    q: "A company buys 20 servers for its own server room, to use for five years. In finance terms this is mainly:"
+    options:
+      - "OpEx, because servers need power every month"
+      - "CapEx, a large up-front purchase of assets"
+      - "Pay-as-you-go"
+      - "Elasticity"
+    answer: 1
+    explain: "Buying assets up front is capital expenditure (CapEx). Cloud bills are mostly operating expenditure (OpEx): pay for what you used, monthly."
+  - type: mcq
+    q: "During Diwali week the shop needs 10 servers instead of 2. In the cloud Ravi adds 8 for the week and deletes them after. Which cloud property is this?"
+    options:
+      - "Elasticity"
+      - "Data residency"
+      - "Shared responsibility"
+      - "High latency"
+    answer: 0
+    explain: "Elasticity means growing and shrinking capacity with demand. Pay-as-you-go makes it cheap because the 8 extra servers are billed only for that week."
+  - type: mcq
+    q: "Which --output format is best when you want to put one value into a shell variable, like ACCOUNT=$(aws ...)?"
+    options:
+      - "json"
+      - "table"
+      - "text"
+      - "yaml"
+    answer: 2
+    explain: "text prints plain, tab-separated values with no quotes or borders. Combine it with --query Account to get exactly 123456789012."
+  - type: short
+    q: "Write the --query expression that returns only the account number from aws sts get-caller-identity."
+    answer: "Account"
+    explain: "The JSON has a top-level field Account, so --query Account picks it. Add --output text to drop the quotes."
+  - type: mcq
+    q: "Ravi clicks 'Create bucket' in the AWS website instead of typing aws s3 mb. What happens underneath?"
+    options:
+      - "The website writes directly to a disk in the data centre"
+      - "The console sends the same kind of signed API request (CreateBucket) as the CLI"
+      - "An AWS employee creates the bucket by hand"
+      - "Nothing until he also runs Terraform"
+    answer: 1
+    explain: "Console, CLI, SDKs and IaC are all clients of the same API. That is why everything in the cloud can be automated."
+  - type: order
+    q: "Put a safe first CLI session in order."
+    options:
+      - "aws sts get-caller-identity (check who and which account)"
+      - "aws ec2 describe-regions --query ... (look around, read-only)"
+      - "aws s3 mb s3://shop-assets-123456789012 (create something)"
+      - "aws s3 cp site/index.html s3://shop-assets-123456789012/site/index.html (put data in it)"
+      - "aws s3 ls s3://shop-assets-123456789012 --recursive (confirm it is there)"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Check identity first, then read-only calls, then create the container, then the data, then verify."
+  - type: mcq
+    q: "Which pair is the same kind of service across clouds?"
+    options:
+      - "AWS S3 and Azure Virtual Machines"
+      - "AWS EC2 and GCP Cloud Storage"
+      - "AWS Lambda and GCP Compute Engine"
+      - "AWS S3 and GCP Cloud Storage"
+    answer: 3
+    explain: "S3, Azure Blob Storage and GCP Cloud Storage are all object storage. EC2 = Azure Virtual Machines = Compute Engine."

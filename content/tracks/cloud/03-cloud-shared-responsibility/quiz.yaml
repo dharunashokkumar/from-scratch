@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "Under the shared responsibility model, who patches the guest operating system on an EC2 instance?"
+    options:
+      - "AWS, always"
+      - "The customer"
+      - "Nobody, EC2 patches itself"
+      - "The hardware vendor"
+    answer: 1
+    explain: "EC2 is IaaS. AWS looks after the hardware and hypervisor; the OS inside your VM is yours to patch."
+  - type: mcq
+    q: "Anu uses Amazon RDS for Postgres. Who applies Postgres engine patches?"
+    options:
+      - "Anu, by logging in with SSH"
+      - "Her users"
+      - "AWS, in a maintenance window Anu chooses"
+      - "Nobody needs to patch a managed database"
+    answer: 2
+    explain: "RDS is PaaS: AWS patches the OS and engine. Anu still owns database users, network access, encryption settings and the data."
+  - type: mcq
+    q: "Which responsibility stays with the customer for EVERY service (EC2, RDS, Lambda, S3)?"
+    options:
+      - "Deciding who can access the data"
+      - "Replacing failed disks"
+      - "Patching the hypervisor"
+      - "Physical security of the data centre"
+    answer: 0
+    explain: "Your data and who may access it never move to AWS. The other three are always AWS."
+  - type: mcq
+    q: "get-bucket-acl shows a grant to http://acs.amazonaws.com/groups/global/AllUsers with READ. What does that mean?"
+    options:
+      - "All IAM users in your account can read it"
+      - "Only AWS employees can read it"
+      - "It is readable only from inside the VPC"
+      - "Anyone on the internet, without logging in, can read (list) it"
+    answer: 3
+    explain: "AllUsers means everyone, anonymous included. AuthenticatedUsers means any AWS account at all, which is almost as bad."
+  - type: mcq
+    q: "Which Block Public Access setting makes S3 ignore public ACLs that ALREADY exist on a bucket?"
+    options:
+      - "BlockPublicAcls"
+      - "IgnorePublicAcls"
+      - "BlockPublicPolicy"
+      - "RestrictPublicBuckets"
+    answer: 1
+    explain: "BlockPublicAcls refuses new public ACLs; IgnorePublicAcls makes existing ones have no effect. Turn all four on."
+  - type: order
+    q: "A developer's access key was found in a public GitHub repo. Put your response in order."
+    options:
+      - "Set the key to Inactive"
+      - "Check that the systems that matter still work (they use another key or a role)"
+      - "Delete the key"
+      - "Look in CloudTrail for what the key did while it was public"
+      - "Replace long-lived keys with roles and short-lived credentials"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Stop the damage first (Inactive is instant and reversible), confirm, delete, investigate, then remove the root cause."
+  - type: mcq
+    q: "A security group allows tcp 443 from 0.0.0.0/0 and tcp 22 from 0.0.0.0/0 for a public HTTPS API. What should you change?"
+    options:
+      - "Remove both rules"
+      - "Remove the 443 rule, keep 22"
+      - "Keep 443 open, limit 22 to a trusted /32 (or remove it and use Session Manager)"
+      - "Nothing, security groups are AWS's responsibility"
+    answer: 2
+    explain: "443 is the product, it must stay public. SSH to the world invites brute force; narrow it or drop it."
+  - type: short
+    q: "A CI user only uploads files to one bucket but has a policy with Action '*' and Resource '*'. Name the principle you apply when you replace it with s3:PutObject on that bucket only (two words)."
+    answer: "least privilege"
+    explain: "Least privilege: grant only the actions and resources the job needs, nothing more."
+  - type: mcq
+    q: "Which statement about Lambda is true under the shared responsibility model?"
+    options:
+      - "The customer patches the servers that run Lambda"
+      - "AWS is responsible for what the function code logs"
+      - "The customer owns the function code, its libraries and its IAM role; AWS runs and patches the servers and runtime"
+      - "Lambda has no shared responsibility, AWS owns everything"
+    answer: 2
+    explain: "Serverless moves the OS and runtime to AWS, but code, dependencies, permissions and data stay yours."

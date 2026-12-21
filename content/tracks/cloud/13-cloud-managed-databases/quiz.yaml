@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "The primary of an RDS Multi-AZ Postgres in ap-south-1a fails. What happens?"
+    options:
+      - "RDS promotes the synchronous standby in another AZ and the same endpoint now points to it"
+      - "The read replica is promoted automatically and the app must change its connection string"
+      - "RDS restores last night's snapshot into ap-south-1a"
+      - "Nothing until an engineer runs a failover command"
+    answer: 0
+    explain: "Multi-AZ failover is automatic. The standby already has every committed transaction, RDS promotes it and flips the DNS record of the same endpoint, usually within 1-2 minutes."
+  - type: mcq
+    q: "Ravi wants product pages to stop loading the primary with heavy SELECT queries. What should he add?"
+    options:
+      - "Multi-AZ, and send the SELECTs to the standby"
+      - "A larger backup retention period"
+      - "A read replica, and send those SELECTs to the replica's endpoint"
+      - "A second parameter group"
+    answer: 2
+    explain: "A Multi-AZ standby cannot be read. A read replica is a readable, asynchronous copy with its own endpoint, made exactly for scaling reads."
+  - type: mcq
+    q: "Why can a read replica return an order that is missing, while the primary already has it?"
+    options:
+      - "Replicas only copy data once a day"
+      - "Replication to a read replica is asynchronous, so it can lag a little behind the primary"
+      - "Replicas drop writes larger than 1 MB"
+      - "The replica uses a different parameter group"
+    answer: 1
+    explain: "The primary does not wait for the replica. Changes arrive after a short delay (replica lag), so a read right after a write can be stale."
+  - type: mcq
+    q: "At 14:05 a migration dropped the orders table. Multi-AZ is on. What gets the data back?"
+    options:
+      - "Fail over to the standby, it still has the table"
+      - "Promote the read replica"
+      - "Reboot the instance"
+      - "Point-in-time restore to 14:04 into a new instance (or restore a manual snapshot)"
+    answer: 3
+    explain: "The standby and the replica copy the DROP too. Only backups go back in time. A point-in-time restore always creates a NEW instance."
+  - type: mcq
+    q: "Which statement about a DB subnet group is right?"
+    options:
+      - "It must contain subnets in at least two Availability Zones, normally private ones"
+      - "It must contain a public subnet so the database can reach the internet"
+      - "It is only needed for read replicas"
+      - "It replaces the security group"
+    answer: 0
+    explain: "RDS places the primary, the standby and replicas in the subnets of the group, so it needs at least two AZs. A database needs no internet route, so private subnets are the norm."
+  - type: mcq
+    q: "Ravi needs log_min_duration_statement = 500 on RDS Postgres. How does he set it?"
+    options:
+      - "SSH into the instance and edit postgresql.conf"
+      - "Create a custom DB parameter group with the value and attach it to the instance"
+      - "Edit default.postgres16"
+      - "Set it as a tag on the instance"
+    answer: 1
+    explain: "There is no SSH on RDS and the default parameter group cannot be edited. You create your own group in the right family (postgres16), change the parameter and attach it."
+  - type: mcq
+    q: "A DynamoDB table carts has partition key user_id and sort key item_id. Which read is efficient?"
+    options:
+      - "All carts that contain item_id tea-500g"
+      - "All carts updated yesterday"
+      - "The sum of all prices in the table"
+      - "All cart lines of user_id ravi, sorted by item_id"
+    answer: 3
+    explain: "A Query by the partition key reads one partition and returns the items sorted by the sort key. The other reads need a full scan or a secondary index."
+  - type: mcq
+    q: "A brand-new app has unpredictable, spiky traffic. Which DynamoDB capacity mode fits best?"
+    options:
+      - "PROVISIONED with a fixed 5 RCU / 5 WCU"
+      - "Multi-AZ"
+      - "PAY_PER_REQUEST (on-demand)"
+      - "Read replica mode"
+    answer: 2
+    explain: "On-demand bills per request and needs no capacity planning, which suits new or spiky workloads. PROVISIONED is cheaper for steady, predictable traffic."
+  - type: short
+    q: "Which aws rds flag keeps automated backups for 7 days? (write the flag with its value)"
+    answer: "--backup-retention-period 7"
+    explain: "--backup-retention-period sets 0-35 days. 0 turns automated backups and point-in-time restore off."
+  - type: order
+    q: "Put the steps to create a private, highly available RDS database in order."
+    options:
+      - "Create two private subnets in different AZs"
+      - "Create a DB subnet group with those subnets"
+      - "Create a security group allowing 5432 only from the web tier"
+      - "Create the DB instance with --multi-az --no-publicly-accessible"
+      - "Give the app the endpoint in its connection string"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Subnets first, then the subnet group that lists them, then the guard (security group), then the instance that uses both, and only then the app can connect to its endpoint."

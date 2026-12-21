@@ -1,0 +1,191 @@
+id: cloud-containers-ecs-eks-lab
+kind: terminal
+env: docker:cloud-sim
+setup: |
+  mkdir -p /lab/answers /lab/ecs
+  VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=shop-vpc}]' \
+    --query Vpc.VpcId --output text)
+  aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.11.0/24 --availability-zone ap-south-1a \
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-private-a}]' >/dev/null
+  aws ec2 create-subnet --vpc-id "$VPC" --cidr-block 10.0.12.0/24 --availability-zone ap-south-1b \
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value=shop-private-b}]' >/dev/null
+  aws ec2 create-security-group --group-name shop-web-sg --description "shop web tasks, 8080 from the ALB" \
+    --vpc-id "$VPC" >/dev/null
+  cat > /tmp/ecs-tasks-trust.json <<'J'
+  {"Version": "2012-10-17",
+   "Statement": [{"Effect": "Allow", "Principal": {"Service": "ecs-tasks.amazonaws.com"},
+                  "Action": "sts:AssumeRole"}]}
+  J
+  # Execution role: used by the ECS agent/Fargate to pull the image and write logs.
+  aws iam create-role --role-name shop-ecs-exec-role \
+    --assume-role-policy-document file:///tmp/ecs-tasks-trust.json >/dev/null
+  aws iam put-role-policy --role-name shop-ecs-exec-role --policy-name pull-and-log --policy-document \
+    '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ecr:GetAuthorizationToken","ecr:BatchGetImage","ecr:GetDownloadUrlForLayer","logs:CreateLogStream","logs:PutLogEvents"],"Resource":"*"}]}'
+  # Task role: used by Ravi's app code inside the container.
+  aws iam create-role --role-name shop-web-task-role \
+    --assume-role-policy-document file:///tmp/ecs-tasks-trust.json >/dev/null
+  aws iam put-role-policy --role-name shop-web-task-role --policy-name read-assets --policy-document \
+    '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::shop-assets-123456789012/*"}]}'
+  aws logs create-log-group --log-group-name /ecs/shop-web
+  rm -f /tmp/ecs-tasks-trust.json
+  echo "Ready: shop-vpc, private subnets shop-private-a/b, security group shop-web-sg,"
+  echo "roles shop-ecs-exec-role and shop-web-task-role, log group /ecs/shop-web"
+steps:
+  - prompt: >-
+      Create an ECR repository named shop for Ravi's image. Turn on image
+      scanning on push and make tags IMMUTABLE (a pushed shop:1.0 can never be
+      overwritten). Print its repositoryUri: that is the image name ECS will pull.
+    hint: >-
+      aws ecr create-repository --repository-name shop
+      --image-scanning-configuration scanOnPush=true --image-tag-mutability IMMUTABLE
+    check: |
+      out=$(aws ecr describe-repositories --repository-names shop \
+        --query 'repositories[0].[imageScanningConfiguration.scanOnPush,imageTagMutability]' --output text 2>/dev/null)
+      test "$out" = "$(printf 'True\tIMMUTABLE')"
+    solution: |
+      aws ecr create-repository --repository-name shop \
+        --image-scanning-configuration scanOnPush=true --image-tag-mutability IMMUTABLE
+      aws ecr describe-repositories --repository-names shop --query 'repositories[0].repositoryUri' --output text
+  - prompt: "Create an ECS cluster named shop-cluster."
+    hint: "aws ecs create-cluster --cluster-name shop-cluster"
+    check: |
+      s=$(aws ecs describe-clusters --clusters shop-cluster --query 'clusters[0].status' --output text 2>/dev/null)
+      test "$s" = ACTIVE
+    solution: |
+      aws ecs create-cluster --cluster-name shop-cluster
+  - prompt: >-
+      Write the task definition as /lab/ecs/shop-web-task.json and register it
+      with --cli-input-json. Family shop-web, requiresCompatibilities FARGATE,
+      networkMode awsvpc, cpu "256", memory "512", executionRoleArn =
+      shop-ecs-exec-role, taskRoleArn = shop-web-task-role (account
+      123456789012). One container named web, image
+      123456789012.dkr.ecr.ap-south-1.amazonaws.com/shop:1.0, essential,
+      containerPort 8080, and a logConfiguration with driver awslogs, group
+      /ecs/shop-web, region ap-south-1, stream prefix web.
+    hint: >-
+      Keys: family, requiresCompatibilities, networkMode, cpu, memory,
+      executionRoleArn, taskRoleArn, containerDefinitions[{name, image, essential,
+      portMappings:[{containerPort:8080}], logConfiguration:{logDriver:"awslogs",
+      options:{"awslogs-group":..., "awslogs-region":..., "awslogs-stream-prefix":"web"}}}].
+      Then aws ecs register-task-definition --cli-input-json file:///lab/ecs/shop-web-task.json
+    check: |
+      python3 -c 'import json,sys; d=json.load(open("/lab/ecs/shop-web-task.json")); sys.exit(0 if d.get("family")=="shop-web" else 1)' 2>/dev/null || exit 1
+      out=$(aws ecs describe-task-definition --task-definition shop-web \
+        --query 'taskDefinition.[requiresCompatibilities[0],networkMode,cpu,memory,executionRoleArn,taskRoleArn]' --output text 2>/dev/null)
+      test "$out" = "$(printf 'FARGATE\tawsvpc\t256\t512\tarn:aws:iam::123456789012:role/shop-ecs-exec-role\tarn:aws:iam::123456789012:role/shop-web-task-role')" || exit 1
+      c=$(aws ecs describe-task-definition --task-definition shop-web \
+        --query 'taskDefinition.containerDefinitions[0].[name,image,portMappings[0].containerPort,logConfiguration.logDriver,logConfiguration.options."awslogs-group"]' --output text)
+      test "$c" = "$(printf 'web\t123456789012.dkr.ecr.ap-south-1.amazonaws.com/shop:1.0\t8080\tawslogs\t/ecs/shop-web')"
+    solution: |
+      cat > /lab/ecs/shop-web-task.json <<'J'
+      {
+        "family": "shop-web",
+        "requiresCompatibilities": ["FARGATE"],
+        "networkMode": "awsvpc",
+        "cpu": "256",
+        "memory": "512",
+        "executionRoleArn": "arn:aws:iam::123456789012:role/shop-ecs-exec-role",
+        "taskRoleArn": "arn:aws:iam::123456789012:role/shop-web-task-role",
+        "containerDefinitions": [
+          {
+            "name": "web",
+            "image": "123456789012.dkr.ecr.ap-south-1.amazonaws.com/shop:1.0",
+            "essential": true,
+            "portMappings": [{"containerPort": 8080, "protocol": "tcp"}],
+            "environment": [{"name": "APP_VERSION", "value": "1.0"}],
+            "logConfiguration": {
+              "logDriver": "awslogs",
+              "options": {
+                "awslogs-group": "/ecs/shop-web",
+                "awslogs-region": "ap-south-1",
+                "awslogs-stream-prefix": "web"
+              }
+            }
+          }
+        ]
+      }
+      J
+      aws ecs register-task-definition --cli-input-json file:///lab/ecs/shop-web-task.json
+  - prompt: >-
+      Create the service shop-web-svc in shop-cluster from task definition
+      shop-web with desired count 2, launch type FARGATE, in the two private
+      subnets (shop-private-a and shop-private-b, look them up by tag) with
+      security group shop-web-sg, and assignPublicIp DISABLED.
+    hint: >-
+      aws ecs create-service --cluster shop-cluster --service-name shop-web-svc
+      --task-definition shop-web --desired-count 2 --launch-type FARGATE
+      --network-configuration "awsvpcConfiguration={subnets=[$A,$B],securityGroups=[$SG],assignPublicIp=DISABLED}"
+    check: |
+      A=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-private-a --query 'Subnets[0].SubnetId' --output text)
+      B=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-private-b --query 'Subnets[0].SubnetId' --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=shop-web-sg --query 'SecurityGroups[0].GroupId' --output text)
+      out=$(aws ecs describe-services --cluster shop-cluster --services shop-web-svc \
+        --query 'services[?status==`ACTIVE`] | [0].[launchType,networkConfiguration.awsvpcConfiguration.assignPublicIp,networkConfiguration.awsvpcConfiguration.securityGroups[0]]' --output text 2>/dev/null)
+      test "$out" = "$(printf 'FARGATE\tDISABLED\t%s' "$SG")" || exit 1
+      subs=$(aws ecs describe-services --cluster shop-cluster --services shop-web-svc \
+        --query 'services[0].networkConfiguration.awsvpcConfiguration.subnets' --output text | tr '\t' '\n' | sort | tr '\n' ' ')
+      test "$subs" = "$(printf '%s\n%s\n' "$A" "$B" | sort | tr '\n' ' ')" || exit 1
+      td=$(aws ecs describe-services --cluster shop-cluster --services shop-web-svc --query 'services[0].taskDefinition' --output text)
+      case "$td" in *task-definition/shop-web:*|shop-web:*) ;; *) exit 1;; esac
+      d=$(aws ecs describe-services --cluster shop-cluster --services shop-web-svc --query 'services[0].desiredCount' --output text)
+      test "$d" = 2 || test "$d" = 3
+    solution: |
+      A=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-private-a --query 'Subnets[0].SubnetId' --output text)
+      B=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-private-b --query 'Subnets[0].SubnetId' --output text)
+      SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=shop-web-sg --query 'SecurityGroups[0].GroupId' --output text)
+      aws ecs create-service --cluster shop-cluster --service-name shop-web-svc \
+        --task-definition shop-web --desired-count 2 --launch-type FARGATE \
+        --network-configuration "awsvpcConfiguration={subnets=[$A,$B],securityGroups=[$SG],assignPublicIp=DISABLED}"
+  - prompt: >-
+      A sale starts tonight. Scale shop-web-svc to 3 tasks (desired count 3)
+      without creating a new service.
+    hint: "aws ecs update-service --cluster shop-cluster --service shop-web-svc --desired-count 3"
+    check: |
+      d=$(aws ecs describe-services --cluster shop-cluster --services shop-web-svc --query 'services[0].desiredCount' --output text 2>/dev/null)
+      test "$d" = 3
+    solution: |
+      aws ecs update-service --cluster shop-cluster --service shop-web-svc --desired-count 3
+  - prompt: >-
+      Anu's team prefers Kubernetes. Create the IAM role shop-eks-cluster-role
+      that the EKS service can assume (trust principal Service eks.amazonaws.com),
+      then create an EKS cluster record named shop-eks (Kubernetes 1.31) with
+      that role in the two private subnets. (The fake AWS only stores the
+      cluster: no real control plane, no kubectl.)
+    hint: >-
+      aws iam create-role --role-name shop-eks-cluster-role --assume-role-policy-document
+      '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"eks.amazonaws.com"},"Action":"sts:AssumeRole"}]}';
+      aws eks create-cluster --name shop-eks --kubernetes-version 1.31 --role-arn
+      arn:aws:iam::123456789012:role/shop-eks-cluster-role --resources-vpc-config subnetIds=$A,$B
+    check: |
+      p=$(aws iam get-role --role-name shop-eks-cluster-role \
+        --query 'Role.AssumeRolePolicyDocument.Statement[0].Principal.Service' --output text 2>/dev/null)
+      test "$p" = eks.amazonaws.com || exit 1
+      r=$(aws eks describe-cluster --name shop-eks --query 'cluster.roleArn' --output text 2>/dev/null)
+      test "$r" = arn:aws:iam::123456789012:role/shop-eks-cluster-role
+    solution: |
+      aws iam create-role --role-name shop-eks-cluster-role --assume-role-policy-document \
+        '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"eks.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+      A=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-private-a --query 'Subnets[0].SubnetId' --output text)
+      B=$(aws ec2 describe-subnets --filters Name=tag:Name,Values=shop-private-b --query 'Subnets[0].SubnetId' --output text)
+      aws eks create-cluster --name shop-eks --kubernetes-version 1.31 \
+        --role-arn arn:aws:iam::123456789012:role/shop-eks-cluster-role \
+        --resources-vpc-config subnetIds=$A,$B
+  - prompt: >-
+      Two questions, one word each: "task" or "execution". (a) Ravi's app code
+      inside the container calls S3 to read product images. Which role needs
+      s3:GetObject? Write it to /lab/answers/app-s3-role.txt. (b) A new task
+      fails with "CannotPullContainerError ... not authorized to perform
+      ecr:BatchGetImage". Which role is missing the permission? Write it to
+      /lab/answers/pull-role.txt.
+    hint: >-
+      The task role is for YOUR code's AWS calls. The execution role is for ECS
+      itself: pulling the image from ECR, writing logs, reading secrets to
+      inject them.
+    check: |
+      a=$(tr -d '[:space:]' < /lab/answers/app-s3-role.txt 2>/dev/null | tr 'A-Z' 'a-z')
+      b=$(tr -d '[:space:]' < /lab/answers/pull-role.txt 2>/dev/null | tr 'A-Z' 'a-z')
+      test "$a" = task && test "$b" = execution
+    solution: |
+      echo task > /lab/answers/app-s3-role.txt
+      echo execution > /lab/answers/pull-role.txt

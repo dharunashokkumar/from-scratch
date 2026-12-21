@@ -1,0 +1,36 @@
+direction: right
+
+dev: "Ravi's laptop / CI\ndocker build + push" {shape: person}
+ecr: "ECR repository shop\n123456789012.dkr.ecr.ap-south-1.amazonaws.com/shop\ntags 1.0, 1.1 (IMMUTABLE, scan on push)" {shape: cylinder; style.fill: "#e7f5ff"}
+
+td: "task definition shop-web:1\nFARGATE, awsvpc, 256 CPU / 512 MB\ncontainer web :8080, awslogs\nexecution role + task role" {shape: page; style.fill: "#fff3bf"}
+
+alb: "ALB shop-alb\ntarget group (type ip) :8080" {style.fill: "#d8f3dc"}
+
+cluster: "ECS cluster shop-cluster" {
+  svc: "service shop-web-svc\ndesired 2 -> 3\nreplaces failed tasks, rolling deploys" {shape: hexagon}
+  a: "AZ ap-south-1a (private 10.0.11.0/24)" {
+    t1: "task (Fargate)\nENI 10.0.11.23\nsg shop-web-sg"
+  }
+  b: "AZ ap-south-1b (private 10.0.12.0/24)" {
+    t2: "task (Fargate)\nENI 10.0.12.41\nsg shop-web-sg"
+  }
+  svc -> a.t1
+  svc -> b.t2
+}
+
+exec: "EXECUTION role\n(ECS itself: pull image,\nwrite logs, read secrets)" {shape: page; style.fill: "#ffe3e3"}
+task: "TASK role\n(your code: s3:GetObject\non shop-assets ...)" {shape: page; style.fill: "#e5dbff"}
+logs: "CloudWatch Logs /ecs/shop-web" {shape: cylinder}
+s3: "S3 shop-assets-123456789012" {shape: cylinder}
+
+eks: "EKS cluster shop-eks (other option)\nAWS runs the Kubernetes control plane\nyou add node groups or Fargate profiles" {style.fill: "#f1f3f5"; style.stroke-dash: 4}
+
+dev -> ecr: "docker push"
+td -> cluster.svc: "blueprint"
+exec -> ecr: "pull image" {style.stroke-dash: 4}
+cluster.a.t1 -> logs: "stdout via awslogs"
+cluster.a.t1 -> s3: "app SDK call\nwith TASK role creds"
+task -> cluster.a.t1: "credentials" {style.stroke-dash: 4}
+alb -> cluster.a.t1
+alb -> cluster.b.t2
