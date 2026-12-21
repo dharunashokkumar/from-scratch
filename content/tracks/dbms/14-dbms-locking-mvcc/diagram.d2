@@ -1,0 +1,27 @@
+direction: right
+
+page: "Page 0 of accounts (heap)" {
+  grid-columns: 1
+  k_old: "(0,9)  Ravi 450\nxmin 804  xmax 805\nold version" {style.fill: "#ffe3e3"}
+  k_new: "(0,10) Ravi 400\nxmin 805  xmax 0\nnew version" {style.fill: "#d8f3dc"}
+}
+
+k_a: "Session A (tx 805)\nBEGIN; UPDATE Ravi = 400\nsees its own new version" {style.fill: "#e7f5ff"}
+k_b: "Session B (snapshot before 805 committed)\nSELECT Ravi -> 450\nnot blocked" {style.fill: "#fff3bf"}
+k_vac: "VACUUM\nfrees (0,9) once no snapshot needs it" {shape: hexagon}
+
+k_a -> page.k_new: "writes"
+k_b -> page.k_old: "reads"
+k_vac -> page.k_old: "removes when dead"
+
+locks: "Waiting queue on table customers" {
+  direction: right
+  k_report: "report\nACCESS SHARE\ngranted" {style.fill: "#d8f3dc"}
+  k_alter: "ALTER TABLE\nACCESS EXCLUSIVE\nwaiting" {style.fill: "#ffe3e3"}
+  k_site: "website SELECT\nACCESS SHARE\nwaiting behind ALTER" {style.fill: "#ffe3e3"}
+  k_report -> k_alter: "blocks"
+  k_alter -> k_site: "blocks"
+}
+
+k_fix: "SET lock_timeout = '2s'\nALTER gives up, queue clears,\nretry later" {style.fill: "#d8f3dc"}
+locks.k_alter -> k_fix

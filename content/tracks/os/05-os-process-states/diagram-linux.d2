@@ -1,0 +1,35 @@
+direction: down
+title: "What ps shows on Linux, and who reaps a dead process" {shape: text; near: top-center}
+
+map: "Textbook state -> ps STAT letter" {
+  grid-columns: 2
+  t1: "running OR ready" {style.fill: "#d8f3dc"}
+  l1: "R  (TASK_RUNNING: on a CPU or in its run queue)"
+  t2: "waiting" {style.fill: "#ffe3e3"}
+  l2: "S  sleeping, a signal can wake it\nD  uninterruptible, usually disk I/O\nI  idle kernel thread"
+  t3: "suspended by a signal" {style.fill: "#fff6e0"}
+  l3: "T  stopped (SIGSTOP, Ctrl+Z)\nt  stopped by a debugger"
+  t4: "terminated, not reaped" {style.fill: "#eeeeee"}
+  l4: "Z  zombie: only PID + exit status left"
+}
+
+zombie: "Zombie case" {
+  direction: right
+  lp: "lazy-parent PID 375\nalive, never calls wait()" {style.fill: "#fff6e0"}
+  dk: "deadkid PID 378\nSTAT Z, PPID 375" {style.fill: "#eeeeee"}
+  lp -> dk: "child exited,\nstatus not collected"
+}
+
+orphan: "Orphan case" {
+  direction: right
+  init: "PID 1 docker-init\nloops on wait()" {style.fill: "#e7f5ff"}
+  mom: "mom (exited)" {style.fill: "#eeeeee"; style.stroke-dash: 3}
+  orph: "orphan PID 380\nSTAT S, PPID now 1" {style.fill: "#d8f3dc"}
+  mom -> orph: "was the parent" {style.stroke-dash: 3}
+  init -> orph: "adopts it, reaps it\nwhen it exits"
+}
+
+fix: "Fix a zombie: kill lazy-parent -> deadkid is re-parented to PID 1 -> PID 1 calls wait() -> gone" {shape: text}
+map -> zombie
+zombie -> orphan
+orphan -> fix

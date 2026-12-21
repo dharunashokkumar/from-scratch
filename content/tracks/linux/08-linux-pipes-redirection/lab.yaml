@@ -1,0 +1,63 @@
+id: linux-pipes-redirection-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # A noisy "app" that writes to both streams and exits with code 3.
+  cat > /lab/mixed.sh <<'SCRIPT'
+  #!/bin/bash
+  echo "OK: config loaded"
+  echo "ERROR: disk /data not found" >&2
+  echo "OK: listening on 8080"
+  echo "WARN: cache is cold" >&2
+  echo "OK: ready"
+  exit 3
+  SCRIPT
+  chmod 755 /lab/mixed.sh
+steps:
+  - prompt: "Run ./mixed.sh once so that its normal output (stdout) lands in /lab/out.txt and its errors (stderr) land in /lab/err.txt. Nothing should reach the screen."
+    hint: "stdout is fd 1 (>), stderr is fd 2 (2>). You can use both on one command line."
+    check: |
+      n=$(/lab/mixed.sh 2>/dev/null | wc -l); diff -q <(/lab/mixed.sh 2>/dev/null) <(head -n "$n" /lab/out.txt) >/dev/null && diff -q <(/lab/mixed.sh 2>&1 >/dev/null) /lab/err.txt >/dev/null
+    solution: "./mixed.sh > /lab/out.txt 2> /lab/err.txt || true"
+  - prompt: "Run it again and add the new stdout to the END of /lab/out.txt (keep the first run's lines). Throw the errors away this time."
+    hint: ">> appends instead of overwriting. 2>/dev/null discards stderr."
+    check: |
+      diff -q <(/lab/mixed.sh 2>/dev/null; /lab/mixed.sh 2>/dev/null) /lab/out.txt >/dev/null
+    solution: "./mixed.sh >> /lab/out.txt 2>/dev/null || true"
+  - prompt: "Now capture BOTH streams of one run into a single file /lab/all.txt (all 5 lines). Watch the order of the redirections."
+    hint: "> /lab/all.txt 2>&1 (file first, then copy fd 2 onto fd 1). Or the bash shortcut &> /lab/all.txt."
+    check: |
+      diff -q <(/lab/mixed.sh 2>&1 | sort) <(sort /lab/all.txt) >/dev/null
+    solution: "./mixed.sh > /lab/all.txt 2>&1 || true"
+  - prompt: "In one pipeline: send only the stdout of ./mixed.sh through tee to save it in /lab/tee.txt, and count those lines with wc -l, writing the number into /lab/count.txt."
+    hint: "./mixed.sh 2>/dev/null | tee /lab/tee.txt | wc -l > /lab/count.txt"
+    check: |
+      diff -q <(/lab/mixed.sh 2>/dev/null) /lab/tee.txt >/dev/null && test "$(tr -d ' \n' < /lab/count.txt)" = "$(/lab/mixed.sh 2>/dev/null | wc -l)"
+    solution: "./mixed.sh 2>/dev/null | tee /lab/tee.txt | wc -l > /lab/count.txt"
+  - prompt: "What exit code does ./mixed.sh return? Run it (hide its output) and write only the number from $? into /lab/exit.txt."
+    hint: "./mixed.sh &>/dev/null; echo $? > /lab/exit.txt  ($? must be read right after the command)."
+    check: |
+      /lab/mixed.sh >/dev/null 2>&1; e=$?; test "$(tr -d ' \n' < /lab/exit.txt)" = "$e"
+    solution: |
+      set +e
+      ./mixed.sh &>/dev/null; echo $? > /lab/exit.txt
+  - prompt: "Run the pipeline  ./mixed.sh 2>/dev/null | sort -r > /lab/sorted.txt  twice. First as is: save $? into /lab/pipe-plain.txt. Then after  set -o pipefail : save $? into /lab/pipe-fail.txt. Compare the two numbers."
+    hint: "Without pipefail, $? is the exit code of sort (the last command). With pipefail, the failing mixed.sh shows through. Turn it off again with set +o pipefail."
+    check: |
+      test "$(tr -d ' \n' < /lab/pipe-plain.txt)" = 0 && test "$(tr -d ' \n' < /lab/pipe-fail.txt)" = 3 && diff -q <(/lab/mixed.sh 2>/dev/null | sort -r) /lab/sorted.txt >/dev/null
+    solution: |
+      set +e
+      ./mixed.sh 2>/dev/null | sort -r > /lab/sorted.txt; echo $? > /lab/pipe-plain.txt
+      set -o pipefail
+      ./mixed.sh 2>/dev/null | sort -r > /lab/sorted.txt; echo $? > /lab/pipe-fail.txt
+      set +o pipefail
+  - prompt: "Use a here-doc to create /lab/app.conf with exactly these three lines, where $HOME must stay as the literal text $HOME (not /root):  name=billing  /  log_dir=$HOME/logs  /  port=8080"
+    hint: "cat > /lab/app.conf <<'END' ... END. The quotes around END stop bash from expanding $HOME."
+    check: |
+      diff -q <(printf '%s\n' 'name=billing' 'log_dir=$HOME/logs' 'port=8080') /lab/app.conf >/dev/null
+    solution: |
+      cat > /lab/app.conf <<'END'
+      name=billing
+      log_dir=$HOME/logs
+      port=8080
+      END

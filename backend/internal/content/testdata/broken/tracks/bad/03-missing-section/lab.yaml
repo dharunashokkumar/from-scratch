@@ -1,0 +1,6 @@
+id: missing-section-lab
+kind: terminal
+env: local
+steps:
+  - prompt: "p"
+    check: "true"

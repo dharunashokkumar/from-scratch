@@ -1,0 +1,126 @@
+id: docker-registries-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server, os
+
+  PORT = int(os.environ.get("PORT", "8080"))
+  VERSION = os.environ.get("APP_VERSION", "dev")
+  GREETING = "OK"
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = f"shop {VERSION} {GREETING}\n".encode()
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+  print(f"shop {VERSION} listening on :{PORT}", flush=True)
+  http.server.HTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+  EOF
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  ENV PORT=8080 APP_VERSION=1.0
+  EXPOSE 8080
+  CMD ["python", "app.py"]
+  EOF
+  docker build -q -t shop:1.0 /lab/shop
+  # helper the checks use: digest that the registry holds for repo:tag
+  cat > /usr/local/bin/reg-digest <<'EOF'
+  #!/bin/bash
+  # usage: reg-digest ravi/shop 1.0   -> sha256:... (empty if missing)
+  curl -sI \
+    -H 'Accept: application/vnd.oci.image.index.v1+json' \
+    -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' \
+    -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+    "http://localhost:5000/v2/$1/manifests/$2" | tr -d '\r' |
+    awk -F': ' 'tolower($1)=="docker-content-digest"{print $2}'
+  EOF
+  chmod +x /usr/local/bin/reg-digest
+steps:
+  - prompt: >-
+      Start your own private registry: run registry:2 in the background as a
+      container named registry, publishing port 5000 on your machine to port
+      5000 in the container. curl localhost:5000/v2/ should answer {} (HTTP 200).
+    hint: "docker run -d --name registry -p 5000:5000 registry:2"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' registry 2>/dev/null)" = "true registry:2" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do test "$(curl -fs localhost:5000/v2/)" = '{}' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name registry -p 5000:5000 registry:2
+      sleep 2
+  - prompt: >-
+      The image shop:1.0 is already built. Give it a second name that points at
+      your registry, localhost:5000/ravi/shop:1.0, and push it. Then ask the
+      registry's HTTP API for its list of repositories and save the answer
+      (the JSON) into /lab/catalog.json.
+    hint: "docker tag shop:1.0 localhost:5000/ravi/shop:1.0; docker push localhost:5000/ravi/shop:1.0; curl -s localhost:5000/v2/_catalog > /lab/catalog.json"
+    check: |
+      docker image inspect localhost:5000/ravi/shop:1.0 >/dev/null 2>&1 || exit 1
+      curl -fs localhost:5000/v2/ravi/shop/tags/list | grep -q '"1.0"' || exit 1
+      grep -q '"ravi/shop"' /lab/catalog.json
+    solution: |
+      docker tag shop:1.0 localhost:5000/ravi/shop:1.0
+      docker push localhost:5000/ravi/shop:1.0
+      curl -s localhost:5000/v2/_catalog > /lab/catalog.json
+      cat /lab/catalog.json
+  - prompt: >-
+      Write down the fingerprint of what you pushed. Save the digest of
+      localhost:5000/ravi/shop:1.0 (one line, the form sha256:<64 hex chars>)
+      into /lab/shop-1.0.digest. It is printed at the end of docker push, and
+      docker images --digests shows it too.
+    hint: "docker images --digests localhost:5000/ravi/shop, or: docker image inspect -f '{{json .RepoDigests}}' localhost:5000/ravi/shop:1.0 and copy the part after @. echo sha256:... > /lab/shop-1.0.digest"
+    check: |
+      D=$(tr -d ' \n' < /lab/shop-1.0.digest 2>/dev/null)
+      echo "$D" | grep -Eq '^sha256:[0-9a-f]{64}$' || exit 1
+      test "$D" = "$(reg-digest ravi/shop 1.0)"
+    solution: |
+      docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/ravi/shop:1.0 |
+        grep '^localhost:5000/ravi/shop@' | head -1 | cut -d@ -f2 > /lab/shop-1.0.digest
+      cat /lab/shop-1.0.digest
+  - prompt: >-
+      Production should never depend on a tag that can move. Start a container
+      named shop-pinned from your registry BY DIGEST
+      (localhost:5000/ravi/shop@sha256:...), publishing 8080:8080. curl
+      localhost:8080 should print "shop 1.0 OK".
+    hint: "docker run -d --name shop-pinned -p 8080:8080 localhost:5000/ravi/shop@$(cat /lab/shop-1.0.digest)"
+    check: |
+      D=$(tr -d ' \n' < /lab/shop-1.0.digest 2>/dev/null)
+      test -n "$D" || exit 1
+      test "$(docker inspect -f '{{.State.Running}}' shop-pinned 2>/dev/null)" = true || exit 1
+      test "$(docker inspect -f '{{.Config.Image}}' shop-pinned)" = "localhost:5000/ravi/shop@$D" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 | grep -qx 'shop 1.0 OK' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name shop-pinned -p 8080:8080 "localhost:5000/ravi/shop@$(cat /lab/shop-1.0.digest)"
+      sleep 2
+  - prompt: >-
+      See why tags are dangerous. Change GREETING = "OK" to GREETING = "CHANGED"
+      in /lab/shop/app.py, build it AGAIN under the SAME name
+      localhost:5000/ravi/shop:1.0 and push it. Then start shop-tag from
+      localhost:5000/ravi/shop:1.0 on port 8081 (-> 8080). Now :1.0 answers
+      "shop 1.0 CHANGED", while shop-pinned on 8080 still answers "shop 1.0 OK",
+      and the old digest can still be pulled.
+    hint: "sed -i 's/GREETING = \"OK\"/GREETING = \"CHANGED\"/' /lab/shop/app.py; docker build -t localhost:5000/ravi/shop:1.0 /lab/shop; docker push localhost:5000/ravi/shop:1.0; docker run -d --name shop-tag -p 8081:8080 localhost:5000/ravi/shop:1.0"
+    check: |
+      OLD=$(tr -d ' \n' < /lab/shop-1.0.digest 2>/dev/null)
+      NOW=$(reg-digest ravi/shop 1.0)
+      test -n "$NOW" && test "$NOW" != "$OLD" || exit 1
+      test -n "$(reg-digest ravi/shop "$OLD")" || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop-tag 2>/dev/null)" = "true localhost:5000/ravi/shop:1.0" || exit 1
+      ok=0; for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8081 | grep -qx 'shop 1.0 CHANGED' && { ok=1; break; }; sleep 1; done
+      test $ok = 1 || exit 1
+      curl -fs localhost:8080 | grep -qx 'shop 1.0 OK'
+    solution: |
+      sed -i 's/GREETING = "OK"/GREETING = "CHANGED"/' /lab/shop/app.py
+      docker build -t localhost:5000/ravi/shop:1.0 /lab/shop
+      docker push localhost:5000/ravi/shop:1.0
+      docker run -d --name shop-tag -p 8081:8080 localhost:5000/ravi/shop:1.0
+      sleep 2

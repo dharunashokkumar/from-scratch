@@ -1,0 +1,297 @@
+id: os-segmentation-fragmentation-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Segment-table translator and buddy allocator
+steps:
+  - prompt: "Implement translate(s, offset): look the segment up, do the limit check (valid offsets are 0 .. limit-1), and return base + offset or the exact TRAP line."
+    hint: "segTable.find(s) == segTable.end() means the segment is missing. The limit check is offset >= limit (not >): offset == limit is one byte past the end."
+  - prompt: "Implement buddyAlloc: round the size up to a power of two (at least minBlock), find the smallest non-empty free list that fits, take its lowest address, and split down to the size you need, pushing each right half into the free list of its size."
+    hint: "Two loops: one that doubles k until freeList[k] is not empty (stop when k > total: FAIL), and one that halves k while k > b and inserts addr + k into freeList[k]."
+  - prompt: "Implement buddyFree: return the block, then keep merging with its buddy (addr ^ size) while that buddy is free and has the same size, up to the whole memory."
+    hint: "Only a block's own twin can merge with it: block 8 size 8 can merge with 0, never with 16. After a merge the new block starts at min(addr, buddy) and has double the size."
+  - prompt: "Run the tests. Then predict on paper what show prints after the external fragmentation test, before you run it: 32 units are free, so why does alloc E 32 fail?"
+    hint: "The two free 16-blocks (0 and 32) are not buddies of each other (the buddy of 0 size 16 is 16, which B still uses), so they can never merge into a 32-block."
+io: |
+  Input: one command per line, until end of input. All numbers are integers in 0 .. 10^12.
+    segment <s> <base> <limit>   add segment s to the table, or replace it if it exists
+    translate <s> <offset>       translate the logical address (s, offset)
+    buddy <total> <min>          start a NEW buddy allocator: total and min are powers of two,
+                                 min <= total. Memory is one free block of size total at address 0.
+                                 Earlier allocations are forgotten.
+    alloc <name> <size>          size >= 1; a name is used again only after it was freed
+    free <name>
+    show
+  alloc, free and show only appear after a buddy line.
+  Output:
+    translate  "(s,offset) -> <base + offset>"                     when s is in the table and offset < limit
+               "(s,offset) -> TRAP: segment <s> not in table"      when s was never defined
+               "(s,offset) -> TRAP: offset <offset> >= limit <limit>"  when offset >= limit
+    alloc      b = smallest power of two >= size and >= min.
+               Pick the smallest block size k >= b that has a free block; among those take the
+               lowest address. Split it in halves until it has size b; each right half goes into
+               the free list of its size. Print "alloc <name> <size> -> block <addr> size <b>".
+               If no free block of size >= b exists (or b > total): "alloc <name> <size> -> FAIL (needs <b>)".
+    free       Unknown or already freed name: "free <name> -> FAIL (not allocated)".
+               Otherwise merge the block with its buddy (address XOR size) while the buddy is a
+               free block of the same size and the size is below total, then print
+               "free <name> -> free block <addr> size <size>" with the final merged block.
+    show       One line per block size from min up to total: "<size>: <free addresses ascending>",
+               or "<size>: -" when that list is empty. Then
+               "used <sum of requested sizes> in <sum of block sizes>, internal fragmentation <difference>".
+tests:
+- name: 'sample: textbook segment table'
+  input: |
+    segment 0 1400 1000
+    segment 1 6300 400
+    segment 2 4300 400
+    segment 3 3200 1100
+    segment 4 4700 1000
+    translate 2 53
+    translate 3 852
+    translate 0 1222
+  expected: |
+    (2,53) -> 4353
+    (3,852) -> 4052
+    (0,1222) -> TRAP: offset 1222 >= limit 1000
+- name: 'limit edges: offset 0, limit-1, limit, and a zero-limit segment'
+  input: |
+    segment 1 6300 400
+    segment 5 9000 0
+    translate 1 0
+    translate 1 399
+    translate 1 400
+    translate 1 401
+    translate 5 0
+  expected: |
+    (1,0) -> 6300
+    (1,399) -> 6699
+    (1,400) -> TRAP: offset 400 >= limit 400
+    (1,401) -> TRAP: offset 401 >= limit 400
+    (5,0) -> TRAP: offset 0 >= limit 0
+- name: unknown segment, redefined segment, huge numbers
+  input: |
+    segment 0 1400 1000
+    translate 7 10
+    translate 0 999
+    segment 0 500000000000 2000000000
+    translate 0 999
+    translate 0 1999999999
+    translate 0 2000000000
+  expected: |
+    (7,10) -> TRAP: segment 7 not in table
+    (0,999) -> 2399
+    (0,999) -> 500000000999
+    (0,1999999999) -> 501999999999
+    (0,2000000000) -> TRAP: offset 2000000000 >= limit 2000000000
+- name: buddy walkthrough from the lesson (64 KB, 4 KB minimum)
+  input: |
+    buddy 64 4
+    alloc A 5
+    show
+    alloc B 12
+    alloc C 7
+    alloc D 20
+    show
+    free A
+    free C
+    show
+    free B
+    free D
+    show
+  expected: |
+    alloc A 5 -> block 0 size 8
+    4: -
+    8: 8
+    16: 16
+    32: 32
+    64: -
+    used 5 in 8, internal fragmentation 3
+    alloc B 12 -> block 16 size 16
+    alloc C 7 -> block 8 size 8
+    alloc D 20 -> block 32 size 32
+    4: -
+    8: -
+    16: -
+    32: -
+    64: -
+    used 44 in 64, internal fragmentation 20
+    free A -> free block 0 size 8
+    free C -> free block 0 size 16
+    4: -
+    8: -
+    16: 0
+    32: -
+    64: -
+    used 32 in 48, internal fragmentation 16
+    free B -> free block 0 size 32
+    free D -> free block 0 size 64
+    4: -
+    8: -
+    16: -
+    32: -
+    64: 0
+    used 0 in 0, internal fragmentation 0
+- name: 'external fragmentation: 32 free but no 32 block'
+  input: |
+    buddy 64 4
+    alloc A 16
+    alloc B 16
+    alloc C 16
+    alloc D 16
+    free A
+    free C
+    show
+    alloc E 32
+    alloc F 100
+  expected: |
+    alloc A 16 -> block 0 size 16
+    alloc B 16 -> block 16 size 16
+    alloc C 16 -> block 32 size 16
+    alloc D 16 -> block 48 size 16
+    free A -> free block 0 size 16
+    free C -> free block 32 size 16
+    4: -
+    8: -
+    16: 0 32
+    32: -
+    64: -
+    used 32 in 32, internal fragmentation 0
+    alloc E 32 -> FAIL (needs 32)
+    alloc F 100 -> FAIL (needs 128)
+- name: rounding up to the minimum block
+  input: |
+    buddy 1024 64
+    alloc tiny 1
+    alloc exact 64
+    alloc odd 65
+    show
+  expected: |
+    alloc tiny 1 -> block 0 size 64
+    alloc exact 64 -> block 64 size 64
+    alloc odd 65 -> block 128 size 128
+    64: -
+    128: -
+    256: 256
+    512: 512
+    1024: -
+    used 130 in 256, internal fragmentation 126
+- name: smallest block first, then lowest address
+  input: |
+    buddy 64 4
+    alloc A 4
+    alloc B 4
+    alloc C 4
+    free A
+    show
+    alloc D 4
+    alloc E 4
+    show
+  expected: |
+    alloc A 4 -> block 0 size 4
+    alloc B 4 -> block 4 size 4
+    alloc C 4 -> block 8 size 4
+    free A -> free block 0 size 4
+    4: 0 12
+    8: -
+    16: 16
+    32: 32
+    64: -
+    used 8 in 8, internal fragmentation 0
+    alloc D 4 -> block 0 size 4
+    alloc E 4 -> block 12 size 4
+    4: -
+    8: -
+    16: 16
+    32: 32
+    64: -
+    used 16 in 16, internal fragmentation 0
+- name: 'free errors: unknown name and double free'
+  input: |
+    buddy 32 4
+    free X
+    alloc A 8
+    free A
+    free A
+    show
+  expected: |
+    free X -> FAIL (not allocated)
+    alloc A 8 -> block 0 size 8
+    free A -> free block 0 size 32
+    free A -> FAIL (not allocated)
+    4: -
+    8: -
+    16: -
+    32: 0
+    used 0 in 0, internal fragmentation 0
+- name: whole memory in one block, then reset
+  input: |
+    buddy 128 8
+    alloc all 128
+    alloc more 1
+    show
+    buddy 128 8
+    alloc x 9
+    show
+    free all
+  expected: |
+    alloc all 128 -> block 0 size 128
+    alloc more 1 -> FAIL (needs 8)
+    8: -
+    16: -
+    32: -
+    64: -
+    128: -
+    used 128 in 128, internal fragmentation 0
+    alloc x 9 -> block 0 size 16
+    8: -
+    16: 16
+    32: 32
+    64: 64
+    128: -
+    used 9 in 16, internal fragmentation 7
+    free all -> FAIL (not allocated)
+- name: partial merges stop at a used buddy
+  input: |
+    buddy 64 8
+    alloc A 8
+    alloc B 8
+    alloc C 8
+    alloc D 8
+    alloc E 32
+    free B
+    free C
+    show
+    free A
+    show
+    free D
+    free E
+    show
+  expected: |
+    alloc A 8 -> block 0 size 8
+    alloc B 8 -> block 8 size 8
+    alloc C 8 -> block 16 size 8
+    alloc D 8 -> block 24 size 8
+    alloc E 32 -> block 32 size 32
+    free B -> free block 8 size 8
+    free C -> free block 16 size 8
+    8: 8 16
+    16: -
+    32: -
+    64: -
+    used 48 in 48, internal fragmentation 0
+    free A -> free block 0 size 16
+    8: 16
+    16: 0
+    32: -
+    64: -
+    used 40 in 40, internal fragmentation 0
+    free D -> free block 0 size 32
+    free E -> free block 0 size 64
+    8: -
+    16: -
+    32: -
+    64: 0
+    used 0 in 0, internal fragmentation 0
+

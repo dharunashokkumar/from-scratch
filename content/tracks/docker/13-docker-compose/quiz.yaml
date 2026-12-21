@@ -1,0 +1,92 @@
+questions:
+- type: mcq
+  q: Your compose file has services web and redis. Which host name should web use to reach Redis?
+  options:
+  - localhost
+  - shop-redis-1 only, service names do not resolve
+  - 127.0.0.1
+  - redis (the service name)
+  answer: 3
+  explain: Compose puts every service on the project's default network (a user-defined bridge), and
+    the embedded DNS resolves each service name. localhost inside web is the web container itself.
+- type: mcq
+  q: "web has `depends_on: [db]`. What does Compose guarantee?"
+  options:
+  - The db container is started before the web container
+  - web starts only after db accepts connections
+  - web restarts whenever db restarts
+  - db and web share one network namespace
+  answer: 0
+  explain: "Plain depends_on only controls start order. To wait for readiness, give db a healthcheck and
+    use `condition: service_healthy`, or make the app retry."
+- type: mcq
+  q: What does `docker compose down` delete by default?
+  options:
+  - Containers, the project network, named volumes and images
+  - Only the images
+  - The containers and the project network, but not named volumes
+  - Nothing, it only stops the containers
+  answer: 2
+  explain: down removes containers and networks the project created. Named volumes are kept unless you
+    add -v. Images are kept unless you add --rmi.
+- type: mcq
+  q: You run `docker compose up -d` inside /lab/shop. What is the project network called?
+  options:
+  - default
+  - shop_default
+  - bridge
+  - compose_shop
+  answer: 1
+  explain: The project name comes from the folder name (shop), and Compose prefixes everything with it,
+    so the network is shop_default, the volume redis-data becomes shop_redis-data.
+- type: mcq
+  q: "You scale `web` to 3 with `ports: [\"8080:8080\"]`. What happens?"
+  options:
+  - All three share host port 8080 and Docker load-balances them
+  - Compose picks random host ports automatically
+  - It works, ports are ignored when scaling
+  - The extra copies fail because host port 8080 is already allocated
+  answer: 3
+  explain: One host port can be bound by only one container. Use a range like "8080-8082:8080", drop
+    the host side, or put a load balancer in front and publish only that.
+- type: short
+  q: Which docker compose subcommand prints the final, merged configuration (env files and defaults
+    applied) and is the best first step on a broken file? (just the word)
+  answer: config
+  explain: "`docker compose config` validates the YAML and prints exactly what Compose will use."
+- type: mcq
+  q: "In `ports: [\"5000:8000\"]`, the app inside the container listens on 5000. What do you see from the
+    host?"
+  options:
+  - curl localhost:5000 works
+  - curl localhost:5000 fails, because traffic is forwarded to container port 8000 where nothing listens
+  - curl localhost:8000 works
+  - Compose refuses to start the service
+  answer: 1
+  explain: The format is HOST:CONTAINER. The right side must be the port the app listens on inside the
+    container, so it should be "5000:5000".
+- type: mcq
+  q: "Redis in your stack has `volumes: [redis-data:/data]`. You run `docker compose down` and then `docker
+    compose up -d`. What happens to the data in /data?"
+  options:
+  - It is still there, the new container mounts the same named volume
+  - It is lost, containers are recreated
+  - It is copied into the image
+  - It moves to an anonymous volume
+  answer: 0
+  explain: Named volumes outlive containers. Only `down -v` (or docker volume rm) deletes them.
+- type: order
+  q: Put the steps for a fresh start of a compose stack (images not built yet) in the order Compose
+    does them.
+  options:
+  - Build or pull the images
+  - Create the project network and named volumes
+  - Start the services that others depend on (redis)
+  - Start the dependent services (web)
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Compose needs images before containers, the network and volumes before containers can join
+    or mount them, and depends_on decides that redis starts before web.

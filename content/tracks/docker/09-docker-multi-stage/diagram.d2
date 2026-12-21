@@ -1,0 +1,33 @@
+direction: right
+
+ctx: "build context /lab/notes-api" {
+  direction: down
+  gomod: go.mod
+  main: main.go
+}
+
+builder: "stage 1: FROM golang:1.23-alpine AS builder\n(the factory, 78 MB compressed)" {
+  direction: down
+  sdk: "Go toolchain /usr/local/go\nsources /src" {style.fill: "#e7f5ff"}
+  bld: "RUN CGO_ENABLED=0 go build\n-o /out/notes" {style.fill: "#e7f5ff"}
+  bin: "/out/notes\n5 MB static binary" {style.fill: "#d8f3dc"}
+  sdk -> bld -> bin
+}
+
+final: "stage 2: FROM alpine:3.20\n(the truck)" {
+  direction: down
+  base: "Alpine 3.6 MB" {style.fill: "#fff3bf"}
+  app: "/usr/local/bin/notes\nUSER 65534, CMD [\"notes\"]" {style.fill: "#d8f3dc"}
+  base -> app
+}
+
+scratchimg: "or FROM scratch\n2.2 MB, no shell" {style.fill: "#fff3bf"}
+
+img: "image notes:1.0 = LAST stage only\n5.8 MB (single stage: 99.9 MB)" {shape: page; style.fill: "#d8f3dc"}
+
+ctx -> builder: "COPY"
+builder.bin -> final.app: "COPY --from=builder\n(only this file crosses)"
+builder.bin -> scratchimg: "COPY --from=builder"
+final -> img
+target: "docker build --target builder\n-> image with the toolchain\n(debug, tests)" {shape: hexagon}
+builder -> target {style.stroke-dash: 3}

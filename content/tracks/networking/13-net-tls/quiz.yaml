@@ -1,0 +1,83 @@
+questions:
+  - type: mcq
+    q: "In a TLS 1.3 full handshake, which message proves that the server owns the private key for the certificate it sent?"
+    options: ["ServerHello", "Certificate", "CertificateVerify", "Finished"]
+    answer: 2
+    explain: "CertificateVerify is a signature over the handshake transcript made with the certificate's private key. The Certificate message alone proves nothing: anyone can copy a public certificate. Finished is a MAC with the handshake keys; it proves the handshake was not tampered with, not key ownership."
+
+  - type: mcq
+    q: "A partner says: 'Your API works in Chrome but our Python client fails with unable to get local issuer certificate.' Your cert is from a well-known public CA and not expired. What is the most likely cause?"
+    options:
+      - "The server sends only the leaf certificate, not the intermediate"
+      - "The certificate has no Common Name"
+      - "The partner's clock is wrong"
+      - "The server does not support TLS 1.3"
+    answer: 0
+    explain: "Browsers often repair a missing intermediate (cached intermediates or downloading it via the AIA URL); Python/OpenSSL do not. Fix: serve the full chain (leaf, then intermediates). A wrong clock would give an expiry/not-yet-valid error, and a missing CN does not matter when SAN is present."
+
+  - type: mcq
+    q: "Why can one IP address on port 443 serve 200 HTTPS sites, each with its own certificate?"
+    options:
+      - "The HTTP Host header tells the server which certificate to use"
+      - "SNI in the ClientHello tells the server which hostname the client wants before the certificate is sent"
+      - "The certificate is chosen by the client from a list the server sends"
+      - "Each site uses a different TCP source port"
+    answer: 1
+    explain: "The server must send its certificate during the handshake, long before any HTTP request (and Host header) exists. SNI carries the hostname inside the ClientHello, so the server can pick the right certificate."
+
+  - type: mcq
+    q: "An attacker records encrypted TLS 1.3 traffic today and steals the server's private key a year later. Can they decrypt the recording?"
+    options:
+      - "Yes, the private key decrypts the session key"
+      - "Yes, but only for TLS 1.3 sessions"
+      - "No, because the session keys came from ephemeral ECDHE keys that were thrown away (forward secrecy)"
+      - "No, because TLS 1.3 certificates expire after 90 days"
+    answer: 2
+    explain: "In TLS 1.3 the certificate key only signs (CertificateVerify); the shared secret comes from ephemeral ECDHE. Old TLS 1.2 RSA key exchange encrypted the secret with the server key, which is exactly what forward secrecy prevents. Expiry has nothing to do with it."
+
+  - type: mcq
+    q: "A certificate has CN=example.com and SAN: DNS:www.example.com. A browser opens https://example.com. What happens?"
+    options:
+      - "It works, because the CN matches"
+      - "It fails with a name mismatch, because browsers check only the SAN"
+      - "It works, because www is optional"
+      - "It fails with an unknown CA error"
+    answer: 1
+    explain: "Modern browsers ignore the CN and match only against SAN entries. example.com is not in the SAN list, so it is a name mismatch (NET::ERR_CERT_COMMON_NAME_INVALID in Chrome)."
+
+  - type: short
+    q: "How many network round trips does a full TLS 1.3 handshake add before the client can send its HTTP request (not counting TCP)? Answer with a number."
+    answer: "1"
+    accept: ["one", "1-rtt", "1 rtt"]
+    explain: "TLS 1.3 needs one round trip (ClientHello out, ServerHello..Finished back), then the client sends Finished together with its request. TLS 1.2 needed two."
+
+  - type: order
+    q: "Put the TLS 1.3 handshake messages in the order they are sent."
+    options: ["Certificate", "ClientHello", "client Finished", "ServerHello", "CertificateVerify", "EncryptedExtensions"]
+    answer: [1, 3, 5, 0, 4, 2]
+    explain: "ClientHello, ServerHello, then the server's encrypted flight: EncryptedExtensions, Certificate, CertificateVerify, server Finished; then the client's Finished."
+
+  - type: mcq
+    q: "At 03:10 every service calling auth.internal starts failing with 'certificate has expired'. openssl x509 -noout -enddate on the file in /etc/nginx/certs shows a date next month. What is the most likely cause?"
+    options:
+      - "The renewed file is on disk but nginx was never reloaded, so it still serves the old certificate"
+      - "The client trust store is missing the root"
+      - "SNI is disabled"
+      - "The certificate has no SAN"
+    answer: 0
+    explain: "nginx reads certificates at start or reload. Renewal tools must reload the server (a certbot deploy hook, for example). Confirm what is actually served with openssl s_client -connect auth.internal:443 -servername auth.internal | openssl x509 -noout -enddate. A missing root gives 'unable to get local issuer certificate', not 'expired'."
+
+  - type: mcq
+    q: "A TLS 1.3 handshake to app.example.com is captured on public Wi-Fi. Which of these can the eavesdropper read?"
+    options:
+      - "The server's certificate chain"
+      - "The SNI hostname and both ECDHE public key shares"
+      - "The URL path of the first HTTP request"
+      - "The handshake traffic keys"
+    answer: 1
+    explain: "ClientHello and ServerHello are plaintext, so SNI, the random values and the key shares A and B are visible. In TLS 1.3 the Certificate message is already encrypted (in TLS 1.2 it was not). The keys are never sent: each side computes them from its own secret plus the other side's public share."
+
+  - type: short
+    q: "A certificate's SAN list is exactly DNS:*.example.com. Does it cover the bare name example.com? Answer yes or no."
+    answer: "no"
+    explain: "A wildcard replaces exactly one label, so *.example.com matches api.example.com but not example.com (zero labels) or a.b.example.com (two labels). Certificates add example.com as a separate SAN entry for that reason."

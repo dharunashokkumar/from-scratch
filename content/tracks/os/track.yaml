@@ -1,0 +1,34 @@
+id: os
+title: Operating systems from zero
+summary: >-
+  How a computer really runs your programs, from "what is a kernel?" to the
+  questions asked in campus placements and product-company interviews.
+  Processes, threads, CPU scheduling with Gantt charts, locks and deadlocks
+  with Banker's algorithm, paging and page replacement traces, file systems,
+  interrupts, and the namespaces and cgroups that make Docker work. Every
+  lesson starts with a picture and a full step-by-step trace, then you try it
+  for real: Linux commands in a throwaway Ubuntu 24.04 container or small C++
+  programs (fork, threads, mutexes, simulators) with automatic tests, then a
+  quiz and real interview questions, with and without AI.
+order:
+  - os-what-is-os
+  - os-kernel-syscalls
+  - os-boot
+  - os-processes-pcb
+  - os-process-states
+  - os-fork-exec-wait
+  - os-threads
+  - os-cpu-scheduling
+  - os-context-switch
+  - os-synchronization
+  - os-classic-sync-problems
+  - os-deadlocks
+  - os-memory-basics
+  - os-paging
+  - os-virtual-memory
+  - os-page-replacement
+  - os-segmentation-fragmentation
+  - os-file-systems
+  - os-io-interrupts
+  - os-containers-namespaces
+prerequisites: [linux]

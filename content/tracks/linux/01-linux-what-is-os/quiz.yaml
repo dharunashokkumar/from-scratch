@@ -1,0 +1,69 @@
+questions:
+- type: order
+  q: Put the layers in order, from you down to the hardware.
+  options:
+  - Hardware (CPU, RAM, disk)
+  - You, typing in a terminal
+  - System calls
+  - Kernel
+  - Shell and programs
+  answer:
+  - 1
+  - 4
+  - 2
+  - 3
+  - 0
+  explain: You type into a terminal, the shell starts programs, programs ask the kernel through system
+    calls, and the kernel drives the hardware.
+- type: mcq
+  q: What is the kernel?
+  options:
+  - The window where you type commands
+  - The core of the OS that owns the hardware and shares it between programs
+  - A Linux distribution made by Canonical
+  - A command that lists files
+  answer: 1
+  explain: The kernel is always running, controls CPU, memory, disks and network, and serves programs
+    through system calls.
+- type: mcq
+  q: Ubuntu, Debian and RHEL are all...
+  options:
+  - 'Linux distributions: the Linux kernel plus tools and a package manager'
+  - Different kernels
+  - Shells
+  - Terminal programs
+  answer: 0
+  explain: They share the Linux kernel and differ in packaging, defaults, release cycles and support.
+- type: mcq
+  q: You open GNOME Terminal and bash shows a $ prompt. Which one is the shell?
+  options:
+  - GNOME Terminal
+  - The $ sign
+  - The kernel
+  - bash
+  answer: 3
+  explain: The terminal is the window; bash is the program inside it that reads and runs your commands.
+- type: short
+  q: Which command prints the kernel version (release)?
+  answer: uname -r
+  explain: uname prints system information; -r is the kernel release, e.g. 6.8.0-49-generic.
+- type: mcq
+  q: You run cat /proc/cpuinfo. Where does the text come from?
+  options:
+  - A file the installer wrote to disk
+  - The internet
+  - The kernel generates it live when you read it
+  - The shell's history
+  answer: 2
+  explain: '/proc is a virtual filesystem: the kernel creates its contents on demand. That is ''everything
+    is a file'' in action.'
+- type: mcq
+  q: A Docker container on an Ubuntu host runs an Alpine image. Which kernel does the container use?
+  options:
+  - Alpine's own kernel
+  - The host's kernel
+  - No kernel
+  - A kernel downloaded with the image
+  answer: 1
+  explain: Containers share the host kernel. The image only brings user-space files (tools, libraries).
+    That is why uname -r in a container shows the host's kernel.

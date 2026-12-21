@@ -1,0 +1,136 @@
+id: docker-port-publishing-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/notes-api
+  cd /lab/notes-api
+  # Anu's notes API: the listen address defaults to 127.0.0.1 (the bug).
+  cat > server.py <<'EOF'
+  import http.server, os
+
+  HOST = os.environ.get("HOST", "127.0.0.1")
+  PORT = int(os.environ.get("PORT", "5000"))
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = b"notes API up\n"
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+  print(f"notes listening on {HOST}:{PORT}", flush=True)
+  http.server.HTTPServer((HOST, PORT), Handler).serve_forever()
+  EOF
+  cat > Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY server.py .
+  EXPOSE 5000
+  CMD ["python", "server.py"]
+  EOF
+  docker build -q -t notes:1.0 . >/dev/null
+  docker run -d --name notes -p 5000:5000 notes:1.0 >/dev/null
+steps:
+  - prompt: >-
+      Run nginx:1.27-alpine in the background as a container named web and
+      publish port 8080 on your machine to port 80 in the container. curl
+      localhost:8080 must return the nginx welcome page. Look at docker port
+      web and docker ps.
+    hint: "docker run -d --name web -p 8080:80 nginx:1.27-alpine  (host port first, container port second)"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}}' web 2>/dev/null)" = true || exit 1
+      docker inspect -f '{{json .HostConfig.PortBindings}}' web | grep -q '"80/tcp":\[{"HostIp":"[0-9.]*","HostPort":"8080"}' || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 | grep -q 'Welcome to nginx' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name web -p 8080:80 nginx:1.27-alpine
+      sleep 1
+      docker port web
+      curl -s localhost:8080 | head -4
+  - prompt: >-
+      Run a second nginx:1.27-alpine named web-local whose port 80 is
+      published on host port 8081 for this machine ONLY (loopback address
+      127.0.0.1). curl localhost:8081 must work, but curl to this machine's
+      own network address (hostname -i) on port 8081 must fail, while port
+      8080 there still works.
+    hint: "docker run -d --name web-local -p 127.0.0.1:8081:80 nginx:1.27-alpine; then compare curl localhost:8081 and curl $(hostname -i):8081"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}}' web-local 2>/dev/null)" = true || exit 1
+      test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' web-local)" = '{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8081"}]}' || exit 1
+      ok=0; for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8081 | grep -q 'Welcome to nginx' && { ok=1; break; }; sleep 1; done
+      test $ok = 1 || exit 1
+      ip=$(hostname -i | awk '{print $1}')
+      curl -fs -m 3 "$ip:8080" >/dev/null || exit 1
+      ! curl -fs -m 3 "$ip:8081" >/dev/null
+    solution: |
+      docker run -d --name web-local -p 127.0.0.1:8081:80 nginx:1.27-alpine
+      sleep 1
+      docker port web-local
+      curl -s -o /dev/null -w '%{http_code}\n' localhost:8081
+      curl -s -m 2 -o /dev/null -w '%{http_code}\n' "$(hostname -i | awk '{print $1}'):8081" || true
+  - prompt: >-
+      Let Docker choose the host port. Run nginx:1.27-alpine as web-rand with
+      -P (publish all EXPOSEd ports to random host ports). Find out which host
+      port it got with docker port, save just the port number in
+      /lab/web-rand.port, and curl that port.
+    hint: "docker run -d --name web-rand -P nginx:1.27-alpine; docker port web-rand 80/tcp | head -1 | cut -d: -f2 > /lab/web-rand.port"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.HostConfig.PublishAllPorts}}' web-rand 2>/dev/null)" = "true true" || exit 1
+      real=$(docker port web-rand 80/tcp | head -1 | sed 's/.*://')
+      test -n "$real" || exit 1
+      test "$(tr -dc 0-9 < /lab/web-rand.port 2>/dev/null)" = "$real" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs "localhost:$real" | grep -q 'Welcome to nginx' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name web-rand -P nginx:1.27-alpine
+      sleep 1
+      docker port web-rand
+      docker port web-rand 80/tcp | head -1 | sed 's/.*://' > /lab/web-rand.port
+      curl -s -o /dev/null -w '%{http_code}\n' "localhost:$(cat /lab/web-rand.port)"
+  - prompt: >-
+      Try to start another nginx:1.27-alpine named web2 on host port 8080 and
+      save the error message: docker run -d --name web2 -p 8080:80
+      nginx:1.27-alpine 2> /lab/port-error.txt. Read it. The failed run left
+      web2 behind in state Created; remove it, then start web2 on host port
+      8082 instead and curl it.
+    hint: "After the error: docker ps -a | grep web2 ; docker rm web2 ; docker run -d --name web2 -p 8082:80 nginx:1.27-alpine"
+    check: |
+      grep -q 'port is already allocated' /lab/port-error.txt 2>/dev/null || exit 1
+      test "$(docker inspect -f '{{.State.Running}}' web2 2>/dev/null)" = true || exit 1
+      docker inspect -f '{{json .HostConfig.PortBindings}}' web2 | grep -q '"HostPort":"8082"' || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8082 | grep -q 'Welcome to nginx' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name web2 -p 8080:80 nginx:1.27-alpine 2> /lab/port-error.txt || true
+      cat /lab/port-error.txt
+      docker ps -a --format '{{.Names}} {{.Status}}' | grep web2 || true
+      docker rm -f web2
+      docker run -d --name web2 -p 8082:80 nginx:1.27-alpine
+      sleep 1
+      curl -s -o /dev/null -w '%{http_code}\n' localhost:8082
+  - prompt: >-
+      Anu's notes container is running with -p 5000:5000, but curl
+      localhost:5000 fails with "Connection reset by peer". Find out why
+      (docker logs notes, docker exec notes netstat -ltn, docker exec notes
+      wget -qO- localhost:5000). Fix /lab/notes-api/server.py so it listens on
+      all interfaces by default, rebuild as notes:1.1, and replace the notes
+      container with one from notes:1.1, still on port 5000. curl
+      localhost:5000 must print "notes API up".
+    hint: "Change the default HOST from \"127.0.0.1\" to \"0.0.0.0\". Then docker build -t notes:1.1 . ; docker rm -f notes ; docker run -d --name notes -p 5000:5000 notes:1.1"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' notes 2>/dev/null)" = "true notes:1.1" || exit 1
+      docker run --rm --entrypoint cat notes:1.1 /app/server.py | grep -q '"0.0.0.0"' || exit 1
+      docker inspect -f '{{json .HostConfig.PortBindings}}' notes | grep -q '"5000/tcp":\[{"HostIp":"[0-9.]*","HostPort":"5000"}' || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:5000 | grep -qx 'notes API up' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker logs notes
+      docker exec notes netstat -ltn || true
+      cd /lab/notes-api
+      sed -i 's/"HOST", "127.0.0.1"/"HOST", "0.0.0.0"/' server.py
+      docker build -t notes:1.1 .
+      docker rm -f notes
+      docker run -d --name notes -p 5000:5000 notes:1.1
+      sleep 2
+      curl -s localhost:5000

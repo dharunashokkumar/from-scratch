@@ -1,0 +1,35 @@
+direction: right
+
+clients: "Clients (people at the counter)" {
+  k_psql: "psql\n(you, typing SQL)"
+  k_app: "your app\n(Go / Python backend)"
+}
+
+server: "PostgreSQL server = the clerk\n(port 5432)" {
+  k_rules: "checks rules\nNOT NULL, PRIMARY KEY"
+  k_wal: "WAL rough book\nchange noted first"
+  k_rules -> k_wal: "then"
+
+  db_lab: "database lab" {
+    k_public: "schema public" {
+      students: students {
+        shape: sql_table
+        id: int {constraint: primary_key}
+        name: text
+        city: text
+        marks: int
+      }
+      k_view: "view q_toppers\n(saved SELECT)"
+    }
+  }
+  db_school: "database school" {
+    k_public2: "schema public"
+  }
+}
+
+disk: "disk\n(data stays after \\q)" {shape: cylinder}
+
+clients.k_psql -> server: "SQL over a socket"
+clients.k_app -> server: "SQL over TCP"
+server -> clients.k_psql: "result rows\nor ERROR" {style.stroke-dash: 3}
+server -> disk: "writes pages"

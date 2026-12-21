@@ -1,0 +1,36 @@
+direction: right
+
+cpu: "CPU: logical address 0x1234\npage p = 0x1 | offset d = 0x234" {style.fill: "#e7f5ff"}
+
+tlb: "TLB, 2 entries" {
+  shape: sql_table
+  page: "frame (recent)"
+  "1": "9"
+}
+
+pt: "Page table of Ravi (in RAM), PTLR = 4" {
+  shape: sql_table
+  "page 0": "frame 5, valid"
+  "page 1": "frame 9, valid"
+  "page 2": "invalid -> PAGE FAULT"
+  "page 3": "frame 2, valid"
+}
+
+phys: "physical = 9 x 4096 + 0x234\n= 0x9234 (37428)" {style.fill: "#d8f3dc"}
+
+ram: "Physical RAM (4 KB frames)" {
+  grid-columns: 1
+  f2: "frame 2: Ravi page 3"
+  f5: "frame 5: Ravi page 0"
+  f9: "frame 9: Ravi page 1" {style.fill: "#d8f3dc"}
+  other: "other frames: other processes / free"
+}
+
+seg: "page >= 4 (e.g. 0x4e20)\n-> SEGFAULT" {style.fill: "#ffe3e3"}
+
+cpu -> tlb: "1. look up page 1"
+tlb -> phys: "2a. hit: frame 9"
+cpu -> pt: "2b. miss: read entry 1\n(one extra memory read)"
+pt -> phys: "frame 9, then fill TLB"
+phys -> ram.f9: "3. read the data"
+cpu -> seg: "checked first: p < PTLR?" {style.stroke-dash: 3}

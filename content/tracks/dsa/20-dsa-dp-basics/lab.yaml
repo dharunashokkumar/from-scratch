@@ -1,0 +1,120 @@
+id: dsa-dp-basics-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: DP drills
+steps:
+  - prompt: "Implement minCoins. Write the state sentence first: dp[x] = fewest coins that make x. Then the base case and the transition."
+    hint: "Fill dp with amount + 1 (means 'impossible'), set dp[0] = 0, then for x = 1..amount try every coin c <= x: dp[x] = min(dp[x], dp[x - c] + 1). At the end, a value > amount means -1."
+  - prompt: "Implement countWays so that 1+2 and 2+1 count as ONE way. Check it by hand on amount 4 with coins {1, 2}: the answer is 3."
+    hint: "ways[0] = 1. Loop over coins outside, amounts inside: ways[x] += ways[x - c]. If you get 5, your loops are swapped (you counted ordered sequences)."
+  - prompt: "Implement knapsack where each item can be used at most once. Start with the 2D table if that is easier, then shrink it to one row."
+    hint: "One row: for each item, for cap = W down to w[i]: dp[cap] = max(dp[cap], dp[cap - w[i]] + v[i]). Going up would let the same item be taken twice."
+  - prompt: "Implement lcsLength with a (|a|+1) x (|b|+1) table. Row 0 and column 0 stay 0."
+    hint: "If a[i-1] == b[j-1] then dp[i][j] = dp[i-1][j-1] + 1, else max(dp[i-1][j], dp[i][j-1]). The answer is dp[|a|][|b|]."
+io: |
+  Input: first line q, the number of commands. Then q lines, one command each:
+    min_coins <amount> <n> <c1> ... <cn>       fewest coins making amount, or -1 if impossible
+    ways <amount> <n> <c1> ... <cn>            number of combinations (order does not matter)
+    knapsack <W> <n> <w1> <v1> ... <wn> <vn>   best total value with total weight <= W, each item once
+    lcs <a> <b>                                length of the longest common subsequence
+  Coins and weights are positive integers. Strings are non-empty and have no spaces.
+  Output: one line per command with the number.
+tests:
+  - name: sample
+    input: |
+      4
+      min_coins 11 3 1 2 5
+      ways 5 3 1 2 5
+      knapsack 5 3 1 1 2 6 3 10
+      lcs abcde ace
+    expected: |
+      3
+      4
+      16
+      3
+  - name: amount zero
+    input: |
+      2
+      min_coins 0 2 1 2
+      ways 0 2 1 2
+    expected: |
+      0
+      1
+  - name: impossible amount
+    input: |
+      4
+      min_coins 3 1 2
+      ways 3 1 2
+      min_coins 7 2 4 6
+      ways 7 2 4 6
+    expected: |
+      -1
+      0
+      -1
+      0
+  - name: single coin
+    input: |
+      4
+      min_coins 9 1 3
+      ways 9 1 3
+      min_coins 10 1 3
+      ways 10 1 3
+    expected: |
+      3
+      1
+      -1
+      0
+  - name: greedy is wrong
+    input: |
+      3
+      min_coins 6 3 1 3 4
+      ways 6 3 1 3 4
+      min_coins 6 3 4 3 1
+    expected: |
+      2
+      4
+      2
+  - name: order does not matter and counts are big
+    input: |
+      2
+      ways 4 2 1 2
+      ways 2000 8 1 2 5 10 20 50 100 200
+    expected: |
+      3
+      23812353521
+  - name: knapsack zero capacity and heavy items
+    input: |
+      4
+      knapsack 0 2 1 5 2 3
+      knapsack 4 2 5 10 4 7
+      knapsack 4 1 2 3
+      knapsack 3 2 4 100 5 200
+    expected: |
+      0
+      7
+      3
+      0
+  - name: knapsack choice and big values
+    input: |
+      2
+      knapsack 10 4 5 10 4 40 6 30 3 50
+      knapsack 10 3 3 1000000000 3 1000000000 4 1000000000
+    expected: |
+      90
+      3000000000
+  - name: lcs cases
+    input: |
+      5
+      lcs abc def
+      lcs a a
+      lcs AGGTAB GXTXAYB
+      lcs abcbdab bdcaba
+      lcs aaaa aa
+    expected: |
+      0
+      1
+      4
+      4
+      2

@@ -1,0 +1,70 @@
+questions:
+- type: mcq
+  q: Which signal does  kill 1234  send when you give no signal name?
+  options:
+  - SIGKILL (9)
+  - SIGHUP (1)
+  - SIGINT (2)
+  - SIGTERM (15)
+  answer: 3
+  explain: 'kill sends SIGTERM by default: a polite request the program can handle to shut down cleanly.'
+- type: mcq
+  q: Why should you try SIGTERM before SIGKILL?
+  options:
+  - SIGKILL is slower
+  - SIGKILL needs a reboot afterwards
+  - SIGTERM lets the program clean up (flush data, close connections, remove lock files); SIGKILL gives
+    it no chance
+  - SIGTERM cannot be ignored
+  answer: 2
+  explain: SIGKILL is handled by the kernel and cannot be caught, so nothing in the program runs. Use
+    it only when SIGTERM did not work.
+- type: mcq
+  q: ps shows a process with STAT Z. What is it, and how do you get rid of it?
+  options:
+  - A crashed process using 100% CPU; kill -9 it
+  - 'A zombie: it has exited, but its parent has not read its exit code; fix or restart the parent'
+  - A sleeping process; wait for it
+  - A process stopped with Ctrl+Z; run fg
+  answer: 1
+  explain: A zombie is already dead, so kill -9 does nothing. When the parent calls wait() or exits, the
+    zombie is cleaned up (PID 1 adopts and reaps orphans).
+- type: mcq
+  q: A process is in state D and ignores kill -9. What is the most likely cause?
+  options:
+  - It is waiting inside the kernel on I/O, often a slow or dead disk or NFS mount
+  - It is a zombie
+  - It has a high nice value
+  - It runs as root
+  answer: 0
+  explain: 'D = uninterruptible sleep. Signals are delivered only after the kernel call returns. Look
+    at storage: dmesg, mounts, NFS servers.'
+- type: short
+  q: Which command changes the nice value of the running process 4321 to 10? (command and flags)
+  answer: renice -n 10 -p 4321
+  explain: nice starts a new command with a niceness; renice changes a running process. Higher number
+    = lower priority.
+- type: mcq
+  q: Where can you read the environment variables a running process started with?
+  options:
+  - /etc/environment
+  - ~/.bashrc
+  - /var/log/syslog
+  - /proc/<PID>/environ
+  answer: 3
+  explain: 'The kernel exposes them in /proc/<PID>/environ, separated by NUL bytes: tr ''\0'' ''\n'' <
+    /proc/<PID>/environ.'
+- type: order
+  q: The server is at 100% CPU. Put these steps in a sensible order.
+  options:
+  - 'Find the process: top (press P) or ps --sort=-pcpu'
+  - 'Understand it: who owns it, its parent, /proc/<PID>/cmdline, its logs'
+  - 'Reduce harm: renice it, or SIGTERM if it should not be running'
+  - 'Only if it will not exit: SIGKILL, then find out why it happened'
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Find, understand, gentlest fix first, force last, then fix the root cause so it does not come
+    back.

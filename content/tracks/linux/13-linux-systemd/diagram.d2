@@ -1,0 +1,32 @@
+direction: down
+
+kernel: "Kernel boots" {shape: oval}
+pid1: "systemd = PID 1\n(first process, parent of all services)" {style.fill: "#d0ebff"}
+kernel -> pid1: "starts"
+
+target: "multi-user.target\n(a goal: 'normal server is up')" {shape: hexagon}
+pid1 -> target: "reach default target"
+
+units: "Units it pulls in (WantedBy=multi-user.target)" {
+  grid-columns: 3
+  svc: "hello-web.service\n(a long-running program)" {style.fill: "#d8f3dc"}
+  timer: "backup.timer\n(starts a service on a schedule)" {style.fill: "#fff3bf"}
+  sock: "ssh.socket\n(starts a service on first connection)" {style.fill: "#f3d9fa"}
+}
+target -> units: "wants"
+
+life: "Life of a service" {
+  direction: right
+  inactive: inactive {style.fill: "#e9ecef"}
+  activating: activating
+  active: "active (running)" {style.fill: "#d8f3dc"}
+  failed: failed {style.fill: "#ffe3e3"}
+  inactive -> activating: "systemctl start"
+  activating -> active: "process runs"
+  activating -> failed: "exec or chdir error"
+  active -> failed: "crash, non-zero exit"
+  failed -> activating: "Restart=on-failure" {style.stroke-dash: 4}
+  active -> inactive: "systemctl stop"
+}
+
+units.svc -> life: "every service goes through"

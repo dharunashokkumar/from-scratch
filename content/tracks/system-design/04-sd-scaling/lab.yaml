@@ -1,0 +1,403 @@
+id: sd-scaling-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Make a stateful cart server scale out, then write the autoscaler
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/app.py <<'PY'
+  """TiffinBox cart server (one instance). Run: python3 app.py --port 8080 [--db /lab/state.db]
+
+  API
+    POST /cart/<user>/add   body {"qty": 1} (optional, default 1)  -> {"user": ..., "items": <total>}
+    GET  /cart/<user>                                               -> {"user": ..., "items": <total>}
+    GET  /healthz            (step 2)                               -> 200 "ok" or 503
+
+  Right now the cart lives in CARTS, a dict inside THIS process. Start two copies and they
+  disagree. Step 1: keep the count in the SQLite file at DB_PATH instead, so every copy
+  shares it. Only add_item() and get_count() need to change for step 1.
+  """
+  import argparse
+  import json
+  import sqlite3  # noqa: F401  (you will need it)
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+  DB_PATH = "/lab/state.db"   # set from --db in main(); always use DB_PATH, never a hard-coded path
+  CARTS = {}                  # user -> item count. Lives in THIS process only: the bug.
+
+
+  def add_item(user, qty):
+      """Add qty items to user's cart and return the new total."""
+      CARTS[user] = CARTS.get(user, 0) + qty
+      return CARTS[user]
+
+
+  def get_count(user):
+      """Return the number of items in user's cart (0 if none)."""
+      return CARTS.get(user, 0)
+
+
+  class Handler(BaseHTTPRequestHandler):
+      def _send(self, code, body, ctype="application/json"):
+          data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+          self.send_response(code)
+          self.send_header("Content-Type", ctype)
+          self.send_header("Content-Length", str(len(data)))
+          self.end_headers()
+          self.wfile.write(data)
+
+      def do_POST(self):
+          parts = self.path.strip("/").split("/")
+          if len(parts) == 3 and parts[0] == "cart" and parts[2] == "add":
+              length = int(self.headers.get("Content-Length") or 0)
+              raw = self.rfile.read(length) if length else b""
+              qty = int(json.loads(raw or b"{}").get("qty", 1))
+              self._send(200, {"user": parts[1], "items": add_item(parts[1], qty)})
+          else:
+              self._send(404, {"error": "not found"})
+
+      def do_GET(self):
+          parts = self.path.strip("/").split("/")
+          if len(parts) == 2 and parts[0] == "cart":
+              self._send(200, {"user": parts[1], "items": get_count(parts[1])})
+          else:
+              self._send(404, {"error": "not found"})
+
+      def log_message(self, *args):
+          pass  # keep the terminal quiet
+
+
+  def main():
+      global DB_PATH
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default="/lab/state.db")
+      args = ap.parse_args()
+      DB_PATH = args.db
+      ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+
+  cat > /lab/autoscale.py <<'PY'
+  """The autoscaler's brain (steps 3 and 4). No sleeping: the caller passes the time in."""
+  import math  # noqa: F401
+
+
+  def desired_replicas(current, metric, target, min_n, max_n, tolerance=0.1):
+      """Kubernetes HPA formula.
+      ratio = metric / target  (e.g. CPU 90 with target 60 -> 1.5)
+      If abs(ratio - 1) <= tolerance: keep current (inside the 10% dead band, do nothing).
+      Else desired = ceil(current * ratio).
+      Always clamp the answer into [min_n, max_n] (also when you keep current).
+      Example: desired_replicas(6, 90, 60, 3, 30) == 9."""
+      raise NotImplementedError
+
+
+  class Autoscaler:
+      """Scale up at once, scale down slowly (step 4).
+      observe(now, current, metric) returns the new replica count:
+        1. d = desired_replicas(current, metric, target, min_n, max_n)
+        2. remember (now, d)
+        3. if d >= current: return d                         (scale up, or stay, at once)
+        4. else: return min(current, the HIGHEST d remembered with now - t < down_window)
+      So a lower number wins only after it has been the highest for a full window."""
+
+      def __init__(self, target, min_n, max_n, down_window=300):
+          self.target, self.min_n, self.max_n = target, min_n, max_n
+          self.down_window = down_window
+          self.history = []   # list of (time, desired)
+
+      def observe(self, now, current, metric):
+          raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/check_app.py <<'PY'
+  """Starts copies of /lab/app.py on private ports and talks to them over HTTP.
+    python3 check_app.py shared   two instances must share one cart (step 1)
+    python3 check_app.py health   /healthz must say 200 ok, or 503 when the DB cannot be opened (step 2)"""
+  import json, os, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request, uuid
+
+  OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never use an HTTP proxy for localhost
+  PROCS = []
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def start(port, db):
+      p = subprocess.Popen([sys.executable, "/lab/app.py", "--port", str(port), "--db", db],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+      PROCS.append(p)
+      for _ in range(100):  # wait up to 5 s for the port
+          if p.poll() is not None:
+              fail("app.py on port %d exited at start:\n%s" % (port, p.stderr.read()[-800:]))
+          try:
+              socket.create_connection(("127.0.0.1", port), 0.2).close()
+              return p
+          except OSError:
+              time.sleep(0.05)
+      fail("app.py did not open port %d within 5 s" % port)
+
+
+  def stop(p):
+      p.terminate()
+      try:
+          p.wait(3)
+      except subprocess.TimeoutExpired:
+          p.kill()
+
+
+  def call(port, method, path, body=None):
+      data = None if body is None else json.dumps(body).encode()
+      req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=data, method=method)
+      try:
+          with OPENER.open(req, timeout=5) as r:
+              return r.status, r.read().decode()
+      except urllib.error.HTTPError as e:
+          return e.code, e.read().decode()
+      except OSError as e:
+          fail("%s %s on port %d failed: %s" % (method, path, port, e))
+
+
+  def items(port, user):
+      code, body = call(port, "GET", "/cart/" + user)
+      if code != 200:
+          fail("GET /cart/%s returned %d" % (user, code))
+      return json.loads(body)["items"]
+
+
+  def shared():
+      db = os.path.join(tempfile.mkdtemp(prefix="cartcheck-"), "state.db")
+      user = "ravi" + uuid.uuid4().hex[:6]
+      a, b = 18101, 18102
+      start(a, db)
+      pb = start(b, db)
+      call(a, "POST", "/cart/%s/add" % user, {"qty": 1})
+      call(a, "POST", "/cart/%s/add" % user, {"qty": 2})
+      call(b, "POST", "/cart/%s/add" % user)
+      got_b, got_a = items(b, user), items(a, user)
+      if got_b != 4 or got_a != 4:
+          fail("added 3 items on instance A and 1 on instance B; A says %s, B says %s, both must say 4. "
+               "The cart still lives inside each process." % (got_a, got_b))
+      stop(pb)
+      start(b, db)
+      if items(b, user) != 4:
+          fail("after restarting instance B the cart is gone: state must live in the file at DB_PATH")
+      if items(a, "nobody" + uuid.uuid4().hex[:6]) != 0:
+          fail("a user who never added anything must have 0 items")
+      print("PASS: both instances see the same cart, and it survives a restart")
+
+
+  def health():
+      good = os.path.join(tempfile.mkdtemp(prefix="cartcheck-"), "state.db")
+      start(18103, good)
+      code, body = call(18103, "GET", "/healthz")
+      if code != 200 or body.strip() != "ok":
+          fail("GET /healthz with a working DB must return 200 and the body 'ok' (got %d %r)" % (code, body[:80]))
+      start(18104, "/nonexistent-dir/state.db")
+      code, body = call(18104, "GET", "/healthz")
+      if code != 503:
+          fail("GET /healthz when the DB file cannot be opened must return 503 (got %d). "
+               "Do not open the database at startup; open it per request and catch sqlite3.Error." % code)
+      print("PASS: /healthz reports 200 ok and 503 when the database is unreachable")
+
+
+  if __name__ == "__main__":
+      try:
+          {"shared": shared, "health": health}[sys.argv[1]]()
+      finally:
+          for p in PROCS:
+              if p.poll() is None:
+                  stop(p)
+  PY
+
+  cat > /var/lib/lab-check/test_autoscale.py <<'PY'
+  from autoscale import desired_replicas, Autoscaler
+
+
+  def test_step3_formula():
+      assert desired_replicas(6, 90, 60, 3, 30) == 9, "6 servers at 90% with target 60%: ceil(6 x 1.5) = 9"
+      assert desired_replicas(12, 30, 60, 3, 30) == 6, "12 servers at 30% with target 60%: ceil(12 x 0.5) = 6"
+      assert desired_replicas(7, 80, 60, 3, 30) == 10, "7 servers at 80% with target 60%: 7 x 1.333 = 9.33, round UP to 10"
+
+
+  def test_step3_dead_band():
+      assert desired_replicas(10, 64, 60, 3, 30) == 10, "ratio 64/60 = 1.067 is within the 10% tolerance: keep 10"
+      assert desired_replicas(10, 55, 60, 3, 30) == 10, "ratio 55/60 = 0.917 is within the 10% tolerance: keep 10"
+      assert desired_replicas(10, 70, 60, 3, 30) == 12, "ratio 70/60 = 1.167 is outside: ceil(10 x 1.167) = 12"
+
+
+  def test_step3_clamp():
+      assert desired_replicas(4, 10, 60, 3, 30) == 3, "ceil(4 x 10/60) = 1, but min is 3"
+      assert desired_replicas(20, 120, 60, 3, 30) == 30, "ceil(20 x 2) = 40, but max is 30"
+      assert desired_replicas(2, 60, 60, 3, 30) == 3, "even inside the dead band, 2 is below min 3: return 3"
+
+
+  def test_step4_up_fast_down_slow():
+      s = Autoscaler(target=60, min_n=3, max_n=30, down_window=300)
+      assert s.observe(0, 4, 120) == 8, "scale up happens at once: ceil(4 x 2) = 8"
+      assert s.observe(60, 8, 30) == 8, "load fell at t=60, but 8 was recommended at t=0 (inside 300 s): keep 8"
+      assert s.observe(299, 8, 30) == 8, "at t=299 the t=0 recommendation (8) is still inside the window"
+      assert s.observe(301, 8, 30) == 4, "at t=301 only lower recommendations (4) remain in the window: scale down to 4"
+
+
+  def test_step4_no_flapping():
+      s = Autoscaler(target=60, min_n=3, max_n=30, down_window=300)
+      n = 10
+      for t in range(0, 600, 30):   # load swings between 90% and 30% every 30 s
+          cpu = 90 if (t // 30) % 2 == 0 else 30
+          n2 = s.observe(t, n, cpu)
+          assert n2 >= n, "t=%d: scaled down from %d to %d while load was swinging; scale down needs a quiet window" % (t, n, n2)
+          n = n2
+  PY
+  cp /var/lib/lab-check/check_app.py /lab/tests/check_app.py
+  cp /var/lib/lab-check/test_autoscale.py /lab/tests/test_autoscale.py
+steps:
+  - prompt: >-
+      Run the cart server twice and see the bug: python3 app.py --port 8081 & and
+      python3 app.py --port 8082 &, then curl -X POST localhost:8081/cart/ravi/add and
+      curl localhost:8082/cart/ravi. Instance B says 0 items, because each process keeps
+      its own CARTS dict. Fix /lab/app.py so the count lives in the SQLite file at DB_PATH
+      (set from --db): change add_item() and get_count() only. Two servers started with the
+      same --db must agree, and the cart must survive a restart. Stop your test servers
+      (kill %1 %2) when done. Test yourself with: python3 tests/check_app.py shared
+    hint: >-
+      Open a connection per call: c = sqlite3.connect(DB_PATH, timeout=5). Create the table
+      if needed: CREATE TABLE IF NOT EXISTS carts (user TEXT PRIMARY KEY, items INTEGER NOT NULL).
+      Add with one atomic statement: INSERT INTO carts (user, items) VALUES (?, ?) ON CONFLICT(user)
+      DO UPDATE SET items = items + excluded.items. Commit (with c:), then SELECT the total, then c.close().
+    check: "python3 /var/lib/lab-check/check_app.py shared"
+  - prompt: >-
+      Load balancers and autoscalers need to know if an instance can do real work. Add
+      GET /healthz to app.py: open the database at DB_PATH and run SELECT 1; on success return
+      200 with the body ok (text/plain); if sqlite3 raises an error, return 503. The server must
+      still START when the database is broken (the check starts one with
+      --db /nonexistent-dir/state.db), so never open the database at startup, only inside requests.
+      Test yourself with: python3 tests/check_app.py health
+    hint: >-
+      At the top of do_GET: if self.path == "/healthz": try: c = sqlite3.connect(DB_PATH);
+      c.execute("SELECT 1"); c.close(); self._send(200, "ok", "text/plain") except sqlite3.Error:
+      self._send(503, "database unreachable", "text/plain"); then return.
+    check: "python3 /var/lib/lab-check/check_app.py health"
+  - prompt: >-
+      Open /lab/autoscale.py and implement desired_replicas() with the Kubernetes HPA formula in
+      its docstring: ratio = metric / target; keep current when abs(ratio - 1) <= tolerance,
+      else ceil(current x ratio); always clamp into [min_n, max_n]. Round UP, never to nearest.
+      Test yourself with: labcheck test tests/test_autoscale.py step3
+    hint: >-
+      ratio = metric / target; d = current if abs(ratio - 1) <= tolerance else math.ceil(current * ratio);
+      return max(min_n, min(max_n, d)).
+    check: "labcheck test /var/lib/lab-check/test_autoscale.py step3"
+  - prompt: >-
+      Implement Autoscaler.observe(now, current, metric) so it scales up at once and scales
+      down only after a quiet window: remember (now, desired) every call, drop entries with
+      now - t >= down_window, return desired if it is >= current, else
+      min(current, highest remembered desired). Load that swings every 30 s must never cause a
+      scale down. Test yourself with: labcheck test tests/test_autoscale.py step4
+    hint: >-
+      d = desired_replicas(current, metric, self.target, self.min_n, self.max_n);
+      self.history.append((now, d)); self.history = [(t, x) for t, x in self.history if now - t < self.down_window];
+      if d >= current: return d; return min(current, max(x for _, x in self.history)).
+    check: "labcheck test /var/lib/lab-check/test_autoscale.py step4"
+  - prompt: >-
+      Capacity math for TiffinBox's API tier. One server handles 500 rps at the 60% CPU target.
+      Dinner peak is 6,000 rps; night traffic is 900 rps. Servers are spread evenly over 3 zones.
+      Round every server count UP to a whole server. Create /lab/answers/capacity.env with four lines:
+      servers_peak=<servers needed for the peak>,
+      servers_n_plus_2=<peak servers plus 2 spare for a deploy and a failure>,
+      servers_zone_safe=<total servers so that if one whole zone fails, the other two zones
+      still carry the peak at target; equal servers per zone>,
+      min_servers_night=<servers needed at night, but at least one per zone>.
+    hint: >-
+      6,000 / 500 = 12. Plus 2 = 14. Zone down: the 2 surviving zones need 12 between them, so 6
+      per zone, times 3 zones. Night: ceil(900 / 500) = 2, but one per zone means 3.
+    check: |
+      labcheck num /lab/answers/capacity.env servers_peak 12 12 &&
+      labcheck num /lab/answers/capacity.env servers_n_plus_2 14 14 &&
+      labcheck num /lab/answers/capacity.env servers_zone_safe 18 18 &&
+      labcheck num /lab/answers/capacity.env min_servers_night 3 3

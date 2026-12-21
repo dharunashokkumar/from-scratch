@@ -1,0 +1,29 @@
+# Timeline of the first request (no caches, TLS 1.3 over TCP)
+shape: sequence_diagram
+
+browser: "Browser + OS stub resolver"
+resolver: "Recursive resolver"
+server: "CDN edge / server :443"
+
+dns: "DNS (0 if cached, else 1 RTT to resolver + its lookups)" {
+  browser -> resolver: "A? / AAAA? / HTTPS? www.example.com"
+  resolver -> browser: "198.51.100.10 (TTL 300)"
+}
+
+tcp: "TCP handshake (1 RTT)" {
+  browser -> server: "SYN"
+  server -> browser: "SYN-ACK"
+  browser -> server: "ACK"
+}
+
+tls: "TLS 1.3 handshake (1 RTT)" {
+  browser -> server: "ClientHello: SNI www.example.com,\nALPN h2/http1.1, key share"
+  server -> browser: "ServerHello, Certificate,\nCertificateVerify, Finished (encrypted after ServerHello)"
+  browser -> server: "Finished (the GET may leave\nin this same flight)"
+}
+
+http: "HTTP (1 RTT + server time)" {
+  browser -> server: "GET / (HTTP/2 stream 1)"
+  server -> browser: "200 OK, HTML"
+  browser -> server: "GET /app.css, /app.js, /logo.png\n(same connection, parallel streams)"
+}

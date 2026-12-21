@@ -1,0 +1,133 @@
+id: dsa-binary-search-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Binary search drills
+steps:
+  - prompt: "Implement lowerBound(a, x): the first index i with a[i] >= x, or a.size() if there is none. Do it yourself, in O(log n), without std::lower_bound."
+    hint: "lo = 0, hi = n. While lo < hi: mid = lo + (hi - lo) / 2; if a[mid] < x then lo = mid + 1 else hi = mid. Return lo."
+  - prompt: "Implement upperBound(a, x): the first index i with a[i] > x, or a.size(). The count of x is upperBound - lowerBound (main does that for you)."
+    hint: "Same loop as lowerBound, with a[mid] <= x in the test."
+  - prompt: "Implement canShip(w, D, cap): can the packages, in order, be shipped in at most D days if each day carries at most cap?"
+    hint: "Greedy: add weights to today's load; when the next one does not fit, start a new day. cap is never smaller than the heaviest package."
+  - prompt: "Implement shipCapacity(w, D): the minimum capacity, by binary search on the answer between max(w) and sum(w)."
+    hint: "If canShip(mid) then hi = mid else lo = mid + 1. Use long long."
+io: |
+  Input:
+    First the number n (0 <= n), then n integers in non-decreasing order (duplicates and negatives allowed).
+    Then one command per line, until end of input:
+      count <x>                       how many elements equal x
+      first_ge <x>                    the index of the first element >= x, or n if there is none
+      ship <D> <m> <w1> ... <wm>      1 <= D, 1 <= m, 1 <= wi <= 10^9 (a separate list, not the array)
+  Output: one line per command.
+    count     the number of elements equal to x
+    first_ge  the 0-based index of the first element >= x, or n when every element is < x
+    ship      the minimum ship capacity so that the packages, kept in the given order and split
+              into consecutive groups, are shipped in at most D days (use long long)
+tests:
+  - name: sample
+    input: |
+      8
+      1 2 2 2 5 7 7 9
+      count 2
+      first_ge 3
+      first_ge 2
+      count 4
+      ship 5 10 1 2 3 4 5 6 7 8 9 10
+    expected: |
+      3
+      4
+      1
+      0
+      15
+  - name: x smaller than all
+    input: |
+      4
+      10 20 30 40
+      first_ge 5
+      count 5
+      first_ge 10
+    expected: |
+      0
+      0
+      0
+  - name: x larger than all
+    input: |
+      4
+      10 20 30 40
+      first_ge 50
+      count 50
+      first_ge 41
+      first_ge 40
+    expected: |
+      4
+      0
+      4
+      3
+  - name: all duplicates
+    input: |
+      5
+      3 3 3 3 3
+      count 3
+      first_ge 3
+      first_ge 4
+      count 2
+      first_ge 1
+    expected: |
+      5
+      0
+      5
+      0
+      0
+  - name: negatives and zeros
+    input: |
+      5
+      -10 -5 0 0 7
+      count 0
+      first_ge -7
+      first_ge -100
+      count -10
+      first_ge 1
+    expected: |
+      2
+      1
+      0
+      1
+      4
+  - name: empty array
+    input: |
+      0
+      count 1
+      first_ge 1
+    expected: |
+      0
+      0
+  - name: ship with D = 1 and D = n
+    input: |
+      0
+      ship 1 4 3 2 2 4
+      ship 4 4 3 2 2 4
+      ship 10 3 1 2 3
+    expected: |
+      11
+      4
+      3
+  - name: ship classic cases
+    input: |
+      0
+      ship 3 6 3 2 2 4 1 4
+      ship 4 5 1 2 3 1 1
+      ship 2 1 7
+    expected: |
+      6
+      3
+      7
+  - name: ship with large weights
+    input: |
+      0
+      ship 2 3 1000000000 1000000000 1000000000
+      ship 1 3 1000000000 1000000000 1000000000
+    expected: |
+      2000000000
+      3000000000

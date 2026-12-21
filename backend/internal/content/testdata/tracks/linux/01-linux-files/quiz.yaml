@@ -1,0 +1,15 @@
+questions:
+  - type: mcq
+    q: "Which command lists files?"
+    options: [cd, ls, rm]
+    answer: 1
+    explain: "ls lists directory contents."
+  - type: short
+    q: "What is the root directory written as?"
+    answer: "/"
+    explain: "The root is a single slash."
+  - type: order
+    q: "Order from root to deepest"
+    options: ["/home/you", "/", "/home"]
+    answer: [1, 2, 0]
+    explain: "/ then /home then /home/you."

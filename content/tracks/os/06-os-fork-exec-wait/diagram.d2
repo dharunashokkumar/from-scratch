@@ -1,0 +1,23 @@
+direction: right
+title: "fork, exec, wait: how PID 4021 runs /bin/echo hi" {shape: text; near: top-center}
+
+parent: "Parent PID 4021 (demo)" {
+  direction: down
+  p1: "x = 10\nfork() returns 4022" {style.fill: "#e7f5ff"}
+  p2: "waitpid(4022, &st, 0)\nWAITING" {style.fill: "#ffe3e3"}
+  p3: "st = 0 -> WEXITSTATUS = 0\nprints: child 4022 exited with 0, x = 10" {style.fill: "#d8f3dc"}
+  p1 -> p2
+  p2 -> p3: "child reaped"
+}
+
+child: "Child PID 4022" {
+  direction: down
+  c1: "copy of demo\nfork() returned 0\nx = 10 (shared page, COW)" {style.fill: "#fff6e0"}
+  c2: "x = 20\npage fault: kernel copies\nthis one page" {style.fill: "#fff6e0"}
+  c3: "execl(\"/bin/echo\", \"echo\", \"hi\")\nnew program, SAME PID 4022,\nsame fd 1 (stdout)" {style.fill: "#e7f5ff"}
+  c4: "echo prints hi\nexit(0) -> ZOMBIE until reaped" {style.fill: "#eeeeee"}
+  c1 -> c2 -> c3 -> c4
+}
+
+parent.p1 -> child.c1: "fork: copy\n(page tables only)"
+child.c4 -> parent.p2: "SIGCHLD +\nexit status 0"

@@ -1,0 +1,195 @@
+id: net-tls-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: []
+steps:
+  - prompt: "Install the tools for this lab: openssl, curl, nginx-light and ca-certificates."
+    hint: "apt-get update first, then apt-get install -y with all four packages."
+    check: "command -v openssl >/dev/null && command -v curl >/dev/null && command -v nginx >/dev/null && test -s /etc/ssl/certs/ca-certificates.crt"
+    solution: "apt-get update && apt-get install -y openssl curl nginx-light ca-certificates"
+    internet: true
+
+  - prompt: >-
+      Become a certificate authority. In /lab, create a root CA private key ca.key and a
+      self-signed root certificate ca.pem with subject CN "Lab Root CA", valid for 3650 days.
+      Use an EC P-256 key and no passphrase.
+    hint: "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ... -out ... -days ... -subj '/CN=...'"
+    check: |
+      openssl x509 -in ca.pem -noout -subject | grep -q 'Lab Root CA' &&
+      openssl x509 -in ca.pem -noout -issuer | grep -q 'Lab Root CA' &&
+      openssl x509 -in ca.pem -noout -ext basicConstraints | grep -q 'CA:TRUE' &&
+      test -s ca.key
+    solution: |
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -keyout ca.key -out ca.pem -days 3650 -subj "/CN=Lab Root CA"
+      openssl x509 -in ca.pem -noout -subject -issuer -dates
+
+  - prompt: >-
+      Create an intermediate CA signed by your root: key int.key, certificate int.pem, subject
+      CN "Lab Intermediate CA", valid 1825 days. It must be allowed to sign other certificates,
+      so put these two lines in a file int.ext and pass it with -extfile:
+      "basicConstraints = critical, CA:TRUE, pathlen:0" and
+      "keyUsage = critical, keyCertSign, cRLSign".
+      Then run: openssl verify -CAfile ca.pem int.pem
+    hint: "Two commands: openssl req -newkey ... -out int.csr (a signing request), then openssl x509 -req -in int.csr -CA ca.pem -CAkey ca.key -CAcreateserial -extfile int.ext -days 1825 -out int.pem"
+    check: |
+      openssl verify -CAfile ca.pem int.pem 2>/dev/null | grep -q 'int.pem: OK' &&
+      openssl x509 -in int.pem -noout -subject | grep -q 'Lab Intermediate CA' &&
+      openssl x509 -in int.pem -noout -issuer | grep -q 'Lab Root CA' &&
+      openssl x509 -in int.pem -noout -ext basicConstraints | grep -q 'CA:TRUE'
+    solution: |
+      printf '%s\n' 'basicConstraints = critical, CA:TRUE, pathlen:0' 'keyUsage = critical, keyCertSign, cRLSign' > int.ext
+      openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -keyout int.key -out int.csr -subj "/CN=Lab Intermediate CA"
+      openssl x509 -req -in int.csr -CA ca.pem -CAkey ca.key -CAcreateserial \
+        -days 1825 -extfile int.ext -out int.pem
+      openssl verify -CAfile ca.pem int.pem
+
+  - prompt: >-
+      Issue the server certificate. Key app.key, certificate app.pem, subject CN app.lab, valid
+      90 days, signed by the INTERMEDIATE (int.pem / int.key), with SAN DNS:app.lab and
+      DNS:www.app.lab (put "subjectAltName = DNS:app.lab, DNS:www.app.lab" in app.ext).
+      Build app-fullchain.pem = app.pem followed by int.pem. Save the inspection
+      "openssl x509 -in app.pem -noout -subject -issuer -dates -ext subjectAltName" to app-info.txt.
+    hint: "Same two commands as the intermediate, but -CA int.pem -CAkey int.key -extfile app.ext. Full chain: cat app.pem int.pem > app-fullchain.pem (leaf first)."
+    check: |
+      openssl verify -CAfile ca.pem -untrusted int.pem app.pem 2>/dev/null | grep -q 'app.pem: OK' &&
+      openssl x509 -in app.pem -noout -issuer | grep -q 'Lab Intermediate CA' &&
+      grep -q 'DNS:app.lab' app-info.txt && grep -q 'notAfter=' app-info.txt &&
+      test "$(grep -c 'BEGIN CERTIFICATE' app-fullchain.pem)" = 2 &&
+      openssl x509 -in app-fullchain.pem -noout -subject | grep -q 'CN *= *app.lab'
+    solution: |
+      echo 'subjectAltName = DNS:app.lab, DNS:www.app.lab' > app.ext
+      openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -keyout app.key -out app.csr -subj "/CN=app.lab"
+      openssl x509 -req -in app.csr -CA int.pem -CAkey int.key -CAcreateserial \
+        -days 90 -extfile app.ext -out app.pem
+      cat app.pem int.pem > app-fullchain.pem
+      openssl x509 -in app.pem -noout -subject -issuer -dates -ext subjectAltName > app-info.txt
+      cat app-info.txt
+
+  - prompt: >-
+      Serve it. Remove /etc/nginx/sites-enabled/default, then create
+      /etc/nginx/conf.d/tls-lab.conf with a server block "listen 8443 ssl; server_name app.lab;"
+      using app-fullchain.pem and app.key, returning a short text with "return 200". Start
+      nginx. Then: curl with --cacert ca.pem and "--resolve app.lab:8443:127.0.0.1" to
+      https://app.lab:8443/ must work. Run the same curl WITHOUT --cacert and save its error
+      (stderr) to no-ca.txt.
+    hint: "ssl_certificate /lab/app-fullchain.pem; ssl_certificate_key /lab/app.key; Start with: nginx -t && nginx. Capture errors with 2> no-ca.txt"
+    check: |
+      ss -ltn | grep -q ':8443 ' &&
+      curl -sf --cacert ca.pem --resolve app.lab:8443:127.0.0.1 https://app.lab:8443/ >/dev/null &&
+      ! curl -sf --resolve app.lab:8443:127.0.0.1 https://app.lab:8443/ >/dev/null 2>&1 &&
+      grep -q 'unable to get local issuer certificate' no-ca.txt
+    solution: |
+      rm -f /etc/nginx/sites-enabled/default
+      cat > /etc/nginx/conf.d/tls-lab.conf <<'EOF'
+      server {
+          listen 8443 ssl;
+          server_name app.lab;
+          ssl_certificate     /lab/app-fullchain.pem;
+          ssl_certificate_key /lab/app.key;
+          default_type text/plain;
+          return 200 "hello from app.lab over TLS\n";
+      }
+      EOF
+      nginx -t && (nginx -s reload 2>/dev/null || nginx)
+      sleep 1
+      curl -sS --cacert ca.pem --resolve app.lab:8443:127.0.0.1 https://app.lab:8443/
+      curl -sS --resolve app.lab:8443:127.0.0.1 https://app.lab:8443/ 2> no-ca.txt || true
+      cat no-ca.txt
+
+  - prompt: >-
+      Hostname mismatch. Ask the same server for a name that is not in the certificate:
+      curl --cacert ca.pem --resolve wrong.lab:8443:127.0.0.1 https://wrong.lab:8443/
+      Save the error to mismatch.txt. (Try https://127.0.0.1:8443/ too and think about why it fails.)
+    hint: "Redirect stderr: 2> mismatch.txt. The trust chain is fine here; only the name is wrong."
+    check: "grep -q 'no alternative certificate subject name matches' mismatch.txt && grep -q 'wrong.lab' mismatch.txt"
+    solution: |
+      curl -sS --cacert ca.pem --resolve wrong.lab:8443:127.0.0.1 https://wrong.lab:8443/ 2> mismatch.txt || true
+      cat mismatch.txt
+
+  - prompt: >-
+      The missing-intermediate bug. Add a second server block on port 8444 (server_name app.lab)
+      that uses app.pem (leaf only, no intermediate) as ssl_certificate. Reload nginx. Save the
+      curl error for https://app.lab:8444/ (with --cacert ca.pem) to leaf-only.txt. Then save
+      "openssl s_client -connect 127.0.0.1:8443 -servername app.lab -CAfile ca.pem -showcerts"
+      output to chain-8443.txt and the same for port 8444 to chain-8444.txt (feed it </dev/null).
+      Compare how many certificates each port sends and the "Verify return code" lines.
+    hint: "grep -c 'BEGIN CERTIFICATE' on each file. 8443 sends 2 certs, 8444 sends 1."
+    check: |
+      grep -q 'unable to get local issuer certificate' leaf-only.txt &&
+      test "$(grep -c 'BEGIN CERTIFICATE' chain-8443.txt)" = 2 &&
+      test "$(grep -c 'BEGIN CERTIFICATE' chain-8444.txt)" = 1 &&
+      grep -q 'Verify return code: 0 (ok)' chain-8443.txt &&
+      grep -q 'Verify return code: 21' chain-8444.txt
+    solution: |
+      cat >> /etc/nginx/conf.d/tls-lab.conf <<'EOF'
+      server {
+          listen 8444 ssl;
+          server_name app.lab;
+          ssl_certificate     /lab/app.pem;
+          ssl_certificate_key /lab/app.key;
+          default_type text/plain;
+          return 200 "hello from the leaf-only server\n";
+      }
+      EOF
+      nginx -t && nginx -s reload
+      sleep 1
+      curl -sS --cacert ca.pem --resolve app.lab:8444:127.0.0.1 https://app.lab:8444/ 2> leaf-only.txt || true
+      openssl s_client -connect 127.0.0.1:8443 -servername app.lab -CAfile ca.pem -showcerts </dev/null > chain-8443.txt 2>&1
+      openssl s_client -connect 127.0.0.1:8444 -servername app.lab -CAfile ca.pem -showcerts </dev/null > chain-8444.txt 2>&1
+      grep -E 'Verify return code' chain-8443.txt chain-8444.txt
+
+  - prompt: >-
+      SNI and an expired certificate on the same port. Issue a certificate for old.lab (key old.key,
+      cert old.pem, SAN DNS:old.lab) signed by the intermediate, but already expired: OpenSSL 3.0
+      accepts "-days -1" in "openssl x509 -req", which puts the end date before the start date
+      (a lab-only shortcut). Build old-fullchain.pem (old.pem + int.pem) and add a server block
+      "listen 8443 ssl; server_name old.lab;" with it. Reload. Save the curl error for
+      https://old.lab:8443/ (with --cacert ca.pem and --resolve) to expired.txt. app.lab on 8443
+      must still work: SNI picks the right certificate on one IP and port.
+    hint: "openssl x509 -in old.pem -noout -dates shows notAfter before notBefore. openssl x509 -checkend 0 exits 1 for an expired cert."
+    check: |
+      grep -q 'certificate has expired' expired.txt &&
+      ! openssl x509 -in old.pem -noout -checkend 0 >/dev/null &&
+      openssl s_client -connect 127.0.0.1:8443 -servername old.lab </dev/null 2>/dev/null | openssl x509 -noout -subject 2>/dev/null | grep -q 'old.lab' &&
+      curl -sf --cacert ca.pem --resolve app.lab:8443:127.0.0.1 https://app.lab:8443/ >/dev/null
+    solution: |
+      echo 'subjectAltName = DNS:old.lab' > old.ext
+      openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -keyout old.key -out old.csr -subj "/CN=old.lab"
+      openssl x509 -req -in old.csr -CA int.pem -CAkey int.key -CAcreateserial \
+        -days -1 -extfile old.ext -out old.pem
+      cat old.pem int.pem > old-fullchain.pem
+      openssl x509 -in old.pem -noout -dates
+      cat >> /etc/nginx/conf.d/tls-lab.conf <<'EOF'
+      server {
+          listen 8443 ssl;
+          server_name old.lab;
+          ssl_certificate     /lab/old-fullchain.pem;
+          ssl_certificate_key /lab/old.key;
+          default_type text/plain;
+          return 200 "hello from old.lab\n";
+      }
+      EOF
+      nginx -t && nginx -s reload
+      sleep 1
+      curl -sS --cacert ca.pem --resolve old.lab:8443:127.0.0.1 https://old.lab:8443/ 2> expired.txt || true
+      cat expired.txt
+
+  - prompt: >-
+      Look at a real chain (needs internet). Run
+      "openssl s_client -connect example.com:443 -servername example.com -showcerts </dev/null"
+      and save all output (stdout and stderr) to example-chain.txt. Find the leaf's subject, the
+      issuer, which TLS version was negotiated, and the Verify return code. Your system trust store
+      supplies the root.
+    hint: "Add > example-chain.txt 2>&1 at the end. Look for lines starting with ' 0 s:' and ' 1 s:'."
+    check: |
+      grep -q 'BEGIN CERTIFICATE' example-chain.txt &&
+      grep -q 'Verify return code: 0 (ok)' example-chain.txt &&
+      grep -Eq 'TLSv1\.[23]' example-chain.txt
+    solution: |
+      openssl s_client -connect example.com:443 -servername example.com -showcerts </dev/null > example-chain.txt 2>&1
+      grep -E '^ *[0-9]+ s:|^ *i:|Verify return code|TLSv1' example-chain.txt
+    internet: true

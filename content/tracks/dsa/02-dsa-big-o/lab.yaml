@@ -1,0 +1,70 @@
+id: dsa-big-o-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Make it fast
+steps:
+  - prompt: "Step 1: implement countPairsSlow with two nested loops (j starts at i + 1). Say its complexity out loud: O(n^2)."
+    hint: "Temporarily print countPairsSlow(a, k) in main to run the tests with it."
+  - prompt: "Step 2: implement countPairsFast in O(n) average using an unordered_map that counts the values seen so far."
+    hint: "For each x: add seen[k - x] to the answer (if present), then do seen[x]++. Checking before inserting is what keeps i < j."
+  - prompt: "Compare: with n = 10^5, how many steps does each version take? Which one fits in one second?"
+    hint: "n^2 / 2 is 5 * 10^9 (too slow). n is 10^5 (fast)."
+io: |
+  Input: first line "n k" (k can be negative or larger than the int range), then n integers on one line.
+  Output: one line with the number of pairs (i, j), i < j, such that a[i] + a[j] == k.
+tests:
+  - name: sample
+    input: |
+      5 6
+      1 5 7 -1 5
+    expected: |
+      3
+  - name: all duplicates
+    input: |
+      4 4
+      2 2 2 2
+    expected: |
+      6
+  - name: negatives and zeros
+    input: |
+      6 0
+      -3 3 -3 3 0 0
+    expected: |
+      5
+  - name: n = 1
+    input: |
+      1 10
+      5
+    expected: |
+      0
+  - name: n = 0
+    input: |
+      0 5
+    expected: |
+      0
+  - name: no pair
+    input: |
+      4 100
+      1 2 3 4
+    expected: |
+      0
+  - name: forty equal values
+    input: |
+      40 14
+      7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7
+    expected: |
+      780
+  - name: sums beyond int range
+    input: |
+      3 3000000000
+      1500000000 1500000000 1500000000
+    expected: |
+      3
+  - name: mixed pairs
+    input: |
+      6 10
+      5 5 5 3 7 10
+    expected: |
+      4

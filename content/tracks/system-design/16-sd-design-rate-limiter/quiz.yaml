@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "Two gateways both run GET rl:anu:1900 (value 2), both see 2 < 3, and both run SET rl:anu:1900 3. What happened?"
+    options:
+      - "Nothing wrong: the limit of 3 was respected"
+      - "Redis rejected the second SET"
+      - "The second request was rejected with 429"
+      - "Both requests were allowed but the counter only moved by one: a lost update lets more than the limit through"
+    answer: 3
+    explain: "Read-then-write is not atomic. Both gateways decided on the same old value, so 2 requests passed and the counter went from 2 to 3. Use INCR or a Lua script."
+  - type: mcq
+    q: "Why is INCR safe when 40 gateways call it at the same moment?"
+    options:
+      - "Redis executes commands one at a time, so INCR reads and writes the value with no other command in between"
+      - "INCR takes a lock on the whole database for 1 ms"
+      - "The gateways take turns using a token"
+      - "It is not safe; you need a SQL database"
+    answer: 0
+    explain: "Each Redis command is atomic because the main thread runs commands one after another. A Lua script is atomic in the same way, which is why token buckets are written as scripts."
+  - type: mcq
+    q: "A gateway runs INCR rl:anu (one key per user, no window in the name) and crashes before running EXPIRE. What is the effect?"
+    options:
+      - "Redis sets a default 60 s expiry"
+      - "The next INCR resets the counter to 1"
+      - "The key never expires, the count only grows, and Anu stays blocked after reaching the limit"
+      - "Nothing, Redis deletes keys of crashed clients"
+    answer: 2
+    explain: "Redis keys have no expiry unless you set one. Send INCR and EXPIRE together (pipeline with MULTI/EXEC, EXPIRE ... NX, or a Lua script)."
+  - type: mcq
+    q: "Redis is unreachable. Which policy fits POST /auth/otp/send, where every request sends a paid SMS?"
+    options:
+      - "Fail-open: allow every request"
+      - "Fail-closed: reject the requests until the limiter works again"
+      - "Retry the Redis call until it answers, however long that takes"
+      - "Turn the limiter off permanently"
+    answer: 1
+    explain: "An unguarded OTP route lets attackers send thousands of paid SMS. Browsing routes can fail open; money and abuse routes fail closed."
+  - type: short
+    q: "Peak 60,000 requests per second, 2 Redis commands per request, at most 50,000 commands per second per shard. How many shards? (Round up to a whole number.)"
+    answer: "3"
+    explain: "60,000 x 2 = 120,000 commands/s. 120,000 / 50,000 = 2.4, rounded up to 3 shards."
+  - type: short
+    q: "40 gateways each keep a local count for one hot key and sync it to Redis every 100 ms. How many Redis writes per second does that key cause? (Whole number.)"
+    answer: "400"
+    explain: "Each gateway syncs 10 times a second: 40 x 10 = 400 writes/s, instead of one per request (20,000/s for a key with 20,000 requests/s). The price is a small overshoot because each gateway's view can be 100 ms old."
+  - type: mcq
+    q: "40 gateways each keep a purely local counter with the full limit of 100 per minute. What is the most one API key can get per minute?"
+    options:
+      - "100"
+      - "2.5"
+      - "140"
+      - "4,000"
+    answer: 3
+    explain: "Round-robin load balancing spreads the key over all 40 servers, each allowing 100: 40 x 100 = 4,000. That is why the count must be shared."
+  - type: order
+    q: "Put the gateway's handling of one request in order (fixed window in Redis)."
+    options:
+      - "Match the request to a rule (route, key type, limit)"
+      - "Build the key, e.g. rl:{anu}:1900"
+      - "Send INCR and EXPIRE NX in one pipeline, with a 5 ms timeout"
+      - "Compare the returned count with the limit"
+      - "Forward the request, or answer 429 with Retry-After"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Rule first, then the key, then one atomic round trip to Redis, then the decision and the response headers."

@@ -1,0 +1,30 @@
+direction: right
+
+before: "shop:1.0 (before)" {
+  style.fill: "#ffe3e3"
+  a: "FROM golang:1.23-alpine\nCOPY . .  (42 MB testdata)\ngo build (85 MB layer)"
+  b: "ENV PORT=8081, publish 8080\nprobe /healthz"
+  c: "no USER -> uid 0"
+  d: "CMD ./start.sh (shell form)\nPID 1 = sh, app = child"
+}
+
+after: "shop:2.0 (after)" {
+  style.fill: "#d8f3dc"
+  build: "stage build: golang:1.23-alpine\nCGO_ENABLED=0 go build" {style.fill: "#e7f5ff"}
+  run: "stage runtime: alpine:3.20\nCOPY --from=build /out/shop"
+  e: "PORT=8080, probe /health -> healthy"
+  f: "USER 10001"
+  g: "CMD [\"shop\"]  PID 1 = app"
+  build -> run: "only the binary"
+}
+
+before.a -> after.build: "multi-stage + .dockerignore\n519 MB -> 19.4 MB"
+before.b -> after.e: "reachable + healthy"
+before.c -> after.f: "non-root"
+before.d -> after.g: "docker stop 10.2 s -> 0.18 s"
+
+rounds: "interview round shapes" {
+  q: "1. concept questions (no AI)\nshort answer + one example" {shape: page}
+  r: "2. review (AI pair)\nproblems first, fix, how to verify" {shape: page}
+  h: "3. hands-on, timed\nevidence -> plan -> one change -> verify" {shape: page}
+}

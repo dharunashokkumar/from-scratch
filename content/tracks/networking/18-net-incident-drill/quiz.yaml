@@ -1,0 +1,69 @@
+questions:
+  - type: mcq
+    q: "Checkout errors jumped from 0.1% to 30% five minutes after a deploy. You are on call. What do you do first after confirming the alert is real?"
+    options:
+      - "Read the new code line by line to find the bug"
+      - "Scope the impact and roll back the deploy, then investigate"
+      - "Restart every server in the cluster"
+      - "Wait 30 minutes to see if it recovers"
+    answer: 1
+    explain: "Mitigate first: a recent change is the prime suspect and a rollback restores service fastest. Root cause can be found afterwards with the evidence kept. Restarting everything destroys evidence and may not help."
+  - type: mcq
+    q: "From a client, `curl -v http://api.example.com:8080/` prints 'Trying 10.0.0.5:8080...' and then 'Connection timed out'. `ping 10.0.0.5` works. Which layer do you check next?"
+    options:
+      - "DNS, because the name is wrong"
+      - "The port: something drops TCP 8080 (firewall, security group); check with tcpdump on the server and the firewall counters"
+      - "The app logs, because the app crashed"
+      - "The TLS certificate"
+    answer: 1
+    explain: "The name resolved and the host answers ping, so the path is fine. A timeout on the TCP port means packets are dropped. If the app had crashed or was not listening, the host would answer with a reset: an instant 'Connection refused'."
+  - type: mcq
+    q: "On the server, `ss -ltn` shows `LISTEN 0 511 127.0.0.1:8080 0.0.0.0:*`. `curl localhost:8080` on the server works; clients get 'Connection refused'. What is wrong?"
+    options:
+      - "The firewall drops port 8080"
+      - "The app listens only on loopback, so connections to the server's real IP find no listener"
+      - "DNS points to the wrong server"
+      - "The client's default route is missing"
+    answer: 1
+    explain: "A socket bound to 127.0.0.1 only accepts connections addressed to 127.0.0.1. Fix the bind address (0.0.0.0 or the service IP). A firewall drop would give a timeout, not a refusal."
+  - type: mcq
+    q: "A client cannot reach anything off its subnet. `ip route` shows `default via 192.168.1.254 dev eth0` and `ip neigh` shows `192.168.1.254 dev eth0 INCOMPLETE`. What does that mean?"
+    options:
+      - "The DNS server is down"
+      - "The default gateway address does not answer ARP: it is wrong or that router is down"
+      - "The client's IP address is duplicated"
+      - "The firewall on the server drops ICMP"
+    answer: 1
+    explain: "INCOMPLETE means ARP requests for the next hop got no reply, so no frame can be sent to it. Check the real gateway address (often .1 here) and fix the route."
+  - type: mcq
+    q: "`dig api.lab` returns 10.0.0.5 but `getent hosts api.lab` returns 10.0.0.50, and the app connects to 10.0.0.50. Most likely cause?"
+    options:
+      - "The DNS server is caching an old answer"
+      - "A stale entry in /etc/hosts, which the system resolver reads before DNS"
+      - "IPv6 is preferred"
+      - "dig is broken"
+    answer: 1
+    explain: "dig asks DNS directly. getent (and curl, and most apps) use the system resolver path in /etc/nsswitch.conf, where files (/etc/hosts) usually comes before dns."
+  - type: short
+    q: "In a postmortem, which section lists the concrete, owned and dated follow-up work (for example a new synthetic check)?"
+    answer: "Action items"
+    accept: ["action item", "actions", "follow-ups"]
+    explain: "Action items turn the lessons into changes. Timeline, impact and root cause explain what happened; action items prevent it from happening again."
+  - type: mcq
+    q: "Small API responses work, but large downloads and some HTTPS handshakes hang forever. `ping -M do -s 1472` to the server fails while `-s 1400` works. What is the likely cause?"
+    options:
+      - "An expired certificate"
+      - "A path MTU problem: a link with a smaller MTU, and the ICMP 'fragmentation needed' messages are being filtered"
+      - "DNS TTL too low"
+      - "The server is out of disk space"
+    answer: 1
+    explain: "Large packets with Don't Fragment set cannot pass and the sender never learns to shrink them because the ICMP feedback is blocked: an MTU black hole. Allow the ICMP or clamp TCP MSS."
+  - type: mcq
+    q: "On a laptop, `ping 10.0.0.5` prints `From 192.168.1.20 icmp_seq=1 Destination Host Unreachable`. `ip route` shows `default via 192.168.1.254 dev eth0` and `ip neigh` shows `192.168.1.254 dev eth0 INCOMPLETE`. What is wrong?"
+    options:
+      - "The server 10.0.0.5 is down"
+      - "The default gateway 192.168.1.254 never answers ARP, so the laptop cannot hand the packet to a next hop: the gateway is wrong or dead"
+      - "A firewall on 10.0.0.5 drops ICMP"
+      - "DNS returns the wrong IP for the server"
+    answer: 1
+    explain: "The error comes from the laptop's own address, and the ARP entry for the gateway is INCOMPLETE: the packet never left the LAN. A down server or a firewall on it would give a silent timeout, not an error from your own IP. DNS is not involved because ping was given an IP."

@@ -1,0 +1,29 @@
+direction: right
+
+outer: "outer query\nSELECT name FROM products\nWHERE price > ( ... )" {shape: rectangle}
+scalar: "scalar subquery\n(SELECT AVG(price) FROM products)\n-> one value: 153" {style.fill: "#d8f3dc"}
+scalar -> outer: "plugs in 153"
+
+kinds: "What a subquery can hand back" {
+  grid-columns: 2
+  k_list: "IN (SELECT ...)\na list: (1, 2)" {style.fill: "#fff3bf"}
+  k_exists: "EXISTS (SELECT 1 ...)\nyes / no, stops at first match" {style.fill: "#e7f5ff"}
+  k_notin: "NOT IN list with a NULL\n-> never true -> 0 rows" {style.fill: "#ffe3e3"}
+  k_corr: "correlated\n... WHERE o.customer_id = c.id\nruns once per outer row" {style.fill: "#f1f3f5"}
+}
+
+org: "WITH RECURSIVE chain" {
+  direction: down
+  r0: "anchor: Lakshmi (depth 0)"
+  r1: "round 1: Arjun, Divya (1)"
+  r2: "round 2: Karthik, Sneha (2)"
+  r3: "round 3: Vijay (3)"
+  r4: "round 4: nobody -> stop"
+  r0 -> r1 -> r2 -> r3 -> r4
+}
+
+cte: "WITH spend AS (...),\navg_spend AS (...)\nSELECT ... FROM spend ..." {shape: page}
+
+outer -> kinds: "other shapes"
+kinds -> org: "a CTE that calls itself"
+cte -> org: "named steps"

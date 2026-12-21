@@ -1,0 +1,59 @@
+id: dbms-what-is-database-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE welcome (line int PRIMARY KEY, message text NOT NULL);
+  INSERT INTO welcome VALUES
+    (1, 'You are inside database lab, schema public.'),
+    (2, 'Type \dt to list tables, \d welcome to describe this one, \q to quit.');
+  SQL
+steps:
+  - prompt: >-
+      Type psql to open the lab database. Run \l to list the databases on this
+      server, then create a new, empty database named school with
+      CREATE DATABASE school; and run \l again to see it. (Stay connected to
+      lab for the rest of the lab: every later step uses database lab.)
+    hint: "CREATE DATABASE school; ends with a semicolon. If you already ran \\c school, go back with \\c lab."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_database WHERE datname = 'school'")" = "1"
+  - prompt: >-
+      In database lab, create your first table named students with four
+      columns in this order: id (int, the primary key), name (text, NOT NULL),
+      city (text, may be empty) and marks (int, may be empty). Check it with
+      \dt and \d students.
+    hint: "CREATE TABLE students (id int PRIMARY KEY, name text NOT NULL, city text, marks int);"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(column_name||':'||data_type||':'||is_nullable, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'students'")" = "id:integer:NO,name:text:NO,city:text:YES,marks:integer:YES" &&
+      test "$(psql -tAXc "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid WHERE t.relname = 'students' AND c.contype = 'p'")" = "PRIMARY KEY (id)"
+  - prompt: >-
+      Add these five students to students (id, name, city, marks):
+      1 Ravi Chennai 85, 2 Anu Madurai 92, 3 Kumar Chennai 78,
+      4 Priya Coimbatore 88, 5 Meena Madurai 67. Then run SELECT * FROM students;
+      to see them. Bonus: try to insert id 2 a second time and read the error.
+    hint: "One INSERT INTO students VALUES (1,'Ravi','Chennai',85), (2,'Anu','Madurai',92), ... ; text in single quotes, numbers without quotes."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id||':'||name||':'||coalesce(city,'-')||':'||coalesce(marks::text,'-'), ',' ORDER BY id) FROM students")" = "1:Ravi:Chennai:85,2:Anu:Madurai:92,3:Kumar:Chennai:78,4:Priya:Coimbatore:88,5:Meena:Madurai:67"
+  - prompt: >-
+      Write your first query: the name and marks of every student who scored
+      85 or more. Columns: name, marks. Save it as a view so the checker can
+      read it: CREATE OR REPLACE VIEW q_toppers AS SELECT ... ;
+      Then run SELECT * FROM q_toppers; to see your answer.
+    hint: "SELECT name, marks FROM students WHERE marks >= 85. Note >= (85 itself counts), not >."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||marks, ',' ORDER BY name) FROM q_toppers")" = "Anu:92,Priya:88,Ravi:85"
+  - prompt: >-
+      The Madurai branch wants its list: name and marks of every student whose
+      city is Madurai. Columns: name, marks. Save it as view q_madurai.
+    hint: "WHERE city = 'Madurai' with single quotes and a capital M: text comparison is case sensitive."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||marks, ',' ORDER BY name) FROM q_madurai")" = "Anu:92,Meena:67"
+  - prompt: >-
+      Read the output of \d students carefully and record three facts in a
+      new table. Create table answers (question text PRIMARY KEY, answer text NOT NULL)
+      and insert three rows: ('pk_index', the name of the index that \d lists
+      under Indexes), ('marks_type', the type \d prints for column marks), and
+      ('schema', the schema name in the title line Table "....students").
+    hint: "\\d students prints Indexes: \"students_pkey\" PRIMARY KEY ... and shows int as its full name. The title is Table \"public.students\"."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(question||':'||answer, ',' ORDER BY question) FROM answers")" = "marks_type:integer,pk_index:students_pkey,schema:public"

@@ -1,0 +1,65 @@
+questions:
+  - type: order
+    q: "Put the phases of a 45-minute design round in order."
+    options:
+      - "Requirements and scope (functional, non-functional, out of scope)"
+      - "Estimates (writes/s, bytes/s, storage, connections)"
+      - "API and data model"
+      - "High-level design with a number on each arrow"
+      - "Deep dive on the hardest part"
+      - "Failures, trade-offs and a 60-second summary"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "Ask and agree on scope first, then numbers, because the numbers decide the boxes. Draw, go deep where it is hard, then show what breaks and what each choice costs."
+  - type: short
+    q: "100,000 riders each send GPS every 5 seconds. How many location writes per second? Write the whole number with no commas."
+    answer: "20000"
+    explain: "100,000 / 5 = 20,000 writes per second."
+  - type: short
+    q: "20,000 points per second, 100 bytes each. What is the ingest rate in megabits per second? (1 byte = 8 bits, 1 Mb = 1,000,000 bits; whole number)"
+    answer: "16"
+    explain: "20,000 x 100 B = 2,000,000 B/s; x 8 = 16,000,000 bits/s = 16 Mbps. Small. The count of writes is the hard part, not the bandwidth."
+  - type: mcq
+    q: "Kumar says: \"Design live order tracking for TiffinBox.\" What should the candidate do in the first minute?"
+    options:
+      - "Ask who watches, how often GPS is sent, how many riders at peak, how fresh the dot must be, and how long history is kept"
+      - "Draw an API gateway, Kafka and Kubernetes, then explain them"
+      - "Say WebSocket is the best choice for real-time apps"
+      - "Stay quiet and think through the whole design before speaking"
+    answer: 0
+    explain: "The first 5 minutes are questions and a written scope. Boxes before numbers is the most common no-hire pattern; silence costs communication points."
+  - type: mcq
+    q: "Mid-round, Kumar says: \"The Redis primary holding the latest locations just died.\" Which answer scores highest on reliability?"
+    options:
+      - "First I would read the Redis logs to find the root cause"
+      - "We would add more redundancy"
+      - "Restart Redis and load every location from Postgres"
+      - "Fail over to the replica first; riders resend every 5 s so the data refills by itself; meanwhile the app shows 'last seen 20 s ago'; then find out why it died"
+    answer: 3
+    explain: "Mitigate first, say what the user sees, then investigate. Noticing that the data is regenerated every 5 s is the kind of detail that makes it a 4."
+  - type: mcq
+    q: "Why does the latest-location key (loc:{rider_id}) get a TTL of about 30 seconds?"
+    options:
+      - "To save memory: 100,000 keys would not fit in Redis"
+      - "Redis needs a TTL on every key to work"
+      - "After 6 missed updates the rider is offline; the key disappears and the map shows 'last seen' instead of a dot pretending to be live"
+      - "To make writes faster"
+    answer: 2
+    explain: "100,000 keys of about 150 bytes is only about 15 MB, so memory is not the reason. Without a TTL, a rider whose phone died stays on the map as live forever."
+  - type: mcq
+    q: "In an AI-pair round, what is the candidate mainly graded on?"
+    options:
+      - "How fast the AI produces a full answer"
+      - "Validating the AI's output: finding what is wrong, fixing it, and saying how the fix would be verified"
+      - "Never using the AI at all"
+      - "Writing the longest prompt"
+    answer: 1
+    explain: "Companies that allow AI (Meta's AI-enabled round, Canva, Google's pilot) grade breaking down the problem and validating and fixing the AI's output. Heavy reliance without understanding counted against candidates."
+  - type: mcq
+    q: "A candidate says: \"I'll use Kafka, microservices and Kubernetes because they scale.\" On the trade-offs dimension, this is closest to which score?"
+    options:
+      - "1: options named with no cost and no reason tied to the numbers"
+      - "3: real choices with what you gain and what you pay"
+      - "4: says when the choice would flip"
+      - "2: two options compared but no pick"
+    answer: 0
+    explain: "Buzzwords without a cost are a 1. A 3 names what each choice gains and costs; a 4 also says at what scale the choice would change."

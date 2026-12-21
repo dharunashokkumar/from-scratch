@@ -1,0 +1,60 @@
+direction: down
+title: "BST: left < node < right. Searching for 60 touches only 3 nodes." {shape: text; near: top-center}
+
+root: "root = 0x2000" {shape: text}
+
+n50: "node @0x2000" {
+  grid-columns: 3
+  style.fill: "#fff3e0"
+  v: "val 50"
+  l: "left 0x2020"
+  r: "right 0x2040"
+}
+n30: "node @0x2020" {
+  grid-columns: 3
+  v: "val 30"
+  l: "left 0x2060"
+  r: "right 0x2080"
+}
+n70: "node @0x2040" {
+  grid-columns: 3
+  style.fill: "#fff3e0"
+  v: "val 70"
+  l: "left 0x20a0"
+  r: "right 0x20c0"
+}
+n20: "node @0x2060" {
+  grid-columns: 3
+  v: "val 20"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+n40: "node @0x2080" {
+  grid-columns: 3
+  v: "val 40"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+n60: "node @0x20a0  (found)" {
+  grid-columns: 3
+  style.fill: "#e8ffe8"
+  v: "val 60"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+n80: "node @0x20c0" {
+  grid-columns: 3
+  v: "val 80"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+
+root -> n50
+n50.l -> n30: left
+n50.r -> n70: "right (60 > 50, go right)" {style.stroke-width: 3}
+n30.l -> n20: left
+n30.r -> n40: right
+n70.l -> n60: "left (60 < 70, go left)" {style.stroke-width: 3}
+n70.r -> n80: right
+
+notes: "Orange = nodes compared on the way. Green = found.\nInorder walk: 20 30 40 50 60 70 80 (sorted).\nmin = keep going left (20). max = keep going right (80)." {shape: text}

@@ -1,0 +1,30 @@
+direction: right
+title: "Banker's example: Total A=10 B=5 C=7, Available (3,3,2), lowest-index safety scan" {shape: text; near: top-center}
+
+state: "State at the start" {
+  t: {
+    shape: sql_table
+    "P0": "Alloc 0 1 0 | Max 7 5 3 | Need 7 4 3"
+    "P1": "Alloc 2 0 0 | Max 3 2 2 | Need 1 2 2"
+    "P2": "Alloc 3 0 2 | Max 9 0 2 | Need 6 0 0"
+    "P3": "Alloc 2 1 1 | Max 2 2 2 | Need 0 1 1"
+    "P4": "Alloc 0 0 2 | Max 4 3 3 | Need 4 3 1"
+  }
+}
+
+w0: "Work\n(3,3,2)" {shape: circle}
+w1: "Work\n(5,3,2)" {shape: circle}
+w2: "Work\n(7,4,3)" {shape: circle}
+w3: "Work\n(7,5,3)" {shape: circle}
+w4: "Work\n(10,5,5)" {shape: circle}
+w5: "Work\n(10,5,7)\n= Total" {shape: circle; style.fill: "#e8ffe8"}
+
+state -> w0: "Available"
+w0 -> w1: "P1 runs\nneed 1 2 2 fits\n+ alloc 2 0 0"
+w1 -> w2: "P3 runs\nneed 0 1 1 fits\n+ alloc 2 1 1"
+w2 -> w3: "P0 runs\nneed 7 4 3 fits\n+ alloc 0 1 0"
+w3 -> w4: "P2 runs\nneed 6 0 0 fits\n+ alloc 3 0 2"
+w4 -> w5: "P4 runs\nneed 4 3 1 fits\n+ alloc 0 0 2"
+
+seq: "SAFE: <P1, P3, P0, P2, P4>\n(Galvin's book shows <P1, P3, P4, P2, P0>: also valid)" {shape: text}
+w5 -> seq {style.opacity: 0}

@@ -1,0 +1,19 @@
+direction: down
+
+good: "cmd > all.txt 2>&1" {
+  direction: right
+  a1: "1. fd1 -> all.txt"
+  a2: "2. fd2 = copy of fd1\n-> all.txt"
+  r1: "both in the file" {style.fill: "#d8f3dc"}
+  a1 -> a2 -> r1
+}
+
+bad: "cmd 2>&1 > all.txt" {
+  direction: right
+  b1: "1. fd2 = copy of fd1\n-> screen"
+  b2: "2. fd1 -> all.txt"
+  r2: "errors still on screen,\nonly stdout in file" {style.fill: "#ffe3e3"}
+  b1 -> b2 -> r2
+}
+
+good -> bad: "same parts, other order" {style.stroke-dash: 3}

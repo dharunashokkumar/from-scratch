@@ -1,0 +1,26 @@
+direction: right
+title: "Who runs next: schedulers, ready queue and dispatcher" {shape: text; near: top-center}
+
+new: "New process\n(P1 arrives at t=0)" {shape: oval}
+lts: "Long-term scheduler\nadmit into memory?\n(batch systems)" {style.fill: "#f0f0f0"}
+rq: "Ready queue\nP2 | P3 | P4" {shape: queue; style.fill: "#e8f4ff"}
+sts: "Short-term scheduler\nrule: FCFS / SJF / SRTF /\nPriority / RR q=2" {style.fill: "#fff6e0"}
+disp: "Dispatcher\ncontext switch, user mode,\njump to saved PC" {style.fill: "#fff6e0"}
+cpu: "CPU\nrunning: P1" {shape: rectangle; style.fill: "#e8ffe8"}
+done: "Terminated\n(CT recorded)" {shape: oval}
+io: "Waiting queue\n(disk, network, keyboard)" {shape: queue; style.fill: "#f8e8ff"}
+mts: "Medium-term scheduler\nswap out to disk / swap in" {style.fill: "#f0f0f0"}
+disk: "Swap area on disk" {shape: cylinder}
+
+new -> lts: "job arrives"
+lts -> rq: "admitted"
+rq -> sts: "who is next?"
+sts -> disp: "chosen: P2"
+disp -> cpu: "load registers"
+cpu -> done: "burst finished"
+cpu -> rq: "preempted\n(timer or better arrival)" {style.stroke: "#c0392b"}
+cpu -> io: "asks for I/O"
+io -> rq: "I/O done"
+rq -> mts: "too many in memory" {style.stroke-dash: 3}
+mts -> disk: "swap out" {style.stroke-dash: 3}
+disk -> rq: "swap in later" {style.stroke-dash: 3}

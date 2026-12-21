@@ -1,0 +1,5 @@
+id: linux
+title: Linux from zero
+summary: Files, permissions, processes and the shell, from nothing.
+order: [linux-files, linux-permissions]
+prerequisites: []

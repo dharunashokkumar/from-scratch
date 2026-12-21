@@ -1,0 +1,43 @@
+direction: down
+
+root: "/" {shape: circle; style.fill: "#d8f3dc"; style.font-size: 28}
+
+etc: "/etc\nconfig" {style.fill: "#fff3bf"}
+var: "/var\nchanging data"
+home: "/home\nusers"
+rootdir: "/root\nroot's home"
+usr: "/usr\nprograms"
+tmp: "/tmp\nscratch"
+proc: "/proc\nlive kernel info" {style.fill: "#e7f5ff"}
+dev: "/dev\ndevices" {style.fill: "#e7f5ff"}
+
+root -> etc
+root -> var
+root -> home
+root -> rootdir
+root -> usr
+root -> tmp
+root -> proc
+root -> dev
+
+ssh: "ssh/sshd_config"
+etc -> ssh
+log: "log/"
+var -> log
+syslog: "syslog" {style.fill: "#ffe3e3"}
+nginx: "nginx/"
+log -> syslog
+log -> nginx
+alice: "alice/"
+home -> alice
+bashrc: ".bashrc\n(hidden)" {style.stroke-dash: 3}
+alice -> bashrc
+bin: "bin/ls"
+usr -> bin
+
+paths: Two ways to name syslog {
+  shape: page
+  abs: "absolute: /var/log/syslog\n(starts at /, works anywhere)"
+  rel: "relative from /var/log/nginx:\n../syslog\n(.. = one level up)"
+}
+syslog -> paths: "" {style.stroke-dash: 3}

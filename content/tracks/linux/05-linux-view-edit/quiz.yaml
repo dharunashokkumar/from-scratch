@@ -1,0 +1,67 @@
+questions:
+- type: mcq
+  q: A service just crashed. Which command shows the newest 50 lines of its log?
+  options:
+  - tail -n 50 app.log
+  - head -n 50 app.log
+  - cat -n 50 app.log
+  - wc -l app.log
+  answer: 0
+  explain: 'Logs grow at the end, so the newest lines are the last ones: tail.'
+- type: short
+  q: Which command shows new lines of /var/log/app.log as they are written, until you press Ctrl-C?
+  answer: tail -f /var/log/app.log
+  explain: -f (follow) keeps the file open and prints new lines as they arrive. tail -F also survives
+    log rotation.
+- type: mcq
+  q: 'diff a.conf b.conf prints:  3c3  < workers=4  > workers=8 . What does it mean?'
+  options:
+  - Line 3 is workers=8 in a.conf and workers=4 in b.conf
+  - Both files have both lines
+  - The files are identical
+  - Line 3 is workers=4 in a.conf and workers=8 in b.conf
+  answer: 3
+  explain: < lines come from the first file, > lines from the second. 3c3 means line 3 was changed.
+- type: mcq
+  q: You are in vim, typed some text, and want to save and quit. What do you press?
+  options:
+  - Ctrl-X
+  - :wq then Enter
+  - Esc, then :wq, then Enter
+  - q
+  answer: 2
+  explain: 'Esc leaves Insert mode, : opens the command line, wq writes and quits. Ctrl-X is nano''s exit.'
+- type: mcq
+  q: What does wc -l < app.log print, compared with wc -l app.log?
+  options:
+  - The same thing
+  - Only the number, without the file name
+  - The number of words
+  - An error
+  answer: 1
+  explain: With <, wc reads standard input and does not know a file name, so it prints just the count.
+    Handy in scripts.
+- type: mcq
+  q: A file is named backup.txt but cat shows garbage. What is the quickest way to learn what it really
+    is?
+  options:
+  - file backup.txt
+  - less backup.txt
+  - wc -c backup.txt
+  - head backup.txt
+  answer: 0
+  explain: file reads the first bytes (the 'magic number') and ignores the name, e.g. 'gzip compressed
+    data'.
+- type: order
+  q: Put a safe manual config change in order.
+  options:
+  - Edit the value with nano or vim
+  - cp app.conf app.conf.bak
+  - diff app.conf.bak app.conf to confirm only the intended line changed
+  - Reload or restart the service and watch its log with tail -f
+  answer:
+  - 1
+  - 0
+  - 2
+  - 3
+  explain: Back up, edit, prove the change with diff, then apply it and watch for errors.

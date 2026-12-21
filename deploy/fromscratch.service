@@ -1,0 +1,57 @@
+# /etc/systemd/system/fromscratch.service
+# Install: see deploy/README.md (binaries in /usr/local/bin, data in
+# /opt/fromscratch, config in /etc/fromscratch/env).
+[Unit]
+Description=from-scratch learning platform server
+Documentation=https://github.com/dharunashokkumar/from-scratch
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=fromscratch
+Group=fromscratch
+EnvironmentFile=/etc/fromscratch/env
+WorkingDirectory=/opt/fromscratch
+ExecStartPre=/usr/local/bin/fromscratch-server migrate
+ExecStart=/usr/local/bin/fromscratch-server serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+# Hardening: the server only needs to read content/ui, reach Postgres and
+# listen on an unprivileged port.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+ReadOnlyPaths=/opt/fromscratch
+# The server writes nothing to disk in v0; give it a private state dir for
+# future caches (rendered SVGs).
+StateDirectory=fromscratch
+ReadWritePaths=/var/lib/fromscratch
+
+[Install]
+WantedBy=multi-user.target

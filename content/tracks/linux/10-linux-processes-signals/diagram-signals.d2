@@ -1,0 +1,20 @@
+direction: right
+
+stuck: "Process must stop" {shape: oval}
+term: "kill PID\nSIGTERM (15)\n\"please exit\"" {style.fill: "#d8f3dc"}
+q: "Exited after\na few seconds?" {shape: diamond}
+done: "Clean exit:\nfiles flushed,\nconnections closed" {style.fill: "#d8f3dc"}
+kill9: "kill -9 PID\nSIGKILL (9)\nkernel removes it" {style.fill: "#ffe3e3"}
+loss: "No cleanup:\nlost buffers, stale\nlock / PID files" {style.fill: "#ffe3e3"}
+
+stuck -> term -> q
+q -> done: yes
+q -> kill9: "no (ignored\nor hung)"
+kill9 -> loss
+
+other: "Other signals" {
+  grid-columns: 1
+  int: "SIGINT (2) = Ctrl+C"
+  hup: "SIGHUP (1) = terminal closed;\nmany daemons: reload config"
+  stop: "SIGSTOP (19) / SIGCONT (18) = pause / resume"
+}

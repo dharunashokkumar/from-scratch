@@ -1,0 +1,102 @@
+id: os-file-systems-lab
+kind: terminal
+env: docker:ubuntu-24.04-systemd
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps psmisc e2fsprogs lsof >/dev/null
+  # A small 32 MB disk image with an ext4 file system that has only 128 inodes.
+  truncate -s 32M /srv/data.img
+  mkfs.ext4 -q -F -N 128 -L data /srv/data.img
+  mkdir -p /mnt/data
+  mount -o loop /srv/data.img /mnt/data
+  mkdir -p /mnt/data/reports /mnt/data/cache/sessions
+  for i in 1 2 3; do echo "report $i" > /mnt/data/reports/r$i.txt; done
+  # app-writer keeps a 12 MB log file open. Then someone deletes the file by mistake.
+  cp /usr/bin/sleep /usr/local/bin/app-writer
+  setsid nohup bash -c 'exec 3>/mnt/data/app.log; head -c 12M /dev/zero >&3; exec /usr/local/bin/app-writer infinity' >/dev/null 2>&1 </dev/null &
+  sleep 2
+  rm /mnt/data/app.log
+  # A buggy cache creates one tiny empty file per user session until the inodes run out.
+  i=0; while touch /mnt/data/cache/sessions/sess-$i 2>/dev/null; do i=$((i+1)); done
+  # Checker support (not part of the exercise): the final --check runs after every step, when
+  # the disk is no longer full and app-writer is stopped. Save the starting facts for it.
+  mkdir -p /var/lib/lab-check
+  df --output=ipcent /mnt/data | tail -1 | tr -d ' %' > /var/lib/lab-check/ipcent-full
+  pgrep -x app-writer > /var/lib/lab-check/holder.pid
+steps:
+  - prompt: "A small disk is mounted at /mnt/data. Try to save a report: run  echo hi > /mnt/data/report.txt  and read the error. Then compare  df -h /mnt/data  (bytes) with  df -i /mnt/data  (inodes). Write the IUse% value that df -i shows (for example 100%) into /lab/iuse.txt."
+    hint: "df -h counts bytes (blocks); df -i counts inodes, the small records that every file needs. A file system is full when EITHER runs out. Look at the IUse% column of df -i /mnt/data."
+    check: |
+      # IUse% when the disk was full (saved by setup; the disk is no longer full after step 3)
+      want=$(cat /var/lib/lab-check/ipcent-full)
+      test "$want" -ge 90 && test "$(tr -d ' %\n' < /lab/iuse.txt)" = "$want"
+    solution: |
+      echo hi > /mnt/data/report.txt || true
+      df -h /mnt/data
+      df -i /mnt/data
+      df --output=ipcent /mnt/data | tail -1 | tr -d ' ' > /lab/iuse.txt
+  - prompt: "Something created a huge number of files. Find the directory that holds most of them (count inodes per directory, not bytes) and write its full path, for example /mnt/data/xyz, into /lab/culprit.txt."
+    hint: "du --inodes -x /mnt/data | sort -n | tail -3 counts inodes per directory (biggest last). Or: find /mnt/data -xdev -type f | cut -d/ -f1-5 | sort | uniq -c"
+    check: |
+      test "$(tr -d ' \n' < /lab/culprit.txt | sed 's#/*$##')" = /mnt/data/cache/sessions
+    solution: |
+      du --inodes -x /mnt/data | sort -n | tail -3
+      echo /mnt/data/cache/sessions > /lab/culprit.txt
+  - prompt: "The session files are a throwaway cache. Delete the files inside /mnt/data/cache/sessions (keep the directory itself), then save the report again:  echo hi > /mnt/data/report.txt  must work now. Check df -i again."
+    hint: "rm -f /mnt/data/cache/sessions/* frees one inode per file. (With millions of files the * would be too long for one command; then use find /mnt/data/cache/sessions -type f -delete.)"
+    check: |
+      # the report is saved (step 6 later removes the name report.txt; report-hard.txt is the same file)
+      test -d /mnt/data/cache/sessions && test "$(ls -A /mnt/data/cache/sessions | wc -l)" -eq 0 \
+        && { grep -qx hi /mnt/data/report.txt 2>/dev/null || grep -qx hi /mnt/data/report-hard.txt 2>/dev/null; } \
+        && test "$(df --output=ipcent /mnt/data | tail -1 | tr -d ' %')" -lt 50
+    solution: |
+      find /mnt/data/cache/sessions -type f -delete
+      echo hi > /mnt/data/report.txt
+      df -i /mnt/data
+  - prompt: "Every file has an inode number. Find the inode number of /mnt/data/report.txt and write only the number into /lab/inode.txt. Also look at the other fields stat shows (size, blocks, links, times)."
+    hint: "ls -i /mnt/data/report.txt prints the inode number first. stat /mnt/data/report.txt shows Inode: and Links: too. stat -c %i prints only the number."
+    check: |
+      # after step 6 the same inode lives on under the name report-hard.txt
+      f=/mnt/data/report.txt; [ -e "$f" ] || f=/mnt/data/report-hard.txt
+      test -e "$f" && test "$(tr -d ' \n' < /lab/inode.txt)" = "$(stat -c %i "$f")"
+    solution: |
+      stat /mnt/data/report.txt
+      stat -c %i /mnt/data/report.txt > /lab/inode.txt
+  - prompt: "Make two links to the report: a hard link /mnt/data/report-hard.txt and a soft (symbolic) link /mnt/data/report-soft.txt that points to /mnt/data/report.txt. Compare their inode numbers and the link count with ls -li /mnt/data."
+    hint: "ln /mnt/data/report.txt /mnt/data/report-hard.txt makes a hard link (a second name for the SAME inode). ln -s /mnt/data/report.txt /mnt/data/report-soft.txt makes a soft link (a new tiny file that stores the path)."
+    check: |
+      # both states pass: right after this step (2 names) and after step 6 deletes report.txt (1 name left)
+      h=/mnt/data/report-hard.txt
+      test -f "$h" && test ! -L "$h" && test -L /mnt/data/report-soft.txt && test "$(readlink /mnt/data/report-soft.txt)" = /mnt/data/report.txt \
+        && if [ -e /mnt/data/report.txt ]; then
+             test "$(stat -c %i "$h")" = "$(stat -c %i /mnt/data/report.txt)" && test "$(stat -c %h /mnt/data/report.txt)" -eq 2
+           else
+             test "$(stat -c %i "$h")" = "$(tr -d ' \n' < /lab/inode.txt)" && test "$(stat -c %h "$h")" -eq 1
+           fi
+    solution: |
+      ln /mnt/data/report.txt /mnt/data/report-hard.txt
+      ln -s /mnt/data/report.txt /mnt/data/report-soft.txt
+      ls -li /mnt/data
+  - prompt: "Now delete the original name /mnt/data/report.txt. Read both links with cat. Write the output of  cat /mnt/data/report-hard.txt  into /lab/hard-after.txt. What does cat say for the soft link, and why?"
+    hint: "rm removes a NAME. The data stays while the inode still has a name (link count > 0). The soft link only stored the path /mnt/data/report.txt, which is gone, so it is now a broken (dangling) link: No such file or directory."
+    check: |
+      test ! -e /mnt/data/report.txt && grep -qx hi /lab/hard-after.txt && grep -qx hi /mnt/data/report-hard.txt && test "$(stat -c %h /mnt/data/report-hard.txt)" -eq 1 && test -L /mnt/data/report-soft.txt && test ! -e /mnt/data/report-soft.txt
+    solution: |
+      rm /mnt/data/report.txt
+      cat /mnt/data/report-hard.txt > /lab/hard-after.txt
+      cat /mnt/data/report-soft.txt || true
+  - prompt: "df -h /mnt/data still shows about 13M used, but du -sh /mnt/data counts only a few KB. A deleted file is still held open by a running process, so its blocks are not freed. Find the PID of that process and write only the number into /lab/holder.pid."
+    hint: "lsof +L1 /mnt/data lists open files with link count 0 (deleted but open). Without lsof: ls -l /proc/*/fd 2>/dev/null | grep deleted, or find /proc/[0-9]*/fd -lname '*(deleted)'. The number after /proc/ is the PID."
+    check: |
+      # the PID of app-writer, saved by setup (step 8 stops it)
+      test "$(tr -d ' \n' < /lab/holder.pid)" = "$(cat /var/lib/lab-check/holder.pid)"
+    solution: |
+      lsof +L1 /mnt/data || true
+      find /proc/[0-9]*/fd -lname '*(deleted)' 2>/dev/null | cut -d/ -f3 | sort -u | head -1 > /lab/holder.pid
+  - prompt: "Free the 12 MB. Either stop the process holding the deleted file (kill PID), or, if the process must keep running, empty the file through its file descriptor:  : > /proc/PID/fd/3 . When you are done, df -h /mnt/data must show under 2 MB used."
+    hint: "The kernel frees an inode's blocks only when BOTH counts reach zero: link count (names) and open count (file descriptors). kill $(cat /lab/holder.pid) closes the descriptor. Truncating via /proc/PID/fd/3 keeps the process alive but drops the data."
+    check: |
+      test "$(df --output=used -k /mnt/data | tail -1 | tr -d ' ')" -lt 2048
+    solution: |
+      kill "$(cat /lab/holder.pid)"
+      sleep 1
+      df -h /mnt/data

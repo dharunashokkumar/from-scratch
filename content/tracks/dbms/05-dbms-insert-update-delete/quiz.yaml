@@ -1,0 +1,73 @@
+questions:
+  - type: mcq
+    q: products has 7 rows. You run UPDATE products SET price = 0; outside any transaction. What happens?
+    options:
+      - All 7 prices become 0 and the change is already saved
+      - PostgreSQL refuses because there is no WHERE
+      - Only the first row changes
+      - Nothing changes until you type COMMIT
+    answer: 0
+    explain: With no WHERE every row matches, and psql auto-commits each statement. psql prints UPDATE 7 and the old prices are gone unless you restore a backup.
+  - type: mcq
+    q: You need to empty a 50-million-row log table but keep the table itself. Which is the right tool?
+    options: ["DELETE FROM logs", "DROP TABLE logs", "TRUNCATE logs", "UPDATE logs SET line = NULL"]
+    answer: 2
+    explain: TRUNCATE throws all rows away at once and keeps the table. DELETE removes rows one by one and leaves dead versions for VACUUM. DROP removes the table itself.
+  - type: mcq
+    q: "In INSERT INTO stock VALUES (1, 50) ON CONFLICT (product_id) DO UPDATE SET qty = stock.qty + EXCLUDED.qty, with stock already holding (1, 100), what is qty afterwards?"
+    options: ["50", "100", "150", "The insert fails with a duplicate key error"]
+    answer: 2
+    explain: stock.qty is the value already in the table (100) and EXCLUDED.qty is the value you tried to insert (50). 100 + 50 = 150.
+  - type: mcq
+    q: "Why should INSERT statements in code always list the columns: INSERT INTO customers (id, name, city) VALUES (...)?"
+    options:
+      - It makes the insert faster
+      - Without the list, values must match every column in table order, and adding a column later breaks or scrambles the insert
+      - PostgreSQL does not allow inserts without a column list
+      - It turns off the NOT NULL checks
+    answer: 1
+    explain: The column list pins each value to a named column. Columns left out get their default.
+  - type: short
+    q: Which clause makes INSERT, UPDATE or DELETE hand back the rows it changed, for example the new order's id?
+    answer: RETURNING
+    explain: INSERT ... RETURNING id gives the generated id in the same round trip; it works on UPDATE and DELETE too.
+  - type: order
+    q: Put the safe way of running a risky UPDATE on production in order.
+    options:
+      - Run the WHERE as a SELECT and look at the rows
+      - BEGIN
+      - Run the UPDATE with the same WHERE and compare the row count
+      - SELECT again to see the new values, then COMMIT (or ROLLBACK if anything looks wrong)
+    answer: [0, 1, 2, 3]
+    explain: Look first, open a draft, change, verify the count and the values, then decide. ROLLBACK undoes everything since BEGIN.
+  - type: mcq
+    q: You try DELETE FROM customers WHERE id = 1 and get "violates foreign key constraint ... is still referenced from table orders". What does it mean?
+    options:
+      - The customers table is locked by someone else
+      - Customer 1 does not exist
+      - Orders still point to customer 1, so deleting the customer would leave orphan orders
+      - You need TRUNCATE instead
+    answer: 2
+    explain: The foreign key protects the link. Delete or re-point the child rows first, use ON DELETE CASCADE on purpose, or soft-delete the customer instead.
+  - type: mcq
+    q: "UPDATE products p SET price = pl.new_price FROM price_list pl WHERE pl.product_id = p.id. price_list has a row for product 9, which is not in products. What happens to it?"
+    options:
+      - Product 9 is inserted into products
+      - The UPDATE fails
+      - All products get product 9's price
+      - Nothing, it matches no product row and is ignored
+    answer: 3
+    explain: UPDATE ... FROM only changes target rows that find a partner. Unmatched rows on either side change nothing.
+  - type: short
+    q: Instead of deleting a customer row, you set a timestamp column so the row stays but queries skip it. What is this pattern called?
+    answer: soft delete
+    explain: A deleted_at (or is_deleted) column marks the row. History and foreign keys stay intact; every read must filter WHERE deleted_at IS NULL, often through a view.
+  - type: mcq
+    q: psql prints UPDATE 0 after your UPDATE ... WHERE name = 'ravi'. What is the most likely reason?
+    options:
+      - The table is empty
+      - The WHERE matched no rows, for example because the stored name is 'Ravi' with a capital R
+      - The update was rolled back
+      - UPDATE 0 means success for one row
+    answer: 1
+    explain: The number is the count of rows changed. Text comparison is case-sensitive, so 'ravi' does not equal 'Ravi'.

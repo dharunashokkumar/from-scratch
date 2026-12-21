@@ -1,0 +1,95 @@
+questions:
+- type: mcq
+  q: "hog was started with -m 64m and is now 'Exited (137)'. docker inspect shows OOMKilled=true. What
+    happened?"
+  options:
+  - The app called exit(137) itself
+  - It tried to use more than 64 MB, the kernel's OOM killer sent SIGKILL
+  - Docker could not find the command
+  - It used too much CPU and was killed for it
+  answer: 1
+  explain: 137 = 128 + 9 (SIGKILL). OOMKilled=true says the memory cgroup limit was the reason. The
+    logs simply stop, because SIGKILL cannot be caught.
+- type: mcq
+  q: You run a container with -m 64m and do NOT set --memory-swap. What is the total memory + swap it
+    may use (if the host has swap)?
+  options:
+  - 64 MB, no swap
+  - Unlimited swap
+  - 32 MB RAM and 32 MB swap
+  - 128 MB (2 x the memory limit)
+  answer: 3
+  explain: When only --memory is set, Docker sets --memory-swap to twice that value. Set --memory-swap
+    equal to --memory to disable swap for the container.
+- type: mcq
+  q: What is the difference between --cpus 0.5 and --cpu-shares 512?
+  options:
+  - --cpus is a hard cap that applies even on an idle host; --cpu-shares is a relative weight that only
+    matters when CPUs are busy
+  - They are two names for the same thing
+  - --cpu-shares is a hard cap; --cpus only matters under contention
+  - --cpus kills the container when exceeded; --cpu-shares throttles it
+  answer: 0
+  explain: --cpus sets a CFS quota (a ceiling). Shares (default 1024) split CPU time by weight only
+    when there is contention; an idle host lets a low-share container use everything.
+- type: mcq
+  q: A container uses more CPU than its --cpus limit allows. What happens?
+  options:
+  - It is OOM-killed with exit 137
+  - Docker restarts it
+  - It is throttled (made to wait), so it runs slower, but it is not killed
+  - The host reboots
+  answer: 2
+  explain: "CPU is a compressible resource, so the kernel just delays the process. Memory is not
+    compressible, so going over a memory limit ends in a kill."
+- type: mcq
+  q: Which flag stops a fork bomb inside a container from exhausting the host's process table?
+  options:
+  - --memory
+  - --cpus
+  - --restart no
+  - --pids-limit
+  answer: 3
+  explain: --pids-limit caps processes and threads in the container's cgroup. When it is reached,
+    fork fails with "Resource temporarily unavailable".
+- type: mcq
+  q: "Ravi's shop is serving traffic. How do you lower its memory limit to 128 MB without recreating
+    the container?"
+  options:
+  - docker update --memory 128m --memory-swap 128m shop
+  - docker restart -m 128m shop
+  - Edit the Dockerfile and rebuild
+  - docker exec shop ulimit -m 128
+  answer: 0
+  explain: docker update changes cgroup limits (memory, CPU, pids) and the restart policy of an
+    existing container in place, same ID, no restart.
+- type: mcq
+  q: You stop a container by hand with docker stop. Later the host reboots and dockerd starts again.
+    With which policy does the container stay stopped?
+  options:
+  - always
+  - unless-stopped
+  - Both start it again
+  - Neither; restart policies do not apply after reboot
+  answer: 1
+  explain: always brings it back when the daemon starts, even after a manual stop. unless-stopped
+    remembers that you stopped it.
+- type: short
+  q: "In docker inspect, which field under .HostConfig holds the CPU limit set with --cpus, in
+    billionths of a CPU? (field name only)"
+  answer: NanoCpus
+  explain: "--cpus 1 is stored as NanoCpus=1000000000. Read it with docker inspect -f
+    '{{.HostConfig.NanoCpus}}' name."
+- type: order
+  q: Put the steps for choosing a memory limit for a new service in order.
+  options:
+  - Run it under realistic load
+  - Watch docker stats to find peak memory use
+  - Set -m to peak + 25-50 % headroom and --memory-swap to the same value
+  - Watch for OOMKilled / exit 137 and adjust
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Measure, then set the limit with headroom and no swap, then keep watching for OOM kills.

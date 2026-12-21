@@ -1,0 +1,31 @@
+direction: right
+
+bad: "BAD order: code change -> 8.7 s" {
+  direction: down
+  b1: "FROM python:3.12-alpine\nCACHED" {style.fill: "#d8f3dc"}
+  b2: "WORKDIR /app\nCACHED" {style.fill: "#d8f3dc"}
+  b3: "COPY . .\nMISS (app.py changed)" {style.fill: "#ffe3e3"}
+  b4: "RUN sh install-deps.sh\nMISS (layer below is new)\n6.2 s again" {style.fill: "#ffe3e3"}
+  b1 -> b2 -> b3 -> b4
+}
+
+good: "GOOD order: code change -> 2.0 s" {
+  direction: down
+  g1: "FROM python:3.12-alpine\nCACHED" {style.fill: "#d8f3dc"}
+  g2: "WORKDIR /app\nCACHED" {style.fill: "#d8f3dc"}
+  g3: "COPY deps.txt install-deps.sh ./\nCACHED (same checksums)" {style.fill: "#d8f3dc"}
+  g4: "RUN sh install-deps.sh\nCACHED" {style.fill: "#d8f3dc"}
+  g5: "COPY . .\nMISS (only this runs)" {style.fill: "#ffe3e3"}
+  g1 -> g2 -> g3 -> g4 -> g5
+}
+
+key: "cache key of a line =\ninstruction text\n+ checksums of copied files\n+ key of the layer below" {shape: page; style.fill: "#fff3bf"}
+
+ctx: "build context /lab/shop" {
+  direction: down
+  keep: "app.py, deps.txt,\ninstall-deps.sh, Dockerfile" {style.fill: "#e7f5ff"}
+  drop: ".dockerignore drops:\njunk/ (60 MB), .env (secret)" {style.fill: "#ffe3e3"}
+}
+
+ctx -> good: "only kept files\nare sent and hashed"
+key -> bad: "first MISS ->\nevery line after it misses" {style.stroke-dash: 3}

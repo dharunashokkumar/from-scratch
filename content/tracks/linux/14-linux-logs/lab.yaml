@@ -1,0 +1,83 @@
+id: linux-logs-lab
+kind: terminal
+env: docker:ubuntu-24.04-systemd
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends logrotate gzip >/dev/null
+  # A payments service that logged a rough morning (fixed messages, fixed order).
+  logger -t payments -p user.info    "service started version=2.4.1"
+  logger -t payments -p user.debug   "cache warmed in 230ms"
+  logger -t payments -p user.warning "slow response from gateway 1200ms"
+  logger -t payments -p user.err     "card declined: gateway timeout order=1001"
+  logger -t payments -p user.info    "retrying order=1001"
+  logger -t payments-worker -p user.err "worker 3 lost connection to queue"
+  logger -t inventory -p user.err    "sku 42 missing from catalog"
+  logger -t payments -p user.err     "db connection refused host=db1"
+  logger -t payments -p user.notice  "config reloaded"
+  logger -t payments -p user.crit    "payment queue full, dropping orders"
+  logger -t inventory -p user.warning "stock low sku=7"
+  logger -t payments -p user.err     "card declined: gateway timeout order=1002"
+  logger -t payments -p user.info    "queue drained"
+  journalctl --sync
+  # An app that writes its own text log file.
+  mkdir -p /var/log/myapp
+  chmod 755 /var/log/myapp
+  printf '2026-12-21T09:00:01 order 1001 accepted\n2026-12-21T09:00:02 order 1002 accepted\n2026-12-21T09:00:03 order 1003 accepted\n' > /var/log/myapp/app.log
+  chmod 640 /var/log/myapp/app.log
+steps:
+  - prompt: "How many messages with the tag (identifier) payments have priority err or worse? Use journalctl filters, not grep on the text. Save just the number to /lab/answer-errors.txt."
+    hint: "-t payments selects the tag exactly (payments-worker is a different tag). -p err means err and worse. -o cat prints only the message, so you can count lines with wc -l."
+    check: |
+      truth=$(journalctl -t payments -p err -o cat --no-pager | wc -l)
+      [ "$truth" -eq 4 ] && [ "$(tr -d ' \n' < /lab/answer-errors.txt)" = "$truth" ]
+    solution: |
+      journalctl -t payments -p err -o cat --no-pager | wc -l > /lab/answer-errors.txt
+  - prompt: "What was the FIRST message from payments at priority err or worse? Save only its message text (no date, host or tag) to /lab/answer-first-error.txt."
+    hint: "Same filters as before, plus -o cat for text only and head -n 1 for the oldest (journalctl prints oldest first; -r would reverse it)."
+    check: |
+      truth=$(journalctl -t payments -p err -o cat --no-pager | head -n 1)
+      [ "$truth" = "card declined: gateway timeout order=1001" ] && [ "$(head -n 1 /lab/answer-first-error.txt)" = "$truth" ]
+    solution: |
+      journalctl -t payments -p err -o cat --no-pager | head -n 1 > /lab/answer-first-error.txt
+  - prompt: "Write /etc/logrotate.d/myapp for /var/log/myapp/*.log: rotate daily, keep 7 old copies, compress them, no error if the files are missing, skip empty files. The app cannot be told to reopen its log, so use copytruncate. Check it with a dry run: logrotate -d /etc/logrotate.d/myapp"
+    hint: "One block: the pattern, then { and one directive per line: daily, rotate 7, compress, missingok, notifempty, copytruncate, then }. logrotate ignores config files that group or others can write, so make it chmod 644 (the dry run prints an error if not)."
+    check: |
+      f=/etc/logrotate.d/myapp
+      test -f "$f" && [ "$(stat -c %U "$f")" = root ] || exit 1
+      [ $(( 0$(stat -c %a "$f") & 022 )) -eq 0 ] || exit 1
+      for d in daily compress missingok notifempty copytruncate; do grep -Eq "^\s*$d\s*$" "$f" || exit 1; done
+      grep -Eq '^\s*rotate\s+7\s*$' "$f" || exit 1
+      out=$(logrotate -d "$f" 2>&1)
+      grep -qF 'rotating pattern: /var/log/myapp/*.log' <<<"$out" && grep -q 'after 1 days (7 rotations)' <<<"$out" && ! grep -q '^error:' <<<"$out"
+    solution: |
+      cat > /etc/logrotate.d/myapp <<'CONF'
+      /var/log/myapp/*.log {
+          daily
+          rotate 7
+          compress
+          missingok
+          notifempty
+          copytruncate
+      }
+      CONF
+      chmod 644 /etc/logrotate.d/myapp
+      logrotate -d /etc/logrotate.d/myapp
+  - prompt: "Force one real rotation with your config now (do not wait for tomorrow). Afterwards /var/log/myapp/app.log.1.gz must hold the old lines and app.log must still exist, empty, for the app to keep writing."
+    hint: "logrotate -f /etc/logrotate.d/myapp, then ls -l /var/log/myapp and zcat /var/log/myapp/app.log.1.gz."
+    check: |
+      d=/var/log/myapp
+      test -f "$d/app.log" && ! test -s "$d/app.log" || exit 1
+      zcat "$d/app.log.1.gz" | grep -q 'order 1003 accepted'
+    solution: |
+      logrotate -f /etc/logrotate.d/myapp
+  - prompt: "Cap the journal at 50 MB on disk. Do not edit /etc/systemd/journald.conf: put SystemMaxUse=50M in a drop-in file under /etc/systemd/journald.conf.d/, then restart systemd-journald so it takes effect. journalctl --disk-usage shows the current size."
+    hint: "mkdir -p /etc/systemd/journald.conf.d, write a file like size.conf with the two lines [Journal] and SystemMaxUse=50M, chmod 644, then systemctl restart systemd-journald. journalctl -u systemd-journald -n 3 shows a 'System Journal ... max 50.0M' line when it worked."
+    check: |
+      grep -lqs '^SystemMaxUse=50M' /etc/systemd/journald.conf.d/*.conf || exit 1
+      ! grep -q '^SystemMaxUse' /etc/systemd/journald.conf || exit 1
+      journalctl -u systemd-journald -o cat --no-pager | grep -E '^(System|Runtime) Journal' | tail -n 1 | grep -q 'max 50.0M'
+    solution: |
+      mkdir -p /etc/systemd/journald.conf.d
+      printf '[Journal]\nSystemMaxUse=50M\n' > /etc/systemd/journald.conf.d/size.conf
+      chmod 644 /etc/systemd/journald.conf.d/size.conf
+      systemctl restart systemd-journald
+      sleep 1

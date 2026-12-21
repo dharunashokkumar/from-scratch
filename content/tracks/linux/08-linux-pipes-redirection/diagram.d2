@@ -1,0 +1,24 @@
+direction: right
+
+kbd: "keyboard\nor file\nor pipe" {shape: oval}
+
+proc: "a running program" {
+  grid-columns: 1
+  in: "fd 0  stdin" {style.fill: "#e7f5ff"}
+  out: "fd 1  stdout" {style.fill: "#d8f3dc"}
+  err: "fd 2  stderr" {style.fill: "#ffe3e3"}
+}
+
+screen: "screen\n(terminal)"
+file1: "out.txt" {shape: page}
+file2: "err.txt" {shape: page}
+next: "next command\n(its stdin)" {shape: hexagon}
+null: "/dev/null\n(discard)" {shape: cylinder}
+
+kbd -> proc.in: "< file"
+proc.out -> screen: "default"
+proc.err -> screen: "default"
+proc.out -> file1: "> or >>"
+proc.err -> file2: "2>"
+proc.out -> next: "| pipe"
+proc.err -> null: "2> /dev/null"

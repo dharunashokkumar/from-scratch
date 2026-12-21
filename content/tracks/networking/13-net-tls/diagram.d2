@@ -1,0 +1,25 @@
+# TLS 1.3 full handshake (simplified, RFC 8446)
+shape: sequence_diagram
+
+client: "Client\n(browser or curl)"
+server: "Server\napp.example.com:443"
+
+client -> server: "TCP handshake done (SYN, SYN-ACK, ACK)"
+
+hello: "Round trip 1: plaintext hellos" {
+  client -> server: "ClientHello\nsupported versions, cipher suites,\nkey_share (ephemeral ECDHE public key),\nSNI = app.example.com, ALPN = h2, http/1.1"
+  server -> client: "ServerHello\nchosen cipher suite, server key_share"
+}
+
+keys: "Both sides now compute the same handshake keys (ECDHE)" {
+  server -> client: "{EncryptedExtensions}  e.g. ALPN = h2"
+  server -> client: "{Certificate}  leaf + intermediate"
+  server -> client: "{CertificateVerify}  signature with the cert's private key"
+  server -> client: "{Finished}  MAC over the whole handshake"
+  client -> server: "{Finished}"
+}
+
+data: "Application data, encrypted with traffic keys" {
+  client -> server: "{GET / HTTP/2 request}"
+  server -> client: "{response}"
+}

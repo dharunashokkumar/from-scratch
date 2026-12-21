@@ -1,0 +1,48 @@
+questions:
+  - type: mcq
+    q: "What does fork() return in the child process?"
+    options: ["The parent's PID", "0", "The child's own PID", "-1"]
+    answer: 1
+    explain: "fork returns 0 in the child, the child's PID in the parent, and -1 in the parent if no child could be created."
+  - type: short
+    q: |
+      How many times is hello printed (stdout is a terminal)?
+      int main() { fork(); fork(); fork(); printf("hello\n"); }
+    answer: "8"
+    explain: "Every fork doubles the number of processes: 1 -> 2 -> 4 -> 8. Each of the 8 processes prints once. 2^3 = 8, of which 7 are new."
+  - type: mcq
+    q: |
+      How many processes exist in total (including the original) after this line?
+      fork() && fork();
+    options: ["2", "4", "8", "3"]
+    answer: 3
+    explain: "The first fork makes a child where it returns 0, so && stops there. In the parent it returns a PID (true), so the parent forks again. Original + 2 children = 3."
+  - type: mcq
+    q: "A process calls execv(\"/bin/ls\", args) and it succeeds. Which of these stays the same?"
+    options: ["The PID and the open file descriptors", "The code and the heap", "The stack and global variables", "Signal handler functions it installed"]
+    answer: 0
+    explain: "exec replaces the program (code, data, heap, stack, caught handlers reset), but it is the same process: same PID, PPID and open fds (unless close-on-exec)."
+  - type: mcq
+    q: "A child calls exit(3). The parent's waitpid stores 768 in st. How should the parent get the 3?"
+    options: ["st / 100", "st itself is the code", "WTERMSIG(st)", "WIFEXITED(st) is true, then WEXITSTATUS(st)"]
+    answer: 3
+    explain: "The status is encoded (768 = 3 << 8). Check WIFEXITED, then read WEXITSTATUS. WTERMSIG is for children killed by a signal."
+  - type: mcq
+    q: "Why does `./hello | cat` print \"hello\" twice for printf(\"hello\\n\"); fork(); while ./hello alone prints it once?"
+    options: ["The pipe runs the program twice", "To a pipe stdout is fully buffered, so \"hello\" is still in the buffer at fork and both processes flush their copy at exit", "cat duplicates lines", "fork re-runs printf"]
+    answer: 1
+    explain: "To a terminal stdout is line-buffered (flushed at the newline, before fork). To a pipe or file it is fully buffered, the buffer is copied by fork, and both copies are flushed. Fix: fflush(stdout) before fork."
+  - type: mcq
+    q: "After fork, the parent has 1 GB of data. Why is fork still fast?"
+    options: ["fork copies the data in the background", "The child gets no memory at all", "Copy-on-write: only page tables are copied; a page is copied when one process writes to it", "Linux compresses the data"]
+    answer: 2
+    explain: "Both processes share the physical pages read-only. The first write to a page causes a page fault and the kernel copies just that page."
+  - type: order
+    q: "Put the steps a shell takes for `ls > out.txt` in order."
+    options: ["Child: execvp(\"ls\", ...)", "Shell: fork()", "Child: open out.txt and dup2 it onto fd 1", "Parent: waitpid, then set $?", "Shell: read and parse the line"]
+    answer: [4, 1, 2, 0, 3]
+    explain: "Parse, fork, set up the redirect in the child, exec ls (which inherits fd 1 = out.txt), and the parent waits and records the exit status."
+  - type: short
+    q: "A child calls exit(256). What exit code does the parent see with WEXITSTATUS?"
+    answer: "0"
+    explain: "Only the low 8 bits are kept: 256 % 256 = 0. That is why exit codes are 0 to 255."

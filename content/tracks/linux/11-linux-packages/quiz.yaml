@@ -1,0 +1,68 @@
+questions:
+- type: mcq
+  q: What does  apt update  do?
+  options:
+  - Upgrades all installed packages
+  - Updates apt itself only
+  - Downloads the latest list of available packages; installs nothing
+  - Reboots into a new kernel
+  answer: 2
+  explain: update refreshes the index. upgrade (or full-upgrade) actually installs newer versions.
+- type: mcq
+  q: You ran  apt remove nginx . What is left behind?
+  options:
+  - Nothing
+  - Its config files in /etc (dpkg -l shows rc)
+  - The nginx binary
+  - Only the logs in /var/log are removed
+  answer: 1
+  explain: remove deletes the program but keeps config so a reinstall keeps your settings. apt purge nginx
+    removes the config too.
+- type: mcq
+  q: Which command tells you which package installed /usr/bin/curl?
+  options:
+  - dpkg -S /usr/bin/curl
+  - dpkg -L curl
+  - apt show /usr/bin/curl
+  - which curl
+  answer: 0
+  explain: '-S searches the dpkg database for a path and prints package: path. -L goes the other way:
+    package -> its files.'
+- type: short
+  q: Which command stops apt upgrade from changing the postgresql-16 package?
+  answer: apt-mark hold postgresql-16
+  explain: apt-mark showhold lists holds; apt-mark unhold removes one.
+- type: mcq
+  q: dpkg -i tool.deb fails with 'dependency problems'. What is the simplest fix?
+  options:
+  - Delete the dependencies
+  - Reboot
+  - Use chmod +x tool.deb
+  - apt install ./tool.deb (or apt-get -f install after dpkg -i) so apt fetches the missing packages
+  answer: 3
+  explain: dpkg does not download anything. apt can install a local .deb and resolve its dependencies
+    from the repositories.
+- type: mcq
+  q: Why is  curl -fsSL https://example.com/install.sh | sudo bash  risky?
+  options:
+  - curl is slow
+  - bash cannot read from a pipe
+  - You run unreviewed code as root, it can change between reads, a cut-off download can run half a script,
+    and no package signature is checked
+  - It only works on Debian
+  answer: 2
+  explain: Download it, read it, verify a checksum or signature, then run it. Prefer a signed apt repository
+    when the vendor has one.
+- type: order
+  q: Put the safe steps for installing a new tool on a server in order.
+  options:
+  - apt update
+  - apt-cache policy tool (check the candidate version and its repository)
+  - apt install tool
+  - 'Verify: dpkg -l tool and run tool --version'
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Fresh index, know what you are about to install, install, then confirm.

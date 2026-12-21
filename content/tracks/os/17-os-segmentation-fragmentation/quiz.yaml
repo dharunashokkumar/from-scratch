@@ -1,0 +1,81 @@
+questions:
+- type: mcq
+  q: "Segment 3 has base 3200 and limit 1100. What is the physical address of the logical address (3, 852)?"
+  options:
+  - "4052"
+  - "2348"
+  - "4300"
+  - "Trap: offset out of range"
+  answer: 0
+  explain: "852 < 1100, so the access is valid. Physical = base + offset = 3200 + 852 = 4052."
+- type: mcq
+  q: "Segment 1 has base 6300 and limit 400. What happens on (1, 400)?"
+  options:
+  - "Physical address 6700"
+  - "Physical address 6699"
+  - "Physical address 400"
+  - "Trap: valid offsets are 0 to 399, and 400 >= limit"
+  answer: 3
+  explain: "The limit is the length. Offset 400 is one byte past the end, so the MMU traps to the OS; on Linux the program gets SIGSEGV."
+- type: mcq
+  q: "Which statement about fragmentation is correct?"
+  options:
+  - "Paging has no fragmentation at all"
+  - "Paging removes external fragmentation but still has internal fragmentation in the last page"
+  - "Segmentation has internal but no external fragmentation"
+  - "Compaction removes internal fragmentation"
+  answer: 1
+  explain: "Fixed-size pages mean any free frame fits any page, so no external fragmentation. A process rarely fills its last page exactly, so some internal fragmentation stays. Segmentation has external fragmentation; compaction fixes external, not internal."
+- type: short
+  q: "Pages are 4096 bytes. A process needs 72,766 bytes. How many bytes of internal fragmentation are there?"
+  answer: "962"
+  explain: "72,766 = 17 x 4096 (69,632) + 3,134. It gets 18 pages; the last page wastes 4096 - 3134 = 962 bytes."
+- type: mcq
+  q: "In a buddy allocator, a free block starts at address 8 and has size 8. Where is its buddy?"
+  options:
+  - "At 16"
+  - "At 0, because 8 XOR 8 = 0"
+  - "At 12"
+  - "At 24"
+  answer: 1
+  explain: "The buddy of a block of size s at address a is at a XOR s. The two halves of the 16-block at 0 are 0 and 8."
+- type: mcq
+  q: "A buddy allocator with a 4 KB minimum gets a request for 33 KB. Which block size does it hand out?"
+  options:
+  - "33 KB"
+  - "36 KB"
+  - "64 KB"
+  - "32 KB"
+  answer: 2
+  explain: "Sizes are powers of two; 32 KB is too small, so it rounds up to 64 KB. The 31 KB difference is internal fragmentation."
+- type: mcq
+  q: "What does x86-64 Linux use the FS segment register for in user space?"
+  options:
+  - "Nothing; all segment registers are ignored"
+  - "Memory protection of the stack"
+  - "Pointing at the page table"
+  - "Thread-local storage: each thread's FS base points at its own TLS block"
+  answer: 3
+  explain: "In 64-bit mode CS, DS, ES and SS bases are treated as 0 (flat memory). FS and GS keep a base: Linux uses FS for user-space TLS and GS for per-CPU data in the kernel."
+- type: mcq
+  q: "Why does the Linux kernel use a slab allocator (SLUB) on top of the buddy allocator?"
+  options:
+  - "To keep caches of same-size objects (task_struct, dentry) so small allocations are fast and do not waste most of a page"
+  - "To swap kernel memory to disk"
+  - "To implement segmentation on x86-64"
+  - "Because the buddy allocator cannot allocate whole pages"
+  answer: 0
+  explain: "The buddy allocator works in pages (4 KB to 4 MB). A slab cache cuts pages into equal slots for one object type, so allocating a 192-byte dentry takes a free slot instead of a page."
+- type: order
+  q: "Put the MMU's steps for a segmented address (s, offset) in order."
+  options:
+  - "Check that s is less than the segment-table length register (STLR)"
+  - "Read base and limit from entry s of the segment table"
+  - "Check offset < limit (else trap)"
+  - "Physical address = base + offset"
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: "Segment number check, table lookup, limit check, then the add. A failed check traps to the OS."

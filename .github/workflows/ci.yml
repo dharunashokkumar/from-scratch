@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fromscratch
+          POSTGRES_PASSWORD: fromscratch
+          POSTGRES_DB: fromscratch_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fromscratch -d fromscratch_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      FS_TEST_DATABASE_URL: postgres://fromscratch:fromscratch@localhost:5432/fromscratch_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          out=$(gofmt -l backend cli ui)
+          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      - name: go build
+        run: go build ./...
+
+      - name: validate content
+        run: |
+          if ls content/tracks/*/track.yaml >/dev/null 2>&1; then
+            go run ./backend/cmd/server validate-content content
+          else
+            echo "no tracks yet (content/tracks/*/track.yaml); skipping"
+          fi
+
+      - name: harness checks (docs/harness, .claude/scripts)
+        run: |
+          if [ -f docs/harness/verify.sh ]; then bash docs/harness/verify.sh; fi
+          if [ -f .claude/scripts/content_check.py ]; then python3 .claude/scripts/content_check.py; fi
+          if [ -f .claude/scripts/slop_check.py ]; then python3 .claude/scripts/slop_check.py ui/; fi

@@ -1,0 +1,104 @@
+id: docker-namespaces-cgroups-lab
+kind: terminal
+env: docker:dind
+steps:
+  - prompt: >-
+      Start Ravi's shop front-end with limits. Run a detached container NAMED shop
+      from nginx:1.27-alpine with hostname shop-box, a memory limit of 64 MB, half
+      a CPU, and at most 50 processes. Docker turns these flags into namespace
+      and cgroup settings.
+    hint: "docker run -d --name shop --hostname shop-box -m 64m --cpus 0.5 --pids-limit 50 nginx:1.27-alpine"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop 2>/dev/null)" = "true nginx:1.27-alpine" || exit 1
+      test "$(docker inspect -f '{{.Config.Hostname}}' shop)" = shop-box || exit 1
+      test "$(docker inspect -f '{{.HostConfig.Memory}}' shop)" = 67108864 || exit 1
+      test "$(docker inspect -f '{{.HostConfig.NanoCpus}}' shop)" = 500000000 || exit 1
+      test "$(docker inspect -f '{{.HostConfig.PidsLimit}}' shop)" = 50
+    solution: |
+      docker run -d --name shop --hostname shop-box -m 64m --cpus 0.5 --pids-limit 50 nginx:1.27-alpine
+      docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}' shop
+  - prompt: >-
+      A container is a normal process. Find the HOST PID of shop's main process
+      (nginx master) with docker inspect and write it into /lab/shop-pid.txt.
+      Then look at it with ps on the lab machine.
+    hint: "docker inspect -f '{{.State.Pid}}' shop > /lab/shop-pid.txt ; ps -o pid,ppid,user,cmd -p $(cat /lab/shop-pid.txt)"
+    check: |
+      test -s /lab/shop-pid.txt || exit 1
+      pid="$(tr -d ' \n' < /lab/shop-pid.txt)"
+      test "$pid" = "$(docker inspect -f '{{.State.Pid}}' shop)" || exit 1
+      test "$(cat /proc/$pid/comm)" = nginx
+    solution: |
+      docker inspect -f '{{.State.Pid}}' shop > /lab/shop-pid.txt
+      ps -o pid,ppid,user,cmd -p "$(cat /lab/shop-pid.txt)"
+  - prompt: >-
+      Compare namespaces. Each process has links in /proc/<pid>/ns/ that name
+      its namespaces (like pid:[4026532785]). For each of pid, net, mnt, uts,
+      ipc and user, compare shop's link with your own shell's link
+      (/proc/self/ns/...) and write one line per namespace into
+      /lab/ns-report.txt: "<name> same" or "<name> different". Be honest:
+      one of them is the same!
+    hint: "P=$(cat /lab/shop-pid.txt); for ns in pid net mnt uts ipc user; do if [ \"$(readlink /proc/$P/ns/$ns)\" = \"$(readlink /proc/self/ns/$ns)\" ]; then echo \"$ns same\"; else echo \"$ns different\"; fi; done > /lab/ns-report.txt"
+    check: |
+      test -s /lab/ns-report.txt || exit 1
+      P="$(docker inspect -f '{{.State.Pid}}' shop)"
+      for ns in pid net mnt uts ipc user; do
+        if [ "$(readlink /proc/$P/ns/$ns)" = "$(readlink /proc/$$/ns/$ns)" ]; then want=same; else want=different; fi
+        grep -qx "$ns $want" /lab/ns-report.txt || exit 1
+      done
+    solution: |
+      P=$(cat /lab/shop-pid.txt)
+      for ns in pid net mnt uts ipc user; do
+        if [ "$(readlink /proc/$P/ns/$ns)" = "$(readlink /proc/self/ns/$ns)" ]; then echo "$ns same"; else echo "$ns different"; fi
+      done > /lab/ns-report.txt
+      cat /lab/ns-report.txt
+  - prompt: >-
+      Walk into shop's namespaces with nsenter (no docker exec!). Save the
+      hostname seen in shop's UTS namespace into /lab/nsenter-hostname.txt, and
+      the IPv4 address of eth0 in shop's NET namespace (use `ip -4 addr show
+      eth0` from the lab machine's own tools) into /lab/shop-ip.txt.
+    hint: "P=$(cat /lab/shop-pid.txt); nsenter -t $P -u hostname > /lab/nsenter-hostname.txt ; nsenter -t $P -n ip -4 addr show eth0 > /lab/shop-ip.txt"
+    check: |
+      test "$(cat /lab/nsenter-hostname.txt 2>/dev/null)" = shop-box || exit 1
+      ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' shop)"
+      test -n "$ip" || exit 1
+      grep -qF "inet $ip/" /lab/shop-ip.txt 2>/dev/null
+    solution: |
+      P=$(cat /lab/shop-pid.txt)
+      nsenter -t "$P" -u hostname > /lab/nsenter-hostname.txt
+      nsenter -t "$P" -n ip -4 addr show eth0 > /lab/shop-ip.txt
+      cat /lab/nsenter-hostname.txt /lab/shop-ip.txt
+  - prompt: >-
+      Build a mini container by hand, without Docker. With unshare: (a) in a new
+      UTS namespace set the hostname to ravi-box and print it, saving the output
+      into /lab/unshare-hostname.txt (the lab machine's hostname must stay
+      unchanged); (b) in a new PID namespace with its own /proc, run `ps -e` and
+      save the output into /lab/unshare-ps.txt. ps should see only itself, as PID 1.
+    hint: "unshare --uts sh -c 'hostname ravi-box; hostname' > /lab/unshare-hostname.txt ; unshare --pid --fork --mount-proc ps -e > /lab/unshare-ps.txt"
+    check: |
+      test "$(cat /lab/unshare-hostname.txt 2>/dev/null)" = ravi-box || exit 1
+      test "$(hostname)" != ravi-box || exit 1
+      test "$(wc -l < /lab/unshare-ps.txt)" -eq 2 || exit 1
+      test "$(awk 'NR==2 {print $1}' /lab/unshare-ps.txt)" = 1 || exit 1
+      awk 'NR==2' /lab/unshare-ps.txt | grep -q 'ps$'
+    solution: |
+      unshare --uts sh -c 'hostname ravi-box; hostname' > /lab/unshare-hostname.txt
+      unshare --pid --fork --mount-proc ps -e > /lab/unshare-ps.txt
+      cat /lab/unshare-hostname.txt /lab/unshare-ps.txt; hostname
+  - prompt: >-
+      cgroups in action. (a) Run a container NAMED hog from python:3.12-alpine
+      with a 32 MB memory limit and no extra swap (--memory-swap 32m) that tries
+      to grab 100 MB:  python -c "x = bytearray(100*1024*1024)". The kernel's
+      OOM killer must end it (exit 137, OOMKilled true). (b) Ravi decides shop
+      needs more room: raise shop's memory limit to 128 MB (memory and
+      memory-swap both 128m) WITHOUT recreating it.
+    hint: "docker run --name hog -m 32m --memory-swap 32m python:3.12-alpine python -c \"x = bytearray(100*1024*1024)\" ; docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}}' hog ; docker update --memory 128m --memory-swap 128m shop"
+    check: |
+      test "$(docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}}' hog 2>/dev/null)" = "true 137" || exit 1
+      test "$(docker inspect -f '{{.HostConfig.Memory}}' hog)" = 33554432 || exit 1
+      test "$(docker inspect -f '{{.HostConfig.Memory}} {{.State.Running}}' shop)" = "134217728 true" || exit 1
+      test "$(docker inspect -f '{{.State.Pid}}' shop)" = "$(tr -d ' \n' < /lab/shop-pid.txt)"
+    solution: |
+      docker run --name hog -m 32m --memory-swap 32m python:3.12-alpine python -c "x = bytearray(100*1024*1024)" || true
+      docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}}' hog
+      docker update --memory 128m --memory-swap 128m shop
+      docker stats --no-stream shop

@@ -1,0 +1,39 @@
+direction: down
+
+title: "Encapsulation: one HTTP request going down the stack on the laptop" {
+  shape: text
+  near: top-center
+}
+
+app: "Application layer: HTTP" {
+  data: "DATA\nGET / HTTP/1.1\nHost: example.com"
+}
+
+transport: "Transport layer: TCP adds a header -> SEGMENT" {
+  grid-columns: 2
+  tcp: "TCP header\nsrc port 51514\ndst port 80\nseq, ack, flags"
+  data: "DATA"
+}
+
+internet: "Internet layer: IP adds a header -> PACKET" {
+  grid-columns: 3
+  ip: "IP header\nsrc 192.168.1.20\ndst 203.0.113.10\nTTL 64, protocol 6 (TCP)"
+  tcp: "TCP header"
+  data: "DATA"
+}
+
+frame: "Link layer: Ethernet adds header + trailer -> FRAME" {
+  grid-columns: 5
+  eth: "Ethernet header\ndst MAC = router's MAC\nsrc MAC = laptop's MAC\ntype 0x0800 (IPv4)"
+  ip: "IP header"
+  tcp: "TCP header"
+  data: "DATA"
+  fcs: "FCS\n(checksum)"
+}
+
+wire: "Physical: bits on Wi-Fi or copper\n0101100111..." {shape: parallelogram}
+
+app -> transport: "hand down"
+transport -> internet: "hand down"
+internet -> frame: "hand down"
+frame -> wire: "send"

@@ -1,0 +1,23 @@
+direction: right
+
+cli: "docker run -d --name web\n--memory 100m nginx" {shape: oval}
+d: "dockerd" 
+cd: "containerd\n+ shim"
+runc: "runc\n(reads config.json)"
+
+cg: "cgroup v2\n/sys/fs/cgroup/system.slice/docker-3f2a....scope\nmemory.max = 104857600" {style.fill: "#fff3bf"}
+ns: "clone() with new namespaces\npid, mnt, uts, ipc, net, cgroup" {style.fill: "#d8f3dc"}
+net: "veth pair\neth0 172.17.0.2 inside\nvethab12 on bridge docker0" {style.fill: "#d8f3dc"}
+fs: "overlayfs root\nimage layers (read-only)\n+ container layer (writes)" {style.fill: "#d8f3dc"}
+sec: "drop capabilities (keep 14)\nseccomp: about 44 syscalls blocked\nAppArmor docker-default" {style.fill: "#ffe3e3"}
+app: "exec nginx\nPID 1 inside\nhost PID 48213" {shape: oval}
+oom: "uses more than 100 MB:\nOOM kill inside the cgroup\nexit 137, OOMKilled true" {style.fill: "#ffe3e3"}
+
+cli -> d -> cd -> runc
+runc -> cg: "1"
+runc -> ns: "2"
+ns -> net: "3"
+ns -> fs: "4 pivot_root"
+fs -> sec: "5"
+sec -> app: "6"
+app -> oom: "if memory.current\nreaches memory.max" {style.stroke-dash: 3}

@@ -1,0 +1,40 @@
+direction: down
+title: "Lomuto partition of [7 2 9 4 6], pivot = a[4] = 6" {shape: text; near: top-center}
+
+st0: "start: i = 0" {
+  grid-columns: 5
+  c0: "a[0] = 7"
+  c1: "a[1] = 2"
+  c2: "a[2] = 9"
+  c3: "a[3] = 4"
+  c4: "a[4] = 6 (pivot)" {style.fill: "#fff6e0"}
+}
+st1: "j = 1: 2 < 6, swap a[i=0] and a[j=1], then i = 1" {
+  grid-columns: 5
+  c0: "a[0] = 2" {style.fill: "#e8ffe8"}
+  c1: "a[1] = 7"
+  c2: "a[2] = 9"
+  c3: "a[3] = 4"
+  c4: "a[4] = 6 (pivot)" {style.fill: "#fff6e0"}
+}
+st2: "j = 3: 4 < 6, swap a[i=1] and a[j=3], then i = 2" {
+  grid-columns: 5
+  c0: "a[0] = 2" {style.fill: "#e8ffe8"}
+  c1: "a[1] = 4" {style.fill: "#e8ffe8"}
+  c2: "a[2] = 9"
+  c3: "a[3] = 7"
+  c4: "a[4] = 6 (pivot)" {style.fill: "#fff6e0"}
+}
+st3: "end: swap a[i=2] with the pivot. Pivot is at its final index 2" {
+  grid-columns: 5
+  c0: "a[0] = 2" {style.fill: "#e8ffe8"}
+  c1: "a[1] = 4" {style.fill: "#e8ffe8"}
+  c2: "a[2] = 6 (pivot)" {style.fill: "#fff6e0"}
+  c3: "a[3] = 7" {style.fill: "#ffe8e8"}
+  c4: "a[4] = 9" {style.fill: "#ffe8e8"}
+}
+st0 -> st1: "j = 0: 7 is not < 6, skip"
+st1 -> st2: "j = 2: 9 is not < 6, skip"
+st2 -> st3
+legend: "green < pivot, red > pivot. Then quicksort [2 4] and [7 9]." {shape: text}
+st3 -> legend {style.stroke-dash: 3}

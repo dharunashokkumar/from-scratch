@@ -1,0 +1,6 @@
+questions:
+  - type: mcq
+    q: "What does chmod 600 give the owner?"
+    options: ["read only", "read and write", "everything"]
+    answer: 1
+    explain: "6 = 4 (read) + 2 (write)."

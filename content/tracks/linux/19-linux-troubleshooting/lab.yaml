@@ -1,0 +1,153 @@
+id: linux-troubleshooting-lab
+kind: break-fix
+env: docker:ubuntu-24.04
+time_limit_minutes: 20
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps curl python3-minimal iproute2 psmisc lsof strace >/dev/null
+  mkdir -p /opt/checkout/releases/v41 /opt/checkout/releases/v42 /var/log/checkout /run/checkout
+
+  # v42: the release that should be serving. A tiny HTTP server on 8080.
+  cat > /opt/checkout/releases/v42/server.py <<'EOF'
+  #!/usr/bin/env python3
+  # checkout service, release v42
+  import socket, sys, time
+
+  PORT = 8080
+
+  def log(msg):
+      print(time.strftime("%Y-%m-%dT%H:%M:%S"), "checkout[v42]", msg, flush=True)
+
+  try:
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+      s.bind(("0.0.0.0", PORT))
+      s.listen(64)
+  except OSError as e:
+      log(f"FATAL cannot listen on :{PORT}: {e}")
+      sys.exit(1)
+  log(f"listening on :{PORT}")
+  while True:
+      c, _ = s.accept()
+      try:
+          c.settimeout(2)
+          c.recv(4096)
+          body = b"checkout OK\n"
+          c.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+      except OSError:
+          pass
+      finally:
+          c.close()
+  EOF
+
+  # v41: the old release. It opens the port first, then waits for a cache
+  # that never becomes ready, so it accepts TCP connections but never answers.
+  # Its "graceful drain" SIGTERM handler only logs and never exits.
+  cat > /opt/checkout/releases/v41/server.py <<'EOF'
+  #!/usr/bin/env python3
+  # checkout service, release v41
+  import os, signal, socket, time
+
+  PORT = 8080
+  READY = "/run/checkout/cache.ready"
+
+  def log(msg):
+      print(time.strftime("%Y-%m-%dT%H:%M:%S"), "checkout[v41]", msg, flush=True)
+
+  def on_term(sig, frame):
+      log("SIGTERM received, draining in-flight requests before exit...")
+
+  signal.signal(signal.SIGTERM, on_term)
+  s = socket.socket()
+  s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+  s.bind(("0.0.0.0", PORT))
+  s.listen(64)
+  log(f"listening on :{PORT}")
+  log(f"warming cache, waiting for {READY}")
+  while not os.path.exists(READY):
+      time.sleep(1)
+  log("cache warm, serving")
+  while True:
+      c, _ = s.accept()
+      try:
+          c.recv(4096)
+          body = b"checkout OK v41\n"
+          c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+      finally:
+          c.close()
+  EOF
+
+  ln -sfn /opt/checkout/releases/v42 /opt/checkout/current
+
+  # How the app is normally started (the deploy script calls this too).
+  cat > /usr/local/bin/start-checkout <<'EOF'
+  #!/bin/bash
+  # Start the current checkout release in the background, logging to /var/log/checkout/checkout.log
+  setsid nohup python3 /opt/checkout/current/server.py >> /var/log/checkout/checkout.log 2>&1 < /dev/null &
+  echo "checkout started (pid $!), log: /var/log/checkout/checkout.log"
+  EOF
+  chmod 755 /usr/local/bin/start-checkout
+
+  cat > /var/log/checkout/deploy.log <<'EOF'
+  2026-12-20T18:02:11 deploy v41 started by ci-bot
+  2026-12-20T18:02:13 deploy v41 finished OK
+  2026-12-21T01:47:30 manual restart by on-call: python3 /opt/checkout/releases/v41/server.py
+  2026-12-21T02:10:03 deploy v42 started by ci-bot
+  2026-12-21T02:10:04 stopping old checkout: pkill -f /opt/checkout/current/server.py
+  2026-12-21T02:10:04 pkill: no process matched (nothing to stop)
+  2026-12-21T02:10:05 switched /opt/checkout/current -> releases/v42
+  2026-12-21T02:10:05 starting checkout: /usr/local/bin/start-checkout
+  2026-12-21T02:10:06 deploy v42 finished OK
+  EOF
+
+  # The stale v41, started by hand by its release path (so the deploy's pkill missed it).
+  setsid nohup python3 /opt/checkout/releases/v41/server.py >> /var/log/checkout/checkout.log 2>&1 < /dev/null &
+  sleep 1
+  # The deploy then started v42, which cannot get the port.
+  /usr/local/bin/start-checkout >/dev/null
+  sleep 1
+goal: |
+  Users report that the checkout API is slow and timing out. It lives at
+  http://127.0.0.1:8080/. Fixed means: `curl -s -m 3 http://127.0.0.1:8080/`
+  answers `checkout OK` within 3 seconds, it is served by the current release
+  (/opt/checkout/current, normally started with `/usr/local/bin/start-checkout`),
+  and nothing stale is left running. Logs are in /var/log/checkout/.
+hints:
+  - "Start from the user's side: `curl -v -m 3 http://127.0.0.1:8080/`. Does it connect? Does it answer? 'Connected' but no reply means something is listening but not working."
+  - "Who owns the port? `ss -tlnp 'sport = :8080'` shows the PID. Then `ps -fp <PID>` shows its full command line. Compare it with how the app is normally started: `cat /usr/local/bin/start-checkout`."
+  - "Read /var/log/checkout/checkout.log and deploy.log. What happened when v42 tried to start, and why did the deploy not stop the old process?"
+  - "The old v41 process ignores SIGTERM (check its log after `kill <PID>`). Use `kill -9 <PID>`, confirm the port is free with ss, run `start-checkout`, then curl again."
+rubric:
+  - "Scoped the impact first: reproduced from the user's side with curl and a timeout, saw 'connects but never answers', not 'refused'."
+  - "Used evidence, not guesses: ss -tlnp for the port owner, ps for its command line, the app and deploy logs for the 'Address already in use' failure."
+  - "Smallest safe mitigation: stopped only the stale v41 process (SIGTERM first, SIGKILL when it was ignored) and started the current release the normal way. No reboot, no killing every python process."
+  - "Verified: curl answers 'checkout OK', ss shows the v42 process as the only listener, the log shows 'listening on :8080'."
+  - "Explained the root cause: a hand-started v41 used the release path, so the deploy's pkill on the current path missed it; v42 failed to bind and the deploy reported success anyway."
+  - "Prevention: run the app under systemd (one unit owns the port), stop by PID or unit not by name, add a post-deploy health check that fails the deploy."
+check: |
+  out=""
+  for i in 1 2 3; do
+    out=$(curl -s -m 3 http://127.0.0.1:8080/ || true)
+    [ "$out" = "checkout OK" ] && break
+    sleep 1
+  done
+  [ "$out" = "checkout OK" ] || { echo "curl did not get 'checkout OK' (got: '$out')"; exit 1; }
+  pids=$(ss -tlnpH 'sport = :8080' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u)
+  [ "$(echo $pids | wc -w)" = 1 ] || { echo "expected exactly one process listening on 8080, got: $pids"; exit 1; }
+  tr '\0' ' ' < /proc/$pids/cmdline | grep -Eq '/opt/checkout/(current|releases/v42)/server\.py' || { echo "the listener is not the current (v42) release"; exit 1; }
+  if pgrep -f 'releases/v4[1]/server' >/dev/null; then echo "the stale v41 process is still running"; exit 1; fi
+solution: |
+  # 1. Who holds the port?
+  ss -tlnp 'sport = :8080'
+  pid=$(ss -tlnpH 'sport = :8080' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -n1)
+  ps -fp "$pid"
+  # 2. It is the old v41. Ask nicely first, then force (it ignores SIGTERM).
+  kill "$pid" || true
+  sleep 2
+  kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+  sleep 1
+  # 3. Port is free now; start the current release the normal way and verify.
+  ss -tlnp 'sport = :8080'
+  /usr/local/bin/start-checkout
+  sleep 1
+  curl -s -m 3 http://127.0.0.1:8080/
+  tail -n 3 /var/log/checkout/checkout.log

@@ -1,0 +1,57 @@
+questions:
+  - type: mcq
+    q: orders has 6 rows; one of them has customer_id NULL, and the others belong to 3 different customers. What does SELECT COUNT(*), COUNT(customer_id), COUNT(DISTINCT customer_id) FROM orders return?
+    options: ["6, 5, 3", "6, 6, 3", "5, 5, 3", "6, 5, 4"]
+    answer: 0
+    explain: COUNT(*) counts rows (6), COUNT(col) skips NULLs (5), COUNT(DISTINCT col) counts different non-NULL values (3).
+  - type: mcq
+    q: "discount is 10 on one order, 20 on another, and NULL on four more. What is AVG(discount)?"
+    options: ["5", "10", "15", "NULL"]
+    answer: 2
+    explain: AVG ignores NULLs in both the sum and the count, so it is 30 / 2 = 15. AVG(coalesce(discount, 0)) would give 30 / 6 = 5.
+  - type: mcq
+    q: You want customers with more than 2 orders. Which query is correct?
+    options:
+      - SELECT customer_id FROM orders WHERE COUNT(*) > 2 GROUP BY customer_id
+      - SELECT customer_id FROM orders GROUP BY customer_id WHERE COUNT(*) > 2
+      - SELECT customer_id FROM orders GROUP BY customer_id HAVING COUNT(*) > 2
+      - SELECT customer_id FROM orders HAVING customer_id > 2
+    answer: 2
+    explain: Conditions on aggregates go in HAVING, which runs after GROUP BY. WHERE runs before any group exists, so aggregates are not allowed there.
+  - type: order
+    q: Put the logical steps of a SELECT query in the order the database runs them.
+    options: ["FROM / JOIN", "WHERE", "GROUP BY", "HAVING", "SELECT", "ORDER BY", "LIMIT"]
+    answer: [0, 1, 2, 3, 4, 5, 6]
+    explain: Rows are gathered, filtered, grouped, groups filtered, output computed, sorted, then cut. This is why WHERE cannot use COUNT and ORDER BY can use a SELECT alias.
+  - type: mcq
+    q: "customers LEFT JOIN orders, GROUP BY c.name. Priya has no orders. What do COUNT(*) and COUNT(o.id) show for Priya?"
+    options: ["0 and 0", "1 and 1", "0 and 1", "1 and 0"]
+    answer: 3
+    explain: The LEFT JOIN gives Priya one row with NULL order columns. COUNT(*) counts that row (1); COUNT(o.id) skips the NULL (0), which is the right answer.
+  - type: mcq
+    q: "SELECT city, name, COUNT(*) FROM customers GROUP BY city fails. Why?"
+    options:
+      - COUNT(*) needs a column name
+      - One city can have several names, and name is neither grouped nor aggregated
+      - GROUP BY must list every column of the table
+      - city is a reserved word
+    answer: 1
+    explain: Each group returns one row, so every selected column must be in GROUP BY or inside an aggregate. Group by name too, or aggregate it, e.g. string_agg(name, ', ').
+  - type: short
+    q: Which clause lets one aggregate count only some of the rows in a group, as in COUNT(*) ... (WHERE status = 'cancelled')?
+    answer: FILTER
+    explain: COUNT(*) FILTER (WHERE status = 'cancelled'). The portable older form is SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END).
+  - type: mcq
+    q: Ravi has 2 orders of 100 each, and each order has 3 items. You join orders to order_items and SUM(o.total) for Ravi. What do you get?
+    options: ["200", "300", "600", "100"]
+    answer: 2
+    explain: Fan-out. The join returns 6 rows (2 orders x 3 items) and each order's total is added 3 times. Sum items instead, or aggregate orders before joining.
+  - type: mcq
+    q: "SELECT SUM(total) FROM orders WHERE status = 'returned' and no order is returned. What comes back?"
+    options: ["0", "One row with NULL", "No rows at all", "An error"]
+    answer: 1
+    explain: An aggregate without GROUP BY always returns one row; SUM over no rows is NULL. Use coalesce(SUM(total), 0) when you need 0.
+  - type: short
+    q: Which GROUP BY option adds subtotal rows for each value of the first column and one grand total row?
+    answer: ROLLUP
+    explain: GROUP BY ROLLUP (city, status) gives the normal groups, one subtotal per city (status NULL) and the grand total (both NULL).

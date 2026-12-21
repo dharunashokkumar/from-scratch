@@ -1,0 +1,55 @@
+questions:
+  - type: order
+    q: "Put the four lines inside the iterative reverse loop in the correct order."
+    options: ["Node* nxt = curr->next;", "curr->next = prev;", "prev = curr;", "curr = nxt;"]
+    answer: [0, 1, 2, 3]
+    explain: "Save the rest of the list, flip the arrow, then move prev and curr forward. Moving curr before prev would make prev skip a node."
+  - type: short
+    q: |
+      Iterative reverse runs on 5 -> 6 -> 7 (prev starts as nullptr, curr at 5).
+      After exactly two iterations of the loop, which value does prev point to?
+    answer: "6"
+    explain: "Iteration 1 flips 5 and sets prev = 5. Iteration 2 flips 6 (6 now points to 5) and sets prev = 6, curr = 7."
+  - type: mcq
+    q: "middle() uses while (fast && fast->next) { slow = slow->next; fast = fast->next->next; }. Which value does it return for 1 -> 2 -> 3 -> 4 -> 5 -> 6?"
+    options: ["3", "4", "5", "6"]
+    answer: 1
+    explain: "slow goes 1, 2, 3, 4 while fast goes 1, 3, 5, then nullptr. For even length this loop returns the second middle."
+  - type: mcq
+    q: "In Floyd's algorithm, why can fast never jump over slow inside the cycle?"
+    options:
+      - "Because fast checks every node it passes"
+      - "Because each step the gap between them shrinks by exactly 1, so it must reach 0"
+      - "Because the cycle length is always even"
+      - "Because slow stops moving once it enters the cycle"
+    answer: 1
+    explain: "fast moves 2 and slow moves 1, so fast gains 1 node per step. A gap that shrinks by 1 each step hits 0 and cannot skip past it."
+  - type: short
+    q: |
+      List: idx0 -> idx1 -> idx2 -> idx3, and idx3->next points back to idx1.
+      slow and fast both start at idx0. At which index do they first meet?
+    answer: "3"
+    explain: "Step 1: slow 1, fast 2. Step 2: slow 2, fast 1 (via 3). Step 3: slow 3, fast 3 (via 2). Then a pointer from head and slow both move 1 step and meet at idx1, the cycle start."
+  - type: mcq
+    q: "A hasCycle loop is written as while (fast->next != nullptr). On which input does it crash?"
+    options:
+      - "Any list with a cycle"
+      - "A list with one node"
+      - "A list with no cycle and an even number of nodes"
+      - "It never crashes"
+    answer: 2
+    explain: "With 2 nodes, fast jumps from node 1 to node 2's next, which is nullptr. The next check reads nullptr->next. You must test fast first: while (fast && fast->next)."
+  - type: mcq
+    q: "In removeNthFromEnd, why start fast and slow on a dummy node instead of head?"
+    options:
+      - "It makes the algorithm O(1)"
+      - "So removing the head (n equals the length) needs no special case: slow stays on the dummy, the node before the head"
+      - "Because head may be a cycle"
+      - "To avoid calling delete"
+    answer: 1
+    explain: "slow must stop on the node BEFORE the target. When the target is the head, only the dummy is before it. Return dummy.next as the new head."
+  - type: mcq
+    q: "What is the extra space used by merging two sorted linked lists with a dummy node and a tail pointer?"
+    options: ["O(1)", "O(log n)", "O(n + m)", "O(n * m)"]
+    answer: 0
+    explain: "The existing nodes are relinked. Only the dummy and a few pointers are extra. Time is O(n + m)."

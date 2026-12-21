@@ -1,0 +1,93 @@
+id: docker-first-container-lab
+kind: terminal
+env: docker:dind
+steps:
+  - prompt: >-
+      Start an nginx web server in the background: a container NAMED web from
+      nginx:1.27-alpine, detached. Save its full container ID (the long string
+      docker run prints) into /lab/web-id.txt. We will need it later to prove
+      that a restarted container is the SAME container.
+    hint: "docker run -d --name web nginx:1.27-alpine > /lab/web-id.txt   (-d prints the full ID and gives you the prompt back)"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' web 2>/dev/null)" = "true nginx:1.27-alpine" || exit 1
+      test "$(tr -d ' \n' < /lab/web-id.txt 2>/dev/null)" = "$(docker inspect -f '{{.Id}}' web)"
+    solution: |
+      docker run -d --name web nginx:1.27-alpine > /lab/web-id.txt
+      cat /lab/web-id.txt
+      docker ps
+  - prompt: >-
+      Look inside without stopping it. (a) Save web's logs into /lab/web.log.
+      nginx writes its start-up messages to stderr, so capture BOTH streams.
+      (b) Save the process list inside web (`ps` via docker exec) into
+      /lab/web-ps.txt. (c) Save the nginx version, which `nginx -v` prints to
+      stderr, into /lab/nginx-version.txt.
+    hint: "docker logs web > /lab/web.log 2>&1 ; docker exec web ps > /lab/web-ps.txt ; docker exec web nginx -v 2> /lab/nginx-version.txt"
+    check: |
+      grep -q 'start worker process' /lab/web.log 2>/dev/null || exit 1
+      grep -Eq '^ +1 +root .*nginx: master process' /lab/web-ps.txt 2>/dev/null || exit 1
+      grep -q 'nginx: worker process' /lab/web-ps.txt || exit 1
+      grep -q 'nginx/1.27' /lab/nginx-version.txt 2>/dev/null
+    solution: |
+      docker logs web > /lab/web.log 2>&1
+      docker exec web ps > /lab/web-ps.txt
+      docker exec web nginx -v 2> /lab/nginx-version.txt
+      tail -3 /lab/web.log; cat /lab/web-ps.txt /lab/nginx-version.txt
+  - prompt: >-
+      Stop web (do NOT remove it). Then save the list of ALL containers as
+      "name status" lines into /lab/after-stop.txt. web must be there as
+      Exited (0): stopped, but still on disk.
+    hint: "docker stop web ; docker ps -a --format '{{.Names}} {{.Status}}' > /lab/after-stop.txt"
+    check: |
+      test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' web 2>/dev/null)" = "exited 0" || exit 1
+      grep -q '^web Exited (0)' /lab/after-stop.txt 2>/dev/null
+    solution: |
+      docker stop web
+      docker ps -a --format '{{.Names}} {{.Status}}' > /lab/after-stop.txt
+      cat /lab/after-stop.txt
+  - prompt: >-
+      Exit codes. Run a container NAMED job from alpine:3.20 that runs
+      sh -c "echo processing order 42; exit 3"  (it pretends a batch job failed
+      with code 3). Right after it, write the exit code that docker run returned
+      to your shell into /lab/job-exit.txt.
+    hint: "docker run --name job alpine:3.20 sh -c \"echo processing order 42; exit 3\" ; echo $? > /lab/job-exit.txt   ($? must come right after docker run)"
+    check: |
+      test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' job 2>/dev/null)" = "exited 3" || exit 1
+      docker logs job 2>&1 | grep -qx 'processing order 42' || exit 1
+      test "$(tr -d ' \n' < /lab/job-exit.txt 2>/dev/null)" = 3
+    solution: |
+      docker run --name job alpine:3.20 sh -c "echo processing order 42; exit 3"
+      echo $? > /lab/job-exit.txt
+      cat /lab/job-exit.txt
+  - prompt: >-
+      The "created" state. Create (but do NOT start) a container NAMED later
+      from alpine:3.20 whose command is: echo "I ran later". docker ps -a should
+      show it as Created.
+    hint: "docker create --name later alpine:3.20 echo \"I ran later\""
+    check: |
+      test "$(docker inspect -f '{{.State.Status}} {{.Config.Image}}' later 2>/dev/null)" = "created alpine:3.20" || exit 1
+      docker inspect -f '{{json .Config.Cmd}}' later | grep -q 'I ran later'
+    solution: |
+      docker create --name later alpine:3.20 echo "I ran later"
+      docker ps -a --format '{{.Names}} {{.Status}}'
+  - prompt: >-
+      Finish the lifecycle. (1) Start later with its output attached, so it
+      prints "I ran later" and becomes Exited (0). (2) Start web again: it must
+      be the SAME container (same ID as /lab/web-id.txt), not a new one.
+      (3) Remove the job container. (4) Run a throwaway alpine:3.20 container
+      with --rm that echoes tidy, and save what it prints into /lab/tidy.txt;
+      it must leave no stopped container behind.
+    hint: "docker start -a later ; docker start web ; docker rm job ; docker run --rm alpine:3.20 echo tidy > /lab/tidy.txt"
+    check: |
+      test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' later 2>/dev/null)" = "exited 0" || exit 1
+      docker logs later 2>&1 | grep -qx 'I ran later' || exit 1
+      test "$(docker inspect -f '{{.State.Running}}' web 2>/dev/null)" = true || exit 1
+      test "$(docker inspect -f '{{.Id}}' web)" = "$(tr -d ' \n' < /lab/web-id.txt)" || exit 1
+      ! docker inspect job >/dev/null 2>&1 || exit 1
+      test "$(cat /lab/tidy.txt 2>/dev/null)" = tidy || exit 1
+      ! docker ps -a --no-trunc --format '{{.Command}}' | grep -q 'echo tidy'
+    solution: |
+      docker start -a later
+      docker start web
+      docker rm job
+      docker run --rm alpine:3.20 echo tidy > /lab/tidy.txt
+      docker ps -a --format '{{.Names}} {{.Status}}'

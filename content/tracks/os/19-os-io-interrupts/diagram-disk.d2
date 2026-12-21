@@ -1,0 +1,51 @@
+direction: down
+
+scan: "SCAN, head 53 moving toward 0 (total 236)" {
+  direction: right
+  a: "53"
+  b: "37"
+  c: "14"
+  d: "0 (end)" {style.fill: "#ffe3e3"}
+  e: "65"
+  f: "67"
+  g: "98"
+  h: "122"
+  i: "124"
+  j: "183"
+  a -> b: 16
+  b -> c: 23
+  c -> d: 14
+  d -> e: 65
+  e -> f: 2
+  f -> g: 31
+  g -> h: 24
+  h -> i: 2
+  i -> j: 59
+}
+
+cscan: "C-SCAN, head 53 moving up (total 382, return jump counted)" {
+  direction: right
+  a: "53"
+  b: "65"
+  c: "67"
+  d: "98"
+  e: "122"
+  f: "124"
+  g: "183"
+  h: "199 (end)" {style.fill: "#ffe3e3"}
+  i: "0 (start)" {style.fill: "#ffe3e3"}
+  j: "14"
+  k: "37"
+  a -> b: 12
+  b -> c: 2
+  c -> d: 31
+  d -> e: 24
+  e -> f: 2
+  f -> g: 59
+  g -> h: 16
+  h -> i: "199 jump" {style.stroke-dash: 3}
+  i -> j: 14
+  j -> k: 23
+}
+
+queue: "Queue: 98, 183, 37, 122, 14, 124, 65, 67. Cylinders 0-199.\nFCFS 640 | SSTF 236 | LOOK up 299 | C-LOOK up 322" {shape: text}

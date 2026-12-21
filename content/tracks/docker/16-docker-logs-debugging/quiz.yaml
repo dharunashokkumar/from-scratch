@@ -1,0 +1,97 @@
+questions:
+- type: mcq
+  q: A container's status is "Exited (137)". What is the most likely story?
+  options:
+  - The process was killed with SIGKILL (128 + 9), for example by the OOM killer or after a docker stop timeout
+  - The command in CMD was not found
+  - The app finished its work normally
+  - Docker could not parse the docker run flags
+  answer: 0
+  explain: Codes above 128 mean "killed by signal (code - 128)". 137 - 128 = 9 = SIGKILL. Check
+    .State.OOMKilled to tell an OOM kill from a docker kill or a stop timeout.
+- type: mcq
+  q: "Ravi's worker exits at once with code 127 and its log says 'pyhton: not found'. What does 127 mean?"
+  options:
+  - The file exists but is not executable
+  - The command could not be found
+  - The container ran out of memory
+  - The app raised an exception
+  answer: 1
+  explain: 127 is the shell's "command not found". 126 is "found but cannot execute" (for example a
+    script without the execute bit).
+- type: mcq
+  q: "You run `docker logs notes > crash.log` but the Python traceback still appears on your screen and
+    not in the file. Why?"
+  options:
+  - docker logs only writes to the terminal, never to files
+  - The log driver is set to none
+  - The traceback was written to stderr, and docker logs replays it on stderr; you need 2>&1
+  - The file is too small for the traceback
+  answer: 2
+  explain: Docker keeps stdout and stderr apart and gives them back on the same two streams. Redirect
+    both with `> crash.log 2>&1`.
+- type: mcq
+  q: A container dies one second after starting, so `docker exec -it worker sh` fails. How do you look
+    at the files in its image?
+  options:
+  - Increase the restart count until it stays up
+  - docker attach worker
+  - docker logs -f worker
+  - Start a new throwaway container from the same image with the start command replaced, e.g. docker
+    run --rm -it --entrypoint sh worker:1.0
+  answer: 3
+  explain: exec needs a running process. --entrypoint sh starts a shell instead of the app in a fresh
+    container from the same image, so you can read the files and test commands.
+- type: mcq
+  q: Which docker inspect field tells you that the kernel's out-of-memory killer ended the container?
+  options:
+  - .State.OOMKilled
+  - .RestartCount
+  - .State.Error
+  - .HostConfig.LogConfig
+  answer: 0
+  explain: .State.OOMKilled is true when the memory cgroup limit was hit and the kernel killed the
+    process. .State.Error is for Docker's own start errors.
+- type: mcq
+  q: "Which docker run options keep a container's json-file logs at 3 files of at most 10 MB each?"
+  options:
+  - --log-size 10m --log-count 3
+  - --log-opt max-size=10m --log-opt max-file=3
+  - --memory 10m --pids-limit 3
+  - --log-driver rotate=10m,3
+  answer: 1
+  explain: Rotation is a per-driver option. For json-file (and local) the options are max-size and
+    max-file. Set them in /etc/docker/daemon.json under log-opts to make them the default for new
+    containers.
+- type: mcq
+  q: A container has status "Created" (never Up) and exit code 126. Where do you find the reason?
+  options:
+  - docker logs, because the app printed it
+  - docker stats
+  - docker inspect -f '{{.State.Error}}', because Docker failed to start the process and no app ever ran
+  - docker events only
+  answer: 2
+  explain: When Docker cannot start the process (permission denied, not found), nothing runs, so the
+    logs are empty. The runtime's error message is stored in .State.Error.
+- type: short
+  q: "Which exit code does a container get when docker stop sends SIGTERM and the app exits because of
+    it? (just the number)"
+  answer: "143"
+  explain: 128 + 15 (SIGTERM) = 143. If the app ignores SIGTERM, Docker sends SIGKILL after the
+    timeout and you get 137 instead.
+- type: order
+  q: Put the steps of debugging a crashing container in a sensible order.
+  options:
+  - docker ps -a (running, restarting, exited or created?)
+  - docker logs --tail 50 (what did the app say last?)
+  - docker inspect (exit code, error, OOMKilled, restart count)
+  - docker run --rm -it --entrypoint sh image (look inside the image)
+  - fix the cause and verify with curl from the user's side
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Cheap, broad checks first (state, logs, exit code), then deeper digging, and always finish
+    by verifying from the user's point of view.

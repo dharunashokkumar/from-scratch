@@ -1,0 +1,74 @@
+questions:
+  - type: mcq
+    q: "Which device connects two different networks and decides where a packet goes next?"
+    options: ["Switch", "Router", "Wi-Fi access point", "Network cable"]
+    answer: 1
+    explain: "A router joins networks and forwards packets between them. A switch moves data between hosts inside one local network; it does not join separate networks."
+
+  - type: mcq
+    q: "Why is data split into packets instead of being sent as one long stream?"
+    options:
+      - "Because cables can only carry 1500 bytes in total"
+      - "So many conversations can share a link, and only lost pieces need to be resent"
+      - "Because packets are encrypted and streams are not"
+      - "So that DNS can name each piece"
+    answer: 1
+    explain: "Packets let many hosts take turns on the same link and limit a loss to one small piece. 1500 bytes is a typical per-packet limit on Ethernet, not a total limit, and packets are not encrypted by default."
+
+  - type: mcq
+    q: "Your team doubles the office internet bandwidth from 100 Mbps to 200 Mbps. Which problem is most likely to stay exactly as bad?"
+    options:
+      - "A 5 GB backup upload takes too long"
+      - "Ten people streaming video at once is choppy"
+      - "An app that makes 40 small API calls one after another to a server in another continent feels slow"
+      - "Large Docker image pulls are slow"
+    answer: 2
+    explain: "Many small sequential calls are limited by latency (RTT), not bandwidth: 40 calls times ~200 ms is ~8 s whatever the pipe width. The other three move lots of data and do benefit from more bandwidth."
+
+  - type: mcq
+    q: "`ip route` prints `default via 192.168.1.1 dev wlan0`. What is 192.168.1.1?"
+    options:
+      - "The laptop's own IP address"
+      - "The DNS server"
+      - "The default gateway: the router that gets packets for addresses outside the local network"
+      - "The address of the website you last visited"
+    answer: 2
+    explain: "The default route sends every packet that matches no more specific route to this router. It is often also a DNS forwarder at home, but the route line itself only says it is the gateway."
+
+  - type: mcq
+    q: "A Singapore user calls your API hosted in Mumbai. RTT is about 60 ms. Each page load makes 15 API calls one after another. Roughly how much time is spent just waiting on the network?"
+    options: ["About 60 ms", "About 0.15 s", "About 0.9 s", "About 15 s"]
+    answer: 2
+    explain: "15 sequential round trips times 60 ms is about 900 ms. Making the calls in parallel, batching them, or serving from a nearer region cuts this; a faster link does not."
+
+  - type: short
+    q: "Which IPv4 address always means 'this same machine' and never leaves the host?"
+    answer: "127.0.0.1"
+    accept: ["localhost", "127.0.0.1/8"]
+    explain: "127.0.0.1 is the loopback address (the whole 127.0.0.0/8 block is loopback). Traffic to it is handled inside the kernel and never touches a real network card."
+
+  - type: mcq
+    q: "Which pair is correct?"
+    options:
+      - "Bandwidth: milliseconds; latency: megabits per second"
+      - "Bandwidth: bits per second; latency: milliseconds"
+      - "Both are measured in megabytes"
+      - "Bandwidth: hops; latency: packets"
+    answer: 1
+    explain: "Bandwidth is a rate (Mbps, Gbps). Latency is a time (ms). Note Mbps is megabits; 100 Mbps is about 12.5 MB/s."
+
+  - type: order
+    q: "Put the path of a request from your laptop to example.com in order."
+    options: ["ISP network", "Laptop", "Server for example.com", "Home router", "Other networks on the internet"]
+    answer: [1, 3, 0, 4, 2]
+    explain: "Laptop to home router (default gateway), router to the ISP, across other networks, and finally to the server."
+
+  - type: mcq
+    q: "ping prints `64 bytes from 203.0.113.10: icmp_seq=1 ttl=55 time=38.4 ms`. The server is Linux, which starts TTL at 64. What does ttl=55 tell you?"
+    options:
+      - "The reply took 55 ms"
+      - "55 packets were lost"
+      - "The reply crossed about 9 routers on the way back"
+      - "The server is 55 km away"
+    answer: 2
+    explain: "Each router lowers TTL by 1. 64 - 55 = 9 routers on the return path. The RTT is the time= field (38.4 ms); TTL says nothing about time or distance in km."

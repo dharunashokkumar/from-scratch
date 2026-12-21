@@ -1,0 +1,26 @@
+direction: right
+
+app: "Your app\n(the shop backend)" {shape: rectangle}
+
+sql: "Relational (PostgreSQL)\ntables + joins + ACID\nSELECT ... JOIN ... WHERE" {
+  style.fill: "#d8f3dc"
+}
+
+families: "NoSQL families: one shape of data each" {
+  grid-columns: 1
+  kv: "Key-value (Redis)\nGET cart:ravi\nSET cart:ravi {...} EX 600" {style.fill: "#fff3bf"}
+  doc: "Document (MongoDB)\nfind({\"specs.color\": \"black\"})\none JSON document per product" {style.fill: "#e7f5ff"}
+  wide: "Wide-column (Cassandra)\nrows grouped by partition key\nSELECT ... WHERE customer_id = 1" {style.fill: "#f3d9fa"}
+  graph: "Graph (Neo4j)\nnodes + edges\nMATCH (a)-[:FRIEND]->(b)" {style.fill: "#ffe3e3"}
+  search: "Search (Elasticsearch)\ninverted index of words\nmatch: \"blue gel pen\"" {style.fill: "#e6fcf5"}
+}
+
+app -> sql: "orders, payments, stock\n(must be exact)"
+app -> families.kv: "sessions, carts, cache"
+app -> families.doc: "catalogue with varied fields"
+app -> families.wide: "huge write streams\n(events, clicks)"
+app -> families.graph: "who-knows-whom,\nrecommendations"
+app -> families.search: "full-text search box"
+
+jsonb: "PostgreSQL jsonb column\n@>, ->, ->>, jsonb_set, GIN index\n= a document store inside SQL" {style.fill: "#d8f3dc"}
+sql -> jsonb: "also does"

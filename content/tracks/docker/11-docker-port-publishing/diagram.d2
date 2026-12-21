@@ -1,0 +1,32 @@
+direction: right
+
+client: "you: curl localhost:8080\n(or another machine)" {shape: person}
+
+host: "host (front desk)" {
+  direction: down
+  p8080: "0.0.0.0:8080" {style.fill: "#d8f3dc"}
+  p8081: "127.0.0.1:8081\n(host only)" {style.fill: "#fff3bf"}
+  p5000: "0.0.0.0:5000" {style.fill: "#d8f3dc"}
+}
+
+web: "container web (nginx)" {
+  w80: "listens 0.0.0.0:80" {style.fill: "#d8f3dc"}
+}
+
+local: "container web-local (nginx)" {
+  l80: "listens 0.0.0.0:80" {style.fill: "#d8f3dc"}
+}
+
+notes: "container notes (Python)" {
+  direction: down
+  eth: "eth0 172.18.0.x:5000\nnobody listening" {style.fill: "#ffe3e3"}
+  lo: "lo 127.0.0.1:5000\napp listens HERE only" {style.fill: "#ffe3e3"}
+}
+
+client -> host.p8080
+client -> host.p5000
+host.p8080 -> web.w80: "-p 8080:80"
+host.p8081 -> local.l80: "-p 127.0.0.1:8081:80"
+host.p5000 -> notes.eth: "-p 5000:5000\n-> connection reset"
+fix: "fix: bind 0.0.0.0\n(all interfaces)" {shape: page; style.fill: "#d8f3dc"}
+notes.lo -> fix {style.stroke-dash: 3}

@@ -1,0 +1,81 @@
+questions:
+- type: mcq
+  q: An image has ENTRYPOINT ["python", "greet.py"] and CMD ["--name", "world"]. What runs for `docker run greet:1.0 --name Ravi`?
+  options:
+  - python greet.py --name world --name Ravi
+  - python greet.py --name Ravi
+  - --name Ravi (the ENTRYPOINT is replaced)
+  - python greet.py (arguments are ignored)
+  answer: 1
+  explain: Arguments after the image name replace only CMD. The ENTRYPOINT stays; change it with --entrypoint.
+- type: mcq
+  q: A container exits with code 137 after `docker stop`. What happened?
+  options:
+  - The app caught SIGTERM and exited normally
+  - The image was not found
+  - The app crashed with a Python exception
+  - It was killed with SIGKILL (128 + 9), usually because it ignored SIGTERM for the whole grace period
+  answer: 3
+  explain: 137 = 128 + 9. After docker stop that means the 10-second timeout ran out. Outside of a stop, also check State.OOMKilled for the memory killer.
+- type: mcq
+  q: Why can `CMD python app.py || echo crashed` make docker stop take 10 seconds?
+  options:
+  - Shell form runs /bin/sh -c as PID 1, and the shell does not forward SIGTERM to python, its child
+  - The || operator delays signals by 10 seconds
+  - echo blocks SIGTERM
+  - Shell-form commands always run as a non-root user
+  answer: 0
+  explain: The shell must stay alive to run the part after ||, so it is PID 1. It ignores SIGTERM and does not pass it on, so Docker waits and then sends SIGKILL.
+- type: mcq
+  q: A Python worker with NO SIGTERM handler runs as PID 1 in exec form. What does docker stop do?
+  options:
+  - Python dies immediately with exit code 143
+  - Python prints a KeyboardInterrupt traceback
+  - The kernel ignores SIGTERM for PID 1 with the default action, so after 10 s Docker sends SIGKILL (137)
+  - Docker restarts it
+  answer: 2
+  explain: PID 1 of a namespace does not get default signal actions. Add a handler, or run with --init so the app is not PID 1 (then it dies with 143 at once).
+- type: mcq
+  q: What does `exec "$@"` at the end of an entrypoint script do?
+  options:
+  - Runs CMD in a new background process
+  - Replaces the shell process with the command given as arguments, so the app becomes PID 1 and receives signals
+  - Prints all arguments
+  - Restarts the script when the app exits
+  answer: 1
+  explain: exec replaces the current process with the new program (same PID). "$@" is the CMD or the docker run arguments, passed to the script.
+- type: mcq
+  q: What does `docker run --init` add?
+  options:
+  - A healthcheck
+  - An init container that runs before the app, like in Kubernetes
+  - systemd inside the container
+  - A tiny init (tini) as PID 1 that forwards signals to your app and reaps zombie processes
+  answer: 3
+  explain: ps shows /sbin/docker-init -- your command as PID 1. Compose has init true for the same thing.
+- type: short
+  q: A container stopped with exit code 143. Which signal ended it? (name, e.g. SIGHUP)
+  answer: SIGTERM
+  explain: 143 = 128 + 15, and 15 is SIGTERM. The process died from the signal's default action, so no clean-up code ran.
+- type: mcq
+  q: An image has the shell form `ENTRYPOINT python greet.py` and CMD ["--name", "world"]. What does `docker run img --name Ravi` print?
+  options:
+  - hello Ravi
+  - hello world
+  - hello nobody, because shell-form ENTRYPOINT ignores both CMD and the run arguments
+  - An error about unknown flags
+  answer: 2
+  explain: Shell-form ENTRYPOINT becomes /bin/sh -c "python greet.py", and extra arguments go to sh, not to python. Use the exec form.
+- type: order
+  q: Put the steps of `docker stop` with default settings in order.
+  options:
+  - Docker sends SIGTERM to PID 1 of the container
+  - Docker waits up to 10 seconds for the container to exit
+  - If it is still running, Docker sends SIGKILL
+  - The container is stopped and State.ExitCode is recorded
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: The signal (STOPSIGNAL, default SIGTERM) goes to PID 1 only, then the grace period (-t), then SIGKILL, then the exit code is stored.

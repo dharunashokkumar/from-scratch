@@ -1,0 +1,150 @@
+id: os-classic-sync-problems-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Bounded buffer and dining philosophers
+steps:
+  - prompt: "TODO 1 and 2: make BoundedBuffer::put and take correct with the mutex m and the two condition variables notFull and notEmpty. put waits while the buffer is full, take waits while it is empty, and each one wakes the other side. Then 'buffer 3 2 4 1000' must print produced=3000 consumed=3000, equal sums, and OK."
+    hint: "put: std::unique_lock<std::mutex> lk(m); notFull.wait(lk, [&]{ return q.size() < cap; }); q.push_back(x); noteSize(); notEmpty.notify_one();  take is the mirror image with notEmpty.wait(... !q.empty() ...) and notFull.notify_one(). Use two condition variables: with one, notify_one may wake a thread of the wrong kind and the wakeup is lost."
+  - prompt: "Run the starter's philosophers first: echo 'dining 5 20' | ./main. It freezes and the watchdog prints STUCK after 3 seconds. Draw who holds which fork. Then fix TODO 3, forkOrder: every philosopher locks the lower-numbered of its two forks first."
+    hint: "left = i, right = (i + 1) % n. Return {min(left, right), max(left, right)}. Only the last philosopher changes: P4 (n = 5) needs forks 4 and 0 and now takes fork 0 first, so the circular wait P0 -> P1 -> P2 -> P3 -> P4 -> P0 can never close."
+  - prompt: "TODO 4, the waiter fix: with rule=waiter everyone keeps the naive left-then-right order, but must call table.sitDown() before taking forks and table.standUp() after putting them down. Implement them with the counting_semaphore seats (n - 1 permits). 'dining-waiter 5 20' must finish with every philosopher eating 20 times."
+    hint: "sitDown: seats.acquire();  standUp: seats.release();  With at most 4 of 5 philosophers holding forks, there are 5 forks for 4 people, so at least one of them gets both forks, eats, and frees them."
+io: |
+  Input: one command per line, until end of input.
+    buffer <P> <C> <cap> <N>     P producer threads, C consumer threads, a BoundedBuffer of capacity cap.
+                                 Producer p (p = 0..P-1) puts the values (p + 1) * 1000000 + i for
+                                 i = 1..N. Consumers take values until they take STOP (-1); after all
+                                 producers finish, main puts one STOP per consumer.
+                                 Limits: 1 <= P, C <= 8, 1 <= cap <= 64, 0 <= N <= 10000.
+    dining <n> <M>               n philosophers (2 <= n <= 10) each eat M meals (1 <= M <= 50) with
+                                 n std::mutex forks, using the fork order from forkOrder (rule=ordering).
+    dining-waiter <n> <M>        the same, with the naive left-then-right order plus Table::sitDown /
+                                 standUp around each meal (rule=waiter).
+    Philosopher i uses fork i (left) and fork (i + 1) % n (right). Between taking the first and the second
+    fork it pauses 100 microseconds, which makes the naive order deadlock almost every time.
+  Output (printed after every thread has joined):
+    buffer producers=<P> consumers=<C> capacity=<cap> items_each=<N>
+    produced=<count> consumed=<count> sum_produced=<sum> sum_consumed=<sum> max_size<=<cap> OK|WRONG
+      OK: counts equal and = P * N, sums equal, and the buffer never held more than cap items (and held
+      at least 1 at some point when anything was put).
+    dining philosophers=<n> meals_each=<M> rule=ordering|waiter
+    P<i> ate <meals>            one line per philosopher, i = 0..n-1
+    total=<sum> expected=<n*M> fork_conflicts=<k> OK|WRONG
+      fork_conflicts counts the times two philosophers held the same fork at once (must be 0).
+    If no progress is made for 3 seconds, the program prints one line
+      STUCK: <what> made no progress for 3 seconds (deadlock or lost wakeup)
+    and exits with code 1.
+tests:
+  - name: "sample: buffer and both dining fixes"
+    input: |
+      buffer 3 2 4 1000
+      dining 5 5
+      dining-waiter 5 5
+    expected: |
+      buffer producers=3 consumers=2 capacity=4 items_each=1000
+      produced=3000 consumed=3000 sum_produced=6001501500 sum_consumed=6001501500 max_size<=4 OK
+      dining philosophers=5 meals_each=5 rule=ordering
+      P0 ate 5
+      P1 ate 5
+      P2 ate 5
+      P3 ate 5
+      P4 ate 5
+      total=25 expected=25 fork_conflicts=0 OK
+      dining philosophers=5 meals_each=5 rule=waiter
+      P0 ate 5
+      P1 ate 5
+      P2 ate 5
+      P3 ate 5
+      P4 ate 5
+      total=25 expected=25 fork_conflicts=0 OK
+  - name: "buffer: capacity 1, one producer, one consumer"
+    input: |
+      buffer 1 1 1 200
+    expected: |
+      buffer producers=1 consumers=1 capacity=1 items_each=200
+      produced=200 consumed=200 sum_produced=200020100 sum_consumed=200020100 max_size<=1 OK
+  - name: "buffer: many producers, one consumer, small buffer"
+    input: |
+      buffer 4 1 2 500
+    expected: |
+      buffer producers=4 consumers=1 capacity=2 items_each=500
+      produced=2000 consumed=2000 sum_produced=5000501000 sum_consumed=5000501000 max_size<=2 OK
+  - name: "buffer: one producer, many consumers"
+    input: |
+      buffer 1 6 3 300
+    expected: |
+      buffer producers=1 consumers=6 capacity=3 items_each=300
+      produced=300 consumed=300 sum_produced=300045150 sum_consumed=300045150 max_size<=3 OK
+  - name: "buffer: nothing to produce"
+    input: |
+      buffer 2 3 5 0
+    expected: |
+      buffer producers=2 consumers=3 capacity=5 items_each=0
+      produced=0 consumed=0 sum_produced=0 sum_consumed=0 max_size<=5 OK
+  - name: "dining: 5 philosophers, 20 meals, resource ordering"
+    input: |
+      dining 5 20
+    expected: |
+      dining philosophers=5 meals_each=20 rule=ordering
+      P0 ate 20
+      P1 ate 20
+      P2 ate 20
+      P3 ate 20
+      P4 ate 20
+      total=100 expected=100 fork_conflicts=0 OK
+  - name: "dining: 2 philosophers share 2 forks"
+    input: |
+      dining 2 10
+    expected: |
+      dining philosophers=2 meals_each=10 rule=ordering
+      P0 ate 10
+      P1 ate 10
+      total=20 expected=20 fork_conflicts=0 OK
+  - name: "dining: waiter allows 4 of 5 at the table"
+    input: |
+      dining-waiter 5 20
+    expected: |
+      dining philosophers=5 meals_each=20 rule=waiter
+      P0 ate 20
+      P1 ate 20
+      P2 ate 20
+      P3 ate 20
+      P4 ate 20
+      total=100 expected=100 fork_conflicts=0 OK
+  - name: "dining: odd sizes with both fixes"
+    input: |
+      dining 7 10
+      dining-waiter 3 15
+    expected: |
+      dining philosophers=7 meals_each=10 rule=ordering
+      P0 ate 10
+      P1 ate 10
+      P2 ate 10
+      P3 ate 10
+      P4 ate 10
+      P5 ate 10
+      P6 ate 10
+      total=70 expected=70 fork_conflicts=0 OK
+      dining philosophers=3 meals_each=15 rule=waiter
+      P0 ate 15
+      P1 ate 15
+      P2 ate 15
+      total=45 expected=45 fork_conflicts=0 OK
+  - name: "dining: 10 philosophers"
+    input: |
+      dining 10 5
+    expected: |
+      dining philosophers=10 meals_each=5 rule=ordering
+      P0 ate 5
+      P1 ate 5
+      P2 ate 5
+      P3 ate 5
+      P4 ate 5
+      P5 ate 5
+      P6 ate 5
+      P7 ate 5
+      P8 ate 5
+      P9 ate 5
+      total=50 expected=50 fork_conflicts=0 OK

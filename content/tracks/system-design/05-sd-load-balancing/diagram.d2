@@ -1,0 +1,37 @@
+direction: right
+
+user: "TiffinBox app\nHTTPS :443" {shape: person}
+
+vip: "Virtual IP 203.0.113.10\n(floats between the pair)" {
+  shape: oval
+}
+
+lbpair: "Load balancer pair (keepalived / VRRP)" {
+  lb1: "HAProxy 1 (ACTIVE)\nTLS ends here\nL7: round robin\nactive check /healthz every 2 s\npassive: retry on refused" {
+    style.fill: "#d8f3dc"
+  }
+  lb2: "HAProxy 2 (STANDBY)\ntakes the VIP if\nheartbeats stop" {
+    style.stroke-dash: 4
+  }
+  lb1 <-> lb2: "VRRP heartbeat ~1 s"
+}
+
+pool: "Backend pool (plain HTTP inside)" {
+  api1: "api1\n200 ok" {style.fill: "#d8f3dc"}
+  api2: "api2\nDOWN: refused\n(marked down)" {style.fill: "#ffe3e3"}
+  api3: "api3\n200 ok" {style.fill: "#d8f3dc"}
+  api4: "api4\nDRAINING\nno new requests,\nfinishes in-flight" {style.fill: "#fff3bf"}
+}
+
+user -> vip: "TLS"
+vip -> lbpair.lb1
+lbpair.lb1 -> pool.api1: "req 1, 3, 5 ..."
+lbpair.lb1 -> pool.api2: "refused -> retry next" {style.stroke: "#c92a2a"; style.stroke-dash: 3}
+lbpair.lb1 -> pool.api3: "req 2, 4, 6 ..."
+lbpair.lb1 -> pool.api4: "in-flight only" {style.stroke-dash: 4}
+
+note: |md
+  **Detection time** = interval x failures
+  ALB defaults: 30 s x 2 = **60 s** · HAProxy defaults: 2 s x 3 = **6 s**
+  Passive check + retry: about **0 failed requests** for idempotent GETs
+| {shape: text}

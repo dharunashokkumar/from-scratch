@@ -1,0 +1,14 @@
+questions:
+  - type: mcq
+    q: "q"
+    options: [a, b]
+    answer: 5
+    explain: e
+  - type: order
+    q: "q"
+    options: [a, b, c]
+    answer: [0, 0, 1]
+    explain: e
+  - type: essay
+    q: "q"
+    answer: x

@@ -1,0 +1,49 @@
+direction: down
+title: "fib(5): naive recursion repeats work (red), the memo table stores each answer once" {shape: text; near: top-center}
+
+tree: "Naive call tree: 15 calls" {
+  f5: "fib(5)"
+  f4: "fib(4)"
+  f3a: "fib(3)"
+  f3b: "fib(3) again" {style.fill: "#ffe0e0"}
+  f2a: "fib(2)"
+  f2b: "fib(2) again" {style.fill: "#ffe0e0"}
+  f2c: "fib(2) again" {style.fill: "#ffe0e0"}
+  f1a: "fib(1)"
+  f1b: "fib(1)" {style.fill: "#ffe0e0"}
+  f1c: "fib(1)" {style.fill: "#ffe0e0"}
+  f1d: "fib(1)" {style.fill: "#ffe0e0"}
+  f1e: "fib(1)" {style.fill: "#ffe0e0"}
+  f0a: "fib(0)"
+  f0b: "fib(0)" {style.fill: "#ffe0e0"}
+  f0c: "fib(0)" {style.fill: "#ffe0e0"}
+
+  f5 -> f4
+  f5 -> f3b
+  f4 -> f3a
+  f4 -> f2c
+  f3a -> f2a
+  f3a -> f1c
+  f3b -> f2b
+  f3b -> f1e
+  f2a -> f1a
+  f2a -> f0a
+  f2b -> f1b
+  f2b -> f0b
+  f2c -> f1d
+  f2c -> f0c
+}
+
+memo: "Memo table after fibMemo(5): each cell filled once" {
+  grid-columns: 6
+  m0: "memo[0] = 0" {style.fill: "#e8ffe8"}
+  m1: "memo[1] = 1" {style.fill: "#e8ffe8"}
+  m2: "memo[2] = 1" {style.fill: "#e8ffe8"}
+  m3: "memo[3] = 2" {style.fill: "#e8ffe8"}
+  m4: "memo[4] = 3" {style.fill: "#e8ffe8"}
+  m5: "memo[5] = 5" {style.fill: "#e8ffe8"}
+}
+
+tree -> memo: "save each answer, look it up next time"
+note: "Naive: exponential calls. Memo: n + 1 cells, O(n) time" {shape: text}
+memo -> note {style.stroke-dash: 3}

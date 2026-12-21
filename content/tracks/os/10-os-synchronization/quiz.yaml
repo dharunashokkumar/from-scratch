@@ -1,0 +1,84 @@
+questions:
+  - type: mcq
+    q: "count starts at 0. Two threads each run count++ once, with no lock. What final values are possible?"
+    options:
+      - "Only 2"
+      - "1 or 2"
+      - "0, 1 or 2"
+      - "Only 1"
+    answer: 1
+    explain: "count++ is load, add, store. If the steps do not overlap, the answer is 2. If both threads load 0 before either stores, both store 1 and one increment is lost. It can never be 0, because at least one store of 1 happens."
+  - type: short
+    q: |
+      x starts at 0. Thread A and thread B each run this loop with no lock:
+        for (i = 0; i < 2; i++) x = x + 1;     // load, add, store
+      What is the SMALLEST possible final value of x?
+    answer: "2"
+    explain: "A loads 0 and is paused. B does a full increment: x = 1. A stores 1 (x = 1). B loads 1 for its second increment and is paused. A does its second increment fully: x = 2. B stores 2 (its 1 + 1). Final 2. It cannot be 1: the last store in time is some thread's second store. That thread loaded after its own first store, and every store writes at least 1, so it loaded at least 1 and stored at least 2."
+  - type: short
+    q: "A counting semaphore starts at 7. Then 20 wait (P) and 15 signal (V) operations complete. What is its value now?"
+    answer: "2"
+    explain: "Each completed P subtracts 1 and each V adds 1: 7 - 20 + 15 = 2. (Galvin-style semaphores that go negative give the same answer, because every operation completed.)"
+  - type: mcq
+    q: "What is the key difference between a mutex and a binary semaphore?"
+    options:
+      - "A binary semaphore is faster"
+      - "A mutex can count up to 2"
+      - "A binary semaphore can only be used between processes"
+      - "A mutex has an owner: only the thread that locked it may unlock it. A semaphore can be signalled by any thread"
+    answer: 3
+    explain: "Ownership is the core difference, and it lets a mutex support priority inheritance, error checks and recursive locking. Purpose follows from it: mutex for protecting data, semaphore for counting resources or signalling (thread A signals, thread B waits)."
+  - type: mcq
+    q: "Peterson's solution is correct on paper. Why can two threads both enter the critical section on a modern multicore CPU if flag and turn are plain variables?"
+    options:
+      - "The CPU and compiler may reorder a store and a later load (store buffers), so each thread can read the other's flag as false before its own flag write is visible"
+      - "Peterson's only works on 64-bit machines"
+      - "turn overflows after 2^31 entries"
+      - "It is correct; it never fails"
+    answer: 0
+    explain: "Peterson's assumes sequential consistency. Real CPUs (even x86) allow store-load reordering, and compilers reorder or cache plain variables. Making flag and turn std::atomic with the default seq_cst order adds the fences it needs."
+  - type: mcq
+    q: "Which critical-section requirement is NOT guaranteed by this lock: while (test_and_set(&lock)) {} ; critical section ; lock = false;"
+    options:
+      - "Mutual exclusion"
+      - "Progress"
+      - "Bounded waiting: an unlucky thread may lose the race every time"
+      - "It solves all three"
+    answer: 2
+    explain: "test_and_set is atomic, so only one thread gets false (mutual exclusion), and a free lock is taken at once (progress). Nothing orders the waiters, so one thread can starve. Galvin adds a waiting[] array that passes the lock to the next waiter in turn."
+  - type: mcq
+    q: "When is a spinlock a better choice than a sleeping mutex?"
+    options:
+      - "On a single-core machine"
+      - "When the critical section is a few instructions, the machine has several cores, and the holder never sleeps while holding it"
+      - "When the critical section reads a file from disk"
+      - "Always, because spinning is faster"
+    answer: 1
+    explain: "Spinning avoids two context switches, which wins only if the lock will be free in less time than a switch costs. On one core the holder cannot run while you spin, and holding a spinlock across disk I/O wastes every waiter's CPU."
+  - type: mcq
+    q: "Why must you write while (count == 0) cv.wait(lk); (or the predicate form) instead of if (count == 0) cv.wait(lk);?"
+    options:
+      - "while is faster than if"
+      - "if does not compile with condition_variable"
+      - "notify_one wakes every thread"
+      - "A thread can wake up spuriously, or another thread can take the permit first, so the condition must be checked again after every wakeup"
+    answer: 3
+    explain: "Waking up only means 'something may have changed'. Mesa-style condition variables (POSIX, C++, Java) do not hand the condition to the woken thread. The loop re-checks it under the lock."
+  - type: order
+    q: "Put the steps of CountingSemaphore::acquire() in the right order."
+    options:
+      - "Decrement count"
+      - "Lock the mutex (std::unique_lock)"
+      - "Unlock the mutex (the unique_lock is destroyed at the end of the function)"
+      - "Wait on the condition variable while count == 0 (it releases the mutex while sleeping)"
+    answer: [1, 3, 0, 2]
+    explain: "Lock, wait until a permit is free (the wait atomically releases the lock and re-takes it on wakeup), take the permit, unlock."
+  - type: mcq
+    q: "Two bank balances are std::atomic<long long> a and b. A transfer does a -= 100; b += 100; in one thread while another thread prints a + b. What can go wrong?"
+    options:
+      - "The printer can see the moment between the two steps, when the total is 100 short. Each step is atomic, but the pair is not; use one mutex around both updates and the read"
+      - "Nothing: atomics make the whole transfer atomic"
+      - "The program does not compile"
+      - "a and b can each lose updates"
+    answer: 0
+    explain: "An atomic protects one variable at a time. An invariant over two variables (a + b is constant) needs a critical section covering both writes and the read."

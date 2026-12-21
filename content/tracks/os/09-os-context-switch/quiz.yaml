@@ -1,0 +1,40 @@
+questions:
+  - type: mcq
+    q: "Which of these is NOT saved and restored during a context switch?"
+    options: ["The program counter", "The stack pointer", "The general-purpose registers", "The whole memory (RAM) of the process"]
+    answer: 3
+    explain: "Memory stays where it is. The switch saves registers, PC, SP, flags, FPU state and, for a different process, reloads the page-table base so the CPU uses the other address space."
+  - type: mcq
+    q: "A process calls getpid(), which enters the kernel and returns to the same process. What happened?"
+    options: ["A mode switch only", "A context switch", "A process switch with a TLB flush", "Nothing involving the kernel"]
+    answer: 0
+    explain: "User to kernel and back, same task: a mode switch. A context switch happens only when a different task gets the CPU."
+  - type: mcq
+    q: "Why is switching between two threads of the same process cheaper than between two processes?"
+    options: ["Threads have no registers to save", "The address space is the same, so the page-table base (CR3) is not reloaded and TLB entries stay valid", "Threads never enter the kernel", "The kernel skips the scheduler for threads"]
+    answer: 1
+    explain: "Registers are still saved and restored. What is skipped is the address-space change and its TLB and cache effects."
+  - type: mcq
+    q: "pidstat -w shows a process with cswch/s = 0 and nvcswch/s = 400. What does that suggest?"
+    options: ["It is waiting on disk most of the time", "It is a zombie", "It is CPU-bound and keeps getting preempted: there is CPU contention", "It calls sleep() 400 times a second"]
+    answer: 2
+    explain: "Involuntary (nonvoluntary) switches mean it was still runnable when the scheduler took the CPU away. Voluntary switches would mean it blocks or sleeps."
+  - type: order
+    q: "Put the steps of a timer-driven context switch from P1 to P2 in order."
+    options: ["schedule() picks P2", "Timer interrupt: CPU enters kernel mode and saves P1's PC and SP on P1's kernel stack", "Restore P2's registers from its kernel stack and return to user mode", "Load P2's page-table base (CR3) and switch to P2's kernel stack"]
+    answer: [1, 0, 3, 2]
+    explain: "Interrupt and save, choose the next task, switch address space and kernel stack, then restore and return to user mode at P2's saved PC."
+  - type: short
+    q: "Which file in /proc gives the total number of context switches on the whole machine since boot (the ctxt line)?"
+    answer: "/proc/stat"
+    explain: "The ctxt line of /proc/stat. vmstat's cs column shows the same thing per second. Per task: voluntary_ctxt_switches and nonvoluntary_ctxt_switches in /proc/PID/status."
+  - type: mcq
+    q: "What do PCID (x86) and ASID (ARM) help with?"
+    options: ["They let TLB entries of several address spaces live together, so a process switch need not flush the whole TLB", "They encrypt memory", "They make system calls faster", "They number the CPU cores"]
+    answer: 0
+    explain: "Each TLB entry is tagged with an address-space ID. After switching CR3, entries of the old process are simply not used, instead of being wiped."
+  - type: mcq
+    q: "Which event causes a VOLUNTARY context switch?"
+    options: ["The time slice runs out", "A higher-priority task wakes up", "The task calls read() on a socket that has no data yet", "Another task is pinned to the same CPU"]
+    answer: 2
+    explain: "The task itself cannot continue and gives up the CPU (it blocks). Slice expiry and preemption by a woken task are involuntary."

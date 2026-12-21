@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "Every edge has the same weight. What is the simplest correct way to get shortest paths from s?"
+    options: ["BFS", "DFS", "Dijkstra is required", "Bellman-Ford"]
+    answer: 0
+    explain: "With equal weights, cheapest means fewest edges, and BFS finds that in O(V + E). Dijkstra also works but is slower and more code."
+  - type: mcq
+    q: "In lazy Dijkstra you pop (d, u) and see that d > dist[u]. What should you do?"
+    options:
+      - "Relax u's edges using d"
+      - "Skip this entry, it is stale"
+      - "Set dist[u] = d"
+      - "Stop the algorithm, the graph has a negative edge"
+    answer: 1
+    explain: "u was improved after this entry was pushed. A newer, smaller entry for u exists (or was already handled), so this one is useless."
+  - type: short
+    q: |
+      Directed edges with weights: 0->1 (5), 0->2 (2), 2->1 (1), 1->3 (1), 2->3 (6).
+      Run Dijkstra from 0. What is dist[3]?
+    answer: "4"
+    explain: "dist[2] = 2. dist[1] = min(5, 2 + 1) = 3. dist[3] = min(3 + 1, 2 + 6) = 4, through 0 -> 2 -> 1 -> 3."
+  - type: mcq
+    q: "Edge weights go up to 10^9 and paths can have many edges. Why store distances in long long?"
+    options:
+      - "long long is faster than int"
+      - "Sums overflow int: 3 x 10^9 is already above about 2.1 x 10^9"
+      - "priority_queue only accepts long long"
+      - "Negative weights need long long"
+    answer: 1
+    explain: "int holds up to 2,147,483,647. Overflow wraps to a negative number and Dijkstra then picks a garbage path."
+  - type: mcq
+    q: "Some edges are negative but there is no negative cycle. Which algorithm is correct?"
+    options: ["BFS", "Dijkstra", "Bellman-Ford", "0-1 BFS"]
+    answer: 2
+    explain: "Bellman-Ford relaxes every edge V - 1 times and does not rely on popping vertices in final order, so negative edges are fine. It costs O(V E)."
+  - type: short
+    q: |
+      After Dijkstra from s = 0 the parent array is: parent = [-1, 2, 0, 1, 3]  (index = vertex).
+      What is the path from 0 to 4? Write the vertices separated by single spaces.
+    answer: "0 2 1 3 4"
+    explain: "Walk back from 4: parent 3, then 1, then 2, then 0, then -1 (stop). That gives 4 3 1 2 0, and reversed it is 0 2 1 3 4."

@@ -1,0 +1,36 @@
+direction: right
+
+rider: "Rider app\nGPS every 5 s\n100,000 riders at peak" {shape: person}
+customer: "Customer app\nwatches one order\n~100,000 open sockets" {shape: person}
+
+lb: "Load balancer"
+ingest: "Ingest x6 (stateless)\nauth, dedupe (rider, seq),\nlatest-wins by seq"
+
+redis: "Redis\nloc:{rider} EX 30 (latest)\nord:{order}:rider\nriders:geo:blr" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+pubsub: "Redis pub/sub\nchannel ord:{order_id}" {style.fill: "#d8f3dc"}
+kafka: "Kafka\nrider-locations\n12 partitions, key = rider_id" {
+  shape: queue
+  style.fill: "#fff9db"
+}
+writer: "History writer\nbatches of ~1,000"
+history: "History store (Cassandra)\n(rider_id, day) -> points\nTTL 30 days, ~1.7 TB" {
+  shape: cylinder
+  style.fill: "#ffe3e3"
+}
+gw: "WebSocket / SSE gateways x6\n~25,000 sockets each\nsnapshot, then push" {style.fill: "#e7f5ff"}
+eta: "ETA service\nroad routing every 30 s\nshows a range"
+
+rider -> lb: "20,000 writes/s\n~16 Mbps"
+lb -> ingest
+ingest -> redis: "1. SET loc:R7 ... EX 30"
+ingest -> pubsub: "2. PUBLISH ord:O9"
+ingest -> kafka: "3. append, then 202"
+kafka -> writer -> history: "576 M points/day"
+pubsub -> gw: "only to nodes subscribed\nto ord:O9"
+redis -> gw: "snapshot on connect" {style.stroke-dash: 4}
+gw -> customer: "20,000 pushes/s"
+kafka -> eta
+eta -> pubsub: "ETA update" {style.stroke-dash: 4}

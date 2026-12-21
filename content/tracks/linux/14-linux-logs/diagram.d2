@@ -1,0 +1,32 @@
+direction: right
+
+sources: "Who writes logs" {
+  svc: "service stdout/stderr\n(systemd captures it)"
+  logger: "logger -t payments -p err 'msg'\n(syslog API, /dev/log)"
+  kernel: "kernel messages\n(dmesg)"
+}
+
+journald: "systemd-journald" {shape: hexagon; style.fill: "#d0ebff"}
+sources.svc -> journald
+sources.logger -> journald
+sources.kernel -> journald
+
+store: "Where it is kept" {
+  persist: "/var/log/journal/\n(persistent: survives reboot)" {style.fill: "#d8f3dc"}
+  volatile: "/run/log/journal/\n(RAM: lost on reboot)" {style.fill: "#ffe3e3"}
+}
+journald -> store.persist: "Storage=persistent\nor auto + folder exists"
+journald -> store.volatile: "Storage=volatile\nor auto, no folder"
+
+read: "journalctl -u X -p err --since ..." {shape: rectangle; style.fill: "#fff3bf"}
+store -> read: "you read it with"
+
+files: "Plain text files" {
+  syslog: "/var/log/syslog\n(if rsyslog is installed)"
+  app: "/var/log/myapp/app.log\n(app writes its own file)"
+}
+journald -> files.syslog: "ForwardToSyslog" {style.stroke-dash: 4}
+rotate: "logrotate\n(daily cron/timer)" {shape: hexagon; style.fill: "#f3d9fa"}
+files -> rotate: "kept small by"
+limit: "SystemMaxUse=\njournalctl --vacuum-size=" {style.fill: "#f3d9fa"}
+store.persist -> limit: "kept small by"

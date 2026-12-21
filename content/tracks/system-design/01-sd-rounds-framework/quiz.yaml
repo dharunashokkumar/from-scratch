@@ -1,0 +1,67 @@
+questions:
+  - type: order
+    q: "Put the 8 phases of a 45-minute design round in order."
+    options:
+      - "Clarify requirements"
+      - "Estimate (QPS, storage)"
+      - "API"
+      - "Data model"
+      - "High-level diagram"
+      - "Deep dive on one hard part"
+      - "Bottlenecks and failures"
+      - "Wrap-up"
+    answer: [0, 1, 2, 3, 4, 5, 6, 7]
+    explain: "Questions first, then numbers, then the outside (API) and the storage (data model), then the boxes, then depth, then what breaks, then a short summary."
+  - type: mcq
+    q: "What does the N in NALSD (Google's SRE design round) stand for, and what does it force you to do?"
+    options:
+      - "Network: you must draw every router"
+      - "New: you must design something nobody has built"
+      - "NoSQL: you must avoid relational databases"
+      - "Non-abstract: you must give real numbers, like how many servers and disks, and show the arithmetic"
+    answer: 3
+    explain: "Non-abstract large system design. Saying 'add more servers' is not enough; you say how many and why, and check it fits real hardware."
+  - type: mcq
+    q: "Which of these is NOT something interviewers score in a design round?"
+    options:
+      - "How many different technologies you named"
+      - "Whether you clarified requirements before designing"
+      - "Whether you used real numbers to make decisions"
+      - "Whether you said what happens when a part fails"
+    answer: 0
+    explain: "Brand names earn nothing on their own. Requirements, numbers, trade-offs, depth, failure handling and communication are what get written on the scorecard."
+  - type: short
+    q: "Pastebin-lite gets 1,000,000 new pastes a day. How many writes per second is that? Use 86,400 seconds per day and round to the nearest whole number."
+    answer: "12"
+    explain: "1,000,000 / 86,400 = 11.57, which rounds to 12. With the round-number trick (10^6 / 10^5) you would say 10, which is fine in a round but 16% low."
+  - type: short
+    q: "1,000,000 pastes a day, 10 KB each, one copy, 365 days. How many TB of text is that per year? (1 TB = 1,000 GB = 1,000,000,000 KB.) Give the number with two decimals."
+    answer: "3.65"
+    explain: "1,000,000 x 10 KB = 10 GB a day. 10 GB x 365 = 3,650 GB = 3.65 TB a year, before replication."
+  - type: mcq
+    q: "In a 45-minute round, which phase should get the most minutes?"
+    options:
+      - "Clarifying requirements"
+      - "The deep dive on one hard part"
+      - "Designing the API"
+      - "The wrap-up"
+    answer: 1
+    explain: "The deep dive is where depth is shown and scored, so it gets the biggest share (about 13 of 45 minutes in the plan). Clarify is short but must not be skipped."
+  - type: mcq
+    q: "An AI-pair round. The AI's draft says: '1 M pastes/day x 10 KB = 10 TB per day of storage.' What should you do?"
+    options:
+      - "Accept it, the AI is usually right about arithmetic"
+      - "Ignore numbers, they do not matter in design rounds"
+      - "Say out loud that it is wrong by 1,000x (it is 10 GB a day), fix it, and check what the fix changes in the design"
+      - "Ask the interviewer whether the AI is allowed to make mistakes"
+    answer: 2
+    explain: "AI-pair rounds score how you check and fix the AI's output. 10,000,000 KB is 10 GB, not 10 TB, and the smaller number changes how much storage and money the design needs."
+  - type: mcq
+    q: "How does the same design round usually differ for an SDE-2 compared with a fresher?"
+    options:
+      - "The SDE-2 must drive the round alone and go deep on one or two hard parts and several failure modes"
+      - "The SDE-2 does not need estimates"
+      - "The fresher must name more technologies"
+      - "There is no difference"
+    answer: 0
+    explain: "Freshers get more hints and are scored on one clean working design. Experienced candidates are expected to lead, defend trade-offs under pushback and cover failures in depth."

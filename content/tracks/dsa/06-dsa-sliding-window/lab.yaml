@@ -1,0 +1,99 @@
+id: dsa-sliding-window-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Window drills
+steps:
+  - prompt: "Implement maxSumK(v, k): the largest sum of k consecutive values, or NO_WINDOW when k > n (or k < 1)."
+    hint: "Sum the first k values, then for r = k..n-1 do sum += v[r] - v[r-k]. Start best at the first window, not at 0, because values can be negative."
+  - prompt: "Implement longestUnique(s): the length of the longest substring with no repeated character."
+    hint: "Keep last[c] = last index of char c. If last[c] >= l, jump l to last[c] + 1. Never move l backwards."
+  - prompt: "Implement minLen(target, v): the length of the shortest contiguous subarray with sum >= target, or 0 if none. All values are positive."
+    hint: "Grow with r; while sum >= target, record r - l + 1 and remove v[l]."
+io: |
+  Input: one command per line, until end of input.
+    max_k <k> <n> <v1> ... <vn>          values are integers (may be negative), 0 <= n, 1 <= k
+    longest_unique <s>                   s is one word: 1 or more printable ASCII characters, no spaces
+    min_len <target> <n> <v1> ... <vn>   target >= 1, all values >= 1
+  Output: one line per command.
+    max_k          the maximum sum of k consecutive values, or the word NONE if k > n
+    longest_unique the length of the longest substring without repeating characters
+    min_len        the length of the shortest subarray with sum >= target, or 0 if there is none
+  Sums can exceed the int range: use long long.
+tests:
+  - name: sample
+    input: |
+      max_k 3 6 2 1 5 1 3 2
+      longest_unique abcabcbb
+      min_len 7 6 2 3 1 2 4 3
+    expected: |
+      9
+      3
+      2
+  - name: k equals n
+    input: |
+      max_k 4 4 1 2 3 4
+      max_k 1 1 -5
+    expected: |
+      10
+      -5
+  - name: k greater than n and empty array
+    input: |
+      max_k 5 3 1 2 3
+      max_k 1 0
+    expected: |
+      NONE
+      NONE
+  - name: negative values
+    input: |
+      max_k 2 5 -1 -2 -3 -4 -5
+      max_k 2 4 -3 5 -1 4
+    expected: |
+      -3
+      4
+  - name: all same characters
+    input: |
+      longest_unique aaaa
+      longest_unique a
+      longest_unique bbbbbbb
+    expected: |
+      1
+      1
+      1
+  - name: tricky strings
+    input: |
+      longest_unique pwwkew
+      longest_unique abcdef
+      longest_unique abba
+      longest_unique dvdf
+    expected: |
+      3
+      6
+      2
+      3
+  - name: min_len with no answer
+    input: |
+      min_len 100 3 1 2 3
+      min_len 5 0
+    expected: |
+      0
+      0
+  - name: min_len edges
+    input: |
+      min_len 4 3 1 4 4
+      min_len 11 5 1 2 3 4 5
+      min_len 15 5 1 2 3 4 5
+      min_len 1 1 1
+    expected: |
+      1
+      3
+      5
+      1
+  - name: large values need long long
+    input: |
+      max_k 2 3 1000000000 1000000000 1000000000
+      min_len 3000000000 4 1000000000 1000000000 1000000000 1000000000
+    expected: |
+      2000000000
+      3

@@ -1,0 +1,43 @@
+direction: right
+
+pcb: {
+  shape: sql_table
+  label: "PCB (textbook) for PID 4021"
+  pid: "PID 4021, PPID 1500"
+  state: "state: WAITING (disk)"
+  pc: "program counter: 0x401a3c"
+  regs: "CPU registers: rax, rsp, flags"
+  sched: "scheduling: nice 0, queue"
+  memory: "memory: page tables"
+  acct: "accounting: CPU time used"
+  io: "I/O: open fds 0 1 2 3"
+}
+
+ts: {
+  shape: sql_table
+  label: "Linux task_struct"
+  pid: "pid, tgid, real_parent"
+  state: "__state"
+  pc: "pt_regs: user ip (PC)"
+  regs: "pt_regs + thread"
+  sched: "prio, policy, se"
+  memory: "mm -> mm_struct"
+  acct: "utime, stime, start_time"
+  io: "files -> files_struct"
+}
+
+procfs: {
+  shape: sql_table
+  label: "Where you can read it"
+  pid: "/proc/PID/status: Pid, PPid"
+  state: "/proc/PID/status: State"
+  pc: "/proc/PID/syscall: sp, pc"
+  regs: "(kernel only)"
+  sched: "/proc/PID/stat, ps -o ni"
+  memory: "/proc/PID/maps, VmRSS"
+  acct: "/proc/PID/stat utime stime"
+  io: "/proc/PID/fd/"
+}
+
+pcb -> ts: "Linux name"
+ts -> procfs: "kernel shows it as"

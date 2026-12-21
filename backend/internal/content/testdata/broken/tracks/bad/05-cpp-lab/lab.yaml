@@ -1,0 +1,3 @@
+id: cpp-lab-lab
+kind: cpp
+env: cpp:g++-14

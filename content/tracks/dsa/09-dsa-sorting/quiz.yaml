@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "What is the worst-case time of merge sort on n elements?"
+    options: ["O(n)", "O(n log n)", "O(n^2)", "O(log n)"]
+    answer: 1
+    explain: "There are about log2(n) levels of splitting, and merging one whole level costs O(n). This holds for every input, sorted or not."
+  - type: mcq
+    q: "Which of these is guaranteed to be stable (equal elements keep their original order)?"
+    options: ["std::sort", "std::stable_sort", "Quicksort with Lomuto partition", "Selection sort"]
+    answer: 1
+    explain: "std::stable_sort promises stability (it is merge-based). std::sort (introsort), quicksort and selection sort can reorder equal elements."
+  - type: short
+    q: "How many inversions (pairs i < j with a[i] > a[j]) does the array [3, 1, 2] have?"
+    answer: "2"
+    explain: "The pairs (3, 1) and (3, 2). The pair (1, 2) is in order."
+  - type: mcq
+    q: |
+      What is wrong with this comparator?
+      sort(v.begin(), v.end(), [](int a, int b) { return a <= b; });
+    options: ["Nothing, it sorts ascending", "It sorts descending", "It is not a strict weak ordering (comp(x, x) is true), so std::sort has undefined behaviour and can crash on equal elements", "It does not compile"]
+    answer: 2
+    explain: "A comparator must return false for equal elements. With <=, std::sort may walk past the end of the range looking for an element that is not 'less'. Use <."
+  - type: mcq
+    q: "Quicksort always picks the last element as the pivot. Which input makes it O(n^2)?"
+    options: ["A random array", "An array that is already sorted", "An array with all distinct values in random order", "An array of size 1"]
+    answer: 1
+    explain: "On sorted input the last element is the maximum, so each partition only removes one element: n + (n-1) + ... = O(n^2). A random pivot avoids this in practice."
+  - type: mcq
+    q: "You have a large array that is already sorted except for 3 elements that are slightly out of place. Which simple sort finishes fastest?"
+    options: ["Selection sort", "Insertion sort", "Bubble sort that always does n passes", "They are all O(n^2) here"]
+    answer: 1
+    explain: "Insertion sort does work proportional to n plus the number of inversions. Few inversions means close to O(n). Selection sort is always O(n^2)."
+  - type: short
+    q: |
+      Lomuto partition with pivot = a[hi]:
+        int i = lo;
+        for (int j = lo; j < hi; j++) if (a[j] < a[hi]) swap(a[i++], a[j]);
+        swap(a[i], a[hi]); return i;
+      What index does it return for a = [3, 8, 1, 5], lo = 0, hi = 3?
+    answer: "2"
+    explain: "Pivot 5. j=0: 3 < 5, swap a[0] with itself, i = 1. j=1: 8 skip. j=2: 1 < 5, swap a[1] and a[2], array [3,1,8,5], i = 2. Final swap a[2] and a[3]: [3,1,5,8]. The pivot sits at index 2."

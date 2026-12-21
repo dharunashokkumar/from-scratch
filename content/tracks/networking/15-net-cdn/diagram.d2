@@ -1,0 +1,24 @@
+# Users reach the nearest edge PoP; only misses travel to the origin
+direction: right
+
+users: "Users" {
+  chennai: "User in Chennai"
+  london: "User in London"
+}
+
+edges: "CDN edge PoPs (same hostname, many locations)" {
+  maa: "PoP Chennai\ncache: app.3f2a1c.css (HIT)"
+  lhr: "PoP London\ncache: empty for this file"
+  shield: "Origin shield PoP\n(one regional cache layer)"
+}
+
+origin: "Origin\nyour servers / bucket\n(e.g. Mumbai region)" {shape: cylinder}
+
+users.chennai -> edges.maa: "1. GET, about 5 ms away"
+edges.maa -> users.chennai: "2. HIT: served from edge" {style.stroke-dash: 3}
+users.london -> edges.lhr: "1. GET"
+edges.lhr -> edges.shield: "2. MISS"
+edges.shield -> origin: "3. MISS at shield too:\nfetch from origin"
+origin -> edges.shield: "4. response + Cache-Control" {style.stroke-dash: 3}
+edges.shield -> edges.lhr: "5. stored at shield" {style.stroke-dash: 3}
+edges.lhr -> users.london: "6. stored at edge, served" {style.stroke-dash: 3}

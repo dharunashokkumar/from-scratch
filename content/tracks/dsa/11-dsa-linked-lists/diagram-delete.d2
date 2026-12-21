@@ -1,0 +1,40 @@
+direction: down
+title: "Deleting a middle node (value 7): prev->next = curr->next, then delete curr" {shape: text; near: top-center}
+
+s0: "Before: walk until curr holds 7, prev is the node before it" {
+  direction: right
+  p: "prev" {shape: text}
+  c: "curr" {shape: text}
+  a: "0x40 | 3 | next 0x10"
+  b: "0x10 | 7 | next 0x70"
+  d: "0x70 | 9 | next nullptr"
+  p -> a
+  c -> b
+  a -> b: next
+  b -> d: next
+}
+
+s1: "Step 1: prev->next = curr->next (skip over 7)" {
+  direction: right
+  p: "prev" {shape: text}
+  c: "curr" {shape: text}
+  a: "0x40 | 3 | next 0x70" {style.fill: "#e8f4ff"}
+  b: "0x10 | 7 | next 0x70"
+  d: "0x70 | 9 | next nullptr"
+  p -> a
+  c -> b
+  a -> d: "next (changed)"
+  b -> d: "still points here, harmless" {style.stroke-dash: 3}
+}
+
+s2: "Step 2: delete curr (memory at 0x10 goes back to the heap)" {
+  direction: right
+  a: "0x40 | 3 | next 0x70"
+  gone: "0x10 freed" {style.stroke-dash: 3}
+  d: "0x70 | 9 | next nullptr"
+  a -> d: next
+}
+
+warn: "Head case: no prev, so do head = curr->next.  Tail case: if curr == tail, set tail = prev." {shape: text}
+
+s0 -> s1 -> s2 -> warn

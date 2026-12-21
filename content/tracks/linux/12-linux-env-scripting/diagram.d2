@@ -1,0 +1,22 @@
+direction: right
+
+parent: "Your shell (parent)" {
+  plain: "name=alice\n(plain variable)" {style.fill: "#ffe3e3"}
+  exported: "export APP_ENV=prod\nPATH=/usr/bin:/bin" {style.fill: "#d8f3dc"}
+}
+
+child: "./script.sh (child process)" {
+  copy: "APP_ENV=prod\nPATH=/usr/bin:/bin\n(a copy)" {style.fill: "#d8f3dc"}
+  missing: "name is empty\n(not exported)" {style.fill: "#ffe3e3"}
+  change: "APP_ENV=test\ncd /tmp" {style.fill: "#fff3bf"}
+}
+
+parent.exported -> child.copy: "copied at start"
+parent.plain -> child.missing: "not copied" {style.stroke-dash: 4}
+child.change -> parent: "never flows back" {
+  style.stroke: "#c92a2a"
+  style.stroke-dash: 4
+}
+
+fix: "Want the parent changed?\nsource script.sh\n(runs in the same shell)" {shape: hexagon}
+child -> fix: "if you need it"

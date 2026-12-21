@@ -1,0 +1,24 @@
+direction: down
+
+host: "One Linux host, ONE kernel" {
+  kernel: "Linux kernel: namespaces + cgroups + overlayfs + capabilities + seccomp" {style.fill: "#e7f5ff"}
+
+  c1: "Container web (just processes)" {
+    ns1: "Namespaces: pid, mnt, net, uts, ipc, cgroup\nsees: PID 1 = nginx, hostname 3f2a9c1b7e64,\neth0 172.17.0.2, its own /" {style.fill: "#d8f3dc"}
+    cg1: "cgroup docker-3f2a....scope\nmemory.max 104857600\npids.current 3" {style.fill: "#fff3bf"}
+    p1: "nginx master\nhost PID 48213" {shape: oval}
+  }
+  c2: "Lab box" {
+    ns2: "Namespaces: uts, pid, mnt\nhostname box-1, boxed-app = PID 1" {style.fill: "#d8f3dc"}
+    cg2: "cgroup lab-demo-...\npids.max 5" {style.fill: "#fff3bf"}
+    p2: "boxed-app\n(a copy of sleep)" {shape: oval}
+  }
+  c1 -> kernel: "system calls"
+  c2 -> kernel: "system calls"
+}
+
+vm: "Virtual machine (for comparison)" {
+  gk: "its OWN guest kernel" {style.fill: "#ffe3e3"}
+  hv: "hypervisor (KVM)" {style.fill: "#ffe3e3"}
+  gk -> hv
+}

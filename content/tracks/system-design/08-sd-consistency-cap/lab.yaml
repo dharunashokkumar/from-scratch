@@ -1,0 +1,334 @@
+id: sd-consistency-cap-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build a quorum-replicated key-value store and prove R + W > N
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/quorum.py <<'PY'
+  """A tiny leaderless (Dynamo-style) replicated key-value store. Fill in steps 1-4.
+
+  There are n replicas. Each replica is a plain dict: key -> (version, value).
+  "up" is the set of replica indexes we can reach right now, for example {0, 2}
+  means replica 1 is down or cut off by a network partition.
+  """
+
+
+  class Unavailable(Exception):
+      """Raised when fewer replicas are reachable than the operation needs."""
+
+
+  class QuorumStore:
+      def __init__(self, n, w, r):
+          self.n, self.w, self.r = n, w, r
+          self.replicas = [dict() for _ in range(n)]   # replica i: key -> (version, value)
+          self.next_version = 1                        # version stamp for the next successful write
+
+      def write(self, key, value, up):
+          """Step 1.
+          - If fewer than w replicas are in `up`: raise Unavailable and change NOTHING
+            (no replica touched, next_version not changed).
+          - Else store (self.next_version, value) on the first w indexes of sorted(up).
+            (In this model the write reaches only the w replicas that answered first;
+            real systems repair the others later.)
+          - Add 1 to self.next_version and return the version you used."""
+          raise NotImplementedError
+
+      def read(self, key, up):
+          """Steps 2 and 3.
+          - If fewer than r replicas are in `up`: raise Unavailable.
+          - Ask the first r indexes of sorted(up) (and only those).
+          - Return the value with the highest version among the replicas you asked,
+            or None if none of them has the key.
+          - Step 3 (read repair): every replica you asked that is missing the key or
+            holds a lower version gets the newest (version, value). Replicas you did
+            not ask are not touched."""
+          raise NotImplementedError
+
+
+  def is_strong(n, w, r):
+      """Step 4. True if every read is guaranteed to overlap the latest successful write."""
+      raise NotImplementedError
+
+
+  def failures_tolerated(n, w, r):
+      """Step 4. Return a tuple (write_failures, read_failures): how many replicas can be
+      down while writes still succeed, and while reads still succeed."""
+      raise NotImplementedError
+  PY
+
+  cat > /lab/play.py <<'PY'
+  """Hammer your QuorumStore with random failures and count stale reads.
+  Run after step 2: python3 play.py"""
+  import random
+  from quorum import QuorumStore, Unavailable
+
+  rng = random.Random(1)
+  print("N W R   writes_ok  writes_failed  reads_ok  reads_failed  STALE_reads")
+  for n, w, r in [(3, 1, 1), (3, 1, 2), (3, 2, 1), (3, 2, 2), (3, 3, 1), (3, 1, 3), (5, 3, 3)]:
+      s, latest = QuorumStore(n, w, r), None
+      wo = wf = ro = rf = stale = 0
+      for i in range(10_000):
+          up = {x for x in range(n) if rng.random() < 0.8}   # each replica is up 80% of the time
+          if rng.random() < 0.5:
+              try:
+                  s.write("wallet:ravi", "balance %d" % i, up); latest = "balance %d" % i; wo += 1
+              except Unavailable:
+                  wf += 1
+          else:
+              try:
+                  got = s.read("wallet:ravi", up); ro += 1
+                  stale += got != latest
+              except Unavailable:
+                  rf += 1
+      print("%d %d %d   %9d  %13d  %8d  %12d  %11d" % (n, w, r, wo, wf, ro, rf, stale))
+  PY
+
+  cat > /var/lib/lab-check/test_quorum.py <<'PY'
+  import random
+  from quorum import QuorumStore, Unavailable, is_strong, failures_tolerated
+
+
+  def raises_unavailable(fn, *args):
+      try:
+          fn(*args)
+      except Unavailable:
+          return True
+      return False
+
+
+  def test_step1_write_needs_w_replicas():
+      s = QuorumStore(3, 2, 2)
+      assert raises_unavailable(s.write, "menu:7", "dosa 90", {0}), \
+          "only 1 replica is up but W=2: write must raise Unavailable"
+      assert s.replicas == [{}, {}, {}], "a write that raised Unavailable must not change any replica"
+      v = s.write("menu:7", "dosa 90", {0, 1, 2})
+      assert v == 1, "the first successful write must return version 1 (got %r)" % (v,)
+      assert s.replicas[0].get("menu:7") == (1, "dosa 90") and s.replicas[1].get("menu:7") == (1, "dosa 90"), \
+          "with up={0,1,2} and W=2 the write goes to replicas 0 and 1, stored as (version, value)"
+      assert "menu:7" not in s.replicas[2], \
+          "W=2: replica 2 must NOT get this write (only the first w indexes of sorted(up))"
+      v = s.write("menu:7", "dosa 110", {2, 1})
+      assert v == 2, "versions go up by 1 per successful write"
+      assert s.replicas[1]["menu:7"] == (2, "dosa 110") and s.replicas[2]["menu:7"] == (2, "dosa 110"), \
+          "with up={1,2} the write goes to replicas 1 and 2"
+      assert s.replicas[0]["menu:7"] == (1, "dosa 90"), "replica 0 was not reached: it keeps the old version"
+      assert raises_unavailable(s.write, "menu:7", "x", set()), "nobody is up: Unavailable"
+      v = s.write("menu:9", "idli 40", {0, 2})
+      assert v == 3, "a failed write must not use up a version number (expected 3, got %r)" % (v,)
+
+
+  def test_step2_read_newest_of_r():
+      s = QuorumStore(3, 2, 2)
+      s.write("menu:7", "dosa 90", {0, 1, 2})     # replicas 0,1 -> version 1
+      s.write("menu:7", "dosa 110", {1, 2})       # replicas 1,2 -> version 2
+      assert s.read("menu:7", {0, 1}) == "dosa 110", \
+          "asked replica 0 (version 1) and replica 1 (version 2): the highest version must win"
+      assert s.read("menu:7", {0, 2}) == "dosa 110"
+      assert raises_unavailable(s.read, "menu:7", {2}), "R=2 but only 1 replica is up: Unavailable"
+      assert s.read("menu:404", {0, 1, 2}) is None, "a key that no asked replica has: return None"
+      weak = QuorumStore(3, 1, 1)
+      weak.write("menu:7", "dosa 90", {0, 1, 2})   # replica 0 -> version 1
+      weak.write("menu:7", "dosa 110", {1})        # replica 1 -> version 2
+      assert weak.read("menu:7", {0}) == "dosa 90", \
+          "W=1, R=1: reading only replica 0 gives the OLD price. This stale read is expected here."
+      assert weak.read("menu:7", {0, 1, 2}) == "dosa 90", \
+          "R=1 asks only the first index of sorted(up), which is replica 0"
+
+
+  def test_step3_read_repair():
+      s = QuorumStore(3, 2, 2)
+      s.write("menu:7", "dosa 90", {0, 1, 2})
+      s.write("menu:7", "dosa 110", {1, 2})
+      assert s.read("menu:7", {0, 1}) == "dosa 110"
+      assert s.replicas[0]["menu:7"] == (2, "dosa 110"), \
+          "read repair: replica 0 was asked and held version 1, so it must now hold (2, 'dosa 110')"
+      s2 = QuorumStore(3, 1, 2)
+      s2.write("menu:9", "idli 40", {2})
+      assert s2.read("menu:9", {0, 2}) == "idli 40"
+      assert s2.replicas[0].get("menu:9") == (1, "idli 40"), \
+          "replica 0 was asked and did not have the key: read repair must fill it"
+      assert "menu:9" not in s2.replicas[1], "replica 1 was not asked: read repair must not touch it"
+      assert s2.replicas[2]["menu:9"] == (1, "idli 40"), "an up-to-date replica stays as it is"
+
+
+  def test_step4_the_rule():
+      for n, w, r in [(3, 2, 2), (3, 3, 1), (3, 1, 3), (5, 3, 3), (5, 4, 2)]:
+          assert is_strong(n, w, r) is True, "N=%d W=%d R=%d: W + R > N, so reads must overlap writes" % (n, w, r)
+      for n, w, r in [(3, 1, 1), (3, 1, 2), (3, 2, 1), (5, 2, 3), (5, 3, 2)]:
+          assert is_strong(n, w, r) is False, "N=%d W=%d R=%d: W + R <= N, no guaranteed overlap" % (n, w, r)
+      assert tuple(failures_tolerated(3, 2, 2)) == (1, 1), "N=3 W=2 R=2: 1 replica can be down for writes and for reads"
+      assert tuple(failures_tolerated(3, 3, 1)) == (0, 2), "N=3 W=3 R=1: writes need all 3 (0 down), reads need 1 (2 down)"
+      assert tuple(failures_tolerated(5, 3, 3)) == (2, 2)
+
+
+  def test_step4_proof_by_hammering():
+      rng = random.Random(7)
+      for n, w, r in [(3, 2, 2), (3, 1, 3), (3, 3, 1), (5, 3, 3), (5, 2, 4), (5, 4, 2)]:
+          s, latest, reads = QuorumStore(n, w, r), None, 0
+          for i in range(3000):
+              up = {x for x in range(n) if rng.random() < 0.7}
+              if rng.random() < 0.5:
+                  try:
+                      s.write("wallet:ravi", "v%d" % i, up)
+                      latest = "v%d" % i
+                  except Unavailable:
+                      pass
+              else:
+                  try:
+                      got = s.read("wallet:ravi", up)
+                  except Unavailable:
+                      continue
+                  reads += 1
+                  assert got == latest, ("N=%d W=%d R=%d: read returned %r but the last successful write was %r. "
+                                         "With W + R > N this must never happen." % (n, w, r, got, latest))
+          assert reads > 100, "too few reads succeeded; is read() raising Unavailable too often?"
+      s, latest, stale = QuorumStore(3, 1, 1), None, 0
+      for i in range(3000):
+          up = {x for x in range(3) if rng.random() < 0.7}
+          if rng.random() < 0.5:
+              try:
+                  s.write("wallet:ravi", "v%d" % i, up); latest = "v%d" % i
+              except Unavailable:
+                  pass
+          else:
+              try:
+                  stale += s.read("wallet:ravi", up) != latest
+              except Unavailable:
+                  pass
+      assert stale > 0, "W=1, R=1 should produce at least one stale read under random failures"
+  PY
+  cp /var/lib/lab-check/test_quorum.py /lab/tests/test_quorum.py
+steps:
+  - prompt: >-
+      Open /lab/quorum.py and implement QuorumStore.write(key, value, up). If fewer than w
+      replicas are reachable, raise Unavailable and change nothing. Otherwise store
+      (next_version, value) on the first w indexes of sorted(up), add 1 to next_version and
+      return the version used. Test yourself with: labcheck test tests/test_quorum.py step1
+    hint: >-
+      targets = sorted(up)[:self.w]; check len(targets) < self.w first and raise before you
+      touch anything. Then: v = self.next_version; for i in targets: self.replicas[i][key] = (v, value);
+      self.next_version += 1; return v.
+    check: "labcheck test /var/lib/lab-check/test_quorum.py step1"
+  - prompt: >-
+      Implement read(key, up): raise Unavailable if fewer than r replicas are reachable; ask
+      only the first r indexes of sorted(up); return the value with the highest version among
+      them (None if none of them has the key). Then run python3 play.py and look at the
+      STALE_reads column: which (W, R) rows show stale reads, and which show 0?
+    hint: >-
+      Collect the (version, value) tuples from self.replicas[i].get(key) for the asked replicas,
+      drop the None ones, and take max() of the rest: tuples compare by their first item, the version.
+    check: "labcheck test /var/lib/lab-check/test_quorum.py step2"
+  - prompt: >-
+      Add read repair to read(): after you find the newest (version, value), write it back to
+      every replica you asked that was missing the key or held a lower version. Do not touch
+      the replicas you did not ask.
+    hint: "for i in asked: cur = self.replicas[i].get(key); if cur is None or cur[0] < best[0]: self.replicas[i][key] = best"
+    check: "labcheck test /var/lib/lab-check/test_quorum.py step3"
+  - prompt: >-
+      Write the rule as code. is_strong(n, w, r) returns True when a read is guaranteed to
+      overlap the latest successful write. failures_tolerated(n, w, r) returns
+      (write_failures, read_failures): how many replicas may be down while writes still
+      succeed and while reads still succeed. The test then hammers your store with 3,000
+      random failures per setting and checks that no read is ever stale when your rule says
+      "strong".
+    hint: "Two groups of sizes w and r taken from n replicas must share a member exactly when w + r > n. Writes need w up, so n - w may be down."
+    check: "labcheck test /var/lib/lab-check/test_quorum.py step4"
+  - prompt: >-
+      Design answer for TiffinBox's wallet service, N=3. Create /lab/answers/quorum.env.
+      Line 1: strong_pairs=<how many (W, R) pairs with W and R each from 1 to 3 give strong
+      consistency>. Then, for every strong pair, two lines named after it, for example for
+      W=2, R=2: w2r2_writes=<replicas that may be down while writes still work> and
+      w2r2_reads=<replicas that may be down while reads still work>. Write the lines for
+      w1r3, w2r2, w2r3, w3r1, w3r2 and w3r3. Last, best_w=<W> and best_r=<R> for the one
+      strong pair that still serves both reads and writes when any single replica is down.
+    hint: "Strong means W + R > 3. Writes survive 3 - W failures, reads survive 3 - R. Only one strong pair has both numbers at least 1."
+    check: |
+      f=/lab/answers/quorum.env
+      labcheck num $f strong_pairs 6 6 || exit 1
+      for p in "w1r3 2 0" "w2r2 1 1" "w2r3 1 0" "w3r1 0 2" "w3r2 0 1" "w3r3 0 0"; do
+        set -- $p
+        labcheck num $f ${1}_writes $2 $2 >/dev/null || { echo "FAIL: ${1}_writes is missing or wrong"; exit 1; }
+        labcheck num $f ${1}_reads $3 $3 >/dev/null || { echo "FAIL: ${1}_reads is missing or wrong"; exit 1; }
+      done
+      labcheck num $f best_w 2 2 && labcheck num $f best_r 2 2

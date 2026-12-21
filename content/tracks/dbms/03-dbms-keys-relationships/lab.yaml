@@ -1,0 +1,100 @@
+id: dbms-keys-relationships-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, email text NOT NULL, city text);
+  INSERT INTO customers VALUES
+    (1,'Ravi','ravi@example.com','Chennai'),(2,'Anu','anu@example.com','Madurai'),
+    (3,'Kumar','kumar@example.com','Chennai'),(4,'Priya','priya@example.com','Coimbatore'),
+    (5,'Meena','meena@example.com','Madurai');
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL CHECK (price > 0));
+  INSERT INTO products VALUES (1,'Pen',10),(2,'Notebook',50),(3,'Bag',400),(4,'Lamp',300);
+  CREATE TABLE categories (id int PRIMARY KEY, name text NOT NULL UNIQUE);
+  INSERT INTO categories VALUES (1,'stationery'),(2,'school'),(3,'travel'),(4,'home');
+  SQL
+steps:
+  - prompt: >-
+      Run \d customers. The id is the primary key, but nothing stops two
+      customers from sharing an email. Add a UNIQUE constraint on
+      customers.email. The checker then tries to add customer 6 with
+      ravi@example.com, which must fail.
+    hint: "ALTER TABLE customers ADD UNIQUE (email); PostgreSQL names it customers_email_key."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.customers'::regclass AND contype = 'u' AND pg_get_constraintdef(oid) = 'UNIQUE (email)'")" = "1" &&
+      ! psql -qXc "BEGIN; INSERT INTO customers VALUES (6, 'Ravi K', 'ravi@example.com', 'Salem'); ROLLBACK;" 2>/dev/null
+  - prompt: >-
+      Create table orders with columns id (int, primary key),
+      customer_id (int, NOT NULL, a foreign key to customers(id) with the
+      default delete rule) and ordered_on (date, NOT NULL, DEFAULT current_date).
+      The checker proves that an order for customer 99 (who does not exist)
+      is refused.
+    hint: "customer_id int NOT NULL REFERENCES customers(id). Do not add ON DELETE here."
+    check: |
+      test "$(psql -tAXc "SELECT confrelid::regclass::text||':'||confdeltype::text FROM pg_constraint WHERE conrelid = 'public.orders'::regclass AND contype = 'f'")" = "customers:a" &&
+      test "$(psql -tAXc "SELECT is_nullable FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'customer_id'")" = "NO" &&
+      test "$(psql -tAXc "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.orders'::regclass AND contype = 'p'")" = "PRIMARY KEY (id)" &&
+      ! psql -qXc "BEGIN; INSERT INTO orders (id, customer_id) VALUES (999, 99); ROLLBACK;" 2>/dev/null &&
+      psql -qXc "BEGIN; INSERT INTO orders (id, customer_id) VALUES (999, 1); ROLLBACK;" >/dev/null 2>&1
+  - prompt: >-
+      Create table order_items, the many-to-many link between orders and
+      products: order_id (int, foreign key to orders(id) with ON DELETE CASCADE),
+      product_id (int, foreign key to products(id) with the default delete rule),
+      qty (int, NOT NULL, CHECK qty > 0), and a composite primary key on
+      (order_id, product_id).
+    hint: "Put PRIMARY KEY (order_id, product_id) as its own line at the end of the column list. order_id int REFERENCES orders(id) ON DELETE CASCADE."
+    check: |
+      test "$(psql -tAXc "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.order_items'::regclass AND contype = 'p'")" = "PRIMARY KEY (order_id, product_id)" &&
+      test "$(psql -tAXc "SELECT string_agg(confrelid::regclass::text||':'||confdeltype::text, ',' ORDER BY confrelid::regclass::text) FROM pg_constraint WHERE conrelid = 'public.order_items'::regclass AND contype = 'f'")" = "orders:c,products:a" &&
+      ! psql -qXc "BEGIN; INSERT INTO orders (id, customer_id) VALUES (999, 1); INSERT INTO order_items VALUES (999, 1, 0); ROLLBACK;" 2>/dev/null
+  - prompt: >-
+      Load the shop's orders. orders (id, customer_id, ordered_on):
+      101 Ravi(1) 2026-12-01, 102 Anu(2) 2026-12-02, 103 Ravi(1) 2026-12-05,
+      104 Kumar(3) 2026-12-06. order_items (order_id, product_id, qty):
+      (101,1,3), (101,2,2), (102,3,1), (103,4,1), (104,1,10).
+      Then try DELETE FROM products WHERE id = 1; and read why the Pen cannot
+      be deleted. (The checker also deletes order 101 inside a rolled-back
+      transaction and expects its items to disappear with it.)
+    hint: "Orders first, then items: the items point to orders, so the orders must exist first."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id||':'||customer_id||':'||ordered_on, ',' ORDER BY id) FROM orders")" = "101:1:2026-12-01,102:2:2026-12-02,103:1:2026-12-05,104:3:2026-12-06" &&
+      test "$(psql -tAXc "SELECT string_agg(order_id||':'||product_id||':'||qty, ',' ORDER BY order_id, product_id) FROM order_items")" = "101:1:3,101:2:2,102:3:1,103:4:1,104:1:10" &&
+      ! psql -qXc "BEGIN; DELETE FROM products WHERE id = 1; ROLLBACK;" 2>/dev/null &&
+      test "$(psql -tAXq -c "BEGIN" -c "DELETE FROM orders WHERE id = 101" -c "SELECT count(*) FROM order_items WHERE order_id = 101" -c "ROLLBACK")" = "0"
+  - prompt: >-
+      One-to-one: some customers fill in a profile, at most one per customer.
+      Create table customer_profiles with customer_id (int, the primary key
+      AND a foreign key to customers(id)) and birthday (date). Add two
+      profiles: Anu (2) born 2005-04-10 and Priya (4) born 2004-09-23.
+      The checker tries a second profile for Anu, which must fail.
+    hint: "customer_id int PRIMARY KEY REFERENCES customers(id). Being the primary key is what limits it to one profile per customer."
+    check: |
+      test "$(psql -tAXc "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.customer_profiles'::regclass AND contype = 'p'")" = "PRIMARY KEY (customer_id)" &&
+      test "$(psql -tAXc "SELECT confrelid::regclass::text FROM pg_constraint WHERE conrelid = 'public.customer_profiles'::regclass AND contype = 'f'")" = "customers" &&
+      test "$(psql -tAXc "SELECT string_agg(customer_id||':'||birthday, ',' ORDER BY customer_id) FROM customer_profiles")" = "2:2005-04-10,4:2004-09-23" &&
+      ! psql -qXc "BEGIN; INSERT INTO customer_profiles VALUES (2, '2005-04-11'); ROLLBACK;" 2>/dev/null
+  - prompt: >-
+      Many-to-many: a product can be in many categories and a category holds
+      many products. Create the junction table product_categories with
+      product_id (int, foreign key to products(id)), category_id (int, foreign
+      key to categories(id)) and a composite primary key on
+      (product_id, category_id). Link: Pen -> stationery and school,
+      Notebook -> stationery and school, Bag -> school and travel, Lamp -> home.
+      Use the ids from the products and categories tables.
+    hint: "TABLE categories; shows 1 stationery, 2 school, 3 travel, 4 home. Pen is product 1, so (1,1) and (1,2)."
+    check: |
+      test "$(psql -tAXc "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.product_categories'::regclass AND contype = 'p'")" = "PRIMARY KEY (product_id, category_id)" &&
+      test "$(psql -tAXc "SELECT string_agg(confrelid::regclass::text, ',' ORDER BY confrelid::regclass::text) FROM pg_constraint WHERE conrelid = 'public.product_categories'::regclass AND contype = 'f'")" = "categories,products" &&
+      test "$(psql -tAXc "SELECT string_agg(product_id||':'||category_id, ',' ORDER BY product_id, category_id) FROM product_categories")" = "1:1,1:2,2:1,2:2,3:2,3:3,4:4"
+  - prompt: >-
+      New rule from the accountant: a customer may close their account and be
+      deleted, but their orders must stay for the tax records, with
+      customer_id blanked. Change the orders foreign key so that deleting a
+      customer sets orders.customer_id to NULL. (You will need to allow NULL in
+      that column and replace the foreign key.) The checker deletes Kumar
+      inside a rolled-back transaction and expects order 104 to survive with
+      customer_id NULL.
+    hint: "\\d orders shows the name orders_customer_id_fkey. ALTER TABLE orders ALTER COLUMN customer_id DROP NOT NULL, DROP CONSTRAINT orders_customer_id_fkey, ADD FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(confrelid::regclass::text||':'||confdeltype::text, ',') FROM pg_constraint WHERE conrelid = 'public.orders'::regclass AND contype = 'f'")" = "customers:n" &&
+      test "$(psql -tAXq -c "BEGIN" -c "DELETE FROM customers WHERE id = 3" -c "SELECT id||':'||coalesce(customer_id::text, 'NULL') FROM orders WHERE id = 104" -c "ROLLBACK")" = "104:NULL"

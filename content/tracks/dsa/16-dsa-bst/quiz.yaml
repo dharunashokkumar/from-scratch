@@ -1,0 +1,45 @@
+questions:
+  - type: mcq
+    q: "What does an inorder walk (left, node, right) of a valid BST print?"
+    options: ["values in insertion order", "values in increasing order", "values in decreasing order", "values level by level"]
+    answer: 1
+    explain: "Everything in the left subtree is smaller and everything in the right subtree is larger, so left, node, right gives increasing order."
+  - type: short
+    q: |
+      Insert 8, 3, 10, 1, 6, 14, 4 (in this order) into an empty BST.
+      What is the preorder walk? Write the values separated by single spaces.
+    answer: "8 3 1 6 4 10 14"
+    explain: "8 is the root. 3 goes left, 10 right, 1 left of 3, 6 right of 3, 14 right of 10, 4 left of 6. Preorder (node, left, right): 8, 3, 1, 6, 4, 10, 14."
+  - type: mcq
+    q: "You delete a node that has two children. Using the method in this lesson, which value takes its place?"
+    options: ["its left child", "its right child", "the smallest value in its right subtree", "the largest value in the whole tree"]
+    answer: 2
+    explain: "The inorder successor is the leftmost node of the right subtree. Copying it keeps every left value smaller and every right value larger."
+  - type: mcq
+    q: |
+      Is this a valid BST?   5 is the root, its left child is 3, 3 has a right child 6, and the root's right child is 8.
+    options:
+      - "Yes, every parent and child pair is in the right order"
+      - "No, 6 is in the left subtree of 5 but is larger than 5"
+      - "No, 3 must be a right child"
+      - "No, 8 has no children"
+    answer: 1
+    explain: "Every value in 5's left subtree must be below 5. 6 breaks that. Checking only parent and child (3 < 6) misses it, which is why we validate with a (low, high) range."
+  - type: mcq
+    q: "Worst-case time to search a plain (not self-balancing) BST with n nodes?"
+    options: ["O(1)", "O(log n)", "O(n)", "O(n log n)"]
+    answer: 2
+    explain: "Search is O(h). Sorted inserts build a chain where h = n. Only balanced trees such as red-black trees guarantee O(log n)."
+  - type: short
+    q: "Insert 1, 2, 3, 4, 5 in this order into an empty plain BST. What is its height, counted in nodes?"
+    answer: "5"
+    explain: "Each value is larger than all earlier ones, so each goes to the right of the previous one. The tree is a chain of 5 nodes."
+  - type: mcq
+    q: "Why does insertAt take its pointer as Node*& instead of Node*?"
+    options:
+      - "It is faster to pass a reference"
+      - "So that node = new Node(x) changes the parent's left/right pointer (or root) itself"
+      - "Because new returns a reference"
+      - "To stop the function from changing the tree"
+    answer: 1
+    explain: "With Node* the function gets a copy of the pointer. Assigning the copy links nothing. With Node*& it assigns the real field in the parent."

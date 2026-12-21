@@ -1,0 +1,46 @@
+questions:
+  - type: mcq
+    q: "A developer says: 'The API works when I run curl localhost:5000 on the VM, but from my laptop I get Connection refused.' On the VM, `ss -ltn` shows `LISTEN 0 128 127.0.0.1:5000 0.0.0.0:*`. What is wrong?"
+    options: ["The VM's firewall blocks port 5000", "The app is bound to the loopback address only, so connections to the VM's real IP find no listening socket", "Port 5000 needs root to be reached from outside", "The VM has no default gateway"]
+    answer: 1
+    explain: "The Local Address column shows 127.0.0.1:5000, so only local programs can connect. Packets to the VM's real IP on 5000 get a RST, which is 'Connection refused'. A firewall that drops would usually cause a timeout, not an instant refusal. Bind to 0.0.0.0 (or the VM's IP) instead."
+  - type: mcq
+    q: "Which five values identify one TCP connection?"
+    options: ["Source MAC, destination MAC, source IP, destination IP, protocol", "Protocol, source IP, source port, destination IP, destination port", "Process ID, file descriptor, local port, remote port, state", "Source IP, destination IP, TTL, protocol, window size"]
+    answer: 1
+    explain: "This is the 5-tuple. It is why one server port can hold many connections: the client IP or port differs. MAC addresses change at every hop, and PIDs or file descriptors are local bookkeeping, not part of the connection's identity on the wire."
+  - type: short
+    q: "What is the default ephemeral port range on Linux (two numbers, separated by a space)?"
+    answer: "32768 60999"
+    accept: ["32768-60999", "32768 to 60999"]
+    explain: "Read it from /proc/sys/net/ipv4/ip_local_port_range. IANA suggests 49152 to 65535, but Linux uses 32768 to 60999 by default."
+  - type: mcq
+    q: "You deploy a new version and the service fails to start with 'OSError: [Errno 98] Address already in use'. What is the best first command?"
+    options: ["reboot", "ss -ltnp 'sport = :PORT' to see which process still owns the listening socket", "ip route get PORT", "chmod 777 on the app directory"]
+    answer: 1
+    explain: "Another process, often the old version still running, holds the listening socket. ss -ltnp shows its PID so you can stop it cleanly. Rebooting hides the cause, and routes or file permissions have nothing to do with ports."
+  - type: mcq
+    q: "Why can a non-root process inside a Docker container listen on port 80, when the same process on the host cannot?"
+    options: ["Docker runs every process as root", "Docker sets net.ipv4.ip_unprivileged_port_start to 0 inside the container's network namespace", "Port 80 is not a privileged port inside containers because containers have no ports", "The host's firewall forwards port 80 automatically"]
+    answer: 1
+    explain: "Binding below net.ipv4.ip_unprivileged_port_start (1024 by default) needs root or CAP_NET_BIND_SERVICE. Docker sets that sysctl to 0 for containers. Containers can run as non-root users, and they do have their own ports in their own network namespace."
+  - type: mcq
+    q: "`ss -tan` on a client that makes many short HTTP calls to one backend shows about 28,000 sockets in TIME-WAIT to 10.0.0.5:8080, and new calls fail with 'Cannot assign requested address'. What is happening?"
+    options: ["The backend is down", "The client has used up its ephemeral ports for that destination, because each closed connection holds its port in TIME_WAIT", "DNS is returning the wrong address", "The backend's listen backlog is full"]
+    answer: 1
+    explain: "Each new connection to the same destination IP and port needs a unique source port, and closed connections keep theirs in TIME_WAIT for 60 seconds. About 28,000 ephemeral ports run out quickly. Reuse connections (keep-alive, pooling). A full backlog or a down backend would show different errors."
+  - type: mcq
+    q: "An app in a container listens on 127.0.0.1:3000. You run `docker run -p 3000:3000 app`. What happens when you curl the host's port 3000 from another machine?"
+    options: ["It works, because -p forwards to the container's loopback", "It fails, because the forwarded traffic arrives on the container's network interface, where nothing listens", "It works only over UDP", "Docker refuses to start the container"]
+    answer: 1
+    explain: "Port publishing sends traffic to the container's IP on its eth0. The container's 127.0.0.1 is its own loopback, which that traffic never reaches. Make the app listen on 0.0.0.0. Docker does not check what the app binds to, so it starts normally."
+  - type: short
+    q: "Two browser tabs on the laptop 192.168.1.20 are both connected to 10.0.0.1:8080. Which one field of the 5-tuple is different between the two connections?"
+    answer: "source port"
+    accept: ["the source port", "client port", "src port", "ephemeral port", "the client port"]
+    explain: "Protocol (TCP), source IP (192.168.1.20), destination IP (10.0.0.1) and destination port (8080) are the same. The laptop's kernel gave each tab its own ephemeral source port, for example 51000 and 51002, and that is how the server's kernel sends each packet to the right socket."
+  - type: order
+    q: "Put the server-side calls in the order a TCP server makes them."
+    options: ["accept()", "bind(0.0.0.0, 8080)", "listen(128)", "socket()"]
+    answer: [3, 1, 2, 0]
+    explain: "socket() creates the fd, bind() claims the address and port, listen() turns it into a LISTEN socket with a backlog, and accept() takes each finished connection off the queue and returns a new fd for it."

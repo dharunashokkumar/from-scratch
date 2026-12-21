@@ -1,0 +1,33 @@
+id: system-design
+title: System design from zero
+summary: >-
+  From "what is this round even testing?" to running a full 45-minute design
+  round on your own. Every lesson starts with an everyday picture and a
+  step-by-step trace of one request, then real numbers: estimates, latency
+  budgets, capacity. You build the core parts yourself in small Python labs
+  (an LRU cache, a token bucket, a consistent-hash ring, a quorum store, a
+  circuit breaker, a URL shortener) with automatic checks, then design chat,
+  notifications and a news feed, and finish with a timed mock round scored on
+  the rubric interviewers use for backend, DevOps and SRE roles.
+order:
+  - sd-rounds-framework
+  - sd-estimation
+  - sd-latency-numbers
+  - sd-scaling
+  - sd-load-balancing
+  - sd-caching
+  - sd-databases-at-scale
+  - sd-consistency-cap
+  - sd-queues-async
+  - sd-rate-limiting
+  - sd-api-design
+  - sd-storage-cdn
+  - sd-observability
+  - sd-reliability
+  - sd-design-url-shortener
+  - sd-design-rate-limiter
+  - sd-design-chat
+  - sd-design-notifications
+  - sd-design-news-feed
+  - sd-mock-round
+prerequisites: [linux, networking, dbms, docker]

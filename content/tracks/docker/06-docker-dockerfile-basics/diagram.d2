@@ -1,0 +1,25 @@
+direction: right
+
+ctx: "build context: /lab/shop" {
+  app: app.py
+  df: Dockerfile
+}
+
+build: "docker build -t shop:1.0 ." {shape: hexagon}
+
+image: "image shop:1.0" {
+  base: "FROM python:3.12-alpine\n(base layers)" {style.fill: "#e7f5ff"}
+  l1: "WORKDIR /app\n(layer: empty /app)" {style.fill: "#d8f3dc"}
+  l2: "COPY app.py .\n(layer: /app/app.py)" {style.fill: "#d8f3dc"}
+  cfg: "config (no files)\nENV PORT=8080\nEXPOSE 8080\nCMD python app.py" {style.fill: "#fff3bf"}
+  base -> l1 -> l2 -> cfg
+}
+
+run: "docker run -p 8080:8080 shop:1.0" {shape: hexagon}
+
+ctr: "container \"shop\"\nruns CMD at RUN time\nshop 1.0 listening on :8080" {style.fill: "#ffe3e3"}
+
+ctx -> build: "context sent to dockerd"
+build -> image: "BUILD time: top to bottom,\none layer per file change"
+image -> run
+run -> ctr: "RUN time"

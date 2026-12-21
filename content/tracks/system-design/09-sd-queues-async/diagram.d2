@@ -1,0 +1,48 @@
+direction: right
+
+user: "Ravi taps Pay\n(UPI)" {shape: person}
+
+checkout: "Checkout service" {
+  tx: "ONE transaction:\n1. INSERT order (paid)\n2. INSERT outbox event"
+}
+
+db: "Postgres\norders + outbox tables" {
+  shape: cylinder
+  style.fill: "#e7f5ff"
+}
+
+relay: "Outbox relay\n(polls or reads the WAL)"
+
+topic: "order-paid\nqueue / topic\ndepth + age of oldest = health" {
+  shape: queue
+  style.fill: "#fff3bf"
+}
+
+receipts: "Receipt workers (60-86)\nreceive -> send SMS -> record -> ack" {
+  style.fill: "#d8f3dc"
+}
+
+processed: "processed table\nkey = order:o-101" {
+  shape: cylinder
+}
+
+loyalty: "Loyalty points service\n(its own copy: pub/sub)"
+
+dlq: "Dead-letter queue\nafter 3 failed receives\n(alert + inspect)" {
+  shape: queue
+  style.fill: "#ffe3e3"
+}
+
+user -> checkout: "returns in ~50 ms\n(does not wait for SMS)"
+checkout.tx -> db: "commit"
+relay -> db: "read new events"
+relay -> topic: "publish (at-least-once)"
+topic -> receipts: "receive, hidden 30 s"
+receipts -> processed: "seen this order? skip"
+topic -> loyalty: "copy"
+topic -> dlq: "poison message" {style.stroke: "#c92a2a"}
+
+note: |md
+  **Little's law**: workers busy = arrival rate x time per job
+  300 msgs/s x 0.2 s = **60 workers** (plan ~86 to stay at 70% busy)
+| {shape: text}

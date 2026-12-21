@@ -1,0 +1,30 @@
+direction: right
+
+attack: "How to attack any SQL question out loud" {
+  direction: down
+  a1: "1. Clarify\nties? NULLs? per what? output columns?"
+  a2: "2. Sample data\nsketch 4-6 rows incl. a tie and a NULL"
+  a3: "3. Name the pattern\n(see the map)"
+  a4: "4. Write it\nCTE per step, readable names"
+  a5: "5. Test by hand\nrun the sample rows through it"
+  a6: "6. Talk cost\nindexes, size, how it scales"
+  a1 -> a2 -> a3 -> a4 -> a5 -> a6
+}
+
+patterns: "Pattern map: question -> tool" {
+  grid-columns: 2
+  p1: "nth highest, top N per group" {style.fill: "#e7f5ff"}
+  t1: "DENSE_RANK() OVER (PARTITION BY ... ORDER BY ... DESC)" {style.fill: "#e7f5ff"}
+  p2: "find / delete duplicates" {style.fill: "#fff3bf"}
+  t2: "GROUP BY ... HAVING count(*) > 1\nROW_NUMBER() ... rn > 1" {style.fill: "#fff3bf"}
+  p3: "more than their manager" {style.fill: "#d8f3dc"}
+  t3: "self join e JOIN employees m ON m.id = e.manager_id" {style.fill: "#d8f3dc"}
+  p4: "streaks, gaps and islands" {style.fill: "#f3d9fa"}
+  t4: "date - ROW_NUMBER() = island id" {style.fill: "#f3d9fa"}
+  p5: "bought A but not B" {style.fill: "#ffe3e3"}
+  t5: "EXISTS ... AND NOT EXISTS ...\n(never NOT IN with NULLs)" {style.fill: "#ffe3e3"}
+  p6: "running total, month over month" {style.fill: "#e6fcf5"}
+  t6: "SUM() OVER (ORDER BY ...), LAG()\nNULLIF(prev, 0)" {style.fill: "#e6fcf5"}
+}
+
+attack.a3 -> patterns: "match"

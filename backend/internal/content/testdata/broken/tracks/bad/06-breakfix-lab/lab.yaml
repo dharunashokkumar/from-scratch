@@ -1,0 +1,5 @@
+id: breakfix-lab-lab
+kind: break-fix
+env: local
+setup: "rm -rf /etc/x"
+check: "test -f /etc/x"

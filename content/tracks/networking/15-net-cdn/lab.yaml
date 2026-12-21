@@ -1,0 +1,151 @@
+id: net-cdn-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: []
+steps:
+  - prompt: "Install the tools for this lab: nginx-light and curl."
+    hint: "apt-get update && apt-get install -y ..."
+    check: "command -v nginx >/dev/null && command -v curl >/dev/null"
+    solution: "apt-get update && apt-get install -y nginx-light curl"
+    internet: true
+
+  - prompt: >-
+      Build the origin. Create /lab/origin/static/app.css containing exactly
+      "body { color: blue; } /* v1 */" and /lab/origin/account/index.html containing
+      "<h1>Hello user 42, balance 1200</h1>". Remove /etc/nginx/sites-enabled/default. Write
+      /etc/nginx/conf.d/origin.conf: a server on 127.0.0.1:9000 with root /lab/origin, where
+      location /static/ adds the header Cache-Control "public, max-age=3600" and location
+      /account/ adds Cache-Control "private, no-store". Start nginx and look at both with curl -I.
+    hint: "add_header Cache-Control \"public, max-age=3600\"; inside each location block. Start with nginx -t && nginx"
+    check: |
+      curl -sI --max-time 2 http://127.0.0.1:9000/static/app.css | grep -qi '^cache-control: public, max-age=3600' &&
+      curl -sI --max-time 2 http://127.0.0.1:9000/account/ | grep -qi '^cache-control: private, no-store' &&
+      curl -s --max-time 2 http://127.0.0.1:9000/static/app.css | grep -q 'v1'
+    solution: |
+      mkdir -p /lab/origin/static /lab/origin/account
+      echo 'body { color: blue; } /* v1 */' > /lab/origin/static/app.css
+      echo '<h1>Hello user 42, balance 1200</h1>' > /lab/origin/account/index.html
+      rm -f /etc/nginx/sites-enabled/default
+      cat > /etc/nginx/conf.d/origin.conf <<'EOF'
+      server {
+          listen 127.0.0.1:9000;
+          root /lab/origin;
+          location /static/  { add_header Cache-Control "public, max-age=3600"; }
+          location /account/ { add_header Cache-Control "private, no-store"; }
+      }
+      EOF
+      nginx -t && (nginx -s reload 2>/dev/null || nginx)
+      sleep 1
+      curl -sI http://127.0.0.1:9000/static/app.css
+      curl -sI http://127.0.0.1:9000/account/
+
+  - prompt: >-
+      Build the edge cache (your mini CDN PoP). Create /var/cache/nginx, then write
+      /etc/nginx/conf.d/edge.conf with
+      "proxy_cache_path /var/cache/nginx/edge levels=1:2 keys_zone=edge:10m max_size=100m inactive=24h;"
+      and a server on port 8080 whose location / does proxy_pass http://127.0.0.1:9000,
+      proxy_cache edge, and add_header X-Cache-Status $upstream_cache_status always. Reload.
+      Request http://127.0.0.1:8080/static/app.css twice and write the two X-Cache-Status values,
+      one per line, to static-status.txt. Save the full response headers of the second request
+      to hit-headers.txt. Is there an Age header?
+    hint: "curl -s -o /dev/null -D - URL | grep -i x-cache-status. Expect MISS, then HIT. nginx does not add an Age header; real CDNs do."
+    check: |
+      sed -n 1p static-status.txt | grep -q MISS &&
+      sed -n 2p static-status.txt | grep -q HIT &&
+      grep -qi '^x-cache-status: HIT' hit-headers.txt &&
+      grep -qi '^cache-control: public, max-age=3600' hit-headers.txt &&
+      test -n "$(find /var/cache/nginx/edge -type f 2>/dev/null | head -1)"
+    solution: |
+      mkdir -p /var/cache/nginx
+      cat > /etc/nginx/conf.d/edge.conf <<'EOF'
+      proxy_cache_path /var/cache/nginx/edge levels=1:2 keys_zone=edge:10m max_size=100m inactive=24h;
+      server {
+          listen 8080;
+          location / {
+              proxy_pass http://127.0.0.1:9000;
+              proxy_cache edge;
+              add_header X-Cache-Status $upstream_cache_status always;
+          }
+      }
+      EOF
+      nginx -t && nginx -s reload
+      sleep 1
+      curl -s -o /dev/null -D - http://127.0.0.1:8080/static/app.css | grep -i x-cache-status | awk '{print $2}' | tr -d '\r' > static-status.txt
+      curl -s -o /dev/null -D hit-headers.txt http://127.0.0.1:8080/static/app.css
+      grep -i x-cache-status hit-headers.txt | awk '{print $2}' | tr -d '\r' >> static-status.txt
+      cat static-status.txt hit-headers.txt
+
+  - prompt: >-
+      Never cache personal pages. Request http://127.0.0.1:8080/account/ twice through the edge and
+      write the two X-Cache-Status values, one per line, to account-status.txt. Neither may be HIT,
+      because the origin said "private, no-store".
+    hint: "Same curl and grep as before, on /account/."
+    check: |
+      test "$(grep -c . account-status.txt)" = 2 &&
+      ! grep -q HIT account-status.txt &&
+      grep -Eq 'MISS|BYPASS' account-status.txt
+    solution: |
+      for i in 1 2; do
+        curl -s -o /dev/null -D - http://127.0.0.1:8080/account/ | grep -i x-cache-status | awk '{print $2}' | tr -d '\r'
+      done > account-status.txt
+      cat account-status.txt
+
+  - prompt: >-
+      Deploy a change at the origin. Change /lab/origin/static/app.css to
+      "body { color: red; } /* v2 */". Save the body served by the edge
+      (http://127.0.0.1:8080/static/app.css) to edge-body.txt and the body served by the origin
+      (port 9000) to origin-body.txt. The edge still serves v1: it is fresh for 3600 s.
+    hint: "Users keep getting the old CSS until max-age runs out or someone purges the cache."
+    check: |
+      grep -q 'v1' edge-body.txt && grep -q 'v2' origin-body.txt &&
+      grep -q 'v2' /lab/origin/static/app.css
+    solution: |
+      echo 'body { color: red; } /* v2 */' > /lab/origin/static/app.css
+      curl -s http://127.0.0.1:8080/static/app.css > edge-body.txt
+      curl -s http://127.0.0.1:9000/static/app.css > origin-body.txt
+      cat edge-body.txt origin-body.txt
+
+  - prompt: >-
+      The reliable fix: versioned filenames. Copy the new CSS to /lab/origin/static/app.3f2a1c.css
+      (in real builds the suffix is a hash of the content). Request
+      http://127.0.0.1:8080/static/app.3f2a1c.css twice: save the body of the first to
+      versioned-body.txt and the two X-Cache-Status values to versioned-status.txt. A new URL is a
+      new cache key, so the first request is a MISS and gets v2.
+    hint: "The HTML would now reference app.3f2a1c.css; the old app.css can stay cached forever without harm."
+    check: |
+      grep -q 'v2' versioned-body.txt &&
+      sed -n 1p versioned-status.txt | grep -q MISS &&
+      sed -n 2p versioned-status.txt | grep -q HIT
+    solution: |
+      cp /lab/origin/static/app.css /lab/origin/static/app.3f2a1c.css
+      curl -s -D /tmp/v1.h http://127.0.0.1:8080/static/app.3f2a1c.css > versioned-body.txt
+      curl -s -o /dev/null -D /tmp/v2.h http://127.0.0.1:8080/static/app.3f2a1c.css
+      cat /tmp/v1.h /tmp/v2.h | grep -i x-cache-status | awk '{print $2}' | tr -d '\r' > versioned-status.txt
+      cat versioned-body.txt versioned-status.txt
+
+  - prompt: >-
+      The cache key includes the query string (nginx's default key is $scheme$proxy_host$request_uri).
+      Request http://127.0.0.1:8080/static/app.css?v=2 once, save its body to query-body.txt and its
+      X-Cache-Status to query-status.txt. Then request plain /static/app.css again: still v1.
+    hint: "Quote the URL in the shell because of the ? character."
+    check: |
+      grep -q 'v2' query-body.txt && grep -q MISS query-status.txt
+    solution: |
+      curl -s -D /tmp/q.h 'http://127.0.0.1:8080/static/app.css?v=2' > query-body.txt
+      grep -i x-cache-status /tmp/q.h | awk '{print $2}' | tr -d '\r' > query-status.txt
+      cat query-body.txt query-status.txt
+      curl -s http://127.0.0.1:8080/static/app.css
+
+  - prompt: >-
+      Purge. Open source nginx has no purge command, so delete the cached files under
+      /var/cache/nginx/edge (keep the directory). Request http://127.0.0.1:8080/static/app.css and
+      save the body to purged-body.txt: now the edge fetches v2 from the origin.
+    hint: "rm -rf /var/cache/nginx/edge/* . Real CDNs give you a purge API or button, and it takes seconds to reach every PoP."
+    check: |
+      grep -q 'v2' purged-body.txt &&
+      test -d /var/cache/nginx/edge &&
+      curl -s --max-time 2 http://127.0.0.1:8080/static/app.css | grep -q 'v2'
+    solution: |
+      rm -rf /var/cache/nginx/edge/*
+      curl -s http://127.0.0.1:8080/static/app.css > purged-body.txt
+      cat purged-body.txt

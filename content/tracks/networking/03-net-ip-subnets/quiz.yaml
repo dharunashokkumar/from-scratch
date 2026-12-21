@@ -1,0 +1,84 @@
+questions:
+  - type: short
+    q: "What is the broadcast address of 10.1.2.64/26?"
+    answer: "10.1.2.127"
+    explain: "/26 has a block size of 64 in the last octet. The subnet runs from 10.1.2.64 to 10.1.2.127; the last address is the broadcast."
+
+  - type: mcq
+    q: "What is the network address of 172.16.45.200/20?"
+    options: ["172.16.0.0", "172.16.32.0", "172.16.45.0", "172.16.48.0"]
+    answer: 1
+    explain: "/20 puts the interesting octet in the third position with mask 240, block 16. 45 falls in the block starting at 32. 172.16.45.0 would be a /24 answer; 172.16.48.0 is the next block."
+
+  - type: mcq
+    q: "How many usable host addresses does a /28 give you in a normal on-prem network, and how many in an AWS subnet?"
+    options: ["16 and 16", "14 and 11", "14 and 14", "16 and 11"]
+    answer: 1
+    explain: "A /28 has 16 addresses. Classic usable count is 16 - 2 = 14 (network and broadcast). AWS reserves 5 per subnet (first four and last), leaving 11."
+
+  - type: mcq
+    q: "Host A is 192.168.1.20/28 and host B is 192.168.1.40/28. A pings B. What happens?"
+    options:
+      - "A sends directly to B on the local link, because both are in 192.168.1.0/24"
+      - "A sends the packet to its default gateway, because B is in a different /28 (192.168.1.32/28)"
+      - "The ping fails immediately because /28 subnets cannot talk to each other"
+      - "A broadcasts the packet to 192.168.1.255"
+    answer: 1
+    explain: "With /28, A is in 192.168.1.16/28 (16-31) and B is in 192.168.1.32/28 (32-47). A only reaches its own subnet directly; everything else goes to the gateway. The /24 is irrelevant because the hosts are configured with /28."
+
+  - type: mcq
+    q: "A server's interface shows 172.20.4.15. What is it?"
+    options:
+      - "A public internet address"
+      - "A private RFC 1918 address, inside 172.16.0.0/12"
+      - "A CGNAT address"
+      - "A link-local address"
+    answer: 1
+    explain: "172.16.0.0/12 covers 172.16.0.0 to 172.31.255.255. Many people think only 172.16.x.x is private. CGNAT is 100.64.0.0/10; link-local is 169.254.0.0/16. Docker's default networks often use this range."
+
+  - type: mcq
+    q: "Your laptop shows the address 169.254.37.12 and cannot reach anything. What is the most likely cause?"
+    options:
+      - "The ISP is using carrier-grade NAT"
+      - "DHCP failed, so the OS gave itself a link-local address"
+      - "The laptop is on IPv6 only"
+      - "The DNS server is down"
+    answer: 1
+    explain: "169.254.0.0/16 is link-local, self-assigned when no DHCP server answers. CGNAT would be 100.64.0.0/10, and a DNS failure does not change the interface address."
+
+  - type: order
+    q: "You need to split the VPC 10.0.0.0/16 into 4 equal subnets. Put them in address order."
+    options: ["10.0.128.0/18", "10.0.0.0/18", "10.0.192.0/18", "10.0.64.0/18"]
+    answer: [1, 3, 0, 2]
+    explain: "4 subnets = 2 borrowed bits, so /18. Block size in the third octet is 256 - 192 = 64: 0, 64, 128, 192."
+
+  - type: mcq
+    q: "In IPv6, which statement is correct?"
+    options:
+      - "Addresses are 64 bits and subnets are usually /24"
+      - "fe80::/10 is link-local, ::1 is loopback, and a normal LAN subnet is a /64"
+      - "IPv6 relies on broadcast just like IPv4"
+      - "IPv6 needs NAT because there are not enough addresses"
+    answer: 1
+    explain: "IPv6 addresses are 128 bits; LANs use /64 (SLAAC needs it). IPv6 has no broadcast, using multicast instead, and its address space is large enough that NAT is not needed."
+
+  - type: short
+    q: "A router has four routes: 10.0.0.0/24, 10.0.1.0/24, 10.0.2.0/24 and 10.0.3.0/24. Write the single summary route that covers exactly these four, in CIDR form."
+    answer: "10.0.0.0/22"
+    explain: "Third octets 0 to 3 differ only in their last 2 bits (000000xx), so the four share the first 8 + 8 + 6 = 22 bits. 10.0.0.0/23 covers only two of them; 10.0.0.0/21 covers eight."
+
+  - type: mcq
+    q: "Which of these can be assigned to a host as its address?"
+    options: ["10.255.3.200/29", "192.168.1.63/26", "10.50.101.0/22", "192.168.1.248/30"]
+    answer: 2
+    explain: "10.50.101.0/22 is inside 10.50.100.0 - 10.50.103.255, so it is an ordinary host address even though it ends in .0. 10.255.3.200/29 and 192.168.1.248/30 are network addresses (host bits all 0); 192.168.1.63/26 is the broadcast of 192.168.1.0/26."
+
+  - type: mcq
+    q: "Laptop 192.168.1.20/26 with gateway 192.168.1.1 sends a packet to 192.168.1.70. What does it do?"
+    options:
+      - "Sends it straight to 192.168.1.70, because both start with 192.168.1"
+      - "Sends the frame to the gateway's MAC, keeping 192.168.1.70 as the IP destination"
+      - "Changes the IP destination to 192.168.1.1"
+      - "Broadcasts it to 192.168.1.255"
+    answer: 1
+    explain: "70 AND 192 = 64, so 192.168.1.70 is in 192.168.1.64/26, not the laptop's 192.168.1.0/26. Off-subnet traffic goes to the gateway: the frame is addressed to the router's MAC, but the IP destination never changes."

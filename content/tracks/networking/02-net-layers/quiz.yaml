@@ -1,0 +1,74 @@
+questions:
+  - type: order
+    q: "Put the OSI layers in order from layer 1 (bottom) to layer 7 (top)."
+    options: ["Transport", "Physical", "Application", "Network", "Session", "Data link", "Presentation"]
+    answer: [1, 5, 3, 0, 4, 6, 2]
+    explain: "1 Physical, 2 Data link, 3 Network, 4 Transport, 5 Session, 6 Presentation, 7 Application. Top-down mnemonic: All People Seem To Need Data Processing."
+
+  - type: mcq
+    q: "Which header carries the source and destination port numbers?"
+    options: ["Ethernet header", "IP header", "TCP or UDP header", "HTTP header"]
+    answer: 2
+    explain: "Ports belong to the transport layer (L4). The IP header carries addresses and the protocol number (6 for TCP), but no ports. HTTP has a Host header, not a port field the network uses."
+
+  - type: mcq
+    q: "Your laptop 192.168.1.20 sends a request to example.com (203.0.113.10) through its router 192.168.1.1. In the frame that leaves the laptop, what are the destination MAC and destination IP?"
+    options:
+      - "Destination MAC: the server's MAC; destination IP: 203.0.113.10"
+      - "Destination MAC: the router's MAC; destination IP: 192.168.1.1"
+      - "Destination MAC: the router's MAC; destination IP: 203.0.113.10"
+      - "Destination MAC: ff:ff:ff:ff:ff:ff; destination IP: 203.0.113.10"
+    answer: 2
+    explain: "L2 addresses the next hop on the local link (the router). L3 addresses the final destination. The laptop never learns the server's MAC; it is many hops away."
+
+  - type: mcq
+    q: "What is the PDU at the network (IP) layer called?"
+    options: ["Frame", "Segment", "Packet", "Bit"]
+    answer: 2
+    explain: "IP units are packets. TCP units are segments (UDP: datagrams), Ethernet units are frames, the physical layer carries bits."
+
+  - type: mcq
+    q: "You need one load balancer to send example.com/api to the API servers and example.com/static to a different pool. What do you need?"
+    options:
+      - "An L2 switch with VLANs"
+      - "An L4 load balancer, because it is faster"
+      - "An L7 load balancer, because it must read the HTTP path"
+      - "A router with two default routes"
+    answer: 2
+    explain: "The path is inside the HTTP request, which only an L7 device reads. An L4 balancer sees IPs and ports only, so it cannot tell /api from /static, even though it is faster and cheaper."
+
+  - type: mcq
+    q: "Which statement about the OSI and TCP/IP models is accurate?"
+    options:
+      - "Linux implements all seven OSI layers as separate kernel modules"
+      - "The internet runs the TCP/IP stack; OSI is mainly a reference and teaching model whose layer numbers we still use"
+      - "TCP/IP has seven layers and OSI has four"
+      - "OSI replaced TCP/IP in the 1990s"
+    answer: 1
+    explain: "Real stacks are TCP/IP (Application, Transport, Internet, Link). OSI's numbering survives in everyday talk: L2, L3, L4, L7."
+
+  - type: short
+    q: "tshark prints the protocol stack of a frame as eth:ethertype:ip:tcp:http. Which TCP/IP layer does `ip` belong to? (one word)"
+    answer: "internet"
+    accept: ["internet layer", "network", "network layer", "l3", "layer 3"]
+    explain: "IP is the Internet layer in TCP/IP, which matches OSI layer 3 (Network)."
+
+  - type: mcq
+    q: "A capture shows the TCP header of a request is 32 bytes, but your notes say the TCP header is 20 bytes. What explains it?"
+    options:
+      - "The capture is corrupted"
+      - "20 bytes is the minimum; options such as timestamps make it longer"
+      - "The extra 12 bytes are the HTTP headers"
+      - "IPv4 always adds 12 bytes to TCP"
+    answer: 1
+    explain: "TCP and IPv4 headers are 20 bytes without options. Linux adds the timestamp option (with padding) to most segments, giving 32 bytes. HTTP headers are payload, not part of the TCP header."
+
+  - type: mcq
+    q: "A packet from 192.168.1.20 to 203.0.113.10 crosses a plain router (no NAT). Which fields does that router change?"
+    options:
+      - "Source and destination IP addresses"
+      - "Destination port and TTL"
+      - "Source and destination MAC addresses, TTL, and the IP header checksum"
+      - "Nothing; routers forward packets untouched"
+    answer: 2
+    explain: "The router throws away the old frame and builds a new one (new MACs), lowers TTL by 1, and recomputes the IP checksum because TTL changed. IP addresses and ports stay the same end to end unless a NAT device rewrites them."

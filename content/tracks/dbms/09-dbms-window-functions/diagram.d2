@@ -1,0 +1,36 @@
+direction: right
+
+gb: "GROUP BY dept\n7 rows in -> 2 rows out\nEngineering 80000\nSales 55000" {style.fill: "#ffe3e3"}
+
+win: "Window: OVER (PARTITION BY dept ORDER BY salary DESC)\n7 rows in -> 7 rows out" {
+  direction: down
+  eng: "page Engineering" {
+    shape: sql_table
+    lakshmi: "Lakshmi 90000   RN 1  RANK 1  DENSE 1"
+    arjun: "Arjun   80000   RN 2  RANK 2  DENSE 2"
+    divya: "Divya   80000   RN 3  RANK 2  DENSE 2"
+    karthik: "Karthik 70000   RN 4  RANK 4  DENSE 3"
+  }
+  sales: "page Sales (counters restart)" {
+    shape: sql_table
+    sneha: "Sneha 60000   RN 1  RANK 1  DENSE 1"
+    vijay: "Vijay 55000   RN 2  RANK 2  DENSE 2"
+    gopal: "Gopal 50000   RN 3  RANK 3  DENSE 3"
+  }
+}
+
+frame: "frame for a 3-day moving average\nROWS BETWEEN 2 PRECEDING AND CURRENT ROW" {
+  direction: down
+  d1: "Dec 1  1000"
+  d2: "Dec 2  1500  |"
+  d3: "Dec 3  1200  | window"
+  d4: "Dec 4  1200  | (current row)"
+  d5: "Dec 5  2000"
+  d1 -> d2 -> d3 -> d4 -> d5
+}
+
+topn: "top-N per group:\nsubquery computes rn,\nouter WHERE rn <= 2" {shape: page}
+
+gb -> win: "keep the rows instead"
+win -> topn: "filter outside"
+win -> frame: "ORDER BY + frame"

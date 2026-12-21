@@ -1,0 +1,156 @@
+id: os-paging-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Paging address translator, table size and EAT
+steps:
+  - prompt: "Implement translate: split the logical address into page number and offset, check the page is inside the table, check it is valid, and build the physical address."
+    hint: "int ob = log2exact(pageSize); r.page = addr >> ob; r.offset = addr & (pageSize - 1); then the two checks in the order SEGFAULT first, PAGE FAULT second; r.physical = (u64)table[r.page] * pageSize + r.offset."
+  - prompt: "Implement bits: print the offset bits, page number bits, number of pages and page table size in bytes, in the exact format shown in the comment."
+    hint: "printf(\"bits %d %llu %llu: offset %d, page number %d, pages %llu, table bytes %llu\\n\", addressBits, psize, pteBytes, ob, pb, pages, pages * pteBytes);"
+  - prompt: "Implement eat: the effective memory access time with a TLB hit ratio, using the formula in the comment."
+    hint: "return hit * (tlb + mem) + (1.0 - hit) * (tlb + 2.0 * mem); Check: eat 20 100 0.98 must give 122.00 ns."
+  - prompt: "Before running the tests, translate 0x1234 with 4096-byte pages and page 1 in frame 9 by hand. Why does the physical address end in the same three hex digits?"
+    hint: "4096 = 0x1000, so the low 12 bits (3 hex digits) are the offset and are copied unchanged. Only the page number 0x1 is replaced by the frame number 0x9: 0x9234."
+io: |
+  Input: one command per line, until end of input.
+    pagesize <P>                      page size in bytes, a power of two (default 4096)
+    table <n> <f0> <f1> ... <fn-1>    page table: page i is in frame fi; -1 means "not in memory"
+    translate <addr>                  logical address, decimal (4660) or hex with 0x (0x1234)
+    bits <A> <P> <E>                  A-bit addresses (16..64), page size P, page table entry E bytes
+    eat <tlb_ns> <mem_ns> <hit>       TLB time, memory time, TLB hit ratio between 0 and 1
+  Output (hex is lowercase without leading zeros):
+    translate, valid page:   <addr> (0x<hex>): page <p> offset <d> -> frame <f> -> physical <pa> (0x<hex>)
+    translate, invalid page: <addr> (0x<hex>): page <p> offset <d> -> PAGE FAULT (page not in memory)
+    translate, page >= n:    <addr> (0x<hex>): page <p> offset <d> -> SEGFAULT (table has <n> pages)
+    bits:  bits <A> <P> <E>: offset <o>, page number <A-o>, pages <2^(A-o)>, table bytes <pages*E>
+    eat:   EAT <value> ns     with exactly 2 decimals, where
+           EAT = hit * (tlb + mem) + (1 - hit) * (tlb + 2 * mem)
+tests:
+  - name: "sample: 4 KB pages, decimal and hex"
+    input: |
+      pagesize 4096
+      table 4 5 9 -1 2
+      translate 0
+      translate 4660
+      translate 0x1234
+      translate 8195
+      translate 12287
+      translate 20000
+    expected: |
+      0 (0x0): page 0 offset 0 -> frame 5 -> physical 20480 (0x5000)
+      4660 (0x1234): page 1 offset 564 -> frame 9 -> physical 37428 (0x9234)
+      4660 (0x1234): page 1 offset 564 -> frame 9 -> physical 37428 (0x9234)
+      8195 (0x2003): page 2 offset 3 -> PAGE FAULT (page not in memory)
+      12287 (0x2fff): page 2 offset 4095 -> PAGE FAULT (page not in memory)
+      20000 (0x4e20): page 4 offset 3616 -> SEGFAULT (table has 4 pages)
+  - name: "textbook: 4-byte pages, 32-byte memory"
+    input: |
+      pagesize 4
+      table 4 5 6 1 2
+      translate 0
+      translate 3
+      translate 4
+      translate 13
+      translate 15
+      translate 16
+    expected: |
+      0 (0x0): page 0 offset 0 -> frame 5 -> physical 20 (0x14)
+      3 (0x3): page 0 offset 3 -> frame 5 -> physical 23 (0x17)
+      4 (0x4): page 1 offset 0 -> frame 6 -> physical 24 (0x18)
+      13 (0xd): page 3 offset 1 -> frame 2 -> physical 9 (0x9)
+      15 (0xf): page 3 offset 3 -> frame 2 -> physical 11 (0xb)
+      16 (0x10): page 4 offset 0 -> SEGFAULT (table has 4 pages)
+  - name: "last byte of a page and first byte of the next"
+    input: |
+      pagesize 1024
+      table 3 7 0 3
+      translate 1023
+      translate 1024
+      translate 2047
+      translate 2048
+      translate 3071
+      translate 3072
+    expected: |
+      1023 (0x3ff): page 0 offset 1023 -> frame 7 -> physical 8191 (0x1fff)
+      1024 (0x400): page 1 offset 0 -> frame 0 -> physical 0 (0x0)
+      2047 (0x7ff): page 1 offset 1023 -> frame 0 -> physical 1023 (0x3ff)
+      2048 (0x800): page 2 offset 0 -> frame 3 -> physical 3072 (0xc00)
+      3071 (0xbff): page 2 offset 1023 -> frame 3 -> physical 4095 (0xfff)
+      3072 (0xc00): page 3 offset 0 -> SEGFAULT (table has 3 pages)
+  - name: "every page invalid"
+    input: |
+      pagesize 256
+      table 2 -1 -1
+      translate 0
+      translate 255
+      translate 511
+      translate 512
+    expected: |
+      0 (0x0): page 0 offset 0 -> PAGE FAULT (page not in memory)
+      255 (0xff): page 0 offset 255 -> PAGE FAULT (page not in memory)
+      511 (0x1ff): page 1 offset 255 -> PAGE FAULT (page not in memory)
+      512 (0x200): page 2 offset 0 -> SEGFAULT (table has 2 pages)
+  - name: "bits math"
+    input: |
+      bits 32 4096 4
+      bits 32 1024 4
+      bits 16 256 2
+      bits 48 4096 8
+      bits 20 4096 4
+    expected: |
+      bits 32 4096 4: offset 12, page number 20, pages 1048576, table bytes 4194304
+      bits 32 1024 4: offset 10, page number 22, pages 4194304, table bytes 16777216
+      bits 16 256 2: offset 8, page number 8, pages 256, table bytes 512
+      bits 48 4096 8: offset 12, page number 36, pages 68719476736, table bytes 549755813888
+      bits 20 4096 4: offset 12, page number 8, pages 256, table bytes 1024
+  - name: "EAT"
+    input: |
+      eat 20 100 0.80
+      eat 20 100 0.98
+      eat 0 10 0.80
+      eat 0 10 0.99
+      eat 10 100 1
+      eat 10 100 0
+    expected: |
+      EAT 140.00 ns
+      EAT 122.00 ns
+      EAT 12.00 ns
+      EAT 10.10 ns
+      EAT 110.00 ns
+      EAT 210.00 ns
+  - name: "big addresses with 2 MB huge pages"
+    input: |
+      pagesize 2097152
+      table 3 100 -1 7
+      translate 0x1fffff
+      translate 0x200000
+      translate 0x400010
+      translate 0x600000
+    expected: |
+      2097151 (0x1fffff): page 0 offset 2097151 -> frame 100 -> physical 211812351 (0xc9fffff)
+      2097152 (0x200000): page 1 offset 0 -> PAGE FAULT (page not in memory)
+      4194320 (0x400010): page 2 offset 16 -> frame 7 -> physical 14680080 (0xe00010)
+      6291456 (0x600000): page 3 offset 0 -> SEGFAULT (table has 3 pages)
+  - name: "everything together"
+    input: |
+      pagesize 8192
+      table 5 3 -1 12 1 0
+      translate 0x0
+      translate 0x3abc
+      translate 0x5000
+      translate 0x8001
+      translate 0x9fff
+      translate 40960
+      bits 64 8192 8
+      eat 5 50 0.9
+    expected: |
+      0 (0x0): page 0 offset 0 -> frame 3 -> physical 24576 (0x6000)
+      15036 (0x3abc): page 1 offset 6844 -> PAGE FAULT (page not in memory)
+      20480 (0x5000): page 2 offset 4096 -> frame 12 -> physical 102400 (0x19000)
+      32769 (0x8001): page 4 offset 1 -> frame 0 -> physical 1 (0x1)
+      40959 (0x9fff): page 4 offset 8191 -> frame 0 -> physical 8191 (0x1fff)
+      40960 (0xa000): page 5 offset 0 -> SEGFAULT (table has 5 pages)
+      bits 64 8192 8: offset 13, page number 51, pages 2251799813685248, table bytes 18014398509481984
+      EAT 60.00 ns

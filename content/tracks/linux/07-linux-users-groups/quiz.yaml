@@ -1,0 +1,71 @@
+questions:
+- type: mcq
+  q: In /etc/passwd the line is  web:x:33:33:www:/var/www:/usr/sbin/nologin . What is web's UID?
+  options:
+  - x
+  - /var/www
+  - '33'
+  - www
+  answer: 2
+  explain: Fields are name:password:UID:GID:comment:home:shell. The x means the password hash lives in
+    /etc/shadow.
+- type: mcq
+  q: bob is in groups docker and sudo. You run  usermod -G devs bob . Which groups is bob in now (besides
+    his primary group)?
+  options:
+  - docker, sudo, devs
+  - devs only
+  - docker and sudo only
+  - none, the command fails
+  answer: 1
+  explain: -G without -a replaces the supplementary group list. Use usermod -aG devs bob to append.
+- type: mcq
+  q: Why do service accounts like www-data get the shell /usr/sbin/nologin?
+  options:
+  - Nobody can get an interactive shell as that user, even with its password
+  - It makes the service faster
+  - It stops the service from reading files
+  - It hides the user from /etc/passwd
+  answer: 0
+  explain: nologin prints a message and exits. The service still runs its own program; only interactive
+    logins are refused.
+- type: short
+  q: Which command checks the syntax of /etc/sudoers.d/deploy without changing it? (command and flags)
+  answer: visudo -cf /etc/sudoers.d/deploy
+  explain: visudo -c checks, -f picks the file. A broken sudoers file can lock everyone out of sudo, so
+    always check first.
+- type: mcq
+  q: What is the main difference between  su - root  and  sudo cmd ?
+  options:
+  - There is no difference
+  - sudo needs the root password; su needs yours
+  - su only works for root
+  - su needs the target user's password and gives a full shell; sudo needs your own password and runs
+    only what the rules allow, with a log
+  answer: 3
+  explain: 'That is why servers prefer sudo: no shared root password, per-command rules, and an audit
+    trail.'
+- type: mcq
+  q: You added alice to the docker group, but her open SSH session still gets 'permission denied' on the
+    docker socket. Why?
+  options:
+  - The group change needs a reboot
+  - docker ignores groups
+  - Group membership is read at login; her old session still has the old group list
+  - You must also add her to sudo
+  answer: 2
+  explain: A process keeps the groups it started with. She needs to log out and back in (or run newgrp
+    docker).
+- type: order
+  q: Put the safe steps for giving deploy a sudo rule in order.
+  options:
+  - Write the rule to a temp file
+  - Check it with visudo -cf
+  - Install it into /etc/sudoers.d with mode 0440
+  - Verify with sudo -l -U deploy
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Validate before it goes live, then confirm what the user can actually run.

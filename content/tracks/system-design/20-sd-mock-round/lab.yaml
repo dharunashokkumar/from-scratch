@@ -1,0 +1,340 @@
+id: sd-mock-round-lab
+kind: design
+env: docker:ubuntu-24.04
+title: "Timed mock round: live order tracking for TiffinBox, then review an AI design and score yourself"
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/PROBLEM.md <<'MD'
+  # Mock round: design live order tracking for TiffinBox
+
+  Set a 45-minute timer for steps 1 to 3 (requirements, estimates, design).
+  Alarms at 05, 10, 20, 32 and 38 minutes. When it rings at 45, stop writing.
+
+  The interviewer's answers to the questions a good candidate asks:
+
+  - Who watches? The customer of each active order (their rider on a map, with an ETA),
+    and the ops team (a city-wide map).
+  - How often does the rider app send GPS? Every 5 seconds while the rider is on duty.
+  - How many riders at peak? About 100,000 active riders (lunch and dinner rush, all cities).
+  - How fresh must the dot be? Under 10 seconds old. If we lose a single point, nobody cares.
+  - How long do we keep history? 30 days, for customer disputes and rider pay (km per day).
+  - Size of one location point? Use 100 bytes per point, on the wire and in storage.
+  - How busy is a day? Use the equivalent of 8 peak hours per day.
+  - Not your problem: assigning riders to orders, payments, chat, building a map engine.
+
+  Write your answers in /lab/answers/. The rubric for each step is in the lab steps.
+  MD
+
+  cat > /lab/ai-design.md <<'MD'
+  # AI-written design: live order tracking for TiffinBox
+
+  (Written by an AI assistant from the same problem statement. Review it like a
+  senior engineer: some paragraphs are fine, some would fail in production.)
+
+  [P1] Scope. TiffinBox riders send GPS every 5 seconds and about 100,000 riders are
+  active at peak, so the system must accept about 20,000 location updates per second.
+  Customers see their rider on a map with an ETA. History is kept for 30 days.
+
+  [P2] Ingest. The rider app sends each point over HTTPS to a stateless ingest service
+  behind a load balancer. Each request carries a short-lived rider token, which ingest
+  verifies before it accepts the point. Ingest nodes keep no state, so we add nodes as
+  traffic grows.
+
+  [P3] Event stream. Ingest publishes every point to the Kafka topic rider-locations,
+  keyed by rider_id, so all points of one rider land in the same partition and stay in
+  order. The ETA service and the analytics jobs consume this topic.
+
+  [P4] Durable storage. To make sure no point is ever lost, ingest also inserts each
+  point into the Postgres table rider_locations inside the request and replies only
+  after the commit. The table has B-tree indexes on rider_id, order_id and recorded_at
+  and a GiST index on the location column, so every query is fast. One large Postgres
+  primary with 64 cores handles this comfortably.
+
+  [P5] Latest location. Ingest writes the newest point to Redis under the key
+  rider:{rider_id}:latest. The key is never expired, so the map always has a position
+  to draw for every rider, and the customer sees the rider as live at that position.
+
+  [P6] Order mapping. When dispatch assigns an order, the order service stores
+  order:{order_id}:rider -> rider_id in Redis and in the orders table. Tracking uses it
+  to find which rider to show for an order, and deletes it when the order is delivered.
+
+  [P7] Snapshot and reconnect. When a customer opens the tracking screen, the server
+  first sends the rider's latest location, then streams each new update. If the
+  connection drops, the app reconnects with exponential backoff plus random jitter and
+  receives the snapshot again, so reconnects do not all arrive at the same moment.
+
+  [P8] Live updates. All customer apps open a WebSocket to one tracking server, ws-1, a
+  64-core machine with 256 GB of RAM that can hold 100,000 connections. For every point,
+  ingest makes an HTTP call to ws-1, which looks up the order's sockets in an in-memory
+  dict and pushes the update.
+
+  [P9] History retention. rider_locations is partitioned by day. A daily job drops the
+  partition that is older than 30 days, which is instant and avoids slow DELETE
+  statements and table bloat.
+
+  [P10] ETA. The ETA is the straight-line (haversine) distance from the rider to the
+  customer divided by an average speed of 20 km/h. It is shown to the customer as an
+  exact arrival time, for example "Arrives at 7:42 PM".
+
+  [P11] Retries. If an upload fails, the rider app retries it up to 5 times. Every
+  request that reaches ingest is inserted as new rows, and the distance from the
+  previous point is added to the rider's daily kilometre total, which is used for
+  rider pay.
+
+  [P12] Monitoring. We alert on ingest p99 latency, Kafka consumer lag, the number of
+  open WebSocket connections, and the share of active orders whose latest location is
+  older than 10 seconds.
+  MD
+
+  cat > /var/lib/lab-check/check_flaws.py <<'PY'
+  """Step 4 check: /lab/answers/flaws.txt lists the flawed paragraph ids of /lab/ai-design.md.
+  The answer key is stored as hashes so it is not readable at a glance. Do not peek: the
+  point of this step is to practise the review an AI-pair round grades."""
+  import hashlib, re, sys
+
+  KEY = {
+      "e05184c1f58012abeecc03933a7cc6b1e9f87b0d23de1f96993b154064ad8dca",
+      "1c5e95f69bb22aef7c11683dbf81f2bab7bbf77b028014a112bc68e051ba1a79",
+      "e71522252c1f2950512dd90f26d9089db690d4263c9b2565f3ed1e0ed0732b14",
+      "5c13dc65b52d224b474c5848d4bbd5effa7405b0b8ceb5b5a8092ca9e23907d7",
+      "628c84dd3a66a65c5506a1e3f712bdba1b48f6a283b6e576b16e23898353d73e",
+  }
+  path = "/lab/answers/flaws.txt"
+  try:
+      lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+  except OSError:
+      print("FAIL: %s does not exist yet" % path); sys.exit(1)
+  ids = []
+  for ln in lines:
+      if not ln.strip() or ln.lstrip().startswith("#"):
+          continue
+      m = re.search(r"\bP\s?0*(\d{1,2})\b", ln, re.I)
+      if m and 1 <= int(m.group(1)) <= 12:
+          pid = "P%d" % int(m.group(1))
+          if pid not in ids:
+              ids.append(pid)
+  if not ids:
+      print("FAIL: no paragraph ids found. Write one per line, like: P<number> - what is wrong -> fix"); sys.exit(1)
+  found = sum(hashlib.sha256(p.encode()).hexdigest() in KEY for p in ids)
+  wrong = len(ids) - found
+  print("you listed %d paragraph(s): %d are real flaws (of 5), %d are paragraphs that are fine" % (len(ids), found, wrong))
+  if found < 4:
+      print("FAIL: find at least 4 of the 5 flaws. Re-read each paragraph and ask: what breaks at 20,000 writes/s, when a node dies, when a rider goes offline, when a request is retried?")
+      sys.exit(1)
+  if wrong > 1:
+      print("FAIL: more than 1 correct paragraph is listed as flawed. Flag only what would really fail.")
+      sys.exit(1)
+  print("PASS")
+  PY
+
+  cat > /var/lib/lab-check/check_score.py <<'PY'
+  """Step 5 check: /lab/answers/score.env has every rubric key with an integer 1-4."""
+  import re, sys
+
+  KEYS = ["requirements", "estimation", "high_level", "deep_dive", "trade_offs", "reliability", "communication"]
+  path = "/lab/answers/score.env"
+  try:
+      text = open(path, encoding="utf-8", errors="replace").read()
+  except OSError:
+      print("FAIL: %s does not exist yet" % path); sys.exit(1)
+  total = 0
+  for k in KEYS:
+      m = re.search(r"^\s*" + k + r"\s*=\s*(\S+)\s*$", text, re.M)
+      if not m:
+          print("FAIL: no line '%s=<1-4>' in %s" % (k, path)); sys.exit(1)
+      v = m.group(1)
+      if not re.fullmatch(r"[1-4]", v):
+          print("FAIL: %s=%s must be a whole number from 1 to 4" % (k, v)); sys.exit(1)
+      total += int(v)
+  band = "hire" if total >= 24 else "lean hire" if total >= 19 else "lean no hire" if total >= 14 else "no hire"
+  print("total %d of 28 -> %s band (a 1 in requirements, estimation or communication caps it at lean no hire)" % (total, band))
+  print("PASS")
+  PY
+  cp /var/lib/lab-check/check_score.py /lab/tests/check_score.py
+steps:
+  - prompt: >-
+      Start your 45-minute timer. Read /lab/PROBLEM.md once. Before any design, write
+      /lab/answers/requirements.md with three markdown headings: "## Functional",
+      "## Non-functional" and "## Out of scope", each with a short list under it.
+      Put numbers in the non-functional list (how fresh, how available, how long kept).
+      Spend no more than 5 minutes.
+    hint: >-
+      Functional = what users can do (rider sends location, customer watches rider and ETA,
+      ops map, 30-day history). Non-functional = how well (dot under 10 s old, 99.9% live view,
+      a lost point is fine, battery on the rider phone). Out of scope = what you will not
+      design (dispatch, payments, chat).
+    rubric:
+      - "Functional covers all three users: rider (sends), customer (watches + ETA), ops (city map), plus the 30-day history"
+      - "Non-functional has numbers: dot under 10 s old, an availability target, 30-day retention, peak of 100,000 riders"
+      - "Says which loss is acceptable (one point) and which is not (a whole trip's history used for pay)"
+      - "Out of scope names at least two things on purpose (dispatch, payments, chat, map engine)"
+      - "Written in under 5 minutes, before any boxes"
+    check: >-
+      labcheck sections /lab/answers/requirements.md functional "out of scope" &&
+      grep -qiE '^#{1,6}[[:space:]]*functional' /lab/answers/requirements.md &&
+      grep -qiE '^#{1,6}[[:space:]]*non[- ]?functional' /lab/answers/requirements.md
+  - prompt: >-
+      Estimates (clock: minutes 5 to 10). Create /lab/answers/estimates.env with four lines:
+      location_writes_per_sec=<location writes per second at peak>,
+      ingest_mbps=<peak ingest in megabits per second for 100-byte points; 1 byte = 8 bits,
+      1 Mb = 1,000,000 bits>,
+      history_gb_per_day=<history stored per day in GB: 8 peak-hour equivalents a day,
+      100 bytes per point, 1 GB = 1,000,000,000 bytes, one copy, no compression>,
+      history_tb_30d=<30 days of that in TB, 1 TB = 1,000 GB>.
+      Round to 1 decimal place or better. Show your arithmetic in comments (lines starting with #).
+    hint: >-
+      100,000 riders / 5 s. Then writes/s x 100 B x 8 bits. For a day: writes/s x 3,600 s x 8 h
+      gives points per day; times 100 B gives bytes per day.
+    rubric:
+      - "Every number is shown as arithmetic, not just a result"
+      - "Says what the numbers mean: 16 Mbps is small, the 20,000 writes/s count is the hard part"
+      - "Adds the watcher side: about 100,000 open customer connections and about 20,000 pushes per second"
+      - "Notes replicas (x3) and that compression would shrink the history, labelled as an estimate"
+    check: >-
+      labcheck num /lab/answers/estimates.env location_writes_per_sec 19000 21000 &&
+      labcheck num /lab/answers/estimates.env ingest_mbps 15 17 &&
+      labcheck num /lab/answers/estimates.env history_gb_per_day 53 60 &&
+      labcheck num /lab/answers/estimates.env history_tb_30d 1.5 1.8
+  - prompt: >-
+      Design (clock: minutes 10 to 45). Write /lab/answers/design.md with these markdown headings,
+      each with content under it: "## API", "## Data model", "## High-level", "## Deep dive",
+      "## Failures", "## Trade-offs". The deep dive must follow one GPS point from the rider's
+      phone to the customer's screen. Any sound answer mentions a TTL on the latest location,
+      a push mechanism to customers (WebSocket, SSE, MQTT or long polling), and how history is
+      written off the request path (a queue, a stream or batches). Stop when the timer rings.
+    hint: >-
+      Latest location: a key per rider with a short TTL (about 30 s = 6 missed updates).
+      Watchers: gateway nodes holding WebSocket or SSE connections, subscribed per order to a
+      pub/sub channel. History: append to a log (Kafka) and write to the history store in
+      batches. Failures: say what the user sees and the first mitigation for each.
+    rubric:
+      - "API: an ingest endpoint that takes a batch with sequence numbers, a push channel per order, a snapshot read"
+      - "Data model: latest-location key with TTL, order -> rider mapping, history keyed by rider and day with 30-day expiry"
+      - "High-level: every requirement has a path on the board, with a number on each arrow and a node count with N+2 headroom"
+      - "Deep dive: auth, dedupe by (rider, seq), latest-wins so old points never move the dot back, snapshot on connect, slow clients get only the newest point"
+      - "Failures: Redis primary down, gateway node down, Kafka slow, rider offline; for each, mitigate first and say what the user sees"
+      - "Trade-offs: push vs polling with numbers, Redis vs Postgres for latest, history store choice, with what each costs"
+      - "ETA comes from road routing and is shown as a range, not straight-line distance shown as exact"
+    check: >-
+      labcheck sections /lab/answers/design.md api "data model" high "deep dive" failure trade &&
+      labcheck has /lab/answers/design.md ttl &&
+      grep -qiE 'websocket|web socket|server-sent|\bsse\b|mqtt|long[- ]?poll' /lab/answers/design.md &&
+      grep -qiE 'kafka|queue|stream|batch' /lab/answers/design.md
+  - prompt: >-
+      AI-pair review. Timer off. /lab/ai-design.md is a design an AI wrote for the same problem,
+      split into paragraphs [P1] to [P12]. Exactly 5 paragraphs contain a flaw that would fail in
+      production; the rest are fine. Write the ids of the flawed paragraphs to
+      /lab/answers/flaws.txt, one per line, each followed by what breaks and your fix, like:
+      "Pn - what breaks (with a number) -> the fix -> how I would prove the fix" (Pn = the paragraph id).
+      The check passes when at least 4 of the 5 flaws are listed and at most 1 fine paragraph
+      is listed by mistake. Check yourself with: python3 /var/lib/lab-check/check_flaws.py
+    hint: >-
+      For each paragraph ask four questions: what happens at 20,000 writes per second? What
+      happens when this one machine dies or is redeployed? What does the customer see when a
+      rider's phone goes offline? What happens when the same request arrives twice? Also check
+      every claim shown to the customer: is it really exact?
+    rubric:
+      - "Each flaw line says what breaks with a number or a concrete scene (not just 'bad design')"
+      - "Each flaw has a specific fix that fits the rest of the design"
+      - "Each fix says how it would be verified: a load test, a failure drill, a replayed retry, a query plan"
+      - "Fine paragraphs are left alone: flagging good ideas as flaws costs as much as missing real ones"
+      - "In a real AI-pair round you say all of this out loud while you read"
+    check: "python3 /var/lib/lab-check/check_flaws.py"
+  - prompt: >-
+      Score yourself. Compare your answers to the model answer in the lesson and the rubric
+      lists above, then write /lab/answers/score.env with seven lines, each a whole number 1-4:
+      requirements=, estimation=, high_level=, deep_dive=, trade_offs=, reliability=,
+      communication=. Under each, add a comment line (# ...) quoting one thing you wrote that
+      earned that score. Check the format with: python3 tests/check_score.py
+    hint: >-
+      1 = no hire, 2 = lean no, 3 = hire, 4 = strong hire, per dimension, as in the lesson's
+      rubric. If you cannot quote evidence for a 3, it is a 2. Communication is hard to judge
+      from text: listen to your recording, or give it a 2 if you did not record.
+    rubric:
+      - "Every score has quoted evidence from your own files, not a feeling"
+      - "Scores of 4 only where your answer matches the 4 line of the rubric, including the 'decides with numbers' part"
+      - "Estimation is at most 2 if any estimate needed more than one try at the check"
+      - "Writes down the weakest dimension and plans the next mock (a new problem in 2-3 days) around it"
+      - "Total and band match the lesson's scale; a 1 in requirements, estimation or communication caps the result"
+    check: "python3 /var/lib/lab-check/check_score.py"

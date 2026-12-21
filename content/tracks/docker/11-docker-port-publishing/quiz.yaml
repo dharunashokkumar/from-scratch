@@ -1,0 +1,74 @@
+questions:
+- type: mcq
+  q: In `docker run -p 8080:80 nginx:1.27-alpine`, which number is the host port?
+  options:
+  - 80
+  - Both, they must match
+  - 8080
+  - Neither, Docker picks one
+  answer: 2
+  explain: The order is host:container. Requests to the host's port 8080 are forwarded to port 80 inside the container.
+- type: mcq
+  q: What does `-p 127.0.0.1:6379:6379` change compared to `-p 6379:6379`?
+  options:
+  - Only programs on the host itself can connect; other machines cannot
+  - The container can only talk to itself
+  - Redis inside the container must listen on 127.0.0.1
+  - Nothing, it is the same
+  answer: 0
+  explain: The host IP part decides which host address the published port listens on. Without it Docker uses 0.0.0.0 (every address).
+- type: mcq
+  q: A Dockerfile has `EXPOSE 5000`. You run `docker run -d notes:1.0` with no -p. Can you curl localhost:5000 on the host?
+  options:
+  - Yes, EXPOSE publishes the port
+  - Yes, but only with HTTPS
+  - Only if the app listens on 127.0.0.1
+  - No, EXPOSE is documentation; you need -p (or -P, which uses the EXPOSE list)
+  answer: 3
+  explain: 'docker ps shows 5000/tcp without an arrow, which means exposed but not published.'
+- type: mcq
+  q: "`docker run -d --name web2 -p 8080:80 nginx` fails with 'Bind for 0.0.0.0:8080 failed: port is already allocated'. What is true?"
+  options:
+  - Port 80 inside web2 is used by another container
+  - Another container or process already owns host port 8080; web2 was created but not started
+  - nginx cannot run twice on one machine
+  - You must use -P instead
+  answer: 1
+  explain: Host ports are shared by everything on the host; container ports are per container. The failed run leaves web2 in Created state, so remove it before reusing the name.
+- type: mcq
+  q: The notes container is running with `-p 5000:5000`, docker ps shows `0.0.0.0:5000->5000/tcp`, but curl localhost:5000 gives "Connection reset by peer". `docker exec notes netstat -ltn` shows `127.0.0.1:5000 LISTEN`. What is wrong?
+  options:
+  - The host firewall blocks 5000
+  - The image is missing EXPOSE 5000
+  - The app listens only on the container's own loopback; it must listen on 0.0.0.0
+  - Port 5000 is reserved by Docker
+  answer: 2
+  explain: Forwarded traffic arrives on the container's eth0, not its loopback. Inside the container curl works, outside it does not.
+- type: short
+  q: Which docker command prints the port mappings of one container, e.g. "80/tcp -> 0.0.0.0:32768"? (two words)
+  answer: docker port
+  explain: "`docker port web-rand` (optionally with 80/tcp) reads the mapping, useful after -P picked a random port."
+- type: mcq
+  q: What does `docker run -P nginx:1.27-alpine` do?
+  options:
+  - Publishes every EXPOSEd port of the image to a random free host port
+  - Publishes all 65535 ports
+  - Makes the container privileged
+  - Publishes port 80 on host port 80
+  answer: 0
+  explain: Capital -P uses the image's EXPOSE list and chooses high free host ports (32768 and up in the lab).
+- type: order
+  q: A container is unreachable. Put these debugging checks in a sensible order.
+  options:
+  - docker ps - is it running and does PORTS show an arrow (->)?
+  - docker port NAME - which host port maps to which container port?
+  - docker logs NAME - on which address and port does the app say it listens?
+  - docker exec NAME netstat -ltn - what is really listening inside?
+  - curl from inside the container - does the app answer at all?
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Go from the outside in. If it works from inside but not outside, the problem is the mapping or the bind address, not the app.

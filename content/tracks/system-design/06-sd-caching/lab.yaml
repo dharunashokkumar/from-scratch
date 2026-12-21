@@ -1,0 +1,289 @@
+id: sd-caching-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build an LRU cache with TTL and put it in front of a slow database
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/cache.py <<'PY'
+  """An LRU cache with optional TTL. Fill in the methods (steps 1-3)."""
+  import time
+  from collections import OrderedDict
+
+
+  class LRUCache:
+      def __init__(self, capacity, clock=time.monotonic):
+          self.capacity = capacity      # max number of keys
+          self.clock = clock            # call self.clock() for "now" in seconds (tests pass a fake clock)
+          self.data = OrderedDict()     # key -> (value, expires_at or None); first = least recent
+
+      def get(self, key):
+          """Return the value, or None if the key is missing or expired. A hit makes the key most recent."""
+          raise NotImplementedError
+
+      def put(self, key, value, ttl=None):
+          """Store value. ttl=None means never expires. Evict least recent keys while over capacity."""
+          raise NotImplementedError
+
+      def delete(self, key):
+          """Remove key if present (step 3)."""
+          raise NotImplementedError
+
+      def __len__(self):
+          return len(self.data)
+  PY
+
+  cat > /lab/db.py <<'PY'
+  """A fake Postgres for TiffinBox menus. It counts reads so you can see what the cache saves."""
+
+
+  class MenuDB:
+      def __init__(self):
+          self.rows = {
+              7: {"restaurant": "Meghana Foods", "masala dosa": 90},
+              9: {"restaurant": "Vidyarthi Bhavan", "masala dosa": 80},
+              4: {"restaurant": "CTR", "masala dosa": 75},
+          }
+          self.reads = 0
+
+      def load_menu(self, rid):
+          self.reads += 1            # in real life: a 20 ms query
+          row = self.rows.get(rid)
+          return None if row is None else dict(row)
+
+      def save_menu(self, rid, menu):
+          self.rows[rid] = dict(menu)
+  PY
+
+  cat > /lab/menu.py <<'PY'
+  """TiffinBox menu service: cache-aside reads, and writes that keep the cache honest."""
+  TTL = 300  # seconds
+
+
+  def get_menu(cache, db, rid):
+      """Cache-aside read. Key format: "menu:<rid>" (e.g. "menu:7").
+      Hit: return the cached menu. Miss: db.load_menu(rid), put it in the cache with ttl=TTL, return it."""
+      raise NotImplementedError
+
+
+  def update_menu(cache, db, rid, menu):
+      """Called when Ravi changes a price."""
+      db.save_menu(rid, menu)
+  PY
+
+  cat > /lab/simulate.py <<'PY'
+  """TiffinBox traffic: 10,000 restaurants, 50,000 menu requests, a few restaurants are very popular
+  (Zipf distribution, like real traffic). Runs your LRUCache at several sizes and prints the hit ratio."""
+  import random
+  from cache import LRUCache
+
+  RESTAURANTS, REQUESTS = 10_000, 50_000
+  rng = random.Random(42)
+  weights = [1 / rank for rank in range(1, RESTAURANTS + 1)]
+  trace = rng.choices(range(RESTAURANTS), weights=weights, k=REQUESTS)
+
+  for capacity in (10, 100, 1000, 5000):
+      cache, hits = LRUCache(capacity), 0
+      for rid in trace:
+          if cache.get(rid) is not None:
+              hits += 1
+          else:
+              cache.put(rid, "menu-%d" % rid)
+      print("capacity=%-5d hit_ratio=%.3f" % (capacity, hits / REQUESTS))
+  PY
+
+  cat > /var/lib/lab-check/test_cache.py <<'PY'
+  from cache import LRUCache
+  from db import MenuDB
+  import menu
+
+
+  class FakeClock:
+      def __init__(self):
+          self.t = 0.0
+      def __call__(self):
+          return self.t
+
+
+  def test_step1_lru_order():
+      c = LRUCache(2)
+      assert c.get("x") is None, "get on an empty cache must return None"
+      c.put("a", 1); c.put("b", 2)
+      assert c.get("a") == 1, "get('a') should return 1"
+      c.put("c", 3)  # 'b' is least recent now, so it must go
+      assert c.get("b") is None, "after get(a) and put(c), 'b' was least recent and must be evicted"
+      assert c.get("a") == 1 and c.get("c") == 3, "'a' and 'c' must still be there"
+      assert len(c) == 2, "capacity is 2, len must be 2"
+
+
+  def test_step1_update_existing_key():
+      c = LRUCache(2)
+      c.put("a", 1); c.put("b", 2); c.put("a", 10)  # updating 'a' also makes it most recent
+      c.put("c", 3)
+      assert c.get("a") == 10, "put on an existing key must update the value"
+      assert c.get("b") is None, "'b' was least recent and must be evicted"
+      assert len(c) == 2
+
+
+  def test_step2_ttl():
+      clock = FakeClock()
+      c = LRUCache(10, clock=clock)
+      c.put("otp", "4821", ttl=30)
+      c.put("city", "Bengaluru")          # no ttl: never expires
+      clock.t = 29.9
+      assert c.get("otp") == "4821", "at t=29.9 a 30 s TTL key is still valid"
+      clock.t = 30.0
+      assert c.get("otp") is None, "at t=30 the key has expired (expires_at = put time + ttl)"
+      assert len(c) == 1, "an expired key you found on get() should be removed"
+      clock.t = 1e6
+      assert c.get("city") == "Bengaluru", "a key without ttl never expires"
+
+
+  def test_step3_cache_aside():
+      clock = FakeClock()
+      c, db = LRUCache(100, clock=clock), MenuDB()
+      m = menu.get_menu(c, db, 7)
+      assert m["masala dosa"] == 90 and db.reads == 1, "first read is a miss: one DB read"
+      assert c.get("menu:7") is not None, "the menu must be stored under the key 'menu:7'"
+      for _ in range(9):
+          menu.get_menu(c, db, 7)
+      assert db.reads == 1, "9 more reads of the same menu must all be cache hits (DB reads stayed %d)" % db.reads
+      menu.get_menu(c, db, 9)
+      assert db.reads == 2, "another restaurant is a new miss"
+      clock.t = menu.TTL + 1
+      menu.get_menu(c, db, 7)
+      assert db.reads == 3, "after the TTL passes, the next read must go to the DB again"
+      c.delete("menu:9"); c.delete("not-there")
+      assert c.get("menu:9") is None, "delete must remove the key (and ignore missing keys)"
+
+
+  def test_step4_no_stale_price():
+      c, db = LRUCache(100), MenuDB()
+      assert menu.get_menu(c, db, 4)["masala dosa"] == 75
+      menu.update_menu(c, db, 4, {"restaurant": "CTR", "masala dosa": 95})
+      assert db.rows[4]["masala dosa"] == 95, "update_menu must still save to the database"
+      got = menu.get_menu(c, db, 4)["masala dosa"]
+      assert got == 95, "customers still see the old price %s: invalidate the cache key on write" % got
+      assert db.reads == 2, "the read after the write should be exactly one fresh DB read"
+  PY
+  cp /var/lib/lab-check/test_cache.py /lab/tests/test_cache.py
+steps:
+  - prompt: >-
+      Open /lab/cache.py. Implement get() and put() as an LRU cache (ignore ttl for now):
+      get returns the value or None and makes the key "most recent"; put stores the value
+      and, while there are more than capacity keys, removes the least recent one.
+      Test yourself with: labcheck test tests/test_cache.py step1
+    hint: >-
+      self.data is an OrderedDict: the first item is the least recent. Use
+      self.data.move_to_end(key) on every get hit and put, and
+      self.data.popitem(last=False) to evict. Store (value, None) for now.
+    check: "labcheck test /var/lib/lab-check/test_cache.py step1"
+  - prompt: >-
+      Add expiry. put(key, value, ttl=30) must store expires_at = self.clock() + ttl
+      (ttl=None means never). get() must treat a key as gone when self.clock() >= expires_at,
+      remove it, and return None. Use self.clock(), never time.time(): the tests pass a fake clock.
+    hint: "In get: value, expires = self.data[key]; if expires is not None and self.clock() >= expires: del self.data[key]; return None."
+    check: "labcheck test /var/lib/lab-check/test_cache.py step2"
+  - prompt: >-
+      Implement delete(key) in cache.py, then get_menu() in /lab/menu.py as cache-aside:
+      look up "menu:<rid>" in the cache; on a miss call db.load_menu(rid), put the result
+      with ttl=TTL, and return it.
+    hint: "key = f\"menu:{rid}\"; m = cache.get(key); if m is None: m = db.load_menu(rid); cache.put(key, m, ttl=TTL)"
+    check: "labcheck test /var/lib/lab-check/test_cache.py step3"
+  - prompt: >-
+      Bug report from Ravi: "I raised the price of CTR's masala dosa from 75 to 95, but customers
+      still see 75 for five minutes." Fix update_menu() in /lab/menu.py so the next get_menu()
+      shows the new price. Keep the database as the source of truth.
+    hint: "Write the database first, then delete the cache key (do not put the new value: two racing writers could leave the older one cached)."
+    check: "labcheck test /var/lib/lab-check/test_cache.py step4"
+  - prompt: >-
+      Measure. Run python3 simulate.py (50,000 requests over 10,000 restaurants). Then create
+      /lab/answers/cache.env with three lines:
+      hit_ratio_1000=<hit ratio printed for capacity 1000>,
+      capacity_for_80=<smallest capacity printed whose hit ratio is at least 0.80>,
+      memory_mb_5000=<memory in MB for 5000 cached menus of 20 KB each, 1 MB = 1000 KB>.
+    hint: "Copy the numbers from the output. Memory: 5000 x 20 KB = 100,000 KB."
+    check: |
+      labcheck num /lab/answers/cache.env hit_ratio_1000 0.64 0.70 &&
+      labcheck num /lab/answers/cache.env capacity_for_80 5000 5000 &&
+      labcheck num /lab/answers/cache.env memory_mb_5000 95 105

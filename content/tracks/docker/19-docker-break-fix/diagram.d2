@@ -1,0 +1,22 @@
+direction: right
+
+user: "curl localhost:8080\n(the tap)" {shape: person}
+
+host: "host (Docker engine)" {
+  pub: "published port\n8080 -> container 8000\n(fault 1: was 8080 -> 80)" {style.fill: "#fff3bf"}
+}
+
+net: "Compose network incident_default\n(DNS: service name -> IP)" {
+  web: "web (shop-web:1.0)" {
+    app: "python app.py\nmust listen 0.0.0.0:8000\n(fault 2: was 127.0.0.1)" {style.fill: "#ffe3e3"}
+    probe: "healthcheck\nwget .../health\n(fault 4: was curl, not in image)" {style.fill: "#e7f5ff"}
+    probe -> app
+  }
+  cache: "cache (redis:7-alpine)\n:6379  healthy" {style.fill: "#d8f3dc"}
+  web.app -> cache: "REDIS_HOST=cache\n(fault 3: was 'redis', no such name)"
+}
+
+user -> host.pub: "1. ps + curl -v"
+host.pub -> net.web.app: "2. netstat -tln inside"
+
+method: "outside-in, one fix at a time:\n1 compose ps\n2 curl -v\n3 logs\n4 exec inside\n5 getent / nc\n6 compose config\n7 health log\nre-test after every fix" {shape: page}

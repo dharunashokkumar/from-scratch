@@ -1,0 +1,6 @@
+id: bad-fields-lab
+kind: terminal
+env: local
+steps:
+  - prompt: "p"
+    check: "true"

@@ -1,0 +1,22 @@
+direction: right
+title: "Mode switch vs context switch" {shape: text; near: top-center}
+
+ms: "Mode switch: getpid()" {
+  direction: down
+  u1: "Ravi user mode" {style.fill: "#e7f5ff"}
+  k1: "kernel mode\nsame task: Ravi" {style.fill: "#fff6e0"}
+  u2: "Ravi user mode again" {style.fill: "#e7f5ff"}
+  u1 -> k1: "syscall"
+  k1 -> u2: "sysret"
+}
+
+cs: "Context switch: read() must wait for disk" {
+  direction: down
+  u1: "Ravi user mode" {style.fill: "#e7f5ff"}
+  k1: "kernel mode: Ravi blocks (S)\nRavi.nvcsw + 1 (voluntary)\nschedule() picks Anu" {style.fill: "#fff6e0"}
+  u2: "Anu user mode" {style.fill: "#d8f3dc"}
+  u1 -> k1: "syscall"
+  k1 -> u2: "switch_mm + switch_to\nthen iret / sysret"
+}
+
+note: "Every context switch needs mode switches; most mode switches are not context switches." {shape: text}

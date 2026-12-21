@@ -1,0 +1,28 @@
+direction: right
+title: "Why one negative edge breaks Dijkstra (the version that marks a vertex done when popped)" {shape: text; near: top-center}
+
+g: "graph" {
+  direction: down
+  a: "A (start)" {shape: circle; style.fill: "#e8ffe8"}
+  b: "B" {shape: circle}
+  c: "C" {shape: circle}
+  d: "D" {shape: circle}
+  a -> b: "2"
+  a -> c: "3"
+  c -> b: "-2" {style.stroke-dash: 3}
+  b -> d: "1"
+}
+
+run: "Dijkstra with a done[] mark" {
+  direction: down
+  s1: "1. pop A (0): dist[B] = 2, dist[C] = 3"
+  s2: "2. pop B (2): B is now FINAL. dist[D] = 3"
+  s3: "3. pop C (3): C -> B gives 1 < 2, but B is already final\nand D was set from the old value 2" {style.fill: "#ffe0e0"}
+  s4: "4. pop D (3). Result: B = 2, D = 3"
+  s1 -> s2 -> s3 -> s4
+}
+
+truth: "true answer: B = 1 (A -> C -> B), D = 2.\nDijkstra with done[] says B = 2, D = 3.\nThe lazy version from the lab re-pushes B and gets lucky here,\nbut it can take exponential time and loops forever on a negative cycle.\nThe rule 'the smallest popped distance can never improve' needs every edge >= 0.\nUse Bellman-Ford (O(V E)) when edges can be negative." {shape: text}
+
+g -> run {style.opacity: 0}
+run -> truth {style.opacity: 0}

@@ -1,0 +1,59 @@
+direction: down
+title: "Reverse 1 -> 2 -> 3 in place. Each loop: nxt = curr->next; curr->next = prev; prev = curr; curr = nxt" {shape: text; near: top-center}
+
+s0: "Start: prev = nullptr, curr = 0x10" {
+  direction: right
+  p: "prev" {shape: text}
+  c: "curr" {shape: text}
+  pn: "nullptr" {shape: text}
+  a: "0x10 | 1 | next 0x20"
+  b: "0x20 | 2 | next 0x30"
+  d: "0x30 | 3 | next nullptr"
+  p -> pn
+  c -> a
+  a -> b: next
+  b -> d: next
+}
+
+s1: "After loop 1: nxt saved 0x20, 1 now points back to nullptr" {
+  direction: right
+  pn: "nullptr" {shape: text}
+  p: "prev" {shape: text}
+  c: "curr = nxt" {shape: text}
+  a: "0x10 | 1 | next nullptr" {style.fill: "#e8f4ff"}
+  b: "0x20 | 2 | next 0x30"
+  d: "0x30 | 3 | next nullptr"
+  a -> pn: "next (flipped)"
+  p -> a
+  c -> b
+  b -> d: next
+}
+
+s2: "After loop 2: 2 points back to 1" {
+  direction: right
+  pn: "nullptr" {shape: text}
+  p: "prev" {shape: text}
+  c: "curr = nxt" {shape: text}
+  a: "0x10 | 1 | next nullptr"
+  b: "0x20 | 2 | next 0x10" {style.fill: "#e8f4ff"}
+  d: "0x30 | 3 | next nullptr"
+  b -> a: "next (flipped)"
+  a -> pn: next
+  p -> b
+  c -> d
+}
+
+s3: "After loop 3: curr is nullptr, loop stops, return prev (0x30)" {
+  direction: right
+  pn: "nullptr" {shape: text}
+  p: "prev = new head" {shape: text}
+  d: "0x30 | 3 | next 0x20" {style.fill: "#e8f4ff"}
+  b: "0x20 | 2 | next 0x10"
+  a: "0x10 | 1 | next nullptr"
+  p -> d
+  d -> b: "next (flipped)"
+  b -> a: next
+  a -> pn: next
+}
+
+s0 -> s1 -> s2 -> s3

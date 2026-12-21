@@ -1,0 +1,154 @@
+{{/* Shared fragments. Each is also an htmx swap target. */}}
+
+{{define "pips"}}<span class="pips" data-level="{{.}}" role="img" aria-label="level {{.}} of 4, {{levelName .}}">{{range pips .}}<i{{if .}} class="on"{{end}}></i>{{end}}</span>{{end}}
+
+{{define "icon-check"}}<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "icon-cross"}}<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>{{end}}
+
+{{define "notice"}}<p class="notice {{.Kind}}">{{.Text}}</p>{{end}}
+
+{{define "agent-status"}}
+{{- if .}}
+<p class="agent on"><span class="dot" aria-hidden="true"></span>Your learner agent is online.</p>
+{{- else}}
+<div class="agent off">
+  <p><span class="dot" aria-hidden="true"></span>Your learner agent is offline. Requests wait in the queue and run when it connects.</p>
+  <details>
+    <summary>How to connect it</summary>
+    <ol class="steps-mini">
+      <li>Sign this computer in: <code>fromscratch login</code></li>
+      <li>Create your workspace once: <code>fromscratch init ~/prep</code></li>
+      <li>Start the agent and leave it running: <code>fromscratch agent</code></li>
+    </ol>
+  </details>
+</div>
+{{- end}}
+{{end}}
+
+{{define "ask-panel"}}
+<section class="ask-panel" aria-labelledby="ask-h">
+  <h2 id="ask-h">Ask your tutor</h2>
+  {{template "agent-status" .AgentOnline}}
+  <form method="post" action="/lessons/{{.L.ID}}/ask" hx-post="/lessons/{{.L.ID}}/ask" hx-target="#ai-out" hx-swap="innerHTML">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="ai-buttons">
+      <button type="submit" name="kind" value="explain-deeper">Explain deeper</button>
+      <button type="submit" name="kind" value="stuck">I'm stuck</button>
+      <button type="submit" name="kind" value="make-lab">Make me a lab</button>
+    </div>
+    <label for="ask-text">Or ask about this lesson</label>
+    <textarea id="ask-text" name="text" rows="4" maxlength="4000" placeholder="Why does chmod use numbers?"></textarea>
+    <button type="submit" name="kind" value="ask">Ask</button>
+    <p class="note">Your own Claude Code answers, on your computer. Text typed here is sent with any of the buttons above.</p>
+  </form>
+  <div id="ai-out" class="ai-out" aria-live="polite"></div>
+</section>
+{{end}}
+
+{{define "job-status"}}<span class="badge st-{{.Status}}">{{jobLabel .Status}}</span>{{end}}
+
+{{define "job-done"}}
+<div class="job-final">
+  <p>{{template "job-status" .}}{{if .Error}} <span class="err">{{.Error}}</span>{{end}}</p>
+  {{- with .Rendered}}
+  <div class="ai-rendered prose">{{.}}</div>
+  {{- end}}
+</div>
+{{end}}
+
+{{define "job-stream"}}
+<div class="stream" id="job-{{.Job.ID}}">
+  <div class="stream-head">
+    <strong>{{kindLabel .Job.Kind}}</strong>
+    {{- with .Lesson}} <span class="muted">{{.Title}}</span>{{end}}
+    <a class="small" href="/jobs/{{.Job.ID}}">Open</a>
+  </div>
+  {{- if jobDone .Job.Status}}
+  {{template "job-done" (dict "Status" .Job.Status "Error" .Job.Error "Rendered" .Rendered)}}
+  {{- if and (not .Rendered) .Job.Output}}<pre class="raw">{{.Job.Output}}</pre>{{end}}
+  {{- else}}
+  {{- if not .AgentOnline}}
+  <p class="notice warn">Your learner agent is offline, so this request is queued. It runs as soon as you start it with <code>fromscratch agent</code> (first time: <code>fromscratch login</code>, then <code>fromscratch init ~/prep</code>).</p>
+  {{- end}}
+  <div class="sse" hx-ext="sse" sse-connect="/jobs/{{.Job.ID}}/stream?from={{.From}}" sse-close="done">
+    <div class="live-status" sse-swap="status">{{template "job-status" (dict "Status" .Job.Status)}}</div>
+    <pre class="raw" sse-swap="chunk" hx-swap="beforeend">{{.Job.Output}}</pre>
+    <div class="final" sse-swap="done"></div>
+  </div>
+  <form method="post" action="/jobs/{{.Job.ID}}/cancel" class="inline cancel">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" class="linkish small">Cancel</button>
+  </form>
+  {{- end}}
+</div>
+{{end}}
+
+{{define "quiz-form"}}
+<form class="quiz" method="post" action="/lessons/{{.L.ID}}/quiz" hx-post="/lessons/{{.L.ID}}/quiz" hx-target="#quiz-result" hx-swap="innerHTML">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{- range .Questions}}{{$q := .}}
+  <fieldset class="q">
+    <legend><span class="qn">{{add .Idx 1}}.</span>{{.Q}}</legend>
+    {{- if eq .Type "mcq"}}
+    {{- range $j, $o := .Options}}
+    <label class="opt"><input type="radio" name="{{qname $q.Idx}}" value="{{$j}}"> {{$o}}</label>
+    {{- end}}
+    {{- else if eq .Type "order"}}
+    <p class="hint">Pick what comes first, second, and so on.</p>
+    <ol class="order">
+      {{- range $p, $_ := .Options}}
+      <li><select name="{{posname $q.Idx (add $p 1)}}" aria-label="Position {{add $p 1}}">
+        <option value="">choose…</option>
+        {{- range $j, $o := $q.Options}}
+        <option value="{{$j}}">{{$o}}</option>
+        {{- end}}
+      </select></li>
+      {{- end}}
+    </ol>
+    {{- else}}
+    <input type="text" name="{{qname .Idx}}" autocomplete="off" maxlength="500" aria-label="Your answer">
+    {{- end}}
+  </fieldset>
+  {{- end}}
+  <button type="submit" class="primary">Check my answers</button>
+</form>
+{{end}}
+
+{{define "quiz-result"}}
+<div class="quiz-result {{if .Passed}}pass{{else}}fail{{end}}">
+  <p class="score"><strong>{{.Score}}%</strong> <span>{{.Correct}} of {{.Total}} correct</span> <span class="badge {{if .Passed}}ok{{else}}no{{end}}">{{if .Passed}}passed{{else}}below 80%{{end}}</span></p>
+  <ol class="qres">
+    {{- range .Rows}}
+    <li class="{{if .Correct}}ok{{else}}no{{end}}">
+      {{if .Correct}}{{template "icon-check"}}{{else}}{{template "icon-cross"}}{{end}}
+      <p><span class="mark">{{if .Correct}}Correct{{else}}Not quite{{end}}</span> {{.Q}}</p>
+      <p class="small">Your answer: {{if .Given}}<code>{{.Given}}</code>{{else}}<span class="muted">(blank)</span>{{end}}{{if not .Correct}}{{with .Want}}. Right answer: <code>{{.}}</code>{{end}}{{end}}</p>
+      {{- with .Explain}}<p class="explain">{{.}}</p>{{end}}
+    </li>
+    {{- end}}
+  </ol>
+  <p class="skill-note">{{.SkillNote}}</p>
+  {{- with .Changes}}
+  <ul class="changes">{{range .}}<li>{{.}}</li>{{end}}</ul>
+  {{- end}}
+</div>
+{{end}}
+
+{{define "grade-result"}}<p class="notice {{if eq .Grade "nailed"}}ok{{else if eq .Grade "partly"}}warn{{else}}info{{end}}">{{.Text}}</p>{{end}}
+
+{{define "lab-results"}}
+{{- if .}}
+<table class="results">
+  <thead><tr><th scope="col">When</th><th scope="col">Result</th><th scope="col">Steps passed</th></tr></thead>
+  <tbody>
+  {{- range .}}
+  <tr><td>{{timeago .CreatedAt}}</td><td>{{if .Passed}}<span class="badge ok">passed</span>{{else}}<span class="badge no">not yet</span>{{end}}</td><td>{{.StepsPassed}}/{{.StepsTotal}}</td></tr>
+  {{- end}}
+  </tbody>
+</table>
+{{- else}}
+<p class="empty">No runs yet. Run the command above in your terminal.</p>
+{{- end}}
+{{end}}
+
+{{define "copy-cmd"}}<div class="cmd-row"><code class="cmd">{{.}}</code><button type="button" class="copy small" data-copy="{{.}}">Copy</button></div>{{end}}

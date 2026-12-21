@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "What is the cost of find() on a std::unordered_map with n entries?"
+    options: ["O(1) always", "O(1) on average, O(n) in the worst case", "O(log n) always", "O(n) on average"]
+    answer: 1
+    explain: "Normally the chain in a bucket is short, so it is O(1) on average. If many keys collide into one bucket, lookup walks a chain of length up to n."
+  - type: mcq
+    q: "The key \"x\" is NOT in unordered_map<string, int> m. What happens when this runs: if (m[\"x\"] == 0) { ... }"
+    options: ["It throws an exception", "The condition is false", "It inserts \"x\" with value 0, and the condition is true", "It does not compile"]
+    answer: 2
+    explain: "operator[] inserts a default value (0 for int) when the key is missing. Use m.count(\"x\") or m.find(\"x\") to test membership without inserting."
+  - type: short
+    q: |
+      What does this print?
+      string s = "banana";
+      unordered_map<char, int> c;
+      for (char ch : s) c[ch]++;
+      cout << c['a'] << " " << c.size();
+    answer: "3 3"
+    explain: "'a' appears 3 times. The distinct keys are b, a, n, so size() is 3."
+  - type: mcq
+    q: "A table has 8 buckets and 12 entries, and max_load_factor() is 1.0. What is true?"
+    options: ["Load factor is 0.67, nothing happens", "Load factor is 1.5, so the table has rehashed (or will on the next insert) to more buckets", "The table is full and rejects inserts", "Load factor does not matter for chaining"]
+    answer: 1
+    explain: "Load factor = entries / buckets = 12 / 8 = 1.5. Above the max, the table grows its bucket array and moves every entry (rehash)."
+  - type: mcq
+    q: "When should you choose std::map over std::unordered_map?"
+    options: ["When you need the fastest average lookup", "When you need to walk the keys in sorted order or find the first key >= x", "When keys are strings", "Never, unordered_map is always better"]
+    answer: 1
+    explain: "std::map is a balanced search tree: O(log n) per operation, but keys stay sorted and lower_bound works. unordered_map has no order."
+  - type: short
+    q: |
+      Using prefix sums + a hash map, how many contiguous subarrays of
+      v = {2, -2, 2} have sum exactly k = 2?
+    answer: "3"
+    explain: "Prefix sums: 0, 2, 0, 2. For each prefix p, add how many earlier prefixes equal p - 2: p=2 sees one 0 (1), p=0 sees none, p=2 sees two 0s (2). Total 3: [2], [2,-2,2], and the last [2]."
+  - type: mcq
+    q: "In two sum with a single scan, why do you look up target - v[j] BEFORE inserting v[j] into the map?"
+    options: ["It is faster", "So an element is never paired with itself, e.g. target 6 and a single 3", "Because insert invalidates find", "The order does not matter"]
+    answer: 1
+    explain: "If you insert first, v[j] = 3 with target 6 finds itself and returns (j, j). Looking up first means the map only holds earlier indices."

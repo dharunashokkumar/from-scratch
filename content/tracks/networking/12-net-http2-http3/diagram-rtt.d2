@@ -1,0 +1,27 @@
+# Round trips before the first request byte: TCP + TLS 1.3 vs QUIC (new connection).
+shape: sequence_diagram
+
+client: "Client\n192.168.1.20"
+server: "Server\n203.0.113.10:443"
+
+tcp: "HTTP/1.1 or HTTP/2: TCP + TLS 1.3 (2 RTT)" {
+  client -> server: "TCP SYN"
+  server -> client: "TCP SYN-ACK"
+  client -> server: "ACK + TLS ClientHello (ALPN: h2)"
+  server -> client: "ServerHello, certificate, Finished (ALPN: h2)"
+  client -> server: "TLS Finished + first HTTP request"
+  server -> client: "HTTP response"
+}
+
+quic: "HTTP/3: QUIC with TLS 1.3 inside (1 RTT)" {
+  client -> server: "QUIC Initial: ClientHello (ALPN: h3)"
+  server -> client: "ServerHello, certificate, Finished"
+  client -> server: "Finished + first HTTP request"
+  server -> client: "HTTP response"
+}
+
+resume: "QUIC resumption with 0-RTT" {
+  client -> server: "ClientHello + early data: GET request (0 RTT)"
+  server -> client: "HTTP response"
+  client."only for replay-safe requests"
+}

@@ -1,0 +1,393 @@
+id: sd-latency-numbers-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Measure latency on your machine, then budget a real checkout
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/bench.py <<'PY'
+  """Measure three latencies on THIS machine (step 1). Python 3 standard library only.
+  Prints one result line per test, NAME_us=<median microseconds per operation>,
+  plus comment lines that start with '#'.
+    dict_lookup     a Python dict lookup in memory
+    sqlite_query    a primary-key SELECT on a SQLite file (the file is in the OS page cache)
+    http_localhost  a full HTTP request to a tiny server on 127.0.0.1, new TCP connection each time
+  """
+  import http.client
+  import http.server
+  import os
+  import sqlite3
+  import statistics
+  import threading
+  import time
+
+
+  def median_us(samples_ns):
+      return statistics.median(samples_ns) / 1000
+
+
+  def bench_dict(rounds=21, per_round=50_000):
+      d = {"menu:%d" % i: i for i in range(10_000)}
+      keys = ["menu:%d" % (i * 7 % 10_000) for i in range(per_round)]
+      samples = []
+      for _ in range(rounds):
+          t0 = time.perf_counter_ns()
+          for k in keys:
+              d[k]
+          samples.append((time.perf_counter_ns() - t0) / per_round)
+      return median_us(samples)
+
+
+  def bench_sqlite(n=3_000):
+      path = "/tmp/bench_menu.db"
+      if os.path.exists(path):
+          os.remove(path)
+      con = sqlite3.connect(path)
+      con.execute("CREATE TABLE menu (id INTEGER PRIMARY KEY, name TEXT, price INTEGER)")
+      con.executemany("INSERT INTO menu VALUES (?, ?, ?)",
+                      [(i, "dish %d" % i, 50 + i % 200) for i in range(1, 10_001)])
+      con.commit()
+      samples = []
+      for i in range(n):
+          rid = i * 7 % 10_000 + 1
+          t0 = time.perf_counter_ns()
+          con.execute("SELECT name, price FROM menu WHERE id = ?", (rid,)).fetchone()
+          samples.append(time.perf_counter_ns() - t0)
+      con.close()
+      return median_us(samples)
+
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = b'{"restaurant": "Meghana Foods", "open": true}'
+          self.send_response(200)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def log_message(self, *args):
+          pass
+
+
+  def bench_http(n=200):
+      srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+      threading.Thread(target=srv.serve_forever, daemon=True).start()
+      port = srv.server_address[1]
+      samples = []
+      try:
+          for _ in range(n):
+              t0 = time.perf_counter_ns()
+              c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+              c.request("GET", "/menu/7")
+              c.getresponse().read()
+              c.close()
+              samples.append(time.perf_counter_ns() - t0)
+      finally:
+          srv.shutdown()
+      samples.sort()
+      p99 = samples[int(len(samples) * 0.99) - 1] / 1000
+      return median_us(samples), p99
+
+
+  if __name__ == "__main__":
+      d = bench_dict()
+      s = bench_sqlite()
+      h, h99 = bench_http()
+      print("# median microseconds per operation on this machine")
+      print("dict_lookup_us=%.4f" % d)
+      print("sqlite_query_us=%.2f" % s)
+      print("http_localhost_us=%.1f" % h)
+      print("# http_localhost p99=%.1f us (the tail: compare it with the median)" % h99)
+      print("# http / dict = about %dx" % round(h / d))
+  PY
+
+  cat > /lab/budget.py <<'PY'
+  """Latency budget helpers (steps 2-4). All times are in milliseconds."""
+  import math
+
+
+  def serial(latencies_ms):
+      """Total time when the calls run one after another: the SUM.
+      serial([1, 20, 15]) -> 36. serial([]) -> 0."""
+      raise NotImplementedError
+
+
+  def parallel(latencies_ms):
+      """Total time when the calls start together and you wait for all: the slowest, the MAX.
+      parallel([1, 20, 15]) -> 20. parallel([]) -> 0."""
+      raise NotImplementedError
+
+
+  def tail_prob(p_slow, n):
+      """Chance that at least one of n independent parallel calls is slow,
+      when each one is slow with probability p_slow: 1 - (1 - p_slow) ** n.
+      tail_prob(0.01, 100) -> about 0.634. n = 0 -> 0."""
+      raise NotImplementedError
+
+
+  def percentile(values, pct):
+      """Nearest-rank percentile: sort a COPY of values (do not reorder the caller's list),
+      take the item at 1-based position ceil(pct / 100 * len(values)), at least position 1.
+      percentile([5, 1, 3], 50) -> 3."""
+      raise NotImplementedError
+
+
+  def total(plan):
+      """Time of a call graph. A plan is either
+        - a number: one call that takes that many ms, or
+        - ("serial", [plan, plan, ...]): the parts run one after another, or
+        - ("parallel", [plan, plan, ...]): the parts run at the same time.
+      Parts can be nested. Any other kind raises ValueError.
+      total(("serial", [1, ("parallel", [15, 25]), 8])) -> 34"""
+      raise NotImplementedError
+  PY
+
+  cat > /lab/checkout.md <<'MD'
+  # TiffinBox checkout: what happens when Ravi taps "Pay" (step 5 and 6)
+
+  Phone in Bengaluru, servers in Mumbai. Round trip time (RTT) Bengaluru <-> Mumbai: 25 ms.
+
+  Server side of POST /checkout, in this order:
+  1. auth: check the session in Redis ................................ 1 ms
+  2. then, IN PARALLEL (all three start together, wait for all three):
+     - cart service: load the cart .................................. 15 ms
+     - coupon service: check the coupon ............................. 25 ms
+     - address service: load the delivery address ................... 10 ms
+  3. then: create the payment request with the UPI payment provider .. 120 ms
+  4. then: write the order to Postgres (one transaction) ............... 8 ms
+  5. then, IN PARALLEL:
+     - put a "notify restaurant" job on the queue ..................... 2 ms
+     - send an analytics event ........................................ 3 ms
+  6. reply to the phone.
+
+  Network (ignore DNS, it is cached, and ignore time spent on the phone):
+  - NEW connection (HTTPS, TLS 1.3): 1 RTT for TCP + 1 RTT for TLS, then
+    1 RTT for the request and response = 3 RTT in total, plus server time.
+  - WARM connection (reused, keep-alive): 1 RTT for the request and response,
+    plus server time.
+
+  Coupon service fan-out:
+  - The coupon service asks 20 shards in parallel and waits for all of them.
+  - Each shard is slow (over 200 ms) on 1% of calls, independently of the others.
+  MD
+
+  cat > /var/lib/lab-check/test_budget.py <<'PY'
+  import budget as b
+
+
+  def close(a, b_, tol=1e-6):
+      return abs(a - b_) <= tol
+
+
+  def test_step2_serial_and_parallel():
+      assert b.serial([1, 20, 15]) == 36, "serial adds the calls: 1 + 20 + 15 = 36"
+      assert b.parallel([1, 20, 15]) == 20, "parallel waits for the slowest call: max = 20"
+      assert b.serial([]) == 0, "no calls take no time: serial([]) must be 0"
+      assert b.parallel([]) == 0, "no calls take no time: parallel([]) must be 0"
+      assert close(b.serial([0.5, 0.25]), 0.75), "times can be fractions of a ms"
+      assert b.parallel([7]) == 7, "one call in parallel takes its own time"
+
+
+  def test_step3_tail_prob():
+      assert close(b.tail_prob(0.01, 1), 0.01), "one call that is slow 1% of the time is slow 1% of the time"
+      assert abs(b.tail_prob(0.01, 100) - 0.634) < 0.001, "100 calls at 1% each: 1 - 0.99^100 = 0.634"
+      assert abs(b.tail_prob(0.01, 20) - 0.182) < 0.001, "20 calls at 1% each: 1 - 0.99^20 = 0.182"
+      assert b.tail_prob(0, 50) == 0, "if nothing is ever slow, the chance is 0"
+      assert close(b.tail_prob(1, 3), 1), "if every call is slow, the chance is 1"
+      assert b.tail_prob(0.5, 0) == 0, "with no calls nothing can be slow"
+
+
+  def test_step3_percentile():
+      data = [20] * 98 + [2000] * 2
+      assert b.percentile(data, 50) == 20, "p50 of 98 x 20 ms and 2 x 2000 ms is 20"
+      assert b.percentile(data, 95) == 20, "p95 is the 95th value: 20"
+      assert b.percentile(data, 99) == 2000, "p99 is the 99th value: 2000 (the average, 59.6, hides it)"
+      assert b.percentile(data, 100) == 2000, "p100 is the largest value"
+      vals = [5, 1, 3]
+      assert b.percentile(vals, 50) == 3, "sorted [1, 3, 5], position ceil(1.5) = 2 -> 3"
+      assert vals == [5, 1, 3], "percentile must not reorder the caller's list (sort a copy)"
+      assert b.percentile([10, 20, 30, 40], 25) == 10, "position ceil(1.0) = 1 -> 10"
+      assert b.percentile([10, 20, 30, 40], 1) == 10, "a tiny pct still means position 1"
+
+
+  def test_step4_total():
+      assert b.total(12) == 12, "a plain number is one call"
+      assert b.total(("serial", [1, ("parallel", [15, 25]), 8])) == 34, "1 + max(15, 25) + 8 = 34"
+      assert b.total(("parallel", [("serial", [10, 10]), 15])) == 20, "max(10 + 10, 15) = 20"
+      assert b.total(("serial", [])) == 0 and b.total(("parallel", [])) == 0, "empty groups take 0"
+      deep = ("serial", [("parallel", [("serial", [1, 2]), ("parallel", [4, 3])]), 5])
+      assert b.total(deep) == 9, "max(1 + 2, max(4, 3)) + 5 = 9"
+      try:
+          b.total(("both", [1]))
+      except ValueError:
+          pass
+      else:
+          raise AssertionError("an unknown kind like 'both' must raise ValueError")
+  PY
+  cp /var/lib/lab-check/test_budget.py /lab/tests/test_budget.py
+
+  cat > /lab/answers/README.txt <<'TXT'
+  bench.txt     step 1 (output of python3 bench.py)
+  checkout.env  steps 5 and 6 (KEY=number lines)
+  Test your code: labcheck test tests/test_budget.py step2   (step3, step4)
+  TXT
+steps:
+  - prompt: >-
+      Measure your own machine. Run: python3 bench.py | tee /lab/answers/bench.txt
+      It prints the median time of a dict lookup, a SQLite primary-key query and a full
+      localhost HTTP request (new TCP connection each time), in microseconds. Read the numbers:
+      how many times slower is the HTTP request than the dict lookup? Your exact numbers depend
+      on your machine; the check only needs the three result lines and HTTP slower than dict.
+    hint: "Run it from /lab. Do not edit the result lines; the check reads dict_lookup_us=, sqlite_query_us= and http_localhost_us=."
+    check: |
+      test -f /lab/answers/bench.txt || { echo "FAIL: /lab/answers/bench.txt does not exist yet (run python3 bench.py | tee /lab/answers/bench.txt)"; exit 1; }
+      python3 -c "
+      import re, sys
+      t = open('/lab/answers/bench.txt').read()
+      v = dict((k, float(x)) for k, x in re.findall(r'^\s*(\w+)_us\s*=\s*([0-9.]+)', t, re.M))
+      for k in ('dict_lookup', 'sqlite_query', 'http_localhost'):
+          if k not in v:
+              sys.exit('FAIL: no line ' + k + '_us=<number> in bench.txt')
+          if v[k] <= 0:
+              sys.exit('FAIL: ' + k + '_us must be more than 0')
+      if not v['http_localhost'] > v['dict_lookup']:
+          sys.exit('FAIL: the HTTP request should be slower than a dict lookup; run bench.py again')
+      print('PASS')
+      "
+  - prompt: >-
+      Open /lab/budget.py. Implement serial(latencies_ms) (calls one after another: the sum) and
+      parallel(latencies_ms) (calls at the same time: the slowest). Both return 0 for an empty list.
+      Test yourself with: labcheck test tests/test_budget.py step2
+    hint: "sum(latencies_ms) and max(latencies_ms, default=0)."
+    check: "labcheck test /var/lib/lab-check/test_budget.py step2"
+  - prompt: >-
+      Implement tail_prob(p_slow, n) = 1 - (1 - p_slow) ** n (the chance that at least one of n
+      parallel calls is slow) and percentile(values, pct) with the nearest-rank method: sort a
+      COPY of the values and return the item at 1-based position ceil(pct / 100 * len(values)),
+      never below position 1. Test with: labcheck test tests/test_budget.py step3
+    hint: >-
+      s = sorted(values); k = max(1, math.ceil(pct / 100 * len(s))); return s[k - 1].
+      sorted() makes a copy; list.sort() would reorder the caller's list.
+    check: "labcheck test /var/lib/lab-check/test_budget.py step3"
+  - prompt: >-
+      Implement total(plan) for a whole call graph. A plan is a number (one call), or
+      ("serial", [parts]) or ("parallel", [parts]); parts can be nested. Use your serial() and
+      parallel() on the totals of the parts. Raise ValueError for any other kind.
+      Test with: labcheck test tests/test_budget.py step4
+    hint: >-
+      if isinstance(plan, (int, float)): return plan. kind, parts = plan; times = [total(p) for p in parts];
+      then serial(times) or parallel(times), else raise ValueError(kind). This is recursion: a part can be a plan.
+    check: "labcheck test /var/lib/lab-check/test_budget.py step4"
+  - prompt: >-
+      Budget the checkout in /lab/checkout.md. Create /lab/answers/checkout.env with four lines
+      (milliseconds, one decimal is enough):
+      checkout_ms (server time of POST /checkout with the parallel parts in parallel),
+      all_serial_ms (server time if every call ran one after another),
+      first_request_ms (what Ravi waits on a NEW connection: 3 RTT + server time),
+      warm_request_ms (what Ravi waits on a reused connection: 1 RTT + server time).
+      You may write the graph for total() in python3 -c "...".
+    hint: >-
+      Server: 1 + max(15, 25, 10) + 120 + 8 + max(2, 3) = 157. All serial: 1 + 15 + 25 + 10 + 120 + 8 + 2 + 3 = 184.
+      New connection: 3 x 25 + 157 = 232. Warm: 25 + 157 = 182.
+    check: |
+      f=/lab/answers/checkout.env
+      labcheck num $f checkout_ms 156 158 &&
+      labcheck num $f all_serial_ms 183 185 &&
+      labcheck num $f first_request_ms 230 234 &&
+      labcheck num $f warm_request_ms 180 184
+  - prompt: >-
+      The coupon tail. Add three lines to /lab/answers/checkout.env:
+      coupon_slow_prob (chance, from 0 to 1, that a coupon check hits at least one slow shard
+      out of 20; three decimals),
+      fanout100_slow_prob (the same chance if the coupon service grew to 100 shards),
+      per_shard_target_pct (the slow chance PER SHARD, in percent, that keeps a 20-shard coupon
+      check slow only 1% of the time; two decimals; solve 1 - (1 - p)^20 = 0.01 for p).
+    hint: >-
+      tail_prob(0.01, 20) = 0.182 and tail_prob(0.01, 100) = 0.634. For the target:
+      p = 1 - 0.99 ** (1 / 20) = 0.000502, which is 0.05 percent: 20x better than 1% per shard.
+    check: |
+      f=/lab/answers/checkout.env
+      labcheck num $f coupon_slow_prob 0.17 0.195 &&
+      labcheck num $f fanout100_slow_prob 0.62 0.65 &&
+      labcheck num $f per_shard_target_pct 0.045 0.056

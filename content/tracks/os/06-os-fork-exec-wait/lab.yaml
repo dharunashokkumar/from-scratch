@@ -1,0 +1,135 @@
+id: os-fork-exec-wait-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: A mini job runner with fork, exec and waitpid
+steps:
+  - prompt: "TODO 1, describe(status): use WIFEXITED / WEXITSTATUS and WIFSIGNALED / WTERMSIG to turn a wait status into \"exited with N\" or \"killed by signal N\"."
+    hint: "Check WIFEXITED first. Never print the raw status: exit code 3 is stored as 768 (3 << 8)."
+  - prompt: "TODO 3, runOne(job): cout.flush(), fork, child calls childBody(job), parent waitpid(pid, &status, 0) and returns status. This is exactly what a shell does for a foreground command."
+    hint: "fork returns 0 in the child and the child's PID in the parent. Without the flush, a line the parent printed earlier can come out after the child's echo output."
+  - prompt: "TODO 2, the exec branch of childBody: build a nullptr-terminated char* array from job.argv and call execv(argv[0], array). If execv returns, it failed: _exit(127)."
+    hint: "vector<char*> args; for each string push_back(const_cast<char*>(s.c_str())); push_back(nullptr); execv(args[0], args.data()). On success execv never returns: the child IS /bin/echo now, with the same PID."
+  - prompt: "TODO 4, runBatch(codes): fork every child first (child i does _exit(codes[i])), store the PIDs, then waitpid each PID in creation order and collect the statuses."
+    hint: "Two loops: one that forks, one that waits. Waiting by PID (not with wait()) is what keeps the order fixed even if child 3 finishes before child 1."
+  - prompt: "TODO 5, countProcesses(n): call fork() n times in a loop where parent and child both continue. Every process writes one byte to a pipe, reaps its own children, and all but the original _exit(0). The original counts the bytes."
+    hint: "Remember getpid() of the original before the loop. Close the original's write end before reading, or read() never sees end of file. The answer is 2^n."
+io: |
+  Input: one command per line until end of input. Each line is one job, numbered from 1.
+    exit <code>              child calls _exit(code). 0 <= code <= 100000; only the low 8 bits
+                             reach the parent (code % 256).
+    signal <n>               child kills itself with signal n (n is one of 1, 2, 9, 15).
+    run <path> [args...]     child runs the program with execv(path, argv). Arguments are single
+                             words (no quotes). If the program cannot be run, the child exits 127.
+    batch <k> <c1> ... <ck>  start k children at once (1 <= k <= 20), child i exits with ci,
+                             then wait for them in the order they were started.
+    count <n>                fork n times in a loop (0 <= n <= 6) and count all the processes.
+  Output (only the parent prints, after waitpid):
+    exit, signal, run        one line: "job <j>: exited with <code>" or "job <j>: killed by signal <n>".
+                             A program started by run may print its own lines first.
+    batch                    k lines: "job <j>: child <i> exited with <code>", i = 1..k in start order.
+    count                    one line: "job <j>: <n> forks -> <p> processes"
+tests:
+  - name: sample
+    input: |
+      exit 0
+      exit 3
+      signal 9
+      run /bin/echo hello world
+    expected: |
+      job 1: exited with 0
+      job 2: exited with 3
+      job 3: killed by signal 9
+      hello world
+      job 4: exited with 0
+  - name: exit codes keep only 8 bits
+    input: |
+      exit 1
+      exit 255
+      exit 256
+      exit 300
+    expected: |
+      job 1: exited with 1
+      job 2: exited with 255
+      job 3: exited with 0
+      job 4: exited with 44
+  - name: killed by signals
+    input: |
+      signal 15
+      signal 2
+      signal 1
+    expected: |
+      job 1: killed by signal 15
+      job 2: killed by signal 2
+      job 3: killed by signal 1
+  - name: exec real programs and a missing one
+    input: |
+      run /bin/true
+      run /bin/false
+      run /no/such/program
+      run /bin/echo a b c
+    expected: |
+      job 1: exited with 0
+      job 2: exited with 1
+      job 3: exited with 127
+      a b c
+      job 4: exited with 0
+  - name: output order needs cout.flush() before fork
+    input: |
+      exit 5
+      run /bin/echo middle
+      exit 6
+      run /bin/echo last
+    expected: |
+      job 1: exited with 5
+      middle
+      job 2: exited with 0
+      job 3: exited with 6
+      last
+      job 4: exited with 0
+  - name: batch waits in start order
+    input: |
+      batch 4 0 1 2 255
+      batch 1 42
+    expected: |
+      job 1: child 1 exited with 0
+      job 1: child 2 exited with 1
+      job 1: child 3 exited with 2
+      job 1: child 4 exited with 255
+      job 2: child 1 exited with 42
+  - name: batch with wrapped codes, then a single job
+    input: |
+      batch 3 7 256 513
+      exit 9
+    expected: |
+      job 1: child 1 exited with 7
+      job 1: child 2 exited with 0
+      job 1: child 3 exited with 1
+      job 2: exited with 9
+  - name: n forks make 2^n processes
+    input: |
+      count 0
+      count 1
+      count 3
+      count 6
+    expected: |
+      job 1: 0 forks -> 1 processes
+      job 2: 1 forks -> 2 processes
+      job 3: 3 forks -> 8 processes
+      job 4: 6 forks -> 64 processes
+  - name: everything mixed
+    input: |
+      count 2
+      run /bin/echo start
+      batch 2 3 4
+      signal 9
+      exit 0
+    expected: |
+      job 1: 2 forks -> 4 processes
+      start
+      job 2: exited with 0
+      job 3: child 1 exited with 3
+      job 3: child 2 exited with 4
+      job 4: killed by signal 9
+      job 5: exited with 0

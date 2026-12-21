@@ -1,0 +1,14 @@
+direction: down
+
+jq: "jq\n(what you asked for)" {style.fill: "#d8f3dc"}
+libjq: "libjq1\n(the jq library)"
+onig: "libonig5\n(regex library)"
+libc: "libc6\n(already installed)" {style.fill: "#f1f3f5"}
+
+jq -> libjq: "depends"
+jq -> libc: "depends"
+libjq -> onig: "depends"
+libjq -> libc: "depends"
+
+note: "apt installs the missing ones for you.\ndpkg -i alone would stop with\n'dependency problems'." {shape: text}
+onig -> note {style.stroke-dash: 3}

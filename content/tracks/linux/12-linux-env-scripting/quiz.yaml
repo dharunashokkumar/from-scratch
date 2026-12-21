@@ -1,0 +1,83 @@
+questions:
+- type: mcq
+  q: 'In your shell you run: color=blue (no export), then ./show.sh, which does echo "$color". What does
+    it print?'
+  options:
+  - blue
+  - An empty line
+  - 'An error: color not found'
+  - $color
+  answer: 1
+  explain: A plain variable is not copied to child processes. Only exported variables are. The script
+    sees color as unset, so echo prints an empty line.
+- type: mcq
+  q: A script runs export APP_ENV=test and cd /tmp. After it finishes, what changed in the shell that
+    ran it with ./script.sh?
+  options:
+  - 'Nothing: the script ran in a child process with its own copy'
+  - APP_ENV is test and you are in /tmp
+  - Only APP_ENV changed
+  - Only the directory changed
+  answer: 0
+  explain: The environment is copied from parent to child, never back. To change the current shell, run
+    it with source script.sh (or . script.sh).
+- type: mcq
+  q: PATH is /usr/local/bin:/usr/bin:/bin and a program called deploy exists in both /usr/local/bin and
+    /usr/bin. Which one runs when you type deploy?
+  options:
+  - /usr/bin/deploy
+  - Both, one after the other
+  - The shell asks which one
+  - /usr/local/bin/deploy
+  answer: 3
+  explain: The shell searches PATH left to right and runs the first match. command -v deploy shows which
+    one wins.
+- type: short
+  q: A script was run as ./backup.sh /data /mnt/usb. What is the value of $# inside it?
+  answer: '2'
+  explain: $# is the number of arguments. The script name ($0) is not counted.
+- type: mcq
+  q: file='my report.txt'. Which command safely deletes exactly that one file?
+  options:
+  - rm $file
+  - rm '$file'
+  - rm "$file"
+  - rm ${file}
+  answer: 2
+  explain: Without double quotes the value splits on the space into 'my' and 'report.txt'. Single quotes
+    stop expansion, so rm would look for a file literally named $file.
+- type: mcq
+  q: 'With set -o pipefail, what is the exit code of: false | sort ?'
+  options:
+  - 0, because sort succeeded
+  - 1, because a command in the pipe failed
+  - '2'
+  - It depends on the output
+  answer: 1
+  explain: Normally a pipe returns the exit code of the last command (sort = 0). pipefail makes it return
+    the failing code from any part, so failures in the middle are not hidden.
+- type: mcq
+  q: A monitoring tool runs your check script. Which exit code convention lets it tell 'problem found'
+    from 'script called wrong'?
+  options:
+  - 0 OK, 1 problem found, 2 usage error
+  - Always exit 0 and print the result
+  - 1 OK, 0 problem
+  - Exit with the percent value
+  answer: 0
+  explain: 0 always means success. Using different non-zero codes for 'found a problem' and 'wrong usage'
+    lets callers react correctly. Monitoring plugins use a similar scheme (0 OK, 1 warning, 2 critical).
+- type: order
+  q: Put the lines of a safe script header in order.
+  options:
+  - '#!/bin/bash'
+  - set -euo pipefail
+  - '[ "$#" -eq 2 ] || { echo "usage: $0 SRC DEST" >&2; exit 2; }'
+  - src="$1"; dest="$2"
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: The shebang must be the very first line. Turn on strict mode early, check arguments before
+    you use them, then copy them into named, quoted variables.

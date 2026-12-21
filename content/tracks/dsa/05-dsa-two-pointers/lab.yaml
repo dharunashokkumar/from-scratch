@@ -1,0 +1,110 @@
+id: dsa-two-pointers-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Two pointers drills
+steps:
+  - prompt: "Implement pairSum(a, target) on a sorted array with i at the left end and j at the right end."
+    hint: "Sum too small: i++. Sum too big: j--. Loop while i < j, not i <= j. Return the first pair this scan finds."
+  - prompt: "Implement dedupe(a) in place with a write index w and a read index r."
+    hint: "a[0] is always kept, so start w = 1. Copy a[r] to a[w++] only when a[r] != a[w - 1]."
+  - prompt: "Implement mergeSorted(a, b) with indices i and j."
+    hint: "Take a[i] when a[i] <= b[j]. After the main loop, copy whatever is left of a, then of b."
+  - prompt: "Implement maxWater(h): opposite ends, move the shorter line."
+    hint: "area = (long long)min(h[i], h[j]) * (j - i). If h[i] < h[j] then i++ else j--."
+io: |
+  Input: commands, one per line. Every list is written as its length followed by its values.
+    pair_sum <target> <n> <v1..vn>   values sorted ascending. Prints "i j" (0-based, i < j), the first pair found by
+                                     the scan i = 0, j = n - 1 (sum < target: i++, sum > target: j--), or "-1 -1".
+    dedupe <n> <v1..vn>              values sorted ascending. Prints "k:" followed by the k distinct values,
+                                     each preceded by one space (so k = 0 prints just "0:").
+    merge <n> <a1..an> <m> <b1..bm>  both lists sorted ascending. Prints all values merged in ascending order,
+                                     separated by single spaces, or (empty) when both are empty.
+    water <n> <h1..hn>               prints max over i < j of min(h[i], h[j]) * (j - i), or 0 when n < 2.
+  Output: exactly one line per command.
+tests:
+  - name: sample
+    input: |
+      pair_sum 9 5 1 2 4 7 11
+      dedupe 6 1 1 2 3 3 3
+      merge 3 1 4 9 4 2 3 10 12
+      water 9 1 8 6 2 5 4 8 3 7
+    expected: |
+      1 3
+      3: 1 2 3
+      1 2 3 4 9 10 12
+      49
+  - name: empty and single
+    input: |
+      pair_sum 5 0
+      pair_sum 10 1 5
+      dedupe 0
+      dedupe 1 7
+      merge 0 0
+      merge 0 2 1 2
+      water 0
+      water 1 5
+    expected: |
+      -1 -1
+      -1 -1
+      0:
+      1: 7
+      (empty)
+      1 2
+      0
+      0
+  - name: all equal
+    input: |
+      pair_sum 4 4 2 2 2 2
+      dedupe 5 4 4 4 4 4
+      merge 3 5 5 5 2 5 5
+      water 4 3 3 3 3
+    expected: |
+      0 3
+      1: 4
+      5 5 5 5 5
+      9
+  - name: no pair and negatives
+    input: |
+      pair_sum 100 4 1 2 3 4
+      pair_sum 1 3 1 1 1
+      pair_sum -5 4 -10 -3 -2 8
+    expected: |
+      -1 -1
+      -1 -1
+      1 2
+  - name: several pairs, scan order decides
+    input: |
+      pair_sum 10 6 1 3 5 5 7 9
+      pair_sum 9 5 2 3 4 5 6
+      pair_sum 10 4 5 5 5 5
+    expected: |
+      0 5
+      1 4
+      0 3
+  - name: negatives and duplicates
+    input: |
+      merge 4 -5 0 0 3 3 -6 0 4
+      dedupe 7 -3 -3 -1 0 0 0 5
+      dedupe 4 1 2 3 4
+    expected: |
+      -6 -5 0 0 0 3 4
+      4: -3 -1 0 5
+      4: 1 2 3 4
+  - name: water needs long long
+    input: |
+      water 3 2000000000 5 2000000000
+      water 5 10000 1 1 1 10000
+      water 2 0 7
+    expected: |
+      4000000000
+      40000
+      0
+  - name: water decreasing and pair sum overflow
+    input: |
+      water 5 5 4 3 2 1
+      pair_sum 4000000000 3 1 2000000000 2000000000
+    expected: |
+      6
+      1 2

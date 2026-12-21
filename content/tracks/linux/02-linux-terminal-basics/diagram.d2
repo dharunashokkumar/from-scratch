@@ -1,0 +1,43 @@
+direction: right
+
+line: "ls -la /etc" {
+  shape: text
+  style.font-size: 24
+}
+
+parts: Split on spaces {
+  grid-columns: 3
+  cmd: "command\nls" {style.fill: "#d8f3dc"}
+  opt: "options\n-l -a" {style.fill: "#fff3bf"}
+  arg: "argument\n/etc" {style.fill: "#e7f5ff"}
+}
+
+line -> parts: "bash reads"
+
+find: How bash finds "ls" {
+  direction: down
+  a: "Alias?" {shape: diamond}
+  b: "Builtin?\n(cd, echo, pwd)" {shape: diamond}
+  p: "Search \$PATH folders\n/usr/local/bin : /usr/bin : /bin" {shape: diamond}
+  run_alias: "expand alias,\nlook again"
+  run_builtin: "run inside bash"
+  run_file: "start /usr/bin/ls"
+  nf: "command not found\n(exit 127)" {style.fill: "#ffe3e3"}
+  a -> run_alias: yes
+  a -> b: no
+  b -> run_builtin: yes
+  b -> p: no
+  p -> run_file: found
+  p -> nf: "not found"
+}
+
+parts.cmd -> find.a: "look up"
+
+help: Need help? {
+  grid-columns: 2
+  h1: "ls --help"
+  h2: "help cd\n(builtins)"
+  h3: "man ls"
+  h4: "type / which"
+}
+find -> help: "unsure what it is" {style.stroke-dash: 3}

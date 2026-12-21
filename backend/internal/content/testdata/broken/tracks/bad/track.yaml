@@ -1,0 +1,4 @@
+id: bad
+title: Bad
+summary: broken fixtures
+order: [no-frontmatter, bad-fields, missing-section, bad-lab, cpp-lab, breakfix-lab, bad-quiz, bad-interview, dup-lesson, unknown-prereq, ghost-lesson]

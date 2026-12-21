@@ -1,0 +1,151 @@
+id: dsa-graphs-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Graph walks
+steps:
+  - prompt: "Implement buildAdj(): add each undirected edge in both directions, then sort every list"
+    hint: "adj[u].push_back(v); adj[v].push_back(u); then sort(adj[u].begin(), adj[u].end()) for each u."
+  - prompt: "Implement bfsOrder() with a queue and a seen array"
+    hint: "Mark seen when you push. Pop, record, push unseen neighbours."
+  - prompt: "Implement dfsVisit() and dfsOrder() recursively"
+    hint: "Record u as soon as you enter dfsVisit (preorder), then recurse on unseen neighbours."
+  - prompt: "Implement countComponents()"
+    hint: "One shared seen array. Start a new walk from every vertex that is still unseen."
+  - prompt: "Implement fewestEdges() with BFS distances"
+    hint: "dist[s] = 0; when you first see v from u, dist[v] = dist[u] + 1."
+io: |
+  Input: first line n m (1 <= n, 0 <= m): n vertices numbered 0..n-1 and m undirected edges.
+    Next m lines: u v, an edge between u and v. There are no self-loops (u != v),
+    but the same pair may appear more than once (multiple edges are allowed).
+    Then commands, one per line, until end of input:
+      bfs s        print the BFS visit order from s
+      dfs s        print the recursive DFS preorder from s
+      components   print the number of connected components
+      path s t     print the fewest number of edges from s to t, or -1 if unreachable (0 if s == t)
+  Neighbours are always visited in increasing order, which makes every order unique.
+  Output: one line per command. Orders are vertex numbers separated by single spaces.
+tests:
+  - name: sample
+    input: |
+      6 7
+      0 1
+      0 2
+      1 3
+      2 4
+      3 5
+      4 5
+      1 2
+      bfs 0
+      dfs 0
+      bfs 3
+      components
+      path 0 5
+      path 3 4
+      path 2 2
+    expected: |
+      0 1 2 3 4 5
+      0 1 2 4 5 3
+      3 1 5 0 2 4
+      1
+      3
+      2
+      0
+  - name: disconnected graph with an isolated vertex
+    input: |
+      7 4
+      0 1
+      1 2
+      3 4
+      4 5
+      components
+      bfs 0
+      dfs 4
+      path 0 5
+      path 6 6
+      bfs 6
+      path 2 0
+    expected: |
+      3
+      0 1 2
+      4 3 5
+      -1
+      0
+      6
+      2
+  - name: single vertex
+    input: |
+      1 0
+      bfs 0
+      dfs 0
+      components
+      path 0 0
+    expected: |
+      0
+      0
+      1
+      0
+  - name: no edges at all
+    input: |
+      4 0
+      components
+      bfs 2
+      dfs 3
+      path 0 3
+    expected: |
+      4
+      2
+      3
+      -1
+  - name: multiple edges between the same pair
+    input: |
+      3 4
+      0 1
+      1 0
+      0 1
+      1 2
+      bfs 0
+      dfs 2
+      components
+      path 0 2
+    expected: |
+      0 1 2
+      2 1 0
+      1
+      2
+  - name: edges given in unsorted order
+    input: |
+      5 5
+      0 4
+      0 3
+      0 1
+      1 2
+      4 2
+      bfs 0
+      dfs 0
+      path 3 2
+      components
+    expected: |
+      0 1 3 4 2
+      0 1 2 4 3
+      3
+      1
+  - name: ring of six
+    input: |
+      6 6
+      0 1
+      1 2
+      2 3
+      3 4
+      4 5
+      5 0
+      bfs 0
+      dfs 0
+      path 0 3
+      path 1 5
+    expected: |
+      0 1 5 2 4 3
+      0 1 2 3 4 5
+      3
+      2

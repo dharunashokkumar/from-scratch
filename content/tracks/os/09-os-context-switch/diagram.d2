@@ -1,0 +1,23 @@
+direction: right
+title: "Context switch on one CPU: Ravi (PID 4021) -> kernel -> Anu (PID 4022)" {shape: text; near: top-center}
+
+ravi: "Ravi, user mode\nRIP 0x401136\nRSP 0x7ffd1000\nCR3 0x1a2000" {style.fill: "#e7f5ff"}
+
+kernel: "Kernel mode (on the same CPU)" {
+  direction: down
+  k1: "1. timer interrupt\nCPU pushes Ravi's RIP, RSP, RFLAGS\nonto Ravi's kernel stack" {style.fill: "#fff6e0"}
+  k2: "2. save other registers (pt_regs)\nslice used up -> need_resched" {style.fill: "#fff6e0"}
+  k3: "3. schedule(): pick Anu\nRavi stays R in the run queue\nRavi.nivcsw + 1" {style.fill: "#fff6e0"}
+  k4: "4. switch_mm: CR3 = 0x3c4000\n(skipped if same process)" {style.fill: "#ffe3e3"}
+  k5: "5. switch_to: save Ravi's kernel RSP + FPU\ninto Ravi's task_struct; load Anu's" {style.fill: "#fff6e0"}
+  k6: "6. restore Anu's registers\nfrom Anu's kernel stack, iret" {style.fill: "#fff6e0"}
+  k1 -> k2 -> k3 -> k4 -> k5 -> k6
+}
+
+anu: "Anu, user mode\nRIP 0x401a20\nRSP 0x7ffe2000\nCR3 0x3c4000" {style.fill: "#d8f3dc"}
+
+pcb: "task_struct (PCB)\nRavi: kernel RSP, FPU state\nAnu: loaded from here" {shape: cylinder}
+
+ravi -> kernel.k1: "timer fires"
+kernel.k6 -> anu: "continues where\nit stopped"
+kernel.k5 -> pcb: "save / load" {style.stroke-dash: 3}

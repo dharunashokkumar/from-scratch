@@ -1,0 +1,65 @@
+questions:
+  - type: order
+    q: "Put these steps of a first visit to https://www.example.com in order."
+    options: ["TLS handshake with SNI and ALPN", "DNS lookup of www.example.com", "HTTP GET / and response", "TCP three-way handshake", "Browser parses the URL and checks HSTS and its cache"]
+    answer: [4, 1, 3, 0, 2]
+    explain: "The browser first works out what was asked and whether it can answer from cache. Then the name must become an IP (DNS). Then TCP, then TLS on top of TCP, then HTTP inside TLS. Putting TLS before TCP is the classic slip: only QUIC merges them."
+  - type: mcq
+    q: "`curl -w` prints `0.004 0.210 0.630 1.900 1.910` for time_namelookup, time_connect, time_appconnect, time_starttransfer, time_total. Where is most of the time spent?"
+    options:
+      - "DNS lookup"
+      - "TCP handshake"
+      - "TLS handshake"
+      - "Waiting for the server to produce the first byte after the request was sent"
+    answer: 3
+    explain: "The values are cumulative. DNS 4 ms, TCP 206 ms, TLS 420 ms, then 1.27 s from TLS done to first byte: that is one RTT plus server time, so the server (or something behind it) is slow. Reading 0.630 as 'TLS took 630 ms' is the common mistake."
+  - type: mcq
+    q: "Why does the browser put SNI in the TLS ClientHello?"
+    options:
+      - "To encrypt the hostname so the ISP cannot see it"
+      - "So a server hosting many sites on one IP can pick the right certificate before the handshake finishes"
+      - "To tell the server which HTTP version to use"
+      - "To skip the certificate check for known sites"
+    answer: 1
+    explain: "Many sites share one IP (CDNs, reverse proxies). SNI tells the server which name the client wants so it presents the matching certificate. It is sent in clear text unless Encrypted Client Hello is used. Picking the HTTP version is ALPN's job."
+  - type: mcq
+    q: "Which statement about ARP during this journey is correct?"
+    options:
+      - "The laptop ARPs for the web server's MAC address"
+      - "The laptop ARPs for its default gateway's MAC address; every hop does its own layer 2 delivery"
+      - "ARP is replaced by DNS on the internet"
+      - "The CDN edge ARPs for the laptop"
+    answer: 1
+    explain: "ARP only works on the local link. The server is on another network, so the laptop sends frames to the router's MAC. Each router along the path resolves its own next hop."
+  - type: mcq
+    q: "A user in India reports the site is slow on the first visit but fast on reloads. The origin is in the US and there is no CDN. What explains most of the first-visit delay?"
+    options:
+      - "The browser's HTML parser"
+      - "Several full round trips (DNS, TCP, TLS, request) at about 200+ ms each to a far origin, while reloads reuse cached DNS, the open connection and cached files"
+      - "ARP timeouts"
+      - "HTTP/2 is slower than HTTP/1.1"
+    answer: 1
+    explain: "A cold visit pays at least TCP + TLS + request round trips, each costing the full intercontinental RTT. A nearby CDN edge terminating TLS cuts that RTT to tens of milliseconds."
+  - type: short
+    q: "Which HTTP request header does a reverse proxy or load balancer usually add so the app can see the original client IP?"
+    answer: "X-Forwarded-For"
+    accept: ["x-forwarded-for", "Forwarded"]
+    explain: "Behind a proxy the app's TCP peer is the proxy. X-Forwarded-For (or the standard Forwarded header) carries the client address. Apps must only trust it from their own proxies."
+  - type: mcq
+    q: "With HTTP/3, what changes in the timeline?"
+    options:
+      - "DNS is no longer needed"
+      - "QUIC over UDP does the transport and TLS 1.3 setup together in one round trip instead of TCP then TLS"
+      - "Certificates are no longer checked"
+      - "Each image needs its own connection"
+    answer: 1
+    explain: "QUIC (RFC 9000) integrates TLS 1.3, so a new connection needs one round trip before the request, not two. DNS and certificate checks are still there, and requests are multiplexed on one connection."
+  - type: mcq
+    q: "`curl -v https://shop.lab/` prints `* IPv4: 10.0.0.5` and `*   Trying 10.0.0.5:443...` and then nothing until it times out. Which phase is stuck?"
+    options:
+      - "DNS: the name did not resolve"
+      - "TCP: the SYN got no answer, so a firewall, security group or route is dropping it"
+      - "TLS: the certificate check failed"
+      - "HTTP: the server is slow to answer GET /"
+    answer: 1
+    explain: "The IPv4 line shows DNS already worked. 'Trying' is printed when the SYN goes out, and 'Connected' would follow the SYN-ACK. TLS lines and the GET only appear after 'Connected', so a hang right after 'Trying' is a TCP-level drop. A certificate failure prints an SSL error line instead of hanging."

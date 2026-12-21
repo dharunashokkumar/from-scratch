@@ -1,0 +1,7 @@
+id: linux-files-lab
+kind: terminal
+env: docker:ubuntu-24.04
+steps:
+  - prompt: "Create a directory called notes"
+    hint: "mkdir"
+    check: "test -d notes"

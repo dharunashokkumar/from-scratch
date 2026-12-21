@@ -1,0 +1,63 @@
+direction: down
+title: "Deque on a doubly linked list: every end operation is a few pointer changes, O(1)" {shape: text; near: top-center}
+
+s0: "Start: 1 2" {
+  direction: right
+  h: "head" {shape: text}
+  t: "tail" {shape: text}
+  a: "0x10 | 1"
+  b: "0x20 | 2"
+  h -> a
+  t -> b
+  a -> b: next
+  b -> a: prev
+}
+
+s1: "push_front 0 (new node 0x30): 1. n->next = head  2. head->prev = n  3. head = n" {
+  direction: right
+  h: "head" {shape: text}
+  t: "tail" {shape: text}
+  n: "NEW 0x30 | 0" {style.fill: "#e8f4ff"}
+  a: "0x10 | 1"
+  b: "0x20 | 2"
+  h -> n: "3"
+  n -> a: "1. next"
+  a -> n: "2. prev"
+  a -> b: next
+  b -> a: prev
+  t -> b
+}
+
+s2: "push_back 3 (new node 0x40): 1. n->prev = tail  2. tail->next = n  3. tail = n" {
+  direction: right
+  h: "head" {shape: text}
+  t: "tail" {shape: text}
+  n: "0x30 | 0"
+  a: "0x10 | 1"
+  b: "0x20 | 2"
+  m: "NEW 0x40 | 3" {style.fill: "#e8f4ff"}
+  h -> n
+  n -> a: next
+  a -> b: next
+  m -> b: "1. prev"
+  b -> m: "2. next"
+  t -> m: "3"
+}
+
+s3: "pop_back: old = tail (0x40); tail = old->prev; tail->next = nullptr; delete old" {
+  direction: right
+  h: "head" {shape: text}
+  t: "tail" {shape: text}
+  n: "0x30 | 0"
+  a: "0x10 | 1"
+  b: "0x20 | 2 | next nullptr" {style.fill: "#e8f4ff"}
+  gone: "0x40 freed" {style.stroke-dash: 3}
+  h -> n
+  n -> a: next
+  a -> b: next
+  t -> b
+}
+
+note: "If a pop empties the deque, set BOTH head and tail to nullptr." {shape: text}
+
+s0 -> s1 -> s2 -> s3 -> note

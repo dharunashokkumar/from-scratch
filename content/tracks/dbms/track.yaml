@@ -1,0 +1,32 @@
+id: dbms
+title: Databases and SQL from zero
+summary: >-
+  From "what is a table?" to fixing a slow query and a deadlock on a real
+  PostgreSQL 17 server. Every lesson starts with a picture and a caveman
+  explanation with a full step-by-step trace, then you write real SQL in a
+  throwaway Postgres container with automatic checks, then a quiz and the
+  interview questions backend and DevOps roles ask: joins, indexes, ACID,
+  isolation levels, MVCC, EXPLAIN, backups and replication.
+order:
+  - dbms-what-is-database
+  - dbms-tables-types
+  - dbms-keys-relationships
+  - dbms-select-basics
+  - dbms-insert-update-delete
+  - dbms-joins
+  - dbms-aggregation
+  - dbms-subqueries-ctes
+  - dbms-window-functions
+  - dbms-indexes
+  - dbms-normalization
+  - dbms-transactions-acid
+  - dbms-isolation-levels
+  - dbms-locking-mvcc
+  - dbms-query-plans
+  - dbms-postgres-admin
+  - dbms-backup-replication
+  - dbms-nosql-vs-sql
+  - dbms-slow-query-fix
+  - dbms-deadlock-fix
+  - dbms-interview-drill
+prerequisites: [linux]

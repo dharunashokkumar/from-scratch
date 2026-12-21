@@ -1,0 +1,31 @@
+id: docker
+title: Docker and containers from zero
+summary: >-
+  From "why does it work on my laptop but not on the server?" to debugging a
+  broken Compose stack under a timer. You learn what a container really is
+  (namespaces and cgroups, not a tiny VM), build small and safe images, wire
+  up volumes, networks and ports, run multi-service apps with Compose, and
+  practise the debugging and security questions that backend and DevOps
+  interviews ask. Every lab runs for real against its own Docker daemon.
+order:
+  - docker-why-containers
+  - docker-vms-vs-containers
+  - docker-first-container
+  - docker-namespaces-cgroups
+  - docker-images-layers
+  - docker-dockerfile-basics
+  - docker-build-cache
+  - docker-cmd-entrypoint-signals
+  - docker-multi-stage
+  - docker-volumes
+  - docker-port-publishing
+  - docker-networking
+  - docker-compose
+  - docker-registries
+  - docker-image-security
+  - docker-logs-debugging
+  - docker-resource-limits
+  - docker-healthchecks
+  - docker-break-fix
+  - docker-interview-drill
+prerequisites: [linux]

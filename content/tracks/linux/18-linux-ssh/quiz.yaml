@@ -1,0 +1,76 @@
+questions:
+- type: mcq
+  q: You want to log in to a server as deploy with your key. Which file goes where?
+  options:
+  - Your private key goes into the server's ~deploy/.ssh/authorized_keys
+  - Your public key goes into the server's ~deploy/.ssh/authorized_keys; the private key stays on your
+    machine
+  - Both keys go to the server
+  - The server's host key goes into your authorized_keys
+  answer: 1
+  explain: The server only needs the public key to check your signature. The private key never leaves
+    your machine; anyone who has it can log in as you.
+- type: mcq
+  q: 'Login fails with ''Permission denied (publickey)''. The server log says ''Authentication refused:
+    bad ownership or modes for directory /home/deploy/.ssh''. What is the fix?'
+  options:
+  - chmod 700 /home/deploy/.ssh and chmod 600 authorized_keys, owned by deploy
+  - chmod 777 /home/deploy/.ssh so sshd can read it
+  - Set StrictModes no and restart sshd
+  - Generate a new key pair
+  answer: 0
+  explain: With StrictModes, sshd refuses keys in places other users could change. Tighten the modes;
+    turning StrictModes off or opening permissions makes it worse.
+- type: mcq
+  q: /etc/ssh/sshd_config.d/ has 10-cloud.conf with 'PasswordAuthentication yes' and your 50-hardening.conf
+    with 'PasswordAuthentication no'. What does sshd -T show?
+  options:
+  - passwordauthentication no, the last file wins
+  - sshd refuses to start because of the conflict
+  - It depends on which file is newer
+  - passwordauthentication yes, the first value read wins and 10- is read before 50-
+  answer: 3
+  explain: For most sshd options the first value obtained is used. Drop-ins are included in name order,
+    so 10-cloud.conf beats 50-hardening.conf. Always confirm with sshd -T.
+- type: order
+  q: Put the steps to disable password logins safely in order.
+  options:
+  - Confirm key login works for your admin user
+  - Write PasswordAuthentication no in a drop-in file
+  - Run sshd -t and check sshd -T
+  - Reload sshd while keeping your current session open
+  - Open a NEW session to prove you can still log in
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Never remove the old way in before the new way works, validate before reloading, and test with
+    a new connection while the old one is your safety line.
+- type: short
+  q: Write the ssh command that forwards local port 5433 to port 5432 on the server's own localhost, through
+    the host db1.
+  answer: ssh -L 5433:localhost:5432 db1
+  explain: -L local_port:target_host:target_port. The target host is resolved on the server side, so localhost
+    there means the server itself. Then connect your client to localhost:5433.
+- type: mcq
+  q: 'ssh prints ''WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!''. What is the right first move?'
+  options:
+  - Delete ~/.ssh/known_hosts and reconnect
+  - Add StrictHostKeyChecking=no to your config
+  - Find out why the host key changed (rebuilt server? new IP owner?) before trusting the new key
+  - Regenerate your own key pair
+  answer: 2
+  explain: A changed host key means either the server was rebuilt or someone is in the middle. Verify
+    through another channel, then remove just that line with ssh-keygen -R host.
+- type: mcq
+  q: What does sending SIGHUP to the main sshd process do?
+  options:
+  - Kills every SSH session
+  - Makes sshd re-read its config; existing sessions keep running
+  - Rotates the host keys
+  - Nothing, sshd ignores SIGHUP
+  answer: 1
+  explain: 'sshd re-executes itself with the new config on SIGHUP. Each logged-in session has its own
+    process, so it stays up. Run sshd -t first: a broken config can stop the listener from coming back.'

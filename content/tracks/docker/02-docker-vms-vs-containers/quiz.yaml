@@ -1,0 +1,84 @@
+questions:
+- type: mcq
+  q: You run `uname -r` on an Ubuntu host and inside an alpine:3.20 container on it. What do you see?
+  options:
+  - Two different kernels, one Ubuntu and one Alpine
+  - The same kernel release, because the container uses the host's kernel
+  - The container prints an error because Alpine has no uname
+  - The container prints the Alpine version 3.20
+  answer: 1
+  explain: There is only one kernel, the host's. The container brings its own files (so os-release says
+    Alpine) but not a kernel.
+- type: mcq
+  q: What does a hypervisor do?
+  options:
+  - Creates namespaces for containers
+  - Pulls images from a registry
+  - Splits physical hardware into virtual machines, each with virtual CPUs, RAM and disks, so each can
+    boot its own kernel
+  - Limits the memory of a container
+  answer: 2
+  explain: KVM, ESXi, Hyper-V and VirtualBox fake hardware so whole operating systems, kernels included,
+    can boot on it.
+- type: mcq
+  q: Why does a container start in milliseconds while a VM takes tens of seconds?
+  options:
+  - Container images are compressed better
+  - Containers skip the network setup
+  - Containers use a faster CPU
+  - A container is just a new process on an already running kernel; a VM must boot a kernel and its services
+  answer: 3
+  explain: No boot is needed. runc asks the existing host kernel for namespaces and cgroups and starts
+    one process.
+- type: mcq
+  q: "`docker exec ravi-sleep ps` shows `sleep 3600` as PID 1. `ps -ef` on the host shows the same
+    sleep as PID 4444. Which feature explains the two numbers?"
+  options:
+  - The PID namespace
+  - cgroups
+  - The hypervisor
+  - The image's layers
+  answer: 0
+  explain: The PID namespace gives the container its own process numbering. The host still sees the real
+    process with its host PID.
+- type: mcq
+  q: Which statement about isolation is TRUE?
+  options:
+  - Containers are more isolated than VMs because they are smaller
+  - VMs isolate more strongly, because each VM has its own kernel behind a hypervisor; containers share one
+    kernel, so a kernel bug can affect all of them
+  - Both give exactly the same isolation
+  - Containers cannot be isolated at all
+  answer: 1
+  explain: The hypervisor boundary is smaller and harder to break than the whole Linux system-call surface
+    that containers share. That is why clouds put containers inside VMs.
+- type: mcq
+  q: Can you run a Windows container natively on a Linux host?
+  options:
+  - Yes, Docker translates it
+  - Yes, if the image is small
+  - Only with --privileged
+  - No, a container uses the host's kernel, and a Windows program needs a Windows kernel; you would need a VM
+  answer: 3
+  explain: Containers share the host kernel, so the kernel type must match. A VM can run any OS because it
+    boots its own kernel.
+- type: short
+  q: "Name the Linux kernel feature that LIMITS how much CPU and memory a container may use (one word)."
+  answer: cgroups
+  explain: "Namespaces control what a container can SEE; cgroups (control groups) control how much it
+    can USE."
+- type: order
+  q: Put the steps of starting an app in a VM in order.
+  options:
+  - The hypervisor gives the VM virtual CPUs, RAM and a disk
+  - The virtual firmware finds the boot disk
+  - The bootloader loads the guest kernel
+  - The guest's init system starts its services
+  - The app starts
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: A VM boots like a real computer. A container skips all of this and starts at "the app starts".

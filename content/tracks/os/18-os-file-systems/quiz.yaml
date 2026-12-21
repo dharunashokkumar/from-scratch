@@ -1,0 +1,76 @@
+questions:
+- type: mcq
+  q: "echo hi > /data/a.txt fails with 'No space left on device', but df -h /data shows 50% used. What do you check next?"
+  options:
+  - "df -i /data: the file system may have run out of inodes (too many small files)"
+  - "free -h: the RAM is full"
+  - "The file permissions of /data"
+  - "Nothing: df -h is wrong, reboot the server"
+  answer: 0
+  explain: "A file system is full when either the data blocks or the inodes run out. Every file, even an empty one, needs one inode. df -i shows IUse%; find the directory with millions of tiny files (du --inodes)."
+- type: mcq
+  q: "Which of these is NOT stored in a Unix inode?"
+  options:
+  - "The owner and permissions"
+  - "The size and the modification time"
+  - "The link count"
+  - "The file name"
+  answer: 3
+  explain: "Names live in directories, as name -> inode number entries. That is why one inode can have several names (hard links)."
+- type: short
+  q: "Classic inode: 12 direct pointers, one single, one double and one triple indirect pointer. Blocks are 4 KB and pointers are 4 bytes. How many data blocks can the single indirect pointer reach?"
+  answer: "1024"
+  explain: "One 4096-byte block holds 4096 / 4 = 1024 pointers, so single indirect reaches 1024 blocks = 4 MB. Double reaches 1024 x 1024 blocks = 4 GB, triple 1024^3 blocks = 4 TB."
+- type: mcq
+  q: "You run  ln report.txt copy.txt  and then  rm report.txt . What happens to copy.txt?"
+  options:
+  - "It becomes a broken link"
+  - "It still works and has the same data: it is a second name for the same inode, now with link count 1"
+  - "It is deleted too"
+  - "It becomes an empty file"
+  answer: 1
+  explain: "ln without -s makes a hard link. The data is freed only when the link count reaches 0 and nobody has the file open. A soft link (ln -s) would dangle instead."
+- type: mcq
+  q: "Someone deleted a 10 GB log with rm, but df still shows the disk full. What is the most likely cause?"
+  options:
+  - "The journal still holds a copy"
+  - "rm only moves files to a trash folder"
+  - "A running process still has the file open; its blocks are freed only when the last file descriptor is closed"
+  - "The inode table must be rebuilt with fsck"
+  answer: 2
+  explain: "Find it with lsof +L1 or ls -l /proc/*/fd | grep deleted. Restart or signal the process to reopen its log, or truncate it through /proc/PID/fd/N."
+- type: mcq
+  q: "Which allocation method gives fast random access, has no external fragmentation, but costs a whole extra block even for a tiny file?"
+  options:
+  - "Contiguous"
+  - "Linked"
+  - "FAT"
+  - "Indexed"
+  answer: 3
+  explain: "Indexed allocation keeps an index block listing every data block. Contiguous has external fragmentation; linked and FAT need to follow a chain for random access (FAT does it in RAM)."
+- type: mcq
+  q: "A process opens a file, reads 100 bytes, then calls fork(). The child reads 50 bytes. Where does the parent's next read start?"
+  options:
+  - "At byte 0"
+  - "At byte 100"
+  - "At byte 150, because parent and child share one open-file table entry and its offset"
+  - "It fails: only one process may read a file"
+  answer: 2
+  explain: "fork copies the fd table, but both fds point to the same system-wide open file entry, which holds the offset. Two separate open() calls would have separate offsets."
+- type: order
+  q: "Put the steps of an ext4 journaled update (data=ordered style) in order."
+  options:
+  - "Write the planned metadata changes into the journal"
+  - "Write a commit record to the journal"
+  - "Copy the changes to their real places on disk (checkpoint)"
+  - "Free that journal space for new transactions"
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: "If power fails before the commit record, the transaction is thrown away; after it, the journal is replayed at mount. No full-disk fsck is needed."
+- type: short
+  q: "Which command lists open files whose link count is 0 (deleted but still open)?"
+  answer: "lsof +L1"
+  explain: "+L1 means 'link count less than 1'. Without lsof: find /proc/[0-9]*/fd -lname '*(deleted)'."

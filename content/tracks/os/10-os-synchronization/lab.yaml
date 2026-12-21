@@ -1,0 +1,99 @@
+id: os-synchronization-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Synchronization drills (race, mutex, atomic, spinlock, counting semaphore)
+steps:
+  - prompt: "First see the bug. Build the starter and run: echo 'race 4 200000' | ./main three times. Write down the three counters: they are usually below 800000 and different each time. Then fix TODO 1, countWithMutex: add one std::mutex and hold it with std::lock_guard around slowIncrement. 'mutex 4 200000' must print counter=800000 ... OK every time."
+    hint: "Declare std::mutex m; next to counter (shared by all threads, captured by the lambda's [&]). Inside the loop: { std::lock_guard<std::mutex> lk(m); slowIncrement(counter); }. The lock_guard unlocks when the block ends, even on an exception."
+  - prompt: "TODO 2, countWithAtomic: use std::atomic<long long> counter{0}; and counter.fetch_add(1) in every thread. No mutex. Return counter.load()."
+    hint: "fetch_add is one indivisible read-modify-write instruction (lock xadd on x86), so no update can be lost. counter++ on an atomic does the same thing."
+  - prompt: "TODO 3, SpinLock: lock() loops while flag.test_and_set(std::memory_order_acquire) returns true, calling std::this_thread::yield() in the loop; unlock() calls flag.clear(std::memory_order_release). The given countWithSpin then must print OK."
+    hint: "test_and_set sets the flag and returns its OLD value in one step. Old value false means it was free and now you own it, so the loop ends. Without yield, a waiting thread burns its whole time slice spinning, which is slow when there are more threads than cores."
+  - prompt: "TODO 4, CountingSemaphore: acquire() waits until count > 0 and then decrements it; release() increments it and wakes one waiter. Use std::unique_lock, cv.wait with a predicate, and cv.notify_one(). The semaphore tests check that all acquisitions happen and that no more than K threads ever hold a permit at once."
+    hint: "acquire: std::unique_lock<std::mutex> lk(m); cv.wait(lk, [&]{ return count > 0; }); --count;  release: { std::lock_guard<std::mutex> lk(m); ++count; } cv.notify_one();  The predicate form re-checks the condition after every wakeup, so a spurious wakeup cannot let an extra thread in."
+io: |
+  Input: one command per line, until end of input.
+    race <T> <N>             T threads each add 1 to a shared counter N times with NO lock (given code).
+                             The result changes from run to run, so no test uses it: run it yourself.
+    mutex <T> <N>            same, protected by a std::mutex (TODO 1)
+    atomic <T> <N>           same, with std::atomic<long long> (TODO 2)
+    spin <T> <N>             same, protected by your SpinLock (TODO 3)
+    semaphore <T> <K> <R>    T threads, a CountingSemaphore with K permits (TODO 4); each thread does R
+                             rounds of acquire, hold 200 microseconds, release.
+    Limits: 1 <= T <= 16, 0 <= N <= 1000000, 1 <= K <= 16, 0 <= R <= 100.
+  Output: one line per command, printed by main after every thread has joined:
+    <cmd> threads=<T> each=<N> counter=<final value> expected=<T*N> OK|WRONG
+    semaphore threads=<T> permits=<K> rounds=<R> acquisitions=<count> expected=<T*R> max_holders<=<K> OK|WRONG
+      OK means: every acquisition happened, and the largest number of threads that held a permit at
+      the same moment was at least 1 (when R > 0) and never more than K.
+tests:
+  - name: "sample: every tool once"
+    input: |
+      mutex 4 200000
+      atomic 4 200000
+      spin 4 100000
+      semaphore 8 3 30
+    expected: |
+      mutex threads=4 each=200000 counter=800000 expected=800000 OK
+      atomic threads=4 each=200000 counter=800000 expected=800000 OK
+      spin threads=4 each=100000 counter=400000 expected=400000 OK
+      semaphore threads=8 permits=3 rounds=30 acquisitions=240 expected=240 max_holders<=3 OK
+  - name: "mutex: 4 threads x 200000"
+    input: |
+      mutex 4 200000
+    expected: |
+      mutex threads=4 each=200000 counter=800000 expected=800000 OK
+  - name: "atomic: 4 threads x 200000"
+    input: |
+      atomic 4 200000
+    expected: |
+      atomic threads=4 each=200000 counter=800000 expected=800000 OK
+  - name: "spinlock: 4 threads x 100000"
+    input: |
+      spin 4 100000
+    expected: |
+      spin threads=4 each=100000 counter=400000 expected=400000 OK
+  - name: "more threads than cores"
+    input: |
+      mutex 16 20000
+      atomic 16 50000
+      spin 8 20000
+    expected: |
+      mutex threads=16 each=20000 counter=320000 expected=320000 OK
+      atomic threads=16 each=50000 counter=800000 expected=800000 OK
+      spin threads=8 each=20000 counter=160000 expected=160000 OK
+  - name: "edge: one thread, zero work"
+    input: |
+      mutex 1 0
+      atomic 1 7
+      spin 1 0
+      mutex 1 5
+    expected: |
+      mutex threads=1 each=0 counter=0 expected=0 OK
+      atomic threads=1 each=7 counter=7 expected=7 OK
+      spin threads=1 each=0 counter=0 expected=0 OK
+      mutex threads=1 each=5 counter=5 expected=5 OK
+  - name: "semaphore: 8 threads share 3 permits"
+    input: |
+      semaphore 8 3 30
+    expected: |
+      semaphore threads=8 permits=3 rounds=30 acquisitions=240 expected=240 max_holders<=3 OK
+  - name: "binary semaphore: 1 permit means mutual exclusion"
+    input: |
+      semaphore 4 1 20
+    expected: |
+      semaphore threads=4 permits=1 rounds=20 acquisitions=80 expected=80 max_holders<=1 OK
+  - name: "semaphore: more permits than threads, and zero rounds"
+    input: |
+      semaphore 3 5 10
+      semaphore 4 2 0
+    expected: |
+      semaphore threads=3 permits=5 rounds=10 acquisitions=30 expected=30 max_holders<=5 OK
+      semaphore threads=4 permits=2 rounds=0 acquisitions=0 expected=0 max_holders<=2 OK
+  - name: "semaphore: many waiters on 2 permits"
+    input: |
+      semaphore 12 2 10
+    expected: |
+      semaphore threads=12 permits=2 rounds=10 acquisitions=120 expected=120 max_holders<=2 OK

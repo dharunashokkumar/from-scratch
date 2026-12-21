@@ -1,0 +1,83 @@
+questions:
+- type: mcq
+  q: What does `docker run` do that `docker create` does not?
+  options:
+  - It also pulls the image from the registry
+  - It also starts the container's main process
+  - It also builds the image
+  - It also removes the container afterwards
+  answer: 1
+  explain: run = create + start. create only prepares the container (state created). Both pull the image
+    if it is missing. Removal needs --rm.
+- type: mcq
+  q: "You ran `docker run -d --name web nginx:1.27-alpine`, then `docker stop web`. Which command still
+    lists web?"
+  options:
+  - docker ps -a
+  - docker ps
+  - docker images
+  - docker logs
+  answer: 0
+  explain: docker ps shows only running containers. A stopped container still exists on disk and appears
+    in docker ps -a until you docker rm it.
+- type: mcq
+  q: A container shows `Exited (137)`. What is the most likely story?
+  options:
+  - The command was not found in the image
+  - The app finished successfully
+  - A bad flag was passed to docker run
+  - The process was killed with SIGKILL, for example after the 10 s docker stop timeout or by the
+    out-of-memory killer
+  answer: 3
+  explain: 137 = 128 + 9 (SIGKILL). Check docker inspect -f '{{.State.OOMKilled}}' to tell an OOM kill
+    from a stop timeout.
+- type: mcq
+  q: What does `docker exec web ps` do?
+  options:
+  - Restarts web and runs ps as its main process
+  - Creates a new container from web's image and runs ps
+  - Starts an extra ps process inside the running web container; web keeps running
+  - Shows the processes of all containers
+  answer: 2
+  explain: exec adds a process to an already running container. It fails if the container is not running.
+- type: mcq
+  q: Which flags give you an interactive shell inside a new alpine container that is deleted when you exit?
+  options:
+  - -d --rm
+  - -it --rm
+  - -d -it
+  - --name --rm
+  answer: 1
+  explain: "-i keeps stdin open, -t gives a terminal, --rm deletes the container when the shell exits:
+    docker run -it --rm alpine:3.20 sh"
+- type: mcq
+  q: "`docker run -d alpine:3.20` returns an ID, but one second later the container is Exited (0). Why?"
+  options:
+  - Alpine images are broken
+  - -d always stops containers after one second
+  - Docker needs --name to keep a container
+  - The default command /bin/sh had no terminal or input, finished at once, and a container lives only as
+    long as its main process
+  answer: 3
+  explain: With no command, alpine runs /bin/sh. Detached and without -it it reads end-of-input and exits
+    with 0, so the container stops.
+- type: short
+  q: "`docker rm web` fails because web is running. Which flag forces removal in one command? (just the flag)"
+  answer: -f
+  explain: "docker rm -f web kills and removes it. The gentler way is docker stop web, then docker rm web."
+- type: order
+  q: Put the life of a typical batch container in order.
+  options:
+  - docker create (state created)
+  - docker start (state running)
+  - the main process finishes (state exited, exit code saved)
+  - docker logs to read what it printed
+  - docker rm (removed)
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: created -> running -> exited; logs are still readable while the container exists, and rm
+    deletes it with its logs.

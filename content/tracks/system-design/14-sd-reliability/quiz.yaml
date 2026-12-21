@@ -1,0 +1,64 @@
+questions:
+  - type: short
+    q: "TiffinBox checkout has an SLO of 99.9% over 30 days. How many minutes of full outage does the error budget allow? Give the number with 1 decimal, no unit."
+    answer: "43.2"
+    explain: "30 days = 43,200 minutes. 43,200 x (1 - 0.999) = 43,200 x 0.001 = 43.2 minutes."
+  - type: short
+    q: "Checkout needs three services and ALL must work. Each is 99.9% available and they fail independently. What is checkout's availability in percent, rounded to 1 decimal, no % sign?"
+    answer: "99.7"
+    explain: "In series you multiply: 0.999 x 0.999 x 0.999 = 0.997003, which is 99.7%. Every hard dependency lowers the ceiling."
+  - type: mcq
+    q: "Two independent replicas of the menu service are each 99% available, and one working replica is enough. What is the availability of the pair?"
+    options:
+      - "99%"
+      - "99.5%"
+      - "99.99%"
+      - "98.01%"
+    answer: 2
+    explain: "Both must be down at once to fail: 0.01 x 0.01 = 0.0001, so 1 - 0.0001 = 99.99%. 98.01% is the series answer (0.99 x 0.99), which is the opposite case."
+  - type: mcq
+    q: "The payments call returned an error. Which one should the client NOT retry?"
+    options:
+      - "400 Bad Request: the card number field is missing"
+      - "503 Service Unavailable with Retry-After: 2"
+      - "A read timeout after 300 ms on an idempotent request"
+      - "Connection reset by peer on an idempotent request"
+    answer: 0
+    explain: "A 400 means the request itself is wrong, so the same request will fail the same way. Timeouts, resets and 503s can succeed on a later try (writes only with an idempotency key)."
+  - type: mcq
+    q: "Which formula is exponential backoff with FULL jitter for retry number i (i = 0 first)?"
+    options:
+      - "delay = base x 2^i"
+      - "delay = base x 2^i + 1 second"
+      - "delay = base x 2^i / 2 + random(0, base x 2^i / 2)"
+      - "delay = random(0, min(cap, base x 2^i))"
+    answer: 3
+    explain: "Full jitter picks the whole delay at random between 0 and the capped exponential bound, which spreads retrying clients out the most. Option 0 has no jitter, so all clients return together."
+  - type: mcq
+    q: "A circuit breaker opened at t=100 s with a reset timeout of 30 s. At t=130 s a request arrives. What happens?"
+    options:
+      - "It is rejected at once because the breaker is still open"
+      - "It goes through as a single trial call (half-open); success closes the breaker"
+      - "All waiting requests are sent at once to catch up"
+      - "The breaker resets its failure count but stays open for another 30 s"
+    answer: 1
+    explain: "After the reset timeout the breaker is half-open: one trial call is allowed. Success -> closed; failure -> open again with a new 30 s wait."
+  - type: mcq
+    q: "Each of three layers (app, gateway, order service) tries a failing database call up to 3 times in total. In the worst case, how many calls reach the database for one user action?"
+    options:
+      - "9"
+      - "3"
+      - "27"
+      - "6"
+    answer: 2
+    explain: "Retries multiply across layers: 3 x 3 x 3 = 27. Retry at one layer only and keep a retry budget of about 10% of requests."
+  - type: order
+    q: "Checkout errors jump to 30% right after a deploy. Put an SRE's incident steps in the order interviewers expect."
+    options:
+      - "Confirm the alert is real (dashboards, a test order)"
+      - "Scope the impact: which users, which regions, since when"
+      - "Mitigate: roll back the deploy or turn the feature flag off"
+      - "Find the root cause in the code and logs"
+      - "Write a blameless postmortem with follow-up actions"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Stop the bleeding before investigating: mitigation comes before root cause. The postmortem comes last, after service is healthy."

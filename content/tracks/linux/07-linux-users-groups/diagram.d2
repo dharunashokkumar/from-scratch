@@ -1,0 +1,26 @@
+direction: right
+
+login: "alice logs in\n(or a service starts)" {shape: oval}
+
+files: Account files in /etc {
+  grid-columns: 1
+  pw: "/etc/passwd\nname, UID, primary GID,\nhome, shell" {style.fill: "#d8f3dc"}
+  sh: "/etc/shadow\npassword hash\n(root only)" {style.fill: "#ffe3e3"}
+  gr: "/etc/group\nsupplementary groups" {style.fill: "#fff3bf"}
+}
+
+proc: "Process identity\nuid=1001 gid=1001\ngroups=devs,docker" {shape: hexagon}
+
+kernel: Kernel checks {
+  q: "UID 0 (root)?" {shape: diamond}
+  skip: "skip most checks"
+  bits: "use owner / group / other\nbits of the file"
+  q -> skip: yes
+  q -> bits: no
+}
+
+login -> files.pw: "1. who are you?"
+login -> files.sh: "2. password ok?"
+login -> files.gr: "3. which groups?"
+files -> proc: "copied into\nthe process"
+proc -> kernel: "every open(),\nexec(), ..."

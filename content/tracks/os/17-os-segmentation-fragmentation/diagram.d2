@@ -1,0 +1,37 @@
+direction: right
+
+cpu: "CPU issues logical address\n(s = 2, offset = 53)" {shape: oval}
+
+st: "Segment table" {
+  shape: sql_table
+  seg0: "code: base 1400, limit 1000"
+  seg1: "global data: base 6300, limit 400"
+  seg2: "heap: base 4300, limit 400"
+  seg3: "stack: base 3200, limit 1100"
+  seg4: "library: base 4700, limit 1000"
+}
+
+chk: "offset < limit?\n53 < 400" {shape: diamond}
+add: "physical = base + offset\n4300 + 53 = 4353" {style.fill: "#d8f3dc"}
+trap: "TRAP to the OS\n(addressing error, SIGSEGV)\ne.g. (0, 1222): 1222 >= 1000" {style.fill: "#ffe3e3"}
+
+mem: "Physical memory (8000 bytes)" {
+  grid-columns: 1
+  os: "0-1399 OS"
+  m0: "1400-2399 segment 0 (code)" {style.fill: "#e7f5ff"}
+  h1: "2400-3199 hole 800 B" {style.fill: "#f1f3f5"}
+  m3: "3200-4299 segment 3 (stack)" {style.fill: "#e7f5ff"}
+  m2: "4300-4699 segment 2 (heap)" {style.fill: "#e7f5ff"}
+  m4: "4700-5699 segment 4 (library)" {style.fill: "#e7f5ff"}
+  h2: "5700-6299 hole 600 B" {style.fill: "#f1f3f5"}
+  m1: "6300-6699 segment 1 (data)" {style.fill: "#e7f5ff"}
+  h3: "6700-7999 hole 1300 B" {style.fill: "#f1f3f5"}
+}
+
+cpu -> st.seg2: "s indexes the table"
+st.seg2 -> chk
+chk -> add: "yes"
+chk -> trap: "no"
+add -> mem.m2: "byte 4353"
+
+frag: "External fragmentation: 2700 B free in 3 holes,\nbut a 1500 B segment fits in none of them" {shape: text}

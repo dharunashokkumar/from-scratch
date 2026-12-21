@@ -1,0 +1,39 @@
+direction: down
+
+you: "You type: ls /lab" {shape: person}
+
+user: "User space (ordinary programs, no direct hardware access)" {
+  grid-columns: 4
+  shell: "shell\nbash"
+  apps: "applications\nnginx, python3, Chrome"
+  tools: "system programs\nls, cat, systemd"
+  libc: "C library\nglibc"
+}
+
+syscall: "System call interface\n(request slips: read, write, openat, fork ...)" {style.fill: "#fff3bf"}
+
+kernel: "Kernel = core of the OS (privileged mode)" {
+  style.fill: "#e7f5ff"
+  grid-columns: 3
+  proc: "Process management\nscheduling, switching"
+  mem: "Memory management\nwho owns which RAM"
+  fs: "File systems\nnames -> disk blocks"
+  dev: "Device drivers\none per device"
+  net: "Network stack"
+  sec: "Protection\nusers, permissions"
+}
+
+hw: "Hardware" {
+  style.fill: "#f1f3f5"
+  grid-columns: 4
+  cpu: "CPU cores\n(registers)"
+  ram: "RAM\nvolatile"
+  disk: "SSD / disk\npersistent"
+  io: "Devices\nkeyboard, NIC"
+}
+
+you -> user.shell
+user -> syscall: "ask"
+syscall -> kernel: "mode switch"
+kernel -> hw: "only the kernel\ntouches hardware"
+hw -> kernel: "interrupts:\n\"I am done\"" {style.stroke-dash: 3}

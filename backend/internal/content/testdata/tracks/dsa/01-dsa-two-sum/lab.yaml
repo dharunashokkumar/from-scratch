@@ -1,0 +1,12 @@
+id: dsa-two-sum-lab
+kind: cpp
+env: cpp:g++-14
+starter: main.cpp
+steps:
+  - prompt: "Read n, target and n numbers; print the two indexes"
+    check: "tests"
+tests:
+  - input: "4 9\n2 7 11 15\n"
+    expected: "0 1"
+  - input: "3 6\n3 2 4\n"
+    expected: "1 2"

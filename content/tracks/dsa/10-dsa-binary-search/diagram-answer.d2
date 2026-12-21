@@ -1,0 +1,23 @@
+direction: down
+title: "Binary search on the answer: ship weights [3,2,2,4,1,4] in D = 3 days" {shape: text; near: top-center}
+
+space: "capacity C: can we ship in <= 3 days?" {
+  grid-columns: 6
+  c4: "C = 4\n5 days\nF" {style.fill: "#ffe8e8"}
+  c5: "C = 5\n4 days\nF" {style.fill: "#ffe8e8"}
+  c6: "C = 6\n3 days\nT" {style.fill: "#e8ffe8"}
+  c7: "C = 7\n3 days\nT" {style.fill: "#e8ffe8"}
+  c8: "C = 8\n3 days\nT" {style.fill: "#e8ffe8"}
+  c16: "...  C = 16\n1 day\nT" {style.fill: "#e8ffe8"}
+}
+
+lo: "lo = 4 = max weight" {shape: text}
+hi: "hi = 16 = sum of weights" {shape: text}
+lo -> space.c4
+hi -> space.c16
+
+ans: "first T is C = 6: days [3,2] [2,4] [1,4]" {style.fill: "#e8f4ff"}
+space.c6 -> ans: "answer"
+
+rule: "Monotonic: once T, always T for bigger C. That is what makes binary search valid." {shape: text}
+ans -> rule {style.stroke-dash: 3}

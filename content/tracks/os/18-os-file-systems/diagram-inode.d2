@@ -1,0 +1,26 @@
+direction: right
+
+inode: "inode (ext2/ext3 style)\n4 KB blocks, 4-byte pointers" {
+  grid-columns: 1
+  meta: "mode, owner, size, times, link count"
+  d: "12 direct pointers"
+  s: "single indirect"
+  dd: "double indirect"
+  t: "triple indirect"
+}
+
+data_d: "12 data blocks\n12 x 4 KB = 48 KB" {style.fill: "#d8f3dc"}
+p1: "pointer block\n1024 pointers" {style.fill: "#fff3bf"}
+data_s: "1024 data blocks\n= 4 MB" {style.fill: "#d8f3dc"}
+p2: "pointer block\n1024 pointers" {style.fill: "#fff3bf"}
+p2b: "1024 pointer blocks" {style.fill: "#fff3bf"}
+data_dd: "1024 x 1024 data blocks\n= 4 GB" {style.fill: "#d8f3dc"}
+p3: "3 levels of\npointer blocks" {style.fill: "#fff3bf"}
+data_t: "1024^3 data blocks\n= 4 TB" {style.fill: "#d8f3dc"}
+
+inode.d -> data_d
+inode.s -> p1 -> data_s
+inode.dd -> p2 -> p2b -> data_dd
+inode.t -> p3 -> data_t
+
+total: "max file = 48 KB + 4 MB + 4 GB + 4 TB, about 4 TB\n(ext4 uses extents instead: up to 16 TB)" {shape: text}

@@ -1,0 +1,121 @@
+id: net-tcp-udp-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN]
+steps:
+  - prompt: "Install the tools for this lab: netcat-openbsd, tcpdump, iptables and iproute2."
+    hint: "apt-get update, then apt-get install -y with the four package names."
+    check: "command -v nc >/dev/null && command -v tcpdump >/dev/null && command -v iptables >/dev/null && command -v ss >/dev/null"
+    solution: "apt-get update && apt-get install -y netcat-openbsd tcpdump iptables iproute2"
+    internet: true
+  - prompt: >-
+      Send one message over UDP and capture it. Start a UDP listener on port 9001 that writes what it receives to
+      /lab/udp-received.txt (`nc -u -l 9001`, in the background). Start tcpdump on the loopback interface (lo), in the
+      background, writing UDP traffic for port 9001 into /lab/udp.pcap. Then send the text `hello udp` to 127.0.0.1
+      port 9001 with nc in UDP mode.
+    hint: "timeout 5 tcpdump -i lo -n -w /lab/udp.pcap 'udp port 9001' & sleep 1; then echo 'hello udp' | nc -u -w1 127.0.0.1 9001"
+    check: |
+      grep -q 'hello udp' /lab/udp-received.txt &&
+      tcpdump -nr /lab/udp.pcap 2>/dev/null | grep -q '127.0.0.1.[0-9]* > 127.0.0.1.9001: UDP, length 10'
+    solution: |
+      timeout 4 nc -u -l 9001 > /lab/udp-received.txt &
+      timeout 3 tcpdump -i lo -n -w /lab/udp.pcap 'udp port 9001' &
+      sleep 1
+      echo 'hello udp' | nc -u -w1 127.0.0.1 9001
+      wait
+      tcpdump -nr /lab/udp.pcap
+  - prompt: >-
+      Now the same over TCP. Start a TCP listener on port 9002 writing to /lab/tcp-received.txt (`nc -l 9002`,
+      background), capture TCP port 9002 on lo into /lab/tcp.pcap, and send `hello tcp` to 127.0.0.1 port 9002 with nc.
+      Read both captures with `tcpdump -nr`.
+    hint: "Same shape as the last step without -u. Use nc -N so the client closes the connection after sending."
+    check: |
+      grep -q 'hello tcp' /lab/tcp-received.txt &&
+      tcpdump -nr /lab/tcp.pcap 2>/dev/null | grep -q 'Flags \[S\]' &&
+      tcpdump -nr /lab/tcp.pcap 2>/dev/null | grep -q 'Flags \[S\.\]' &&
+      tcpdump -nr /lab/tcp.pcap 2>/dev/null | grep -q 'Flags \[F\.\]'
+    solution: |
+      timeout 4 nc -l 9002 > /lab/tcp-received.txt &
+      timeout 3 tcpdump -i lo -n -w /lab/tcp.pcap 'tcp port 9002' &
+      sleep 1
+      echo 'hello tcp' | nc -N -w1 127.0.0.1 9002
+      wait
+      tcpdump -nr /lab/tcp.pcap
+  - prompt: >-
+      Count the packets each protocol needed for the same one-line message. Write two lines to /lab/counts.txt:
+      `udp=N` and `tcp=M`, where N and M are the packet counts in /lab/udp.pcap and /lab/tcp.pcap.
+    hint: "tcpdump -nr FILE 2>/dev/null | wc -l counts packets (one line per packet)."
+    check: |
+      u=$(tcpdump -nr /lab/udp.pcap 2>/dev/null | wc -l); t=$(tcpdump -nr /lab/tcp.pcap 2>/dev/null | wc -l)
+      grep -qx "udp=$u" /lab/counts.txt && grep -qx "tcp=$t" /lab/counts.txt && test "$t" -gt "$u"
+    solution: |
+      echo "udp=$(tcpdump -nr /lab/udp.pcap 2>/dev/null | wc -l)" > /lab/counts.txt
+      echo "tcp=$(tcpdump -nr /lab/tcp.pcap 2>/dev/null | wc -l)" >> /lab/counts.txt
+      cat /lab/counts.txt
+  - prompt: >-
+      Find the UDP header size from your capture. Run `tcpdump -vnr /lab/udp.pcap`: the IP header shows the total
+      packet `length`, and the UDP line shows the payload length (10 bytes: "hello udp" plus a newline). An IPv4 header
+      without options is 20 bytes. Work out how many bytes the UDP header takes and write just the number to
+      /lab/udp-header.txt.
+    hint: "Total IP length = IP header + UDP header + payload."
+    check: "test \"$(tr -d ' \\n' < /lab/udp-header.txt)\" = 8"
+    solution: |
+      tcpdump -vnr /lab/udp.pcap
+      echo 8 > /lab/udp-header.txt
+  - prompt: >-
+      Send UDP to a port where nothing listens (127.0.0.1 port 9999) while capturing all of lo into
+      /lab/closed-udp.pcap. Read the capture: who answered, and with what?
+    hint: "Capture with 'udp port 9999 or icmp', then echo hi | nc -u -w1 127.0.0.1 9999. Look for an ICMP line."
+    check: "tcpdump -nr /lab/closed-udp.pcap 2>/dev/null | grep -q 'ICMP 127.0.0.1 udp port 9999 unreachable'"
+    solution: |
+      timeout 3 tcpdump -i lo -n -w /lab/closed-udp.pcap 'udp port 9999 or icmp' &
+      sleep 1
+      echo hi | nc -u -w1 127.0.0.1 9999 || true
+      wait
+      tcpdump -nr /lab/closed-udp.pcap
+  - prompt: >-
+      Now try TCP to a closed port (127.0.0.1 port 9998) while capturing into /lab/closed-tcp.pcap. What does the
+      kernel send back this time? Save the error message nc prints (use nc -v) into /lab/closed-tcp.txt.
+    hint: "nc -v -w1 127.0.0.1 9998 2> /lab/closed-tcp.txt. In the capture, look for Flags [R.]."
+    check: |
+      tcpdump -nr /lab/closed-tcp.pcap 2>/dev/null | grep -q '127.0.0.1.9998 > .*Flags \[R\.\]' &&
+      grep -qi 'refused' /lab/closed-tcp.txt
+    solution: |
+      timeout 3 tcpdump -i lo -n -w /lab/closed-tcp.pcap 'tcp port 9998' &
+      sleep 1
+      nc -v -w1 127.0.0.1 9998 2> /lab/closed-tcp.txt || true
+      wait
+      tcpdump -nr /lab/closed-tcp.pcap; cat /lab/closed-tcp.txt
+  - prompt: >-
+      Simulate a lost datagram. Add a firewall rule that silently drops UDP to port 9004 on loopback
+      (`iptables -A INPUT -i lo -p udp --dport 9004 -j DROP`). Start a UDP listener on 9004 writing to /lab/lost.txt
+      (background, with a timeout), send `important` to it with `nc -u -w1`, and right after the nc command write its
+      exit status (`$?`) to /lab/udp-send-status.txt. Did the sender notice the message was lost?
+    hint: "echo important | nc -u -w1 127.0.0.1 9004; echo $? > /lab/udp-send-status.txt"
+    check: |
+      iptables -S INPUT | grep -q -- '-p udp -m udp --dport 9004 -j DROP' &&
+      test -f /lab/lost.txt && ! test -s /lab/lost.txt &&
+      test "$(tr -d ' \n' < /lab/udp-send-status.txt)" = 0
+    solution: |
+      iptables -A INPUT -i lo -p udp --dport 9004 -j DROP
+      timeout 3 nc -u -l 9004 > /lab/lost.txt &
+      sleep 1
+      echo important | nc -u -w1 127.0.0.1 9004; echo $? > /lab/udp-send-status.txt
+      wait
+      cat /lab/udp-send-status.txt
+  - prompt: >-
+      Do the same to TCP: drop TCP to port 9005 on loopback with iptables, start `nc -l 9005` in the background,
+      capture TCP port 9005 on lo into /lab/retrans.pcap for about 5 seconds, and try to connect with `nc -w4 127.0.0.1 9005`.
+      Read the capture: how many SYN packets did the client send, and how far apart in time?
+    hint: "iptables -A INPUT -i lo -p tcp --dport 9005 -j DROP; then timeout 5 tcpdump -i lo -n -w /lab/retrans.pcap 'tcp port 9005' & and the nc client."
+    check: |
+      iptables -S INPUT | grep -q -- '-p tcp -m tcp --dport 9005 -j DROP' &&
+      test "$(tcpdump -nr /lab/retrans.pcap 2>/dev/null | grep -c 'Flags \[S\]')" -ge 2
+    solution: |
+      iptables -A INPUT -i lo -p tcp --dport 9005 -j DROP
+      timeout 6 nc -l 9005 >/dev/null &
+      timeout 5 tcpdump -i lo -n -w /lab/retrans.pcap 'tcp port 9005' &
+      sleep 1
+      nc -w3 127.0.0.1 9005 </dev/null || true
+      wait
+      tcpdump -nr /lab/retrans.pcap

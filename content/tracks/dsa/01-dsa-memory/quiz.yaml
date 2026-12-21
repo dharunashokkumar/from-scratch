@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "An int array arr starts at address 0x1000 and sizeof(int) is 4. What is the address of arr[3]?"
+    options: ["0x1003", "0x100C", "0x1004", "0x1012"]
+    answer: 1
+    explain: "Address = base + i * sizeof(int) = 0x1000 + 3 * 4 = 0x1000 + 12 = 0x100C (12 is C in hex)."
+  - type: short
+    q: |
+      What does this print?
+      int x = 5;
+      int* p = &x;
+      int& r = x;
+      *p = 8;
+      r = r + 1;
+      std::cout << x;
+    answer: "9"
+    explain: "*p = 8 writes 8 into x. r is another name for x, so r = r + 1 makes x 9."
+  - type: mcq
+    q: "A function creates a local array int buf[100] and returns. What happens to buf?"
+    options: ["It stays on the heap until delete[]", "Its stack frame is popped, so buf no longer exists", "It is copied to the caller automatically", "It leaks memory"]
+    answer: 1
+    explain: "Locals live in the function's stack frame. The frame is popped at return, so any pointer to buf is now dangling."
+  - type: mcq
+    q: "Which line frees memory from int* a = new int[10]; correctly?"
+    options: ["delete a;", "delete[] a;", "free(a);", "a = nullptr;"]
+    answer: 1
+    explain: "Memory from new[] must be freed with delete[]. Setting a to nullptr only loses the address, which is a leak."
+  - type: mcq
+    q: |
+      std::vector<int> v = {1, 2, 3};
+      int* p = &v[0];
+      v.push_back(4);
+      Why is using *p after this risky?
+    options: ["push_back always sorts the vector", "If the vector reallocated, p points to the freed old block", "p was never a valid pointer", "Vectors store elements on the stack"]
+    answer: 1
+    explain: "When size reaches capacity, push_back moves the elements to a bigger heap block and frees the old one. Old pointers dangle."
+  - type: mcq
+    q: "Which statement about references is true?"
+    options: ["A reference can be null", "A reference can be changed to refer to another variable later", "A reference is another name for an existing variable and must be set when declared", "A reference always uses 8 bytes on the stack"]
+    answer: 2
+    explain: "A reference is an alias. It is bound once, at declaration, and cannot be null or re-bound."
+  - type: short
+    q: |
+      What does this print?
+      int a[4] = {10, 20, 30, 40};
+      int* p = a;
+      p = p + 2;
+      std::cout << *p + *(p + 1);
+    answer: "70"
+    explain: "p + 2 points at a[2] = 30. *(p + 1) is a[3] = 40. 30 + 40 = 70."

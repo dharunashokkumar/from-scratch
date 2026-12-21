@@ -1,0 +1,22 @@
+direction: down
+
+vpc: "VPC 10.0.0.0/16  (65,536 addresses: 10.0.0.0 - 10.0.255.255)" {
+  grid-columns: 2
+  pa: "public-a\n10.0.0.0/24\n10.0.0.0 - 10.0.0.255\n256 addresses, 251 usable in AWS"
+  pb: "public-b\n10.0.1.0/24\n10.0.1.0 - 10.0.1.255\n256 addresses, 251 usable in AWS"
+  qa: "private-a\n10.0.10.0/24\n10.0.10.0 - 10.0.10.255"
+  qb: "private-b\n10.0.11.0/24\n10.0.11.0 - 10.0.11.255"
+  free: "free space for later\n10.0.12.0 - 10.0.255.255\n(do not use it all on day one)"
+}
+
+aws: |md
+  **AWS reserves 5 addresses in every subnet** (example 10.0.0.0/24):
+  - 10.0.0.0 network address
+  - 10.0.0.1 VPC router
+  - 10.0.0.2 DNS
+  - 10.0.0.3 reserved for future use
+  - 10.0.0.255 last address (broadcast is not supported, still reserved)
+|
+aws.shape: text
+
+vpc -> aws: "per subnet"

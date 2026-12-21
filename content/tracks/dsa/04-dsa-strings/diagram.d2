@@ -1,0 +1,31 @@
+direction: down
+title: "std::string s = \"level\": chars are small numbers stored side by side" {shape: text; near: top-center}
+
+str: {
+  label: "s: heap block @0x5000, size = 5"
+  grid-columns: 5
+  c0: "[0] 'l'\n108\n@0x5000"
+  c1: "[1] 'e'\n101\n@0x5001"
+  c2: "[2] 'v'\n118\n@0x5002"
+  c3: "[3] 'e'\n101\n@0x5003"
+  c4: "[4] 'l'\n108\n@0x5004"
+}
+
+i: "i (moves right)" {shape: text}
+j: "j (moves left)" {shape: text}
+i -> str.c0
+j -> str.c4
+check: "palindrome check: s[i] == s[j]? then i++, j--. Stop when i >= j" {shape: text}
+str -> check {style.stroke-dash: 3}
+
+cnt: {
+  label: "int cnt[26] after counting s: slot = c - 'a'"
+  grid-columns: 6
+  a: "[0] a: 0"
+  dots1: "..."
+  e: "[4] e: 2" {style.fill: "#e8ffe8"}
+  l: "[11] l: 2" {style.fill: "#e8ffe8"}
+  v: "[21] v: 1" {style.fill: "#e8ffe8"}
+  z: "[25] z: 0"
+}
+check -> cnt: "'l' - 'a' = 108 - 97 = 11, so cnt[11]++" {style.stroke-dash: 3}

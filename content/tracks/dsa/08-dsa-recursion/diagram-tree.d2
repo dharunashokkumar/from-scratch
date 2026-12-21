@@ -1,0 +1,38 @@
+direction: down
+title: "Subsets of {1, 2, 3}: include or exclude each element" {shape: text; near: top-center}
+
+root: "{ }\ndecide 1" {shape: circle}
+
+a1: "{1}\ndecide 2"
+a0: "{ }\ndecide 2"
+
+b11: "{1,2}\ndecide 3"
+b10: "{1}\ndecide 3"
+b01: "{2}\ndecide 3"
+b00: "{ }\ndecide 3"
+
+l111: "{1,2,3}" {style.fill: "#e8ffe8"}
+l110: "{1,2}" {style.fill: "#e8ffe8"}
+l101: "{1,3}" {style.fill: "#e8ffe8"}
+l100: "{1}" {style.fill: "#e8ffe8"}
+l011: "{2,3}" {style.fill: "#e8ffe8"}
+l010: "{2}" {style.fill: "#e8ffe8"}
+l001: "{3}" {style.fill: "#e8ffe8"}
+l000: "{ }" {style.fill: "#e8ffe8"}
+
+root -> a1: "include 1"
+root -> a0: "exclude 1"
+a1 -> b11: "include 2"
+a1 -> b10: "exclude 2"
+a0 -> b01: "include 2"
+a0 -> b00: "exclude 2"
+b11 -> l111: "+3"
+b11 -> l110: "no 3"
+b10 -> l101: "+3"
+b10 -> l100: "no 3"
+b01 -> l011: "+3"
+b01 -> l010: "no 3"
+b00 -> l001: "+3"
+b00 -> l000: "no 3"
+
+note: "3 levels, 2 choices each: 2^3 = 8 leaves = 8 subsets. Depth n means O(n) stack." {shape: text}

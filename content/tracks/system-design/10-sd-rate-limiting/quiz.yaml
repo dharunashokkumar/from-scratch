@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "A fixed window limiter allows 100 requests per minute per key. What is the most requests one key can get through within about one second?"
+    options:
+      - "100"
+      - "200"
+      - "101"
+      - "6,000"
+    answer: 1
+    explain: "100 just before the window edge (12:00:59.5) and 100 just after it (12:01:00.5). Each window counts only its own 100, so up to 2x the limit passes across the boundary."
+  - type: short
+    q: "A token bucket has capacity 20 and refills 2 tokens per second. A new key starts full. What is the most requests it can make in its first 30 seconds? Answer with a whole number."
+    answer: "80"
+    explain: "Most requests in T seconds = capacity + rate x T = 20 + 2 x 30 = 80."
+  - type: short
+    q: "Sliding window counter, limit 100 per minute. The previous minute had 60 requests. You are 20 seconds into the current minute, which has 50 so far. What is the estimated count? Answer with a whole number."
+    answer: "90"
+    explain: "The last 60 s overlap the last 40 s of the previous minute: 60 x 40/60 = 40. Estimate = 40 + 50 = 90, below 100, so the request is allowed."
+  - type: mcq
+    q: "Which algorithm guarantees that no 60-second span ever holds more than the limit, at the cost of storing a timestamp for every allowed request?"
+    options:
+      - "Token bucket"
+      - "Fixed window"
+      - "Leaky bucket"
+      - "Sliding window log"
+    answer: 3
+    explain: "The log counts exactly the requests younger than the window. For 1,000,000 keys at 100 requests each with 8-byte timestamps that is 800 MB."
+  - type: mcq
+    q: "What should Anu's API return when a key is over its limit?"
+    options:
+      - "429 Too Many Requests with a Retry-After header"
+      - "403 Forbidden"
+      - "503 Service Unavailable"
+      - "200 with an empty body"
+    answer: 0
+    explain: "429 tells the client the problem is their request rate, and Retry-After says how long to wait. 403 means not allowed at all; 503 means the server is broken. nginx returns 503 by default, so set limit_req_status 429."
+  - type: mcq
+    q: "Anu runs 10 API servers behind a load balancer. Each keeps its own in-memory limit of 100 requests per minute per key. What can one key really get?"
+    options:
+      - "100 per minute"
+      - "10 per minute"
+      - "Up to 1,000 per minute"
+      - "Exactly 100 per server per second"
+    answer: 2
+    explain: "Each server counts only what it sees. Requests spread over 10 servers can get 100 from each. Share the counters in a store such as Redis with an atomic update (lesson 16)."
+  - type: mcq
+    q: "Many students in a college hostel use TiffinBox from behind one NAT IP address. A per-IP limit of 60 per minute keeps blocking them. Best fix?"
+    options:
+      - "Remove rate limiting"
+      - "Key signed-in traffic on the user id, and keep a much higher per-IP limit only as a flood guard"
+      - "Lower the per-IP limit"
+      - "Switch from token bucket to fixed window"
+    answer: 1
+    explain: "Many real users share one IP behind NAT. Once they sign in, the user id is the fair key; the per-IP limit stays only to stop floods."
+  - type: order
+    q: "Put one token bucket check in order."
+    options:
+      - "Look up the bucket for the key (a new key starts full)"
+      - "Add (now - last) x rate tokens, capped at capacity"
+      - "Set last = now"
+      - "If tokens >= 1, take one and allow; otherwise reject"
+      - "On reject, send 429 with Retry-After = (1 - tokens) / rate, rounded up"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Refill first, then decide. Saving last = now on every call keeps the refill math right; the Retry-After comes straight from the missing fraction of a token."

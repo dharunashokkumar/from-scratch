@@ -1,0 +1,120 @@
+id: dsa-sorting-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Merge sort by hand
+steps:
+  - prompt: "Implement mergeCount: merge the sorted ranges a[lo..mid) and a[mid..hi) using tmp, and return how many inversions cross the two halves."
+    hint: "When a[j] < a[i] (strictly), take a[j] and add mid - i: a[j] is smaller than every element still waiting in the left half. On ties take from the left: equal values are not inversions and the sort stays stable."
+  - prompt: "Implement sortCount: recursive merge sort of a[lo..hi) that returns the total number of inversions inside that range."
+    hint: "Base case hi - lo <= 1 returns 0. Otherwise mid = lo + (hi - lo) / 2; return left count + right count + mergeCount(...)."
+  - prompt: "Implement the comparator comesBefore(x, y) for std::sort: higher score first; equal scores by name A to Z."
+    hint: "Return true only when x must come strictly before y. Never use <= or >=. For two identical people it must return false."
+io: |
+  Input: the first word is the mode.
+    inversions mode:
+      inversions
+      n                       (1 <= n <= 100000)
+      v1 v2 ... vn            (integers, |vi| <= 10^9, duplicates allowed)
+    people mode:
+      people
+      n                       (1 <= n <= 100000)
+      then n lines: name score   (name: lowercase letters, distinct; score: integer, may be negative)
+  Output:
+    inversions mode: line 1 = the sorted values separated by single spaces;
+                     line 2 = the number of inversions: pairs i < j with v[i] > v[j]
+                     (equal values are NOT an inversion). Can exceed the int range: use long long.
+    people mode:     n lines "name score", sorted by score descending, ties by name ascending.
+tests:
+  - name: sample
+    input: |
+      inversions
+      5
+      2 4 1 3 5
+    expected: |
+      1 2 3 4 5
+      3
+  - name: n = 1
+    input: |
+      inversions
+      1
+      42
+    expected: |
+      42
+      0
+  - name: already sorted
+    input: |
+      inversions
+      6
+      1 2 3 4 5 6
+    expected: |
+      1 2 3 4 5 6
+      0
+  - name: reverse sorted gives n(n-1)/2
+    input: |
+      inversions
+      6
+      6 5 4 3 2 1
+    expected: |
+      1 2 3 4 5 6
+      15
+  - name: duplicates are not inversions
+    input: |
+      inversions
+      5
+      3 1 3 2 1
+    expected: |
+      1 1 2 3 3
+      6
+  - name: all equal
+    input: |
+      inversions
+      4
+      7 7 7 7
+    expected: |
+      7 7 7 7
+      0
+  - name: negatives and large values
+    input: |
+      inversions
+      4
+      1000000000 -1000000000 0 5
+    expected: |
+      -1000000000 0 5 1000000000
+      3
+  - name: people sample
+    input: |
+      people
+      4
+      alice 90
+      bob 85
+      carol 90
+      dave 70
+    expected: |
+      alice 90
+      carol 90
+      bob 85
+      dave 70
+  - name: people all same score
+    input: |
+      people
+      3
+      zed 50
+      amy 50
+      mo 50
+    expected: |
+      amy 50
+      mo 50
+      zed 50
+  - name: people with negative scores
+    input: |
+      people
+      3
+      x -5
+      y 0
+      w -5
+    expected: |
+      y 0
+      w -5
+      x -5

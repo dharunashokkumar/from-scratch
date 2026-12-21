@@ -1,0 +1,128 @@
+id: net-nat-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN, SYS_ADMIN]
+steps:
+  - prompt: "Install the tools for this lab: iproute2, iputils-ping, iptables, curl, python3, tcpdump and procps."
+    hint: "apt-get update, then apt-get install -y with all seven package names."
+    check: "command -v ip >/dev/null && command -v iptables >/dev/null && command -v curl >/dev/null && command -v tcpdump >/dev/null && command -v python3 >/dev/null && command -v sysctl >/dev/null"
+    solution: "apt-get update && apt-get install -y iproute2 iputils-ping iptables curl python3 tcpdump procps"
+    internet: true
+  - prompt: >-
+      Build a home network and a piece of the "internet" with three namespaces: lan, router and server.
+      Pair lan-eth0 (in lan) with r-lan (in router), and r-wan (in router) with srv-eth0 (in server).
+      Addresses: lan-eth0 192.168.1.20/24, r-lan 192.168.1.1/24, r-wan 203.0.113.1/24 (the router's
+      public address), srv-eth0 203.0.113.10/24. Bring all interfaces up (lo too). Give lan a default route via
+      192.168.1.1. Turn forwarding on in the router with
+      `ip netns exec router sh -c 'mount -o remount,rw /proc/sys && sysctl -w net.ipv4.ip_forward=1'`
+      (the remount is needed only because Docker makes /proc/sys read-only). Give the server NO route to 192.168.1.0/24,
+      just like a real internet server knows nothing about your private network.
+    hint: "Same pattern as the routing lab: ip netns add, ip link add ... type veth peer name ..., ip link set ... netns ..., ip -n NS addr add, ip -n NS link set ... up."
+    check: |
+      ip -n lan -br addr show lan-eth0 | grep -q '192.168.1.20/24' &&
+      ip -n router -br addr show r-lan | grep -q '192.168.1.1/24' &&
+      ip -n router -br addr show r-wan | grep -q '203.0.113.1/24' &&
+      ip -n server -br addr show srv-eth0 | grep -q '203.0.113.10/24' &&
+      ip -n lan route | grep -q '^default via 192.168.1.1' &&
+      test "$(ip netns exec router sysctl -n net.ipv4.ip_forward)" = 1 &&
+      ! ip -n server route get 192.168.1.20 >/dev/null 2>&1 &&
+      ip netns exec lan ping -c1 -W1 192.168.1.1 >/dev/null &&
+      ip netns exec server ping -c1 -W1 203.0.113.1 >/dev/null
+    solution: |
+      for n in lan router server; do ip netns add $n; ip -n $n link set lo up; done
+      ip link add lan-eth0 type veth peer name r-lan
+      ip link add r-wan type veth peer name srv-eth0
+      ip link set lan-eth0 netns lan
+      ip link set r-lan netns router
+      ip link set r-wan netns router
+      ip link set srv-eth0 netns server
+      ip -n lan addr add 192.168.1.20/24 dev lan-eth0
+      ip -n router addr add 192.168.1.1/24 dev r-lan
+      ip -n router addr add 203.0.113.1/24 dev r-wan
+      ip -n server addr add 203.0.113.10/24 dev srv-eth0
+      ip -n lan link set lan-eth0 up
+      ip -n router link set r-lan up
+      ip -n router link set r-wan up
+      ip -n server link set srv-eth0 up
+      ip -n lan route add default via 192.168.1.1
+      ip netns exec router sh -c 'mount -o remount,rw /proc/sys && sysctl -w net.ipv4.ip_forward=1'
+      sleep 1
+  - prompt: >-
+      Ping the server (203.0.113.10) from lan. It fails. Find out why by capturing ICMP on the server's
+      interface while you ping: run tcpdump in the server namespace in the background, writing 2 packets to
+      /lab/before-nat.pcap, then ping. Read the capture with `tcpdump -nr /lab/before-nat.pcap`: what source
+      address do the requests have, and are there any replies?
+    hint: "timeout 5 ip netns exec server tcpdump -ni srv-eth0 -c 2 -w /lab/before-nat.pcap icmp & sleep 1; ip netns exec lan ping -c2 -W1 203.0.113.10; wait"
+    check: |
+      tcpdump -nr /lab/before-nat.pcap 2>/dev/null | grep -q '192.168.1.20 > 203.0.113.10: ICMP echo request' &&
+      ! tcpdump -nr /lab/before-nat.pcap 2>/dev/null | grep -q 'echo reply' &&
+      ! ip netns exec lan ping -c1 -W1 203.0.113.10 >/dev/null 2>&1
+    solution: |
+      timeout 5 ip netns exec server tcpdump -ni srv-eth0 -c 2 -w /lab/before-nat.pcap icmp &
+      sleep 1
+      ip netns exec lan ping -c2 -W1 203.0.113.10 || true
+      wait
+      tcpdump -nr /lab/before-nat.pcap
+  - prompt: >-
+      The server sees 192.168.1.20 and has no route back to it. Fix it with source NAT: inside the router namespace,
+      add an iptables rule in the nat table's POSTROUTING chain that masquerades everything leaving through r-wan.
+      Then ping the server from lan again.
+    hint: "ip netns exec router iptables -t nat -A POSTROUTING -o r-wan -j MASQUERADE"
+    check: |
+      ip netns exec router iptables -t nat -S POSTROUTING | grep -q -- '-o r-wan -j MASQUERADE' &&
+      ip netns exec lan ping -c2 -W1 203.0.113.10 >/dev/null
+    solution: |
+      ip netns exec router iptables -t nat -A POSTROUTING -o r-wan -j MASQUERADE
+      ip netns exec lan ping -c2 -W1 203.0.113.10
+  - prompt: >-
+      Start a web server on the server: `python3 -m http.server 80 --bind 0.0.0.0` inside the server namespace,
+      in the background, with its log (stdout and stderr) going to /lab/server.log. Fetch it with curl from lan.
+      Then read /lab/server.log: which client address did the server see?
+    hint: "nohup ip netns exec server python3 -m http.server 80 --bind 0.0.0.0 > /lab/server.log 2>&1 & then, after a second, ip netns exec lan curl -s http://203.0.113.10/"
+    check: |
+      grep -q '^203\.0\.113\.1 .*"GET / HTTP/1.1" 200' /lab/server.log && ! grep -q '192\.168\.1\.20' /lab/server.log
+    solution: |
+      cd /tmp && nohup ip netns exec server python3 -m http.server 80 --bind 0.0.0.0 > /lab/server.log 2>&1 &
+      for i in $(seq 20); do ip netns exec server ss -ltn | grep -q ':80 ' && break; sleep 0.3; done
+      ip netns exec lan curl -s -o /dev/null -w '%{http_code}\n' http://203.0.113.10/
+      sleep 0.5
+      cat /lab/server.log
+  - prompt: >-
+      Look at the router's connection tracking table, where NAT remembers each translation. Run curl from lan to the
+      server once more, then immediately save the router's table with
+      `ip netns exec router cat /proc/net/nf_conntrack > /lab/conntrack.txt`. Find the line for the TCP connection to
+      port 80: the first src/dst pair is the original direction, the second is the reply the router expects back.
+    hint: "Do the curl and the cat right after each other; entries expire. Look for src=192.168.1.20 and then dst=203.0.113.1."
+    check: |
+      grep -E 'tcp .*src=192\.168\.1\.20 dst=203\.0\.113\.10 sport=[0-9]+ dport=80 .*src=203\.0\.113\.10 dst=203\.0\.113\.1 sport=80' /lab/conntrack.txt >/dev/null
+    solution: |
+      ip netns exec lan curl -s -o /dev/null http://203.0.113.10/
+      ip netns exec router cat /proc/net/nf_conntrack > /lab/conntrack.txt
+      grep 'dport=80' /lab/conntrack.txt
+  - prompt: >-
+      Now the other direction: port forwarding (DNAT). In lan, create /lab/lanweb/index.html containing the text
+      `hello from the lan host` and serve that folder with `python3 -m http.server 8000 --bind 0.0.0.0 --directory /lab/lanweb`
+      in the background, logging to /lab/lan.log. On the router, add a DNAT rule so that TCP traffic arriving on r-wan
+      for port 8080 goes to 192.168.1.20:8000. From the server, fetch http://203.0.113.1:8080/ and save the body to
+      /lab/from-outside.txt.
+    hint: "ip netns exec router iptables -t nat -A PREROUTING -i r-wan -p tcp --dport 8080 -j DNAT --to-destination 192.168.1.20:8000"
+    check: |
+      ip netns exec router iptables -t nat -S PREROUTING | grep -q -- '--dport 8080 -j DNAT --to-destination 192.168.1.20:8000' &&
+      grep -q 'hello from the lan host' /lab/from-outside.txt &&
+      ip netns exec server curl -s -m 2 http://203.0.113.1:8080/ | grep -q 'hello from the lan host'
+    solution: |
+      mkdir -p /lab/lanweb && echo 'hello from the lan host' > /lab/lanweb/index.html
+      cd /tmp && nohup ip netns exec lan python3 -m http.server 8000 --bind 0.0.0.0 --directory /lab/lanweb > /lab/lan.log 2>&1 &
+      for i in $(seq 20); do ip netns exec lan ss -ltn | grep -q ':8000 ' && break; sleep 0.3; done
+      ip netns exec router iptables -t nat -A PREROUTING -i r-wan -p tcp --dport 8080 -j DNAT --to-destination 192.168.1.20:8000
+      ip netns exec server curl -s http://203.0.113.1:8080/ > /lab/from-outside.txt
+      cat /lab/from-outside.txt
+  - prompt: >-
+      DNAT changed the destination. Did it change the source? Read /lab/lan.log and write the client IP address the lan
+      host saw for that request (just the address) to /lab/dnat-source.txt.
+    hint: "Look at the first field of the GET line in /lab/lan.log. Only the destination was rewritten."
+    check: |
+      test "$(tr -d ' \n' < /lab/dnat-source.txt)" = "203.0.113.10" && grep -q '^203\.0\.113\.10 ' /lab/lan.log
+    solution: |
+      awk '/GET/ {print $1; exit}' /lab/lan.log > /lab/dnat-source.txt
+      cat /lab/dnat-source.txt

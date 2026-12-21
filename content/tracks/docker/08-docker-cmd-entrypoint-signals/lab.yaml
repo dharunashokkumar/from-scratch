@@ -1,0 +1,175 @@
+id: docker-cmd-entrypoint-signals-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop
+  cd /lab/shop
+  # Ravi's shop app: catches SIGTERM and closes its orders file cleanly.
+  cat > app.py <<'EOF'
+  import os, signal, sys, time
+
+  def bye(signum, frame):
+      print(f"shop: got signal {signum}, closing orders file", flush=True)
+      sys.exit(0)
+
+  signal.signal(signal.SIGTERM, bye)
+  print(f"shop running as PID {os.getpid()}", flush=True)
+  while True:
+      time.sleep(1)
+  EOF
+  # A background worker with NO signal handler.
+  cat > worker.py <<'EOF'
+  import os, time
+  print(f"worker running as PID {os.getpid()}", flush=True)
+  while True:
+      time.sleep(1)
+  EOF
+  # A small CLI tool.
+  cat > greet.py <<'EOF'
+  import argparse
+  p = argparse.ArgumentParser()
+  p.add_argument("--name", default="nobody")
+  p.add_argument("--shout", action="store_true")
+  a = p.parse_args()
+  msg = f"hello {a.name}"
+  print(msg.upper() if a.shout else msg)
+  EOF
+  # Shell form: the shell must stay to run the "|| echo" part, so it is PID 1.
+  cat > Dockerfile.shell <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py worker.py ./
+  CMD python app.py || echo "shop crashed"
+  EOF
+  # Anu's wrapper script: prepares a folder, then starts the app WITHOUT exec.
+  cat > entrypoint.sh <<'EOF'
+  #!/bin/sh
+  echo "entrypoint: preparing /app/data"
+  mkdir -p /app/data
+  "$@"
+  EOF
+  chmod +x entrypoint.sh
+  cat > Dockerfile.wrap <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py entrypoint.sh ./
+  ENTRYPOINT ["/app/entrypoint.sh"]
+  CMD ["python", "app.py"]
+  EOF
+steps:
+  - prompt: >-
+      In /lab/shop build Dockerfile.shell as shop:shell and start it in the
+      background as a container named shop-shell. Wait 2 seconds, look at
+      docker exec shop-shell ps (who is PID 1?), then stop it and measure how
+      long docker stop takes. Write the whole number of seconds into
+      /lab/stop-shell.txt. Then read the exit code with docker inspect.
+    hint: >-
+      docker build -t shop:shell -f Dockerfile.shell . ; docker run -d --name
+      shop-shell shop:shell ; start=$(date +%s); docker stop shop-shell; echo
+      $(( $(date +%s) - start )) > /lab/stop-shell.txt ; docker inspect -f
+      '{{.State.ExitCode}}' shop-shell
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' shop-shell 2>/dev/null)" = "false 137" || exit 1
+      test "$(docker inspect -f '{{.Config.Image}}' shop-shell)" = shop:shell || exit 1
+      s=$(tr -dc 0-9 < /lab/stop-shell.txt 2>/dev/null)
+      test -n "$s" && test "$s" -ge 8 || exit 1
+      ! docker logs shop-shell 2>&1 | grep -q 'closing orders file'
+    solution: |
+      cd /lab/shop
+      docker build -t shop:shell -f Dockerfile.shell .
+      docker run -d --name shop-shell shop:shell
+      sleep 2
+      docker exec shop-shell ps
+      start=$(date +%s); docker stop shop-shell; echo $(( $(date +%s) - start )) > /lab/stop-shell.txt
+      docker inspect -f '{{.State.ExitCode}}' shop-shell
+  - prompt: >-
+      Write /lab/shop/Dockerfile.exec: same as Dockerfile.shell but with the
+      exec (JSON) form CMD ["python", "app.py"]. Build it as shop:exec, run it
+      as shop-exec, wait 2 seconds, then time docker stop again and write the
+      seconds into /lab/stop-exec.txt. The logs should show "closing orders
+      file" and the exit code should be 0.
+    hint: "CMD [\"python\", \"app.py\"]; docker build -t shop:exec -f Dockerfile.exec . ; then the same timing commands as step 1 with shop-exec and /lab/stop-exec.txt"
+    check: |
+      test "$(docker image inspect -f '{{json .Config.Cmd}}' shop:exec 2>/dev/null)" = '["python","app.py"]' || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' shop-exec 2>/dev/null)" = "false 0" || exit 1
+      docker logs shop-exec 2>&1 | grep -q 'got signal 15, closing orders file' || exit 1
+      s=$(tr -dc 0-9 < /lab/stop-exec.txt 2>/dev/null)
+      test -n "$s" && test "$s" -le 3
+    solution: |
+      cd /lab/shop
+      cat > Dockerfile.exec <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      COPY app.py worker.py ./
+      CMD ["python", "app.py"]
+      EOF
+      docker build -t shop:exec -f Dockerfile.exec .
+      docker run -d --name shop-exec shop:exec
+      sleep 2
+      start=$(date +%s); docker stop shop-exec; echo $(( $(date +%s) - start )) > /lab/stop-exec.txt
+      docker logs shop-exec
+  - prompt: >-
+      worker.py has no signal handler, and PID 1 ignores signals it does not
+      handle. From shop:exec start two containers that run python worker.py:
+      worker-plain (normal) and worker-init (with --init). Wait a second, then
+      docker stop both. worker-plain should end with exit code 137 after about
+      10 s, worker-init with 143 almost at once. Look at docker exec
+      worker-init ps before you stop it.
+    hint: "docker run -d --name worker-plain shop:exec python worker.py ; docker run -d --init --name worker-init shop:exec python worker.py ; docker stop worker-plain worker-init"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' worker-plain 2>/dev/null)" = "false 137" || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}} {{.HostConfig.Init}}' worker-init 2>/dev/null)" = "false 143 true" || exit 1
+      docker inspect -f '{{json .Config.Cmd}}' worker-init | grep -q 'worker.py'
+    solution: |
+      docker run -d --name worker-plain shop:exec python worker.py
+      docker run -d --init --name worker-init shop:exec python worker.py
+      sleep 1
+      docker exec worker-init ps
+      docker stop worker-plain worker-init
+  - prompt: >-
+      Make greet.py an image that behaves like a command. Write
+      /lab/shop/Dockerfile.greet with ENTRYPOINT ["python", "greet.py"] and
+      CMD ["--name", "world"] (exec form, WORKDIR /app, copy greet.py). Build
+      it as greet:1.0. docker run --rm greet:1.0 must print "hello world" and
+      docker run --rm greet:1.0 --name Ravi must print "hello Ravi".
+    hint: "FROM python:3.12-alpine / WORKDIR /app / COPY greet.py . / ENTRYPOINT [\"python\", \"greet.py\"] / CMD [\"--name\", \"world\"]"
+    check: |
+      test "$(docker image inspect -f '{{json .Config.Entrypoint}}' greet:1.0 2>/dev/null)" = '["python","greet.py"]' || exit 1
+      test "$(docker image inspect -f '{{json .Config.Cmd}}' greet:1.0)" = '["--name","world"]' || exit 1
+      test "$(docker run --rm greet:1.0)" = "hello world" || exit 1
+      test "$(docker run --rm greet:1.0 --name Ravi)" = "hello Ravi" || exit 1
+      test "$(docker run --rm greet:1.0 --name Anu --shout)" = "HELLO ANU"
+    solution: |
+      cd /lab/shop
+      cat > Dockerfile.greet <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      COPY greet.py .
+      ENTRYPOINT ["python", "greet.py"]
+      CMD ["--name", "world"]
+      EOF
+      docker build -t greet:1.0 -f Dockerfile.greet .
+      docker run --rm greet:1.0
+      docker run --rm greet:1.0 --name Ravi
+  - prompt: >-
+      Anu's /lab/shop/entrypoint.sh starts the app without exec, so the shell
+      stays PID 1 and docker stop takes 10 s. Fix the last line so the app
+      replaces the shell, build Dockerfile.wrap as shop:wrap, run it as
+      shop-wrap, wait 2 seconds and stop it. The logs must show both
+      "entrypoint: preparing /app/data" and "closing orders file", and the
+      exit code must be 0.
+    hint: "The last line of the script should be exec \"$@\". Then docker build -t shop:wrap -f Dockerfile.wrap . and run/stop as before."
+    check: |
+      grep -qx 'exec "$@"' /lab/shop/entrypoint.sh || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}} {{.Config.Image}}' shop-wrap 2>/dev/null)" = "false 0 shop:wrap" || exit 1
+      docker logs shop-wrap 2>&1 | grep -q 'entrypoint: preparing /app/data' || exit 1
+      docker logs shop-wrap 2>&1 | grep -q 'closing orders file'
+    solution: |
+      cd /lab/shop
+      sed -i 's/^"\$@"$/exec "$@"/' entrypoint.sh
+      cat entrypoint.sh
+      docker build -t shop:wrap -f Dockerfile.wrap .
+      docker run -d --name shop-wrap shop:wrap
+      sleep 2
+      docker exec shop-wrap ps
+      docker stop shop-wrap

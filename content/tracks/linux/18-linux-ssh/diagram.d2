@@ -1,0 +1,34 @@
+direction: right
+
+client: "Your laptop (client)" {
+  style.fill: "#e7f5ff"
+  priv: "~/.ssh/id_ed25519\nPRIVATE key, never leaves\nmode 600" {style.fill: "#ffe3e3"}
+  pub: "~/.ssh/id_ed25519.pub\npublic key, safe to share"
+  kh: "~/.ssh/known_hosts\nserver keys you trusted"
+  cfg: "~/.ssh/config\nHost aliases"
+}
+
+server: "Server (sshd)" {
+  style.fill: "#e6fcf5"
+  hk: "/etc/ssh/ssh_host_ed25519_key\nthe server's own key pair"
+  ak: "~deploy/.ssh/authorized_keys\npublic keys allowed in\ndir 700, file 600" {style.fill: "#d8f3dc"}
+  sc: "/etc/ssh/sshd_config\n+ sshd_config.d/*.conf"
+}
+
+client.pub -> server.ak: "1. once: ssh-copy-id\n(copy the PUBLIC key)" {style.stroke-dash: 3}
+
+flow: "Every login" {
+  shape: sequence_diagram
+  c: client
+  s: sshd
+  c -> s: "2. TCP connect to port 22"
+  c <-> s: "3. key exchange: agree on session keys;\nserver signs it with its host key"
+  c -> c: "4. host key in known_hosts?\nnew: ask; changed: STOP"
+  c -> s: "5. from here on, everything is encrypted"
+  c -> s: "6. I am deploy, I have this public key"
+  s -> s: "7. key in authorized_keys?\nperms safe? (StrictModes)"
+  c -> s: "8. signature made with the private key"
+  s -> c: "9. signature checks out: shell"
+}
+
+server -> flow: "then"

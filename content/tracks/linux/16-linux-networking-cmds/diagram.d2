@@ -1,0 +1,38 @@
+direction: down
+
+cmd: "curl http://api.internal:8080/health" {
+  shape: text
+  style.font-size: 20
+}
+
+name: "1. Name -> IP address" {
+  nss: "/etc/nsswitch.conf\nhosts: files dns"
+  files: "/etc/hosts\n(local list, checked first)" {style.fill: "#fff3bf"}
+  dns: "DNS server from\n/etc/resolv.conf" {style.fill: "#e7f5ff"}
+  nss -> files: "1st"
+  nss -> dns: "2nd, only if\nnot in files"
+}
+
+route: "2. Which way out?\nip route get <IP>" {style.fill: "#f3f0ff"}
+tcp: "3. TCP connect to IP:8080\nSYN -> SYN-ACK -> ACK" {style.fill: "#e6fcf5"}
+listen: "Is a process listening\non that IP and port?\nss -tlnp" {shape: diamond}
+http: "4. HTTP request\nGET /health -> 200 OK" {style.fill: "#d8f3dc"}
+
+cmd -> name: "getent hosts api.internal"
+name -> route
+route -> tcp
+tcp -> listen
+listen -> http: yes
+
+errs: "What the failure looks like" {
+  grid-columns: 1
+  e1: "Could not resolve host\n-> step 1 (getent, dig)" {style.fill: "#ffe3e3"}
+  e2: "timed out\n-> wrong IP, no route, firewall" {style.fill: "#ffe3e3"}
+  e3: "Connection refused\n-> nothing listens on that port" {style.fill: "#ffe3e3"}
+  e4: "404 / 500\n-> network is fine, app problem" {style.fill: "#ffe3e3"}
+}
+
+listen -> errs.e3: no {style.stroke-dash: 3}
+name -> errs.e1: "no answer" {style.stroke-dash: 3}
+tcp -> errs.e2: "no reply" {style.stroke-dash: 3}
+http -> errs.e4: "bad status" {style.stroke-dash: 3}

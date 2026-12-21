@@ -1,0 +1,45 @@
+direction: right
+
+user: "Customer app\nGET /menu/7" {shape: person}
+
+lb: "Load balancer\n3 zones (Mumbai a, b, c)\neach zone <= 66% busy" {
+  style.fill: "#e7f5ff"
+}
+
+menu: "Menu service" {
+  shed: "1. load shedding\n> 400 in flight -> 503 at once"
+  hard: "hard dependency\ncache / Postgres\ntimeout 300 ms\nretry 1x, jittered"
+  soft: "soft dependency: ratings\ntimeout 150 ms (p99 = 80 ms)\nno retry on the page path"
+  breaker: "circuit breaker\nclosed -> open after 5 fails\nhalf-open after 30 s"
+  pool: "bulkhead\nmax 20 concurrent ratings calls"
+  shed -> hard
+  shed -> soft
+  soft -> breaker
+  breaker -> pool
+}
+
+db: "Menu cache + Postgres\n(must work)" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+ratings: "Ratings service\n(bad deploy: hangs)" {
+  style.fill: "#ffe3e3"
+}
+
+fallback: "Fallback\nmenu WITHOUT stars\n(graceful degradation)" {
+  shape: page
+  style.fill: "#fff3bf"
+}
+
+user -> lb: "request"
+lb -> menu: "healthy zone"
+menu.hard -> db: "read menu"
+menu.pool -> ratings: "call (only when closed / half-open)" {style.stroke: "#c92a2a"; style.stroke-dash: 4}
+menu.breaker -> fallback: "open: fail fast in ~5 ms" {style.stroke: "#2b8a3e"}
+
+budget: |md
+  **SLO** 99.9% good menu loads / 30 days
+  **error budget** = 43,200 min x 0.001 = **43.2 min**
+  **series**: 0.999 x 0.999 = 99.8%, **parallel**: 1 - 0.01^2 = 99.99%
+| {shape: text}

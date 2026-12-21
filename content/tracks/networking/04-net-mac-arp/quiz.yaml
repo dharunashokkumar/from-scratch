@@ -1,0 +1,82 @@
+questions:
+  - type: mcq
+    q: "How long is a MAC address, and what do its first 3 bytes usually identify?"
+    options:
+      - "32 bits; the subnet"
+      - "48 bits; the vendor (OUI)"
+      - "48 bits; the IP network"
+      - "128 bits; the switch port"
+    answer: 1
+    explain: "MAC addresses are 48 bits (6 bytes). The first 3 bytes are the OUI assigned by the IEEE to a vendor. 32 bits is IPv4, 128 bits is IPv6."
+
+  - type: mcq
+    q: "tcpdump shows: `02:00:00:00:00:20 > ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806): Request who-has 192.168.1.1 tell 192.168.1.20`. What is happening?"
+    options:
+      - "192.168.1.1 is announcing its own MAC to everyone"
+      - "192.168.1.20 is asking every host on the LAN which MAC owns 192.168.1.1"
+      - "The router is asking for the laptop's MAC"
+      - "A DHCP server is handing out 192.168.1.1"
+    answer: 1
+    explain: "The source MAC and the 'tell' address are the asker (192.168.1.20). The broadcast destination means everyone receives it. An announcement about one's own IP would be a gratuitous ARP, where the sender and target IP are the same."
+
+  - type: mcq
+    q: "Which ARP message is normally broadcast and which is unicast?"
+    options:
+      - "Both are broadcast"
+      - "Request is unicast, reply is broadcast"
+      - "Request is broadcast, reply is unicast"
+      - "Both are unicast"
+    answer: 2
+    explain: "The asker does not know the target's MAC, so the request goes to ff:ff:ff:ff:ff:ff. The target knows the asker's MAC from the request, so the reply goes straight back."
+
+  - type: mcq
+    q: "Your laptop 192.168.1.20/24 (gateway 192.168.1.1) opens a connection to 203.0.113.10. Which IP does it ARP for?"
+    options: ["203.0.113.10", "192.168.1.1", "192.168.1.255", "It does not need ARP for remote hosts"]
+    answer: 1
+    explain: "203.0.113.10 is outside 192.168.1.0/24, so the packet goes to the default gateway, and the laptop needs the gateway's MAC. It never learns the remote server's MAC."
+
+  - type: mcq
+    q: "What does a switch do with a frame whose destination MAC is not in its MAC table?"
+    options:
+      - "Drops it"
+      - "Sends an ARP request for it"
+      - "Floods it out of every port except the one it arrived on"
+      - "Sends it to the default gateway"
+    answer: 2
+    explain: "Unknown unicast is flooded within the broadcast domain (VLAN). When the destination replies, the switch learns its port. Switches do not send ARP; hosts do."
+
+  - type: mcq
+    q: "Two servers run keepalived with a VIP 10.0.0.100. The master dies, the backup takes the VIP, but for a few minutes some clients still send traffic to the dead server. What is the most likely cause?"
+    options:
+      - "DNS caching of the VIP"
+      - "The clients and switches still have the old MAC for 10.0.0.100 cached, because the gratuitous ARP was not sent or not received"
+      - "TCP retransmission timeout"
+      - "The VIP is in the wrong subnet mask"
+    answer: 1
+    explain: "On failover the new owner must send gratuitous ARP so neighbours update 10.0.0.100 to its MAC. If that is missing or blocked, hosts keep the stale entry until it expires. DNS is not involved: the IP did not change, only the MAC behind it."
+
+  - type: short
+    q: "Which Linux command shows the ARP cache (neighbour table)? Give the iproute2 form."
+    answer: "ip neigh"
+    accept: ["ip neighbor", "ip neighbour", "ip neigh show", "ip n"]
+    explain: "`ip neigh` (short for neighbour) lists IP to MAC mappings and their states such as REACHABLE and STALE. The older `arp -n` does the same but is deprecated."
+
+  - type: mcq
+    q: "What replaces ARP in IPv6?"
+    options:
+      - "DHCPv6"
+      - "Neighbor Discovery Protocol (ICMPv6 Neighbor Solicitation and Advertisement)"
+      - "Reverse ARP"
+      - "Nothing; IPv6 still uses ARP"
+    answer: 1
+    explain: "IPv6 uses NDP, built on ICMPv6 and multicast. DHCPv6 hands out addresses and options; it does not map IPs to MACs."
+
+  - type: mcq
+    q: "`ip neigh` shows `192.168.1.1 dev eth0 lladdr 02:00:00:00:00:01 STALE`. What does the laptop do when it next sends a packet to 192.168.1.1?"
+    options:
+      - "Broadcasts a new ARP request and waits for the answer before sending"
+      - "Sends at once to 02:00:00:00:00:01, then re-checks the entry (DELAY, and a unicast PROBE if nothing confirms it)"
+      - "Drops the packet, because STALE entries are invalid"
+      - "Asks the default gateway for the MAC"
+    answer: 1
+    explain: "STALE means 'not confirmed lately', not broken. Linux uses the cached MAC straight away, waits about 5 s in DELAY for proof (such as TCP acknowledgements), and only then probes with unicast ARP. A fresh broadcast is sent only for a missing or FAILED entry."

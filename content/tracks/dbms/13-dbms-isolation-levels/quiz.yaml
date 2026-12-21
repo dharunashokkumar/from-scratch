@@ -1,0 +1,66 @@
+questions:
+  - type: mcq
+    q: "Session A reads Ravi's balance (500) twice inside one READ COMMITTED transaction. Between the two reads, session B commits an update to 400. What does A's second read return?"
+    options: ["400", "500", "an error 40001", "it waits for B"]
+    answer: 0
+    explain: READ COMMITTED takes a new snapshot for every statement, so the second read sees B's committed change. This is a non-repeatable read.
+  - type: mcq
+    q: "Two ATMs each read Ravi's balance 500 and each write balance = 500 - 100 at READ COMMITTED. What is the final balance?"
+    options: ["300", "500", "400", "an error is raised"]
+    answer: 2
+    explain: A lost update. The second write uses the value it read before the first write committed, so one withdrawal disappears. 400 instead of 300.
+  - type: mcq
+    q: "Which change fixes the lost update without changing the isolation level?"
+    options:
+      - "Add an index on accounts.id"
+      - "Use SELECT balance ... FOR UPDATE before computing the new balance"
+      - "Use READ UNCOMMITTED"
+      - "Run VACUUM more often"
+    answer: 1
+    explain: FOR UPDATE locks the row at read time, so the second ATM waits and then reads the new balance. A single atomic UPDATE balance = balance - 100 also works.
+  - type: mcq
+    q: "Priya and Meena both check 'are 2 doctors on call?', both see yes, and each sets only their own row to off call. Which anomaly is this, and which PostgreSQL level stops it?"
+    options:
+      - "Dirty read; READ COMMITTED"
+      - "Phantom read; REPEATABLE READ"
+      - "Lost update; REPEATABLE READ"
+      - "Write skew; SERIALIZABLE"
+    answer: 3
+    explain: They write different rows based on data the other changed. Snapshot isolation (REPEATABLE READ) does not see a conflict; SERIALIZABLE (SSI) detects the read/write dependency and aborts one with 40001.
+  - type: short
+    q: "What SQLSTATE code does PostgreSQL use for a serialization failure?"
+    answer: "40001"
+    explain: 40001 serialization_failure. Deadlocks use 40P01. Both mean roll back and retry the whole transaction.
+  - type: mcq
+    q: "In PostgreSQL, what does BEGIN TRANSACTION ISOLATION LEVEL READ UNCOMMITTED allow?"
+    options:
+      - "Reading other sessions' uncommitted changes"
+      - "Nothing more than READ COMMITTED: it behaves exactly the same"
+      - "Skipping all locks"
+      - "It is an error in PostgreSQL"
+    answer: 1
+    explain: PostgreSQL accepts the syntax but treats READ UNCOMMITTED as READ COMMITTED. Dirty reads never happen in PostgreSQL.
+  - type: mcq
+    q: "Your REPEATABLE READ transaction gets 'could not serialize access due to concurrent update'. What should the application do?"
+    options:
+      - "Retry only the UPDATE that failed"
+      - "Ignore it and COMMIT"
+      - "Roll back and run the whole transaction again, including its reads"
+      - "Switch to READ UNCOMMITTED"
+    answer: 2
+    explain: The reads came from an old snapshot. A retry of the whole transaction takes a new snapshot and recomputes the write from fresh data.
+  - type: order
+    q: "Put the steps of a correct retry loop in order."
+    options:
+      - "BEGIN ISOLATION LEVEL SERIALIZABLE"
+      - "Do all reads and writes"
+      - "COMMIT (or get SQLSTATE 40001 at any step)"
+      - "On 40001: ROLLBACK, wait a short random time"
+      - "Start again from BEGIN, up to a fixed number of tries"
+    answer: [0, 1, 2, 3, 4]
+    explain: The whole unit is retried from the start, with a small random pause so the two competitors do not collide again, and a limit on attempts.
+  - type: mcq
+    q: "Which level does pg_dump use so that a dump of many tables shows one consistent moment?"
+    options: ["READ COMMITTED", "READ UNCOMMITTED", "SERIALIZABLE READ WRITE", "REPEATABLE READ (snapshot)"]
+    answer: 3
+    explain: pg_dump runs in one REPEATABLE READ (read-only) transaction, so every table is read from the same snapshot while the application keeps writing.

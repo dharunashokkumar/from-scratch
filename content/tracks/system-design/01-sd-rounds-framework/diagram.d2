@@ -1,0 +1,38 @@
+direction: right
+
+prompt: "Prompt\n\"Design Pastebin-lite\"" {shape: oval}
+
+round: "45-minute round" {
+  direction: right
+  p1: "1. Clarify\n5 min\nfunctional / non-functional /\nout of scope"
+  p2: "2. Estimate\n4 min\n11.6 writes/s, 116 reads/s,\n3.65 TB/year"
+  p3: "3. API\n3 min\nPOST /pastes\nGET /pastes/{id}"
+  p4: "4. Data model\n3 min\nmetadata row + text blob"
+  p5: "5. High-level diagram\n6 min\nLB -> API -> cache/DB/blob"
+  p6: "6. Deep dive\n13 min (the biggest share)\nid generation, read path" {
+    style.fill: "#d8f3dc"
+    style.bold: true
+  }
+  p7: "7. Bottlenecks + failures\n7 min\nwhat dies, what users see"
+  p8: "8. Wrap-up\n4 min\nsummary, trade-off, next"
+
+  p1 -> p2 -> p3 -> p4 -> p5 -> p6 -> p7 -> p8
+}
+
+score: "Interviewer scorecard" {
+  shape: page
+  s1: "requirements gathered?"
+  s2: "real numbers used?"
+  s3: "trade-offs named?"
+  s4: "depth on one part?"
+  s5: "failures handled?"
+  s6: "clear communication?"
+}
+
+prompt -> round.p1
+round.p8 -> score: "scored on HOW you worked,\nnot on one right diagram" {style.stroke-dash: 4}
+
+modes: |md
+  **no-ai**: whiteboard, your own head\
+  **ai-pair**: AI drafts, you check numbers and failures
+| {shape: text}

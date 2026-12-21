@@ -1,0 +1,63 @@
+questions:
+  - type: mcq
+    q: "Kumar's metrics show 5xx errors on POST /api/orders jumped at 13:02. Which signal tells him WHICH downstream service made those requests slow?"
+    options:
+      - "Traces (spans of the slow requests)"
+      - "More metrics on the same endpoint"
+      - "The CPU graph of the gateway"
+      - "The deploy history"
+    answer: 0
+    explain: "Metrics say what and where; traces show which hop took the time; logs with the same trace id give the error message."
+  - type: mcq
+    q: "Which set is the USE method for a resource such as a Postgres connection pool?"
+    options:
+      - "Rate, Errors, Duration"
+      - "Uptime, Speed, Errors"
+      - "Users, Sessions, Events"
+      - "Utilization, Saturation, Errors"
+    answer: 3
+    explain: "USE is for resources: how busy (connections in use), how much work waits (pool wait time, queued requests), and errors (failed connections). RED (rate, errors, duration) is for services."
+  - type: short
+    q: "Latencies in ms: 40, 10, 30, 20, 100, 50, 60, 90, 80, 70. What is the p90 by the nearest-rank method? Give the number in ms."
+    answer: "90"
+    explain: "Sorted: 10 20 30 40 50 60 70 80 90 100. Rank = ceil(0.90 x 10) = 9, and the 9th value is 90."
+  - type: mcq
+    q: "Pod A: 9,900 requests, p99 = 100 ms. Pod B: 100 requests, p99 = 1,000 ms. What is the correct way to get the p99 of all 10,000 requests?"
+    options:
+      - "Average the two p99s: 550 ms"
+      - "Take the larger one: 1,000 ms"
+      - "Add both pods' histogram bucket counts and compute p99 from the merged buckets"
+      - "Weight the p99s by traffic: (9,900 x 100 + 100 x 1,000) / 10,000 = 109 ms"
+    answer: 2
+    explain: "Percentiles cannot be averaged or weighted: they do not add up. Histograms can be added bucket by bucket, and the percentile is computed from the merged counts."
+  - type: short
+    q: "A page makes 10 API calls in sequence and each call has a 1% chance of being slow, independently. What percent of page loads see at least one slow call? Round to the nearest whole percent and give only the number."
+    answer: "10"
+    explain: "1 - 0.99^10 = 1 - 0.904 = 0.096, which is 9.6%, rounded to 10%. This is why p99 matters even though it is 'only 1%'."
+  - type: mcq
+    q: "Which of these should NOT be a Prometheus metric label?"
+    options:
+      - "status code (200, 201, 404, 503)"
+      - "user_id"
+      - "the route template /orders/{id}"
+      - "region (ap-south-1)"
+    answer: 1
+    explain: "Every unique label value creates new time series. 2 million user ids multiply the series count by 2 million. Per-user detail belongs in logs and traces."
+  - type: mcq
+    q: "Which alert should page the on-call engineer at 3 am?"
+    options:
+      - "CPU of one orders-svc pod above 90% for 1 minute"
+      - "Disk on the logging server at 70%"
+      - "One pod restarted once"
+      - "5xx rate on POST /api/orders above 2% for 5 minutes"
+    answer: 3
+    explain: "Page on symptoms users feel. CPU, disk at 70% and a single restart are causes or noise: dashboards or tickets, not pages."
+  - type: order
+    q: "Put the steps of handling 'orders are failing' in the order you would use the signals."
+    options:
+      - "Metrics: confirm the error rate and find the endpoint and start time"
+      - "Traces: open slow or failed traces for that endpoint and find the span with the most self time"
+      - "Logs: filter by that trace_id to read the exact error"
+      - "Mitigate (roll back, switch provider, shed load), then fix and add an alert or test"
+    answer: [0, 1, 2, 3]
+    explain: "Metrics tell you what and where, traces which hop, logs why; then stop the bleeding before the deep fix."

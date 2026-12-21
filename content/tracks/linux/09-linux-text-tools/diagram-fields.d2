@@ -1,0 +1,20 @@
+direction: down
+
+line: "203.0.113.7 - - [21/Dec/2026:10:00:09 +0000] \"GET /api/users HTTP/1.1\" 200 831 \"-\" \"curl/8.5.0\"" {
+  shape: text
+  style.font-size: 16
+}
+
+fields: "awk splits each line on spaces into \$1 \$2 \$3 ..." {
+  grid-columns: 4
+  f1: "\$1\nclient IP\n203.0.113.7" {style.fill: "#e7f5ff"}
+  f4: "\$4\ntime\n[21/Dec/2026:10:00:09" {style.fill: "#f1f3f5"}
+  f6: "\$6\nmethod\n\"GET" {style.fill: "#f1f3f5"}
+  f7: "\$7\npath\n/api/users" {style.fill: "#d8f3dc"}
+  f8: "\$8\nprotocol\nHTTP/1.1\"" {style.fill: "#f1f3f5"}
+  f9: "\$9\nstatus\n200" {style.fill: "#fff3bf"}
+  f10: "\$10\nbytes\n831" {style.fill: "#ffe3e3"}
+  f12: "\$12 ...\nuser agent\n(may contain spaces)" {style.fill: "#f1f3f5"}
+}
+
+line -> fields: "split"

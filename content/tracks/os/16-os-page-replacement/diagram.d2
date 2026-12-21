@@ -1,0 +1,22 @@
+direction: down
+
+fault: "Page fault at t = 8: page 4 needed\nframes hold 2 0 3 (loaded at t 4, 2, 6;\nlast used at t 4, 7, 6). Who goes?" {shape: oval; style.fill: "#ffe3e3"}
+
+algos: "Who is the victim?" {
+  grid-columns: 3
+  fifo: "FIFO\nloaded: 2@4 0@2 3@6\nevict oldest load: 0\n(whole main string: 10 faults)" {style.fill: "#fff3bf"}
+  opt: "OPT\nnext use: 2@9 0@11 3@10\nevict farthest: 0\n(whole main string: 7 faults)" {style.fill: "#d8f3dc"}
+  lru: "LRU\nlast use: 2@4 0@7 3@6\nevict oldest use: 2\n(whole main string: 9 faults)" {style.fill: "#e7f5ff"}
+}
+
+dirty: "Victim dirty bit = 1?" {shape: diamond}
+write: "Write victim to disk\n(extra disk transfer)" {style.fill: "#ffe3e3"}
+read: "Read page 4 from disk\ninto the victim's frame"
+upd: "Update page tables\n(victim: invalid, page 4: valid)\nrestart the instruction" {style.fill: "#d8f3dc"}
+
+fault -> algos
+algos -> dirty
+dirty -> write: "yes"
+dirty -> read: "no (clean: just drop it)"
+write -> read
+read -> upd

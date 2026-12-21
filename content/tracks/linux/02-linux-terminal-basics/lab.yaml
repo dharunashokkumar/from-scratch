@@ -1,0 +1,44 @@
+id: linux-terminal-basics-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # Three files whose size order differs from their name order.
+  mkdir -p /lab/docs
+  head -c 300 /dev/zero > /lab/docs/apple.txt
+  head -c 10 /dev/zero > /lab/docs/banana.txt
+  head -c 5000 /dev/zero > /lab/docs/cherry.txt
+  rm -f /lab/by-size.txt /lab/types.txt /lab/tail-path.txt /lab/pwd-option.txt /lab/greeting.txt
+steps:
+  - prompt: "ls /lab/docs lists names A to Z. Use ls --help to find the option that sorts by file size, largest first. Save that sorted listing of /lab/docs into /lab/by-size.txt."
+    hint: "Run ls --help and look for the word size. The option is a single capital letter. Then: ls <option> /lab/docs > /lab/by-size.txt"
+    check: |
+      test -s /lab/by-size.txt && diff -q <(ls -S /lab/docs) /lab/by-size.txt >/dev/null
+    solution: "ls -S /lab/docs > /lab/by-size.txt"
+  - prompt: "Builtin or program? Save the output of type cd and then type uname into /lab/types.txt (two lines)."
+    hint: "type cd > /lab/types.txt, then type uname >> /lab/types.txt (>> adds to the end instead of overwriting)."
+    check: |
+      grep -qx 'cd is a shell builtin' /lab/types.txt && grep -Eqx 'uname is (hashed \()?(/usr)?/s?bin/uname\)?' /lab/types.txt
+    solution: |
+      type cd > /lab/types.txt
+      type uname >> /lab/types.txt
+  - prompt: "Where does the tail program live on disk? Save only its full path into /lab/tail-path.txt."
+    hint: "which tail prints the first match in $PATH."
+    check: |
+      p=$(tr -d '[:space:]' < /lab/tail-path.txt 2>/dev/null)
+      test -n "$p" && test "$p" = "$(command -v tail)" -o "$p" = "/bin/tail" && test -x "$p"
+    solution: "which tail > /lab/tail-path.txt"
+  - prompt: "pwd is a bash builtin, and builtins are documented by help (try help pwd). Which option makes pwd print the physical folder, with symbolic links resolved? Save the option (like -X) into /lab/pwd-option.txt."
+    hint: "help pwd lists two options. One says it avoids symbolic links / prints the physical directory."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/pwd-option.txt 2>/dev/null)" = "-P"
+    solution: "echo -P > /lab/pwd-option.txt"
+  - prompt: "Use echo to create /lab/greeting.txt containing exactly one line: Hello, Linux"
+    hint: "echo \"Hello, Linux\" > /lab/greeting.txt"
+    check: |
+      test "$(wc -l < /lab/greeting.txt)" = 1 && grep -qx 'Hello, Linux' /lab/greeting.txt
+    solution: "echo \"Hello, Linux\" > /lab/greeting.txt"
+  - prompt: "Create ONE file in /lab named my notes.txt (with a space in the name) that contains the line two words. If you made stray files called my or notes.txt by accident, delete them."
+    hint: "Quote the name so the shell keeps it as one word: echo 'two words' > '/lab/my notes.txt'. Remove strays with rm /lab/my /lab/notes.txt"
+    check: |
+      test -f '/lab/my notes.txt' && grep -qx 'two words' '/lab/my notes.txt' && ! test -e /lab/my && ! test -e /lab/notes.txt
+    solution: "echo 'two words' > '/lab/my notes.txt'"

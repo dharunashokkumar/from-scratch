@@ -1,0 +1,145 @@
+id: os-containers-namespaces-lab
+kind: terminal
+env: docker:ubuntu-24.04-systemd
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps psmisc util-linux perl-base >/dev/null
+  # boxed-app is just a renamed copy of sleep, so it is easy to find with pgrep.
+  cp /usr/bin/sleep /usr/local/bin/boxed-app
+  # spawn N: try to start N child processes (each sleeps). Unlike bash, it does not retry a failed fork.
+  cat > /usr/local/bin/spawn <<'P'
+  #!/usr/bin/perl
+  use strict; use warnings;
+  $| = 1;
+  my $n = shift // 10;
+  my @kids;
+  for my $i (1 .. $n) {
+      my $pid = fork;
+      if (!defined $pid) { print "child $i: fork failed: $!\n"; last; }
+      if ($pid == 0) { sleep 30; exit 0; }
+      push @kids, $pid;
+      print "child $i started (pid $pid)\n";
+  }
+  print "started ", scalar(@kids), " of $n children\n";
+  kill 'TERM', @kids;
+  waitpid($_, 0) for @kids;
+  P
+  chmod 755 /usr/local/bin/spawn
+  # Where this machine keeps the pids controller: cgroup v2 (one tree) or the older v1 (one tree per controller).
+  if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
+    base=/sys/fs/cgroup
+    grep -qw pids "$base/cgroup.subtree_control" || echo +pids > "$base/cgroup.subtree_control"
+  else
+    base=/sys/fs/cgroup/pids
+  fi
+  echo "$base/lab-demo-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /lab/cgroup-path
+  # Checker support (not part of the exercise): the final --check runs after the clean-up step,
+  # when the box and the cgroup are gone. lab-recorder notes what it sees every 0.5 s, so the
+  # earlier checks can still confirm what you built.
+  mkdir -p /var/lib/lab-check /usr/local/lib/lab-check
+  cat > /usr/local/lib/lab-check/lab-recorder <<'S'
+  #!/bin/bash
+  d=/var/lib/lab-check; CG=$(cat /lab/cgroup-path)
+  while :; do
+    for p in $(pgrep -x boxed-app); do
+      ns=$(readlink /proc/$p/ns/uts 2>/dev/null | tr -dc 0-9); [ -n "$ns" ] && echo "$ns" >> $d/box-uts
+      h=$(nsenter -t $p -u hostname 2>/dev/null) && echo "$h" >> $d/box-hostname
+      grep -q "/$(basename "$CG")\$" /proc/$p/cgroup 2>/dev/null && echo yes > $d/box-in-cgroup
+    done
+    [ -f "$CG/pids.max" ] && cat "$CG/pids.max" >> $d/pids-max
+    [ -f "$CG/pids.events" ] && awk '$1=="max"{print $2}' "$CG/pids.events" >> $d/pids-events-max
+    for f in box-uts box-hostname pids-max pids-events-max; do [ -f $d/$f ] && sort -u -o $d/$f $d/$f; done
+    sleep 0.5
+  done
+  S
+  chmod 755 /usr/local/lib/lab-check/lab-recorder
+  setsid nohup /usr/local/lib/lab-check/lab-recorder >/dev/null 2>&1 </dev/null &
+steps:
+  - prompt: "Start a shell in a NEW UTS namespace (the one that holds the hostname). Inside it, set the hostname to lab-box and save what  hostname  prints inside into /lab/inside-hostname.txt. Then run  hostname  outside: it must be unchanged."
+    hint: "unshare --uts sh -c 'hostname lab-box; hostname > /lab/inside-hostname.txt' . The shell and its children see the new name; when it exits, the namespace is gone."
+    check: |
+      grep -qx lab-box /lab/inside-hostname.txt && test "$(hostname)" != lab-box
+    solution: |
+      unshare --uts sh -c 'hostname lab-box; hostname > /lab/inside-hostname.txt'
+      hostname
+  - prompt: "Now a PID namespace. Run  ps -o pid,comm  inside a new PID namespace with its own /proc, and save the output to /lab/pidns-ps.txt. Inside, the first process must be PID 1."
+    hint: "unshare --pid --fork --mount-proc ps -o pid,comm > /lab/pidns-ps.txt . --fork makes unshare start the command as a child (the first process in the new namespace gets PID 1); --mount-proc mounts a fresh /proc so ps sees only that namespace."
+    check: |
+      test -s /lab/pidns-ps.txt && awk 'NR>1 && $1==1' /lab/pidns-ps.txt | grep -q . && test "$(wc -l < /lab/pidns-ps.txt)" -le 4
+    solution: |
+      unshare --pid --fork --mount-proc ps -o pid,comm > /lab/pidns-ps.txt
+      cat /lab/pidns-ps.txt
+  - prompt: "Build a long-running 'box': start  boxed-app infinity  in the background inside new UTS, PID and mount namespaces. Find the box's UTS namespace number (the number inside uts:[...]) and write it into /lab/box-uts-ns.txt. Compare it with the UTS namespace of PID 1."
+    hint: "unshare --uts --pid --mount --fork --mount-proc boxed-app infinity &  then  P=$(pgrep -x boxed-app); ls -l /proc/$P/ns  or  lsns -p $P . readlink /proc/$P/ns/uts prints uts:[4026532...]."
+    check: |
+      # live box, or (after the clean-up step) the box's UTS namespace as lab-recorder saw it
+      a=$(tr -dc 0-9 < /lab/box-uts-ns.txt) && test -n "$a" && test "$a" != "$(readlink /proc/1/ns/uts | tr -dc 0-9)" && {
+        { p=$(pgrep -x boxed-app | head -1) && test -n "$p" && test "$a" = "$(readlink /proc/$p/ns/uts | tr -dc 0-9)"; } ||
+        { ! pgrep -x boxed-app >/dev/null && grep -qx "$a" /var/lib/lab-check/box-uts; }
+      }
+    solution: |
+      setsid nohup unshare --uts --pid --mount --fork --mount-proc boxed-app infinity >/dev/null 2>&1 </dev/null &
+      sleep 1
+      P=$(pgrep -x boxed-app | head -1)
+      ls -l /proc/$P/ns
+      readlink /proc/$P/ns/uts | tr -dc 0-9 > /lab/box-uts-ns.txt
+  - prompt: "Step into the box with nsenter (this is what  docker exec  does). Set the box's hostname to box-1, save what hostname prints inside the box to /lab/box-hostname.txt, and save the box's own process list ( ps -o pid,comm  run inside its PID and mount namespaces) to /lab/box-ps.txt."
+    hint: "P=$(pgrep -x boxed-app); nsenter -t $P -u hostname box-1; nsenter -t $P -u hostname > /lab/box-hostname.txt; nsenter -t $P -p -m ps -o pid,comm > /lab/box-ps.txt . Inside the box, boxed-app is PID 1."
+    check: |
+      grep -qx box-1 /lab/box-hostname.txt && awk '$1==1 && $2=="boxed-app"' /lab/box-ps.txt | grep -q . && test "$(hostname)" != box-1 && {
+        { p=$(pgrep -x boxed-app | head -1) && test -n "$p" && test "$(nsenter -t "$p" -u hostname)" = box-1; } ||
+        { ! pgrep -x boxed-app >/dev/null && grep -qx box-1 /var/lib/lab-check/box-hostname; }
+      }
+    solution: |
+      P=$(pgrep -x boxed-app | head -1)
+      nsenter -t $P -u hostname box-1
+      nsenter -t $P -u hostname > /lab/box-hostname.txt
+      nsenter -t $P -p -m ps -o pid,comm > /lab/box-ps.txt
+      cat /lab/box-ps.txt
+  - prompt: "Now the limits half of a container: a cgroup. The file /lab/cgroup-path holds the path of a cgroup to create for you (under the pids controller of this machine). Create that directory and set its pids.max to 5: at most 5 processes may live in it."
+    hint: "CG=$(cat /lab/cgroup-path); mkdir $CG; ls $CG (the kernel fills it with control files); echo 5 > $CG/pids.max; cat $CG/pids.max"
+    check: |
+      # the cgroup with pids.max 5 exists now, or existed before the clean-up step removed it
+      CG=$(cat /lab/cgroup-path) && {
+        { test -d "$CG" && test "$(cat "$CG/pids.max")" = 5; } ||
+        { test ! -d "$CG" && grep -qx 5 /var/lib/lab-check/pids-max; }
+      }
+    solution: |
+      CG=$(cat /lab/cgroup-path)
+      mkdir -p "$CG"
+      echo 5 > "$CG/pids.max"
+      ls "$CG"
+  - prompt: "Prove the limit works. Start a NEW shell, move it into the cgroup, and make it run  spawn 10  (tries to start 10 child processes). Save all output to /lab/fork-test.txt. Do NOT move your own shell into the cgroup."
+    hint: "sh -c \"echo \\$\\$ > $CG/cgroup.procs && exec spawn 10\" > /lab/fork-test.txt 2>&1 . \\$\\$ is the new shell's PID; exec keeps that PID. With the shell itself, only 4 children fit. Then read $CG/pids.events: the max counter shows how many forks were refused."
+    check: |
+      CG=$(cat /lab/cgroup-path) && grep -q 'Resource temporarily unavailable' /lab/fork-test.txt && {
+        { test -f "$CG/pids.events" && test "$(awk '$1=="max"{print $2}' "$CG/pids.events")" -ge 1; } ||
+        { test ! -d "$CG" && test "$(sort -n /var/lib/lab-check/pids-events-max | tail -1)" -ge 1; }
+      }
+    solution: |
+      CG=$(cat /lab/cgroup-path)
+      sh -c "echo \$\$ > $CG/cgroup.procs && exec spawn 10" > /lab/fork-test.txt 2>&1
+      cat /lab/fork-test.txt
+      cat "$CG/pids.events"
+  - prompt: "Put the box from step 3 into the cgroup too: write its PID into the cgroup's cgroup.procs file. This is exactly how Docker applies limits to a container's processes. Check /proc/<PID>/cgroup and the cgroup's pids.current."
+    hint: "echo $(pgrep -x boxed-app) > $CG/cgroup.procs; cat /proc/$(pgrep -x boxed-app)/cgroup; cat $CG/pids.current (should be 1)"
+    check: |
+      CG=$(cat /lab/cgroup-path) && {
+        { p=$(pgrep -x boxed-app | head -1) && test -n "$p" && grep -q "/$(basename "$CG")\$" /proc/$p/cgroup; } ||
+        { ! pgrep -x boxed-app >/dev/null && test -f /var/lib/lab-check/box-in-cgroup; }
+      }
+    solution: |
+      CG=$(cat /lab/cgroup-path)
+      pgrep -x boxed-app | head -1 > "$CG/cgroup.procs"
+      cat /proc/$(pgrep -x boxed-app | head -1)/cgroup
+      cat "$CG/pids.current"
+  - prompt: "Clean up like docker rm would. First try  kill <box PID>  (SIGTERM) and check: the box survives, because it is PID 1 in its namespace and has no SIGTERM handler. Stop it with SIGKILL, then remove the cgroup directory (rmdir works only on an empty cgroup)."
+    hint: "kill $P; sleep 1; pgrep -x boxed-app (still there); kill -KILL $P; then rmdir $CG . Do not use rm -r on a cgroup: use rmdir."
+    check: |
+      CG=$(cat /lab/cgroup-path) && ! pgrep -x boxed-app >/dev/null && test ! -d "$CG"
+    solution: |
+      CG=$(cat /lab/cgroup-path)
+      P=$(pgrep -x boxed-app | head -1)
+      kill -TERM $P; sleep 1
+      pgrep -x boxed-app && echo "still alive after SIGTERM"
+      kill -KILL $P; sleep 1
+      rmdir "$CG"

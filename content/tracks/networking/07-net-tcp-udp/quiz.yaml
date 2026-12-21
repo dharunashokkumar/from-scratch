@@ -1,0 +1,46 @@
+questions:
+  - type: mcq
+    q: "Which statement about UDP is true?"
+    options: ["UDP retransmits lost datagrams but does not reorder them", "UDP keeps message boundaries: one send becomes one datagram and one receive", "UDP needs a handshake, but a shorter one than TCP", "UDP has a 20-byte header like TCP"]
+    answer: 1
+    explain: "UDP sends each message as one datagram and the receiver gets it whole or not at all. It has no retransmission, no handshake and an 8-byte header. TCP is the one that turns data into a byte stream with no message boundaries."
+  - type: short
+    q: "How many bytes is a UDP header?"
+    answer: "8"
+    accept: ["8 bytes", "eight"]
+    explain: "Source port, destination port, length and checksum, 2 bytes each, so 8 bytes. A TCP header is 20 bytes without options and up to 60 with them."
+  - type: mcq
+    q: "A team allows only UDP port 53 from the app servers to the DNS resolvers. Most lookups work, but a few names with many records fail. Why?"
+    options: ["DNS responses are always sent over TCP", "Large DNS answers that do not fit in a UDP response are retried over TCP port 53, which is blocked", "UDP cannot carry more than one DNS record", "The resolver needs ICMP to send large answers"]
+    answer: 1
+    explain: "When an answer is too big, the server sets the truncated (TC) flag and the client retries over TCP 53. Zone transfers also use TCP. Normal small queries use UDP, which is why most lookups still work. Allow both UDP and TCP 53."
+  - type: mcq
+    q: "You run `nc -v 10.0.0.5 5432` and immediately get 'Connection refused'. What did the server host most likely send back?"
+    options: ["Nothing; the SYN timed out", "A TCP RST, because no process is listening on port 5432", "An ICMP Port Unreachable", "A SYN-ACK followed by FIN"]
+    answer: 1
+    explain: "An immediate 'Connection refused' means the host answered the SYN with a RST: the host is up but nothing listens on that port. A firewall that silently drops would make it hang and time out instead. ICMP Port Unreachable is the answer for a closed UDP port."
+  - type: mcq
+    q: "Why does HTTP/2 over TCP suffer more from packet loss than HTTP/3 over QUIC?"
+    options: ["HTTP/2 does not use encryption", "TCP delivers bytes strictly in order, so one lost segment stalls every stream on the connection until it is resent; QUIC orders each stream separately", "QUIC never loses packets because it uses UDP", "HTTP/2 opens a new TCP connection for every request"]
+    answer: 1
+    explain: "This is TCP head-of-line blocking. QUIC still loses packets and retransmits them, but a loss only holds up the stream it belongs to. HTTP/2 multiplexes many requests on one TCP connection, not one per request."
+  - type: mcq
+    q: "Which of these would you NOT normally run over plain UDP?"
+    options: ["A live video call's media", "A DNS query for one A record", "A PostgreSQL client connection", "NTP time sync"]
+    answer: 2
+    explain: "Database protocols need every byte, in order, so PostgreSQL runs over TCP (port 5432). Live media, small DNS queries and NTP are classic UDP users."
+  - type: order
+    q: "Put the packets of a short TCP exchange (client sends one line, then closes) in order, as tcpdump shows them."
+    options: ["Client: [P.] with the data", "Client: [S]", "Server: [S.]", "Client: [F.] to close", "Client: [.] ack completing the handshake"]
+    answer: [1, 2, 4, 0, 3]
+    explain: "SYN, SYN-ACK, ACK finish the handshake; then the data segment (P for push), then FIN to close. The server also ACKs the data and sends its own FIN, which this question leaves out."
+  - type: short
+    q: "A TCP receiver has every byte before 2001. Then the segment with bytes 2001-3000 is lost and the segment with bytes 3001-4000 arrives. What ack number does the receiver send back? (number only)"
+    answer: "2001"
+    accept: ["ack=2001", "ack 2001"]
+    explain: "The ACK is cumulative: 'I have everything before this number'. Bytes 3001-4000 are kept aside, but the hole at 2001 is still there, so the receiver repeats ack 2001 (a duplicate ACK). With SACK it also reports that it holds 3001-4000. Only after the resent 2001-3000 arrives does the ack jump to 4001."
+  - type: mcq
+    q: "A UDP log collector misses some lines under load. The sender's sendto() calls all succeed, and `nstat -az UdpRcvbufErrors` on the collector keeps rising. What is the most likely cause?"
+    options: ["The network drops UDP at random, so nothing can be learned", "The collector's socket receive queue fills because the app reads too slowly, so the kernel drops new datagrams", "The sender's ephemeral ports ran out", "UDP needs a handshake that is failing"]
+    answer: 1
+    explain: "UdpRcvbufErrors counts datagrams the receiving kernel dropped because the socket's buffer was full. Fix it by reading faster or raising the buffer (SO_RCVBUF, net.core.rmem_max). A successful sendto() only means the datagram left the sender, and UDP has no handshake."

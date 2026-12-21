@@ -1,0 +1,144 @@
+id: docker-resource-limits-lab
+kind: terminal
+env: docker:dind
+setup: |
+  # hog:1.0 allocates HOG_MB megabytes (10 MB at a time, really written) and then holds them.
+  # shop:1.0 is Ravi's web shop on port 8080, already running with no limits.
+  mkdir -p /lab/hog /lab/shop /lab/findings
+  cat > /lab/hog/hog.py <<'EOF'
+  import os, time
+
+  target = int(os.environ.get("HOG_MB", "100"))
+  chunks = []
+  for mb in range(10, target + 1, 10):
+      chunks.append(b"x" * (10 * 1024 * 1024))   # 10 MB, really written
+      print(f"hog: allocated {mb} MB", flush=True)
+      time.sleep(0.1)
+  print(f"hog: holding {target} MB", flush=True)
+  while True:
+      time.sleep(60)
+  EOF
+  cat > /lab/hog/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY hog.py .
+  CMD ["python", "hog.py"]
+  EOF
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = b"shop 1.0 OK\n"
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+  print("shop listening on :8080", flush=True)
+  http.server.ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+  EOF
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 8080
+  CMD ["python", "app.py"]
+  EOF
+  cd /lab/hog && docker build -q -t hog:1.0 . >/dev/null
+  cd /lab/shop && docker build -q -t shop:1.0 . >/dev/null
+  # Ravi's shop runs with NO limits at all (the default).
+  docker run -d --name shop -p 8080:8080 shop:1.0 > /lab/.shop-id
+steps:
+  - prompt: >-
+      Start a container named hog from hog:1.0 with HOG_MB=200 (it will try to
+      use 200 MB), but limit it to 64 MB of memory and NO extra swap. Watch it
+      die, then prove with docker inspect that the kernel's OOM killer did it.
+    hint: "docker run -d --name hog -m 64m --memory-swap 64m -e HOG_MB=200 hog:1.0, then docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' hog"
+    check: |
+      test "$(docker inspect -f '{{.HostConfig.Memory}}' hog 2>/dev/null)" = 67108864 || { echo "hog has no 64 MB memory limit"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.MemorySwap}}' hog)" = 67108864 || { echo "memory-swap must equal the memory limit (no extra swap)"; exit 1; }
+      docker inspect -f '{{json .Config.Env}}' hog | grep -q '"HOG_MB=200"' || { echo "HOG_MB=200 not set"; exit 1; }
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        test "$(docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}}' hog)" = "true 137" && exit 0
+        sleep 1
+      done
+      echo "hog was not OOM-killed (expected OOMKilled=true, exit 137)"; exit 1
+    solution: |
+      docker run -d --name hog -m 64m --memory-swap 64m -e HOG_MB=200 hog:1.0
+      sleep 4
+      docker logs hog
+      docker inspect -f 'exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' hog
+  - prompt: >-
+      Now size it right. Start hog-ok from hog:1.0 with HOG_MB=100 and a limit
+      of 256 MB (again no extra swap). It must stay running and log "hog:
+      holding 100 MB". Then save one snapshot of docker stats (no streaming)
+      into /lab/findings/stats.txt.
+    hint: "docker run -d --name hog-ok -m 256m --memory-swap 256m -e HOG_MB=100 hog:1.0; then docker stats --no-stream > /lab/findings/stats.txt"
+    check: |
+      test "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' hog-ok 2>/dev/null)" = "268435456 268435456" || { echo "hog-ok needs -m 256m --memory-swap 256m"; exit 1; }
+      ok=""
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        docker logs hog-ok 2>&1 | grep -q 'hog: holding 100 MB' && { ok=1; break; }
+        sleep 1
+      done
+      test -n "$ok" || { echo "hog-ok never logged 'hog: holding 100 MB'"; exit 1; }
+      test "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' hog-ok)" = "true false" || { echo "hog-ok is not running (or was OOM-killed)"; exit 1; }
+      grep -q 'hog-ok' /lab/findings/stats.txt 2>/dev/null || { echo "/lab/findings/stats.txt has no hog-ok line"; exit 1; }
+      grep -q '256MiB' /lab/findings/stats.txt || { echo "stats.txt does not show the 256MiB limit"; exit 1; }
+    solution: |
+      docker run -d --name hog-ok -m 256m --memory-swap 256m -e HOG_MB=100 hog:1.0
+      sleep 4
+      docker logs hog-ok | tail -n 1
+      docker stats --no-stream > /lab/findings/stats.txt
+      cat /lab/findings/stats.txt
+  - prompt: >-
+      Ravi's shop container is serving customers on port 8080 with no limits.
+      WITHOUT stopping or recreating it (same container ID), cap it at 1 CPU,
+      128 MB of memory with no extra swap, and at most 100 processes.
+      curl localhost:8080 must still print "shop 1.0 OK".
+    hint: "docker update --cpus 1 --memory 128m --memory-swap 128m --pids-limit 100 shop"
+    check: |
+      id=$(cat /lab/.shop-id)
+      test "$(docker inspect -f '{{.Id}}' shop 2>/dev/null)" = "$id" || { echo "shop was recreated (different container ID); use docker update"; exit 1; }
+      test "$(docker inspect -f '{{.State.Running}}' shop)" = true || { echo "shop is not running"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.NanoCpus}}' shop)" = 1000000000 || { echo "CPU limit is not 1"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' shop)" = "134217728 134217728" || { echo "memory/swap is not 128m/128m"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.PidsLimit}}' shop)" = 100 || { echo "pids limit is not 100"; exit 1; }
+      for i in 1 2 3 4 5; do curl -fs localhost:8080 | grep -qx 'shop 1.0 OK' && exit 0; sleep 1; done
+      echo "curl localhost:8080 failed"; exit 1
+    solution: |
+      docker update --cpus 1 --memory 128m --memory-swap 128m --pids-limit 100 shop
+      docker inspect -f 'cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}' shop
+      curl -s localhost:8080
+  - prompt: >-
+      See a process limit in action. Run a throwaway alpine:3.20 container with
+      --pids-limit 10 whose shell tries to start 20 background "sleep 100"
+      processes, and save everything it prints (stdout and stderr) to
+      /lab/findings/forky.log. The log should show the fork failing.
+    hint: "docker run --rm --pids-limit 10 alpine:3.20 sh -c 'for i in $(seq 1 20); do sleep 100 & done; echo started all' > /lab/findings/forky.log 2>&1 (the docker command itself will return non-zero, that is fine)"
+    check: |
+      grep -q "can't fork" /lab/findings/forky.log 2>/dev/null || { echo "forky.log does not show \"can't fork\""; exit 1; }
+    solution: |
+      docker run --rm --pids-limit 10 alpine:3.20 sh -c 'for i in $(seq 1 20); do sleep 100 & done; echo started all' > /lab/findings/forky.log 2>&1 || true
+      cat /lab/findings/forky.log
+  - prompt: >-
+      Restart policies. (1) Start a container named flaky from alpine:3.20 that
+      runs sh -c "echo flaky: starting; sleep 1; exit 1" with a policy that
+      retries at most 2 times on failure. (2) Change hog-ok's policy to
+      unless-stopped without recreating it. flaky should end up exited with
+      RestartCount 2.
+    hint: "docker run -d --name flaky --restart on-failure:2 alpine:3.20 sh -c 'echo flaky: starting; sleep 1; exit 1'  and  docker update --restart unless-stopped hog-ok"
+    check: |
+      test "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}}' flaky 2>/dev/null)" = "on-failure:2" || { echo "flaky needs --restart on-failure:2"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' hog-ok)" = unless-stopped || { echo "hog-ok policy is not unless-stopped"; exit 1; }
+      for i in $(seq 1 20); do
+        test "$(docker inspect -f '{{.State.Status}} {{.RestartCount}} {{.State.ExitCode}}' flaky)" = "exited 2 1" && exit 0
+        sleep 1
+      done
+      echo "flaky did not end exited with RestartCount 2"; exit 1
+    solution: |
+      docker run -d --name flaky --restart on-failure:2 alpine:3.20 sh -c 'echo flaky: starting; sleep 1; exit 1'
+      docker update --restart unless-stopped hog-ok
+      sleep 6
+      docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}} exit={{.State.ExitCode}}' flaky

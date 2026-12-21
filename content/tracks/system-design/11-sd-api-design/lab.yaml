@@ -1,0 +1,499 @@
+id: sd-api-design-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build a TiffinBox orders API with the right status codes, idempotency keys and cursor pages
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/orders_api.py <<'PY'
+  """TiffinBox orders API: Python stdlib only (http.server + sqlite3).
+
+  Run it:   python3 orders_api.py --port 8080            (database file: /lab/orders.db)
+            python3 orders_api.py --port 8080 --db /tmp/test.db
+  Try it:   curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+                 -d '{"item": "masala dosa", "qty": 2}'
+            curl -i localhost:8080/orders/1
+
+  Endpoints
+    POST /orders                     body {"item": "masala dosa", "qty": 2}  -> create one order
+    GET  /orders/<id>                -> one order
+    GET  /orders?limit=2&cursor=...  -> one page of orders, newest first (step 4)
+
+  Every error answer uses ONE shape (use self.error, never invent another):
+    {"error": {"code": "not_found", "message": "order 99 does not exist"}}
+
+  Work through the TODOs in order: step 1, step 2, step 3, step 4.
+  """
+  import argparse
+  import base64
+  import hashlib
+  import json
+  import re
+  import sqlite3
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+  from urllib.parse import parse_qs, urlparse
+
+  DB_PATH = "/lab/orders.db"
+
+
+  def connect():
+      conn = sqlite3.connect(DB_PATH, timeout=5)
+      conn.row_factory = sqlite3.Row
+      return conn
+
+
+  def init_db():
+      with connect() as conn:
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS orders ("
+              " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+              " item TEXT NOT NULL,"
+              " qty INTEGER NOT NULL)"
+          )
+          # Step 3 uses this table: one row per Idempotency-Key the server has seen.
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS idempotency_keys ("
+              " key TEXT PRIMARY KEY,"
+              " request_hash TEXT NOT NULL,"
+              " order_id INTEGER NOT NULL)"
+          )
+
+
+  def order_json(row):
+      return {"id": row["id"], "item": row["item"], "qty": row["qty"]}
+
+
+  class Handler(BaseHTTPRequestHandler):
+      protocol_version = "HTTP/1.1"
+
+      # ---------- helpers (already done) ----------
+      def send_json(self, status, body, headers=None):
+          data = json.dumps(body).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(data)))
+          for name, value in (headers or {}).items():
+              self.send_header(name, value)
+          self.end_headers()
+          self.wfile.write(data)
+
+      def error(self, status, code, message):
+          self.send_json(status, {"error": {"code": code, "message": message}})
+
+      def log_message(self, fmt, *args):  # keep the terminal quiet
+          pass
+
+      # ---------- POST /orders ----------
+      def do_POST(self):
+          if urlparse(self.path).path != "/orders":
+              return self.error(404, "not_found", "no such endpoint")
+          raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+          # TODO step 1: a body that is not valid JSON must get 400 with code "bad_json".
+          #              Right now json.loads raises, the server crashes the request and
+          #              curl sees an empty reply.
+          data = json.loads(raw)
+
+          # TODO step 2: validate. "item" must be a non-empty string and "qty" a whole
+          #              number from 1 to 50 (True/False and "2" are not numbers).
+          #              Anything else: 422 with code "validation_failed".
+
+          # TODO step 3: Idempotency-Key header (see the lab prompt).
+
+          with connect() as conn:
+              cur = conn.execute("INSERT INTO orders (item, qty) VALUES (?, ?)",
+                                 (data.get("item"), data.get("qty")))
+              row = conn.execute("SELECT * FROM orders WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+          # TODO step 1: creating something answers 201 Created plus a Location header
+          #              that points at the new order, e.g. "Location: /orders/7".
+          self.send_json(200, order_json(row))
+
+      # ---------- GET ----------
+      def do_GET(self):
+          url = urlparse(self.path)
+          m = re.fullmatch(r"/orders/(\d+)", url.path)
+          if m:
+              with connect() as conn:
+                  row = conn.execute("SELECT * FROM orders WHERE id = ?", (int(m.group(1)),)).fetchone()
+              # TODO step 1: an id that does not exist must be 404 with code "not_found".
+              return self.send_json(200, order_json(row) if row else None)
+          if url.path == "/orders":
+              # TODO step 4: cursor pagination (see the lab prompt).
+              return self.error(501, "not_implemented", "listing orders is step 4")
+          self.error(404, "not_found", "no such endpoint")
+
+
+  def main():
+      global DB_PATH
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default=DB_PATH)
+      args = ap.parse_args()
+      DB_PATH = args.db
+      init_db()
+      server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+      print("TiffinBox orders API on http://127.0.0.1:%d (db %s)" % (args.port, DB_PATH), flush=True)
+      server.serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+
+  cat > /var/lib/lab-check/test_api.py <<'PY'
+  """Checks for the TiffinBox orders API. Each test starts /lab/orders_api.py itself on a
+  private port with a fresh database, talks to it with curl, and stops it again."""
+  import json
+  import os
+  import sqlite3
+  import subprocess
+  import tempfile
+  import time
+
+  APP = "/lab/orders_api.py"
+
+
+  class Server:
+      def __init__(self, port):
+          self.port = port
+          self.dir = tempfile.mkdtemp(prefix="orders-")
+          self.db = os.path.join(self.dir, "orders.db")
+
+      def __enter__(self):
+          self.log = open(os.path.join(self.dir, "server.log"), "w")
+          self.proc = subprocess.Popen(["python3", APP, "--port", str(self.port), "--db", self.db],
+                                       stdout=self.log, stderr=subprocess.STDOUT)
+          for _ in range(100):
+              if self.proc.poll() is not None:
+                  raise AssertionError("orders_api.py exited at start: " + self.server_log())
+              r = subprocess.run(["curl", "-s", "-o", "/dev/null", "--max-time", "1",
+                                  "http://127.0.0.1:%d/orders/1" % self.port])
+              if r.returncode != 7:  # 7 = could not connect yet
+                  return self
+              time.sleep(0.05)
+          raise AssertionError("orders_api.py did not start listening on port %d" % self.port)
+
+      def __exit__(self, *exc):
+          self.proc.kill()
+          self.proc.wait()
+          self.log.close()
+
+      def server_log(self):
+          self.log.flush()
+          return open(os.path.join(self.dir, "server.log")).read()[-800:]
+
+      def call(self, method, path, body=None, headers=None):
+          """Returns (status, headers dict with lower-case names, parsed JSON body or None)."""
+          cmd = ["curl", "-s", "-i", "--max-time", "5", "-X", method,
+                 "http://127.0.0.1:%d%s" % (self.port, path)]
+          for k, v in (headers or {}).items():
+              cmd += ["-H", "%s: %s" % (k, v)]
+          if body is not None:
+              cmd += ["-H", "Content-Type: application/json", "--data-binary",
+                      body if isinstance(body, str) else json.dumps(body)]
+          out = subprocess.run(cmd, capture_output=True, text=True)
+          if not out.stdout:
+              raise AssertionError("%s %s: empty reply (curl exit %d), the server crashed on this "
+                                   "request. Server log:\n%s" % (method, path, out.returncode, self.server_log()))
+          head, _, text = out.stdout.replace("\r\n", "\n").partition("\n\n")
+          lines = head.split("\n")
+          status = int(lines[0].split()[1])
+          hdrs = {}
+          for line in lines[1:]:
+              if ":" in line:
+                  k, v = line.split(":", 1)
+                  hdrs[k.strip().lower()] = v.strip()
+          try:
+              data = json.loads(text) if text.strip() else None
+          except ValueError:
+              data = text
+          return status, hdrs, data
+
+      def count(self, table="orders"):
+          with sqlite3.connect(self.db) as conn:
+              return conn.execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0]
+
+
+  def err_code(body):
+      if isinstance(body, dict) and isinstance(body.get("error"), dict):
+          return body["error"].get("code")
+      return None
+
+
+  # ---------------- step 1: status codes ----------------
+  def test_step1_create_is_201_with_location():
+      with Server(18111) as s:
+          st, h, body = s.call("POST", "/orders", {"item": "masala dosa", "qty": 2})
+          assert st == 201, "POST /orders that creates an order must answer 201 Created, got %d" % st
+          assert isinstance(body, dict) and isinstance(body.get("id"), int), "the 201 body must be the new order with its id"
+          assert body.get("item") == "masala dosa" and body.get("qty") == 2, "the body must echo item and qty"
+          loc = h.get("location")
+          assert loc, "a 201 must carry a Location header pointing at the new order"
+          assert loc.endswith("/orders/%d" % body["id"]), "Location should be /orders/%d, got %r" % (body["id"], loc)
+          st, _, got = s.call("GET", "/orders/%d" % body["id"])
+          assert st == 200 and got == body, "GET on the Location path must return the same order with 200"
+
+
+  def test_step1_bad_json_is_400():
+      with Server(18112) as s:
+          st, _, body = s.call("POST", "/orders", '{"item": "idli", "qty": ')
+          assert st == 400, "a body that is not valid JSON must get 400 Bad Request, got %d" % st
+          assert err_code(body) == "bad_json", "400 body must be {\"error\": {\"code\": \"bad_json\", ...}} (use self.error)"
+          assert s.count() == 0, "a rejected request must not create an order"
+
+
+  def test_step1_unknown_order_is_404():
+      with Server(18113) as s:
+          st, _, body = s.call("GET", "/orders/999")
+          assert st == 404, "GET /orders/999 (does not exist) must be 404 Not Found, got %d" % st
+          assert err_code(body) == "not_found", "404 body must use the error shape with code \"not_found\""
+
+
+  # ---------------- step 2: validation -> 422 ----------------
+  def test_step2_validation_is_422():
+      bad = [
+          {"qty": 2},                          # no item
+          {"item": "", "qty": 2},              # empty item
+          {"item": 42, "qty": 2},              # item not a string
+          {"item": "vada", "qty": "2"},        # qty is a string
+          {"item": "vada", "qty": 0},          # below 1
+          {"item": "vada", "qty": 51},         # above 50
+          {"item": "vada", "qty": 2.5},        # not whole
+          {"item": "vada", "qty": True},       # bool is not a number here
+          ["vada", 2],                         # valid JSON, but not an object
+      ]
+      with Server(18121) as s:
+          for b in bad:
+              st, _, body = s.call("POST", "/orders", b)
+              assert st == 422, "body %s is valid JSON but breaks the rules: expected 422, got %d" % (json.dumps(b), st)
+              assert err_code(body) == "validation_failed", \
+                  "422 body for %s must be {\"error\": {\"code\": \"validation_failed\", ...}}" % json.dumps(b)
+          assert s.count() == 0, "rejected requests must not create orders (found %d rows)" % s.count()
+          st, _, _ = s.call("POST", "/orders", {"item": "vada", "qty": 50})
+          assert st == 201, "qty 50 is allowed (1 to 50), expected 201"
+
+
+  # ---------------- step 3: idempotency keys ----------------
+  def test_step3_same_key_same_order():
+      with Server(18131) as s:
+          hdr = {"Idempotency-Key": "a1b2c3-ravi-checkout-1"}
+          st1, h1, b1 = s.call("POST", "/orders", {"item": "thali", "qty": 1}, hdr)
+          assert st1 == 201, "first request with a new key creates the order: 201, got %d" % st1
+          st2, h2, b2 = s.call("POST", "/orders", {"item": "thali", "qty": 1}, hdr)
+          assert st2 == 201, "a retry with the same key must replay the first answer (201), got %d" % st2
+          assert b2 == b1, "a retry with the same key must return the SAME order %s, got %s" % (b1, b2)
+          assert h2.get("location") == h1.get("location"), "the replay must carry the same Location"
+          assert s.count() == 1, "the retry created a duplicate order: %d rows in orders" % s.count()
+          st3, _, b3 = s.call("POST", "/orders", {"item": "thali", "qty": 1}, {"Idempotency-Key": "other-key-2"})
+          assert st3 == 201 and b3["id"] != b1["id"], "a NEW key is a new order"
+          st4, _, b4 = s.call("POST", "/orders", {"item": "thali", "qty": 1})
+          assert st4 == 201 and b4["id"] not in (b1["id"], b3["id"]), "a request without the header still creates an order"
+          assert s.count() == 3, "expected 3 orders (key 1 once, key 2, no key), found %d" % s.count()
+
+
+  def test_step3_same_key_different_body_is_422():
+      with Server(18132) as s:
+          hdr = {"Idempotency-Key": "k-anu-77"}
+          st, _, b1 = s.call("POST", "/orders", {"item": "thali", "qty": 1}, hdr)
+          assert st == 201
+          st, _, body = s.call("POST", "/orders", {"item": "thali", "qty": 5}, hdr)
+          assert st == 422, "same key with a DIFFERENT body is a client bug: expected 422, got %d" % st
+          assert err_code(body) == "idempotency_key_reused", \
+              "use code \"idempotency_key_reused\" for this 422"
+          assert s.count() == 1, "the mismatched retry must not create an order"
+          st, _, b3 = s.call("POST", "/orders", {"qty": 1, "item": "thali"}, hdr)
+          assert st == 201 and b3 == b1, "same fields in a different key order is the SAME body: replay it"
+
+
+  # ---------------- step 4: cursor pagination ----------------
+  def test_step4_cursor_pages_are_stable():
+      with Server(18141) as s:
+          ids = [s.call("POST", "/orders", {"item": "dish-%d" % i, "qty": 1})[2]["id"] for i in range(1, 6)]
+          st, _, p1 = s.call("GET", "/orders?limit=2")
+          assert st == 200, "GET /orders?limit=2 must be 200, got %d" % st
+          assert isinstance(p1, dict) and "items" in p1 and "next_cursor" in p1, \
+              "a page must look like {\"items\": [...], \"next_cursor\": \"...\"}"
+          got = [o["id"] for o in p1["items"]]
+          assert got == [ids[4], ids[3]], "page 1 must be the 2 newest orders %s, got %s" % ([ids[4], ids[3]], got)
+          assert isinstance(p1["next_cursor"], str) and p1["next_cursor"], "next_cursor must be a non-empty string"
+          # A new order arrives while the client is paging (lunch rush).
+          s.call("POST", "/orders", {"item": "late order", "qty": 1})
+          st, _, p2 = s.call("GET", "/orders?limit=2&cursor=" + p1["next_cursor"])
+          got = [o["id"] for o in p2["items"]]
+          assert got == [ids[2], ids[1]], ("page 2 must continue after the last item of page 1: %s, got %s. "
+                                           "(Offset paging repeats an item when a new order is inserted.)"
+                                           % ([ids[2], ids[1]], got))
+          st, _, p3 = s.call("GET", "/orders?limit=2&cursor=" + p2["next_cursor"])
+          got = [o["id"] for o in p3["items"]]
+          assert got == [ids[0]], "page 3 must hold only the oldest order %s, got %s" % ([ids[0]], got)
+          assert p3["next_cursor"] is None, "the last page must have next_cursor null"
+
+
+  def test_step4_bad_paging_input_is_400():
+      with Server(18142) as s:
+          s.call("POST", "/orders", {"item": "idli", "qty": 1})
+          for q in ("limit=0", "limit=abc", "limit=101", "cursor=not-a-cursor!"):
+              st, _, body = s.call("GET", "/orders?" + q)
+              assert st == 400, "GET /orders?%s must be 400 (limit 1..100, cursor from us only), got %d" % (q, st)
+              assert err_code(body) == "bad_request", "use code \"bad_request\" for bad paging input"
+          st, _, p = s.call("GET", "/orders")
+          assert st == 200 and len(p["items"]) == 1, "no limit means the default (20)"
+  PY
+  cp /var/lib/lab-check/test_api.py /lab/tests/test_api.py
+steps:
+  - prompt: >-
+      Open /lab/orders_api.py and fix the status codes (the TODO step 1 lines). A successful POST
+      /orders must answer 201 Created with a Location header such as /orders/7 and the new order
+      as the body. A body that is not valid JSON must get 400 with error code "bad_json" (today
+      the server crashes and curl sees an empty reply). GET /orders/<id> for an id that does not
+      exist must get 404 with error code "not_found". Always send errors with self.error(status,
+      code, message). Try it by hand: python3 orders_api.py --port 8080 in one terminal, curl -i
+      in another. The check starts your file itself on a private port with a fresh database:
+      labcheck test tests/test_api.py step1
+    hint: >-
+      Wrap json.loads in try/except ValueError and return self.error(400, "bad_json", ...). Change
+      send_json(200, ...) to send_json(201, ..., {"Location": "/orders/%d" % row["id"]}). In
+      do_GET, if row is None: return self.error(404, "not_found", ...).
+    check: |
+      labcheck test /var/lib/lab-check/test_api.py step1
+  - prompt: >-
+      Add validation (TODO step 2). The body must be a JSON object, "item" a non-empty string,
+      "qty" a whole number from 1 to 50. In Python, True is an int and "2" is a string: both are
+      invalid here, and so is 2.5. Break any rule and the answer is 422 with error code
+      "validation_failed" and no row is written. 400 means "I could not even read your request";
+      422 means "I read it, the values are wrong". Test: labcheck test tests/test_api.py step2
+    hint: >-
+      Write a small validate(data) function that returns an error message or None. For qty use
+      type(qty) is int (not isinstance, because isinstance(True, int) is True) and 1 <= qty <= 50.
+    check: |
+      labcheck test /var/lib/lab-check/test_api.py step2
+  - prompt: >-
+      Make POST /orders safe to retry (TODO step 3). If the request has an Idempotency-Key header:
+      the first time, create the order and store (key, a hash of the body, order id) in the
+      idempotency_keys table in the SAME transaction. If the key was seen before with the same
+      body, create nothing and replay the first answer: 201, the same order and the same Location.
+      If the key was seen before with a DIFFERENT body, answer 422 with code
+      "idempotency_key_reused". The same fields in a different order are the same body, so hash
+      json.dumps(data, sort_keys=True). Requests without the header behave as before. Test:
+      labcheck test tests/test_api.py step3
+    hint: >-
+      body_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest(). Inside
+      "with connect() as conn:" run conn.execute("BEGIN IMMEDIATE") first so two retries arriving
+      together cannot both miss the key, then SELECT the key, and either replay, reject, or INSERT
+      the order and the key. The PRIMARY KEY on idempotency_keys.key is your last line of defence.
+    check: |
+      labcheck test /var/lib/lab-check/test_api.py step3
+  - prompt: >-
+      Add GET /orders with cursor (keyset) pagination, newest first (TODO step 4). Query
+      parameters: limit (default 20, must be 1 to 100) and cursor (optional). Answer 200 with
+      {"items": [...], "next_cursor": "..."}; next_cursor is null on the last page. The cursor
+      remembers the id of the last order on the page, and the next page is "WHERE id < that id
+      ORDER BY id DESC", so a new order arriving between two pages never shifts or repeats an item
+      (OFFSET would). Bad limit or a cursor you did not make: 400 with code "bad_request". Make
+      the cursor URL-safe: the test pastes it into the URL as it is. Test: labcheck test
+      tests/test_api.py step4
+    hint: >-
+      Read q = parse_qs(url.query). Fetch limit + 1 rows: if you got more than limit, there is a
+      next page. Encode the cursor with base64.urlsafe_b64encode(json.dumps({"before_id":
+      last_id}).encode()) and strip the "=" padding; decode it inside try/except and answer 400 on
+      any error.
+    check: |
+      labcheck test /var/lib/lab-check/test_api.py step4
+  - prompt: >-
+      Numbers for the design round. Create /lab/answers/api.env with three lines.
+      offset_rows_skipped=<Anu's notes API uses LIMIT 20 OFFSET n with pages numbered from 1. To
+      serve page 5,001 how many rows does the database read and throw away before the 20 it
+      returns?> duplicate_orders_per_day=<TiffinBox receives 300,000 order POSTs a day. For 1% of
+      them the client times out AFTER the server already saved the order, and the app retries
+      once. With no idempotency keys, how many duplicate orders a day?> idem_storage_mb=<keys are
+      kept for 24 hours and one stored record (key, body hash, order id, saved response) is about
+      500 bytes. How many MB for one day of keys, with 1 MB = 1,000,000 bytes and one key per
+      order POST?>
+    hint: >-
+      Page p starts at OFFSET (p - 1) x 20. Duplicates: 300,000 x 1%. Storage: 300,000 x 500
+      bytes, then divide by 1,000,000.
+    check: |
+      labcheck num /lab/answers/api.env offset_rows_skipped 100000 100000 &&
+      labcheck num /lab/answers/api.env duplicate_orders_per_day 3000 3000 &&
+      labcheck num /lab/answers/api.env idem_storage_mb 145 155

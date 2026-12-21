@@ -1,0 +1,50 @@
+id: linux-filesystem-tree-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # A small maze of directories to explore.
+  rm -rf /lab/maze
+  mkdir -p /lab/maze/north/cave/deep /lab/maze/north/river
+  mkdir -p /lab/maze/south/forest /lab/maze/south/desert/oasis
+  mkdir -p /lab/maze/east/castle/tower /lab/maze/west/village
+  echo "not here" > /lab/maze/north/cave/deep/note.txt
+  echo "keep looking" > /lab/maze/east/castle/tower/note.txt
+  echo "you found the treasure" > /lab/maze/south/desert/oasis/treasure.txt
+  echo "orange-42" > /lab/maze/west/village/.key
+  echo "welcome to the village" > /lab/maze/west/village/sign.txt
+  rm -f /lab/answer-*.txt
+steps:
+  - prompt: "Somewhere under /lab/maze is a file called treasure.txt. Find it and write its absolute path (starting with /) into /lab/answer-treasure.txt."
+    hint: "Walk with cd and ls, or search: find /lab/maze -name treasure.txt. Then echo the path into the file."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answer-treasure.txt 2>/dev/null)" = /lab/maze/south/desert/oasis/treasure.txt
+    solution: "find /lab/maze -name treasure.txt > /lab/answer-treasure.txt"
+  - prompt: "Imagine you stand in /lab/maze/north/cave. Write a RELATIVE path (no leading /) from there to the folder that holds the treasure, into /lab/answer-relative.txt. The checker follows your path from north/cave."
+    hint: "Each .. goes up one level. From north/cave go up twice to reach /lab/maze, then down: ../../south/... Test it: cd /lab/maze/north/cave && cd <your path> && pwd"
+    check: |
+      p=$(head -n 1 /lab/answer-relative.txt 2>/dev/null | tr -d '[:space:]')
+      case "$p" in ''|/*|'~'*) exit 1;; esac
+      test "$(realpath -m "/lab/maze/north/cave/$p")" = /lab/maze/south/desert/oasis
+    solution: "echo ../../south/desert/oasis > /lab/answer-relative.txt"
+  - prompt: "The village (/lab/maze/west/village) hides a key in a hidden file. Plain ls will not show it. Save the key's contents into /lab/answer-hidden.txt."
+    hint: "Hidden files start with a dot. ls -a /lab/maze/west/village shows them; then cat the file and redirect with >."
+    check: |
+      grep -qx 'orange-42' /lab/answer-hidden.txt
+    solution: "cat /lab/maze/west/village/.key > /lab/answer-hidden.txt"
+  - prompt: "Clean up a messy path: write the absolute path that /lab/maze/north/../south/./forest/.. really points to, into /lab/answer-clean.txt."
+    hint: ". means 'this folder', .. means 'go up one'. Work it out left to right, then confirm with realpath."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answer-clean.txt 2>/dev/null)" = /lab/maze/south
+    solution: "realpath /lab/maze/north/../south/./forest/.. > /lab/answer-clean.txt"
+  - prompt: "From the standard layout: write the directory for system config files on line 1, and the directory for log files on line 2, of /lab/answer-fhs.txt (absolute paths)."
+    hint: "Config lives in a three-letter folder at the top. Logs live in a folder inside the 'changing data' folder: /var/..."
+    check: |
+      a=$(sed -n 1p /lab/answer-fhs.txt 2>/dev/null | tr -d '[:space:]' | sed 's:/*$::')
+      b=$(sed -n 2p /lab/answer-fhs.txt 2>/dev/null | tr -d '[:space:]' | sed 's:/*$::')
+      test "$a" = /etc && test "$b" = /var/log
+    solution: "printf '/etc\\n/var/log\\n' > /lab/answer-fhs.txt"
+  - prompt: "What absolute path does ~ mean for the root user (the user you are now)? Write it into /lab/answer-home.txt. Hint: it is NOT /."
+    hint: "cd ~ && pwd, or echo $HOME."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/answer-home.txt 2>/dev/null)" = "$(getent passwd root | cut -d: -f6)"
+    solution: "echo $HOME > /lab/answer-home.txt"

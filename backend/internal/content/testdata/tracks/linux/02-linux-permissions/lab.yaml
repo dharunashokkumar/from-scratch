@@ -1,0 +1,7 @@
+id: linux-permissions-lab
+kind: terminal
+env: docker:ubuntu-24.04
+steps:
+  - prompt: "Create file notes.txt and make it readable only by you"
+    hint: "chmod with octal"
+    check: "test $(stat -c %a notes.txt) = 600"

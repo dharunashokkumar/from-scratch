@@ -1,0 +1,48 @@
+direction: down
+title: "Array-backed stack: values sit in one block, n counts them, the top is data[n - 1]" {shape: text; near: top-center}
+
+s1: "After push 5, push 3, push 7   (cap = 4, n = 3)" {
+  direction: right
+  data: "data at 0x100" {
+    grid-columns: 4
+    c0: "[0] 0x100\n5"
+    c1: "[1] 0x104\n3"
+    c2: "[2] 0x108\n7" {style.fill: "#e8f4ff"}
+    c3: "[3] 0x10C\n(free)" {style.stroke-dash: 3}
+  }
+  mins: "mins at 0x200 (min so far)" {
+    grid-columns: 4
+    m0: "[0]\n5"
+    m1: "[1]\n3"
+    m2: "[2]\n3" {style.fill: "#e8f4ff"}
+    m3: "[3]\n(free)" {style.stroke-dash: 3}
+  }
+  t: "top = data[n-1] = 7\ngetMin = mins[n-1] = 3" {shape: text}
+  t -> data.c2
+  t -> mins.m2
+}
+
+s2: "After pop: n = 2. Nothing is erased, the slot is just reused later" {
+  direction: right
+  data: "data" {
+    grid-columns: 4
+    c0: "[0]\n5"
+    c1: "[1]\n3" {style.fill: "#e8f4ff"}
+    c2: "[2]\n7 (stale)" {style.stroke-dash: 3}
+    c3: "[3]\n(free)" {style.stroke-dash: 3}
+  }
+  mins: "mins" {
+    grid-columns: 4
+    m0: "[0]\n5"
+    m1: "[1]\n3" {style.fill: "#e8f4ff"}
+    m2: "[2]\n3 (stale)" {style.stroke-dash: 3}
+    m3: "[3]\n(free)" {style.stroke-dash: 3}
+  }
+  t: "top = 3, getMin = 3" {shape: text}
+  t -> data.c1
+}
+
+s3: "Full (n == cap)? grow(): new int[cap * 2], copy n values, delete[] old. Rare, so push is O(1) amortized" {shape: text}
+
+s1 -> s2: "pop returns 7"
+s2 -> s3 {style.stroke-dash: 3}

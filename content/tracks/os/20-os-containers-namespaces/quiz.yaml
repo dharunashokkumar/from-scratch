@@ -1,0 +1,83 @@
+questions:
+- type: mcq
+  q: "From the kernel's point of view, what is a running Docker container?"
+  options:
+  - "A small virtual machine with its own kernel"
+  - "Ordinary processes placed in their own namespaces and cgroup, started on a root file system from an image"
+  - "A special kernel object called a container"
+  - "A chroot and nothing else"
+  answer: 1
+  explain: "There is no container object in the kernel. Namespaces control what the processes see, cgroups control what they may use; overlayfs gives the root file system; capabilities and seccomp reduce privileges."
+- type: mcq
+  q: "Which namespace gives a container its own hostname?"
+  options:
+  - "pid"
+  - "mount"
+  - "net"
+  - "uts"
+  answer: 3
+  explain: "UTS (from UNIX Time-sharing System) holds the hostname and NIS domain name. The net namespace holds interfaces, IPs, routes and ports."
+- type: mcq
+  q: "Why does unshare --pid need --fork to put a command into the new PID namespace?"
+  options:
+  - "The process that calls unshare stays in its old PID namespace; only its children are created in the new one, and the first child becomes PID 1"
+  - "Because fork is faster than exec"
+  - "Without --fork the command runs as root"
+  - "--fork mounts a new /proc"
+  answer: 0
+  explain: "A process never changes its own PID. unshare(CLONE_NEWPID) affects the children made afterwards. --mount-proc is the separate option that mounts a matching /proc."
+- type: mcq
+  q: "A container started with --memory 100m tries to use 150 MB and cannot reclaim enough. What happens?"
+  options:
+  - "The process is throttled and runs slower"
+  - "The host's whole RAM is used and the host freezes"
+  - "The kernel's OOM killer kills a process inside that container's cgroup; the container exits with 137"
+  - "malloc returns NULL and nothing else happens"
+  answer: 2
+  explain: "memory.max is a hard limit. After reclaim fails, the OOM killer acts inside that cgroup only. 137 = 128 + 9 (SIGKILL); docker inspect shows OOMKilled true."
+- type: mcq
+  q: "A pod has limits.cpu: 500m and is slow under load, but never restarts. What is happening?"
+  options:
+  - "It is being OOM killed"
+  - "It is throttled: cpu.max allows 50 ms of CPU per 100 ms period, then it waits"
+  - "The node has no swap"
+  - "Its PID limit is too low"
+  answer: 1
+  explain: "CPU limits throttle and never kill. Check cpu.stat (nr_throttled, throttled_usec). Memory limits are the ones that kill."
+- type: short
+  q: "Inside a cgroup with pids.max = 5, a shell is moved in and then runs a program that forks children. Counting the shell, how many children can it start?"
+  answer: "4"
+  explain: "pids.max counts every task in the cgroup. The shell (which exec'd into the program) is one, so 4 children fit; the 5th fork fails with EAGAIN, and pids.events shows max 1."
+- type: mcq
+  q: "docker stop takes 10 seconds and then kills a container whose entrypoint is a shell script. Why?"
+  options:
+  - "docker stop always waits 10 seconds"
+  - "The script is PID 1 in the container's PID namespace and has no SIGTERM handler, so the kernel does not deliver SIGTERM; after the timeout Docker sends SIGKILL"
+  - "The cgroup blocks signals"
+  - "Shell scripts cannot receive signals at all"
+  answer: 1
+  explain: "PID 1 of a namespace only gets signals it has handlers for (SIGKILL and SIGSTOP from outside are forced). Fix: exec the real app so it is PID 1, add a trap, or use docker run --init (tini)."
+- type: mcq
+  q: "Which is TRUE about containers compared with virtual machines?"
+  options:
+  - "Containers can run a Windows kernel on a Linux host"
+  - "Containers boot their own kernel, so they start slower"
+  - "Containers share the host kernel, so they start in milliseconds, but a kernel bug can affect all of them"
+  - "VMs share the host kernel"
+  answer: 2
+  explain: "Sharing one kernel makes containers light and fast but a weaker security boundary than a hypervisor. gVisor and Kata/Firecracker sit in between."
+- type: order
+  q: "Put these steps of docker run --memory 100m nginx in a sensible order."
+  options:
+  - "runc creates the cgroup and writes memory.max"
+  - "clone() creates the process in new namespaces"
+  - "pivot_root into the overlayfs root and mount /proc and /dev"
+  - "Drop capabilities and apply the seccomp profile"
+  - "exec nginx, which becomes PID 1 inside"
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: "Limits first, then namespaces, then the root file system, then privilege reduction, then the app. The app never runs with full privileges or without limits."

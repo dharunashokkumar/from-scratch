@@ -1,0 +1,26 @@
+direction: right
+title: "Resource allocation graph: single instances + a cycle = deadlock" {shape: text; near: top-center}
+
+rag: "Resource allocation graph" {
+  ravi: "Ravi (P0)" {shape: circle; style.fill: "#e8f4ff"}
+  anu: "Anu (P1)" {shape: circle; style.fill: "#e8f4ff"}
+  ladder: "Ladder (R1)\n1 instance: o" {shape: rectangle; style.fill: "#fff6e0"}
+  drill: "Drill (R2)\n1 instance: o" {shape: rectangle; style.fill: "#fff6e0"}
+
+  ladder -> ravi: "assigned (Ravi holds it)"
+  ravi -> drill: "request (Ravi waits)" {style.stroke: "#c0392b"}
+  drill -> anu: "assigned (Anu holds it)"
+  anu -> ladder: "request (Anu waits)" {style.stroke: "#c0392b"}
+}
+
+wfg: "Wait-for graph (resources removed)" {
+  r: "Ravi (P0)" {shape: circle}
+  a: "Anu (P1)" {shape: circle}
+  r -> a: "waits for"
+  a -> r: "waits for"
+}
+
+rag -> wfg: "drop the resource nodes:\nPi -> Pj if Pi waits for what Pj holds"
+
+conds: "All 4 Coffman conditions hold:\n1. mutual exclusion (one user per tool)\n2. hold and wait (each keeps one tool)\n3. no preemption (nobody takes a tool back)\n4. circular wait (Ravi -> Anu -> Ravi)" {shape: text}
+wfg -> conds {style.opacity: 0}

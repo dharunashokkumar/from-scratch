@@ -1,0 +1,33 @@
+direction: down
+
+line: "30  2  *  *  1-5   /lab/backup.sh >> /var/log/backup.log 2>&1" {shape: text; style.font-size: 22}
+
+fields: "The 5 time fields (then the command)" {
+  grid-columns: 6
+  m: "minute\n0-59\n30" {style.fill: "#d0ebff"}
+  h: "hour\n0-23\n2" {style.fill: "#d0ebff"}
+  dom: "day of month\n1-31\n*" {style.fill: "#fff3bf"}
+  mon: "month\n1-12\n*" {style.fill: "#fff3bf"}
+  dow: "day of week\n0-7 (0,7=Sun)\n1-5 = Mon-Fri" {style.fill: "#fff3bf"}
+  cmd: "command\n(runs with sh,\nnot your PATH)" {style.fill: "#d8f3dc"}
+}
+line -> fields: "split on spaces"
+
+reads: "Result: 02:30 every weekday" {shape: hexagon}
+fields -> reads
+
+syntax: "Symbols" {
+  grid-columns: 4
+  star: "*  every value"
+  list: "1,15  a list"
+  range: "1-5  a range"
+  step: "*/15  every 15th"
+}
+reads -> syntax: "build any schedule from" {style.stroke-dash: 4}
+
+where: "Where cron lines live" {
+  grid-columns: 2
+  user: "crontab -e\n(per user, NO user column)" {style.fill: "#d8f3dc"}
+  sys: "/etc/cron.d/name\n(system file, HAS user column:\n30 2 * * * root /lab/backup.sh)" {style.fill: "#ffe3e3"}
+}
+syntax -> where: "then put the line in" {style.stroke-dash: 4}

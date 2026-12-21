@@ -1,0 +1,32 @@
+direction: right
+
+cpu: "CPU runs process A\nlogical address L" {shape: rectangle; style.fill: "#e7f5ff"}
+
+mmu: "MMU (hardware)" {
+  chk: "Is L < limit?\nlimit = 212" {shape: diamond}
+  add: "physical = base + L\nbase = 400" {style.fill: "#d8f3dc"}
+  chk -> add: "yes"
+}
+
+trap: "Trap to the OS\naddressing error\n(Linux: SIGSEGV)" {style.fill: "#ffe3e3"}
+
+ram: "RAM, 2300 KB (first fit result)" {
+  grid-columns: 1
+  os: "0-199  USED (OS)"
+  h1: "200-299  hole 100"
+  u1: "300-399  USED"
+  a: "400-611  A 212" {style.fill: "#d8f3dc"}
+  c: "612-723  C 112"
+  h2: "724-899  hole 176"
+  u2: "900-999  USED"
+  h3: "1000-1199  hole 200"
+  u3: "1200-1299  USED"
+  h4: "1300-1599  hole 300"
+  u4: "1600-1699  USED"
+  b: "1700-2116  B 417"
+  h5: "2117-2299  hole 183"
+}
+
+cpu -> mmu.chk: "L = 211"
+mmu.chk -> trap: "no (L = 212)"
+mmu.add -> ram.a: "physical 611"

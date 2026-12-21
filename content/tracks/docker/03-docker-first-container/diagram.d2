@@ -1,0 +1,30 @@
+direction: right
+
+image: "image\nnginx:1.27-alpine\n(read-only kit)" {shape: stored_data; style.fill: "#e7f5ff"}
+
+created: "CREATED\nno process yet" {style.fill: "#f1f3f5"}
+running: "RUNNING\nPID 1 alive\nlogs / exec work here" {style.fill: "#d8f3dc"}
+paused: "PAUSED\nfrozen, no CPU" {style.fill: "#e9ecef"}
+exited: "EXITED (code)\nprocess ended\nfiles kept" {style.fill: "#fff3bf"}
+removed: "REMOVED\nwritable layer deleted\nimage untouched" {style.fill: "#ffe3e3"}
+
+image -> created: "docker create"
+image -> running: "docker run\n(= create + start)"
+created -> running: "docker start"
+running -> paused: "docker pause"
+paused -> running: "docker unpause"
+running -> exited: "PID 1 ends by itself (0, 3...)\ndocker stop: SIGTERM, SIGKILL after 10 s\ndocker kill: SIGKILL (137)"
+exited -> running: "docker start\n(same ID, same files)"
+exited -> removed: "docker rm\n(or --rm does it automatically)"
+running -> removed: "docker rm -f"
+
+codes: |md
+  **Exit codes**
+  - 0 ok
+  - 125 docker run failed
+  - 126 not executable
+  - 127 command not found
+  - 137 SIGKILL (stop timeout, OOM)
+  - 143 SIGTERM
+| {style.fill: "#fff9db"}
+exited -> codes: "read with docker ps -a\nor docker inspect" {style.stroke-dash: 4}

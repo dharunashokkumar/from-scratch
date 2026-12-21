@@ -1,0 +1,39 @@
+direction: down
+title: "Merge A = [1, 4, 9] and B = [2, 3, 10, 12]: state after 3 writes" {shape: text; near: top-center}
+
+A: {
+  label: "A"
+  grid-columns: 3
+  a0: "[0] 1" {style.stroke-dash: 3}
+  a1: "[1] 4" {style.fill: "#e8f4ff"}
+  a2: "[2] 9"
+}
+B: {
+  label: "B"
+  grid-columns: 4
+  b0: "[0] 2" {style.stroke-dash: 3}
+  b1: "[1] 3" {style.stroke-dash: 3}
+  b2: "[2] 10" {style.fill: "#fff3e0"}
+  b3: "[3] 12"
+}
+out: {
+  label: "out (size 7)"
+  grid-columns: 7
+  o0: "[0] 1"
+  o1: "[1] 2"
+  o2: "[2] 3"
+  o3: "[3] ?" {style.fill: "#e8ffe8"}
+  o4: "[4]"
+  o5: "[5]"
+  o6: "[6]"
+}
+
+i: "i = 1" {shape: text}
+j: "j = 2" {shape: text}
+k: "k = 3" {shape: text}
+i -> A.a1
+j -> B.b2
+k -> out.o3
+A.a1 -> out.o3: "4 <= 10, so out[3] = 4, then i++, k++"
+tail: "When A runs out (i = 3), copy the rest of B: 10, 12. Result: 1 2 3 4 9 10 12" {shape: text}
+out -> tail {style.stroke-dash: 3}

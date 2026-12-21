@@ -1,0 +1,83 @@
+id: net-layers-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_RAW]
+steps:
+  - prompt: "Install the tools for this lab: python3, curl, tcpdump, tshark and iproute2. tshark asks a question during install; use DEBIAN_FRONTEND=noninteractive to accept the default."
+    hint: "DEBIAN_FRONTEND=noninteractive apt-get install -y ..."
+    check: "command -v tcpdump >/dev/null && command -v tshark >/dev/null && command -v curl >/dev/null && command -v python3 >/dev/null"
+    solution: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3 curl tcpdump tshark iproute2"
+    internet: true
+
+  - prompt: "Create /lab/site/index.html containing the word hello, then start a web server for that folder on 127.0.0.1 port 8080 in the background: `nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory /lab/site >/tmp/http.log 2>&1 &`."
+    hint: "mkdir -p /lab/site; echo hello > /lab/site/index.html; then the nohup command. Test with curl."
+    check: "curl -s --max-time 2 http://127.0.0.1:8080/index.html | grep -q hello"
+    solution: |
+      mkdir -p /lab/site
+      echo hello > /lab/site/index.html
+      nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory /lab/site >/tmp/http.log 2>&1 &
+      sleep 1
+      curl -s http://127.0.0.1:8080/index.html
+
+  - prompt: "Capture one HTTP request on the loopback interface into /lab/web.pcap. Start `timeout 5 tcpdump -U -i lo -w web.pcap 'tcp port 8080' &`, wait a second, run `curl -s http://127.0.0.1:8080/index.html`, then wait for tcpdump to stop."
+    hint: "Run tcpdump in the background with &, then curl, then `wait` for it (or just wait 5 seconds)."
+    check: |
+      tcpdump -nr web.pcap 2>/dev/null | grep -q 'Flags \[S\]' \
+        && tshark -r web.pcap -Y http.request 2>/dev/null | grep -q 'GET /index.html'
+    solution: |
+      timeout 5 tcpdump -U -i lo -w web.pcap 'tcp port 8080' >/dev/null 2>&1 &
+      p=$!
+      sleep 1
+      curl -s http://127.0.0.1:8080/index.html >/dev/null
+      wait $p
+      tcpdump -nr web.pcap | head -5
+
+  - prompt: "Link layer: run `tcpdump -nr web.pcap -e | head -3`. The `-e` flag prints the Ethernet header. Write the ethertype hex value shown for these frames (for example 0x1234) to ethertype.txt."
+    hint: "Look for `ethertype IPv4 (0x....)`. IPv4 has a fixed ethertype."
+    check: "test \"$(tr -d ' \\n\\r' < ethertype.txt | tr 'A-F' 'a-f')\" = \"0x0800\""
+    solution: |
+      tcpdump -nr web.pcap -e 2>/dev/null | head -3
+      echo 0x0800 > ethertype.txt
+
+  - prompt: "Internet and transport layers: print the addresses and ports of the HTTP request with tshark and save them to fields.txt: `tshark -r web.pcap -Y http.request -T fields -e ip.src -e ip.dst -e tcp.srcport -e tcp.dstport -e http.request.uri > fields.txt`. Then write the client's source port (the random one, not 8080) to srcport.txt."
+    hint: "fields.txt has 5 tab-separated columns; the third one is the client's port."
+    check: |
+      grep -Pq '^127\.0\.0\.1\t127\.0\.0\.1\t[0-9]+\t8080\t/index\.html$' fields.txt \
+        && sp=$(tshark -r web.pcap -Y http.request -T fields -e tcp.srcport 2>/dev/null | head -n1) \
+        && [ -n "$sp" ] && [ "$(tr -d ' \n\r' < srcport.txt)" = "$sp" ]
+    solution: |
+      tshark -r web.pcap -Y http.request -T fields -e ip.src -e ip.dst -e tcp.srcport -e tcp.dstport -e http.request.uri > fields.txt 2>/dev/null
+      cat fields.txt
+      cut -f3 fields.txt | head -n1 > srcport.txt
+
+  - prompt: "Header sizes: use `tshark -r web.pcap -Y http.request -V` (full detail) to find the IP header length and the TCP header length of the GET packet, in bytes. Write them to headers.txt as one line: `ip=<n> tcp=<n>`."
+    hint: "In -V output look for `Header Length:` under Internet Protocol and under Transmission Control Protocol. Or use -T fields -e ip.hdr_len -e tcp.hdr_len."
+    check: |
+      read -r ih th < <(tshark -r web.pcap -Y http.request -T fields -e ip.hdr_len -e tcp.hdr_len 2>/dev/null | head -n1)
+      [ -n "$ih" ] && grep -Eqx "ip=$ih tcp=$th" headers.txt
+    solution: |
+      tshark -r web.pcap -Y http.request -V 2>/dev/null | grep -E 'Header Length'
+      read -r ih th < <(tshark -r web.pcap -Y http.request -T fields -e ip.hdr_len -e tcp.hdr_len 2>/dev/null | head -n1)
+      echo "ip=$ih tcp=$th" > headers.txt
+      cat headers.txt
+
+  - prompt: "Print the protocol stack of the GET frame: `tshark -r web.pcap -Y http.request -T fields -e frame.protocols > stack.txt`. Then answer in layer.txt: in the TCP/IP model, which layer adds the port numbers? Write just the layer name."
+    hint: "stack.txt reads bottom to top. Ports are in the TCP header."
+    check: |
+      grep -q 'eth:ethertype:ip:tcp:http' stack.txt || exit 1
+      a=$(tr 'A-Z' 'a-z' < layer.txt | tr -d ' \n\r-')
+      case "$a" in transport|transportlayer|layer4|l4) exit 0 ;; *) exit 1 ;; esac
+    solution: |
+      tshark -r web.pcap -Y http.request -T fields -e frame.protocols > stack.txt 2>/dev/null
+      cat stack.txt
+      echo transport > layer.txt
+
+  - prompt: "Last one. Count how many packets in web.pcap carry application data (TCP payload length greater than 0) and write the number to datapkts.txt. Everything else in the capture is TCP bookkeeping (handshake, ACKs, close)."
+    hint: "tshark -r web.pcap -Y 'tcp.len > 0' | wc -l"
+    check: |
+      n=$(tshark -r web.pcap -Y 'tcp.len > 0' 2>/dev/null | wc -l)
+      [ "$n" -gt 0 ] && [ "$(tr -d ' \n\r' < datapkts.txt)" = "$n" ]
+    solution: |
+      tshark -r web.pcap -Y 'tcp.len > 0' 2>/dev/null
+      tshark -r web.pcap -Y 'tcp.len > 0' 2>/dev/null | wc -l > datapkts.txt
+      cat datapkts.txt

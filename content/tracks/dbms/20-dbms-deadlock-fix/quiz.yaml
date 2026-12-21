@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: Session A updates row 1 and is still running. Session B tries to update row 1 and hangs. Is this a deadlock?
+    options:
+      - Yes, B will get "deadlock detected"
+      - No, it is a plain lock wait; B continues when A commits or rolls back
+      - Yes, because B is in pg_stat_activity with wait_event_type Lock
+      - No, because row locks do not exist in PostgreSQL
+    answer: 1
+    explain: A deadlock needs a cycle. Here A waits for nobody, so the line has an end. Only when A also waits for something B holds is it a deadlock.
+  - type: mcq
+    q: What does deadlock_timeout (default 1s) control?
+    options:
+      - How long a deadlocked transaction is allowed to live in total
+      - How often autovacuum runs
+      - How long a waiting session sleeps before it checks the wait-for graph for a cycle
+      - The maximum time any query may run
+    answer: 2
+    explain: Checking for cycles costs work, so PostgreSQL first just waits. After deadlock_timeout it looks for a cycle and, if it finds one, aborts its own transaction. It also controls when log_lock_waits writes "still waiting".
+  - type: mcq
+    q: "transfer(1,2) and transfer(2,1) deadlock and transfer(2,1) is chosen as the victim. What happens to its first UPDATE (Anu -50)?"
+    options:
+      - It is rolled back with the rest of the transaction
+      - It stays, only the second UPDATE is lost
+      - It is retried automatically by PostgreSQL
+      - It is committed after the other transfer finishes
+    answer: 0
+    explain: The victim's whole transaction is rolled back and its locks released. Money stays correct, but the transfer did not happen, and the app must retry it.
+  - type: mcq
+    q: Which change makes deadlocks between transfers impossible (not just rarer)?
+    options:
+      - Making the pg_sleep shorter
+      - Raising deadlock_timeout to 10s
+      - Adding more CPU
+      - Locking both account rows at the start in ascending id order
+    answer: 3
+    explain: A cycle needs two sessions taking the same locks in different orders. With one global order every session climbs the ids the same way, so no cycle can form. Shorter transactions only make collisions rarer.
+  - type: short
+    q: Which SQLSTATE code does PostgreSQL return for a deadlock (the code your app should retry on)?
+    answer: 40P01
+    explain: 40P01 is deadlock_detected. 40001 (serialization_failure) is the other "just retry the whole transaction" error.
+  - type: order
+    q: Put the investigation of a deadlock in order.
+    options:
+      - Reproduce it (run the two opposite transfers at the same time)
+      - Read the deadlock report in the server log (who waited for whom, which statements)
+      - Draw the cycle in the wait-for graph and find the different lock orders
+      - Fix the order, then rerun pairs and longer circles and check the totals
+    answer: [0, 1, 2, 3]
+    explain: Evidence first, then the picture, then the fix, then verification under concurrency, including the money check.
+  - type: mcq
+    q: "Three transfers run together: 3->4, 4->5 and 5->3, each locking the payer first. What happens?"
+    options:
+      - Nothing, deadlocks need exactly two sessions
+      - A three-way cycle forms (S3 waits for S4, S4 for S5, S5 for S3) and one is aborted
+      - All three succeed in parallel
+      - The server crashes
+    answer: 1
+    explain: Cycles can have any length. Lock ordering by id fixes this case too, while a fix that only special-cases "A to B and B to A" would not.
+  - type: mcq
+    q: "What does SELECT ... FOR UPDATE SKIP LOCKED do?"
+    options:
+      - Waits for every locked row
+      - Locks the whole table
+      - Returns only the rows it can lock right now and skips rows other sessions hold
+      - Ignores row locks and reads everything
+    answer: 2
+    explain: Ideal for job queues where any free job will do (several workers each take a different pending job). It is wrong for transfers, where you need those exact two rows.
+  - type: mcq
+    q: You set lock_timeout = '2s' and an UPDATE fails with "canceling statement due to lock timeout". What do you know?
+    options:
+      - It waited more than 2 seconds for a lock; there may be no deadlock at all, just a slow holder
+      - There was definitely a deadlock
+      - The table is corrupted
+      - The deadlock detector is turned off
+    answer: 0
+    explain: lock_timeout limits waiting for any lock. Find the holder with pg_blocking_pids and pg_stat_activity, often an idle-in-transaction session or a long job.

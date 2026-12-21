@@ -1,0 +1,161 @@
+id: docker-multi-stage-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/notes-api
+  cd /lab/notes-api
+  cat > go.mod <<'EOF'
+  module notes
+
+  go 1.23
+  EOF
+  # Anu's notes API: Go standard library only, no downloads needed.
+  cat > main.go <<'EOF'
+  package main
+
+  import (
+  	"fmt"
+  	"log"
+  	"net/http"
+  	"os"
+  )
+
+  func main() {
+  	port := os.Getenv("PORT")
+  	if port == "" {
+  		port = "5000"
+  	}
+  	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+  		fmt.Fprintln(w, "notes API up")
+  	})
+  	log.Printf("notes listening on :%s", port)
+  	log.Fatal(http.ListenAndServe(":"+port, nil))
+  }
+  EOF
+  # The one-stage version: ships the whole Go toolchain.
+  cat > Dockerfile.single <<'EOF'
+  FROM golang:1.23-alpine
+  WORKDIR /src
+  COPY go.mod main.go ./
+  RUN CGO_ENABLED=0 go build -o /usr/local/bin/notes .
+  EXPOSE 5000
+  CMD ["notes"]
+  EOF
+steps:
+  - prompt: >-
+      In /lab/notes-api build Dockerfile.single as notes:single. Read its size
+      in bytes with docker image inspect -f '{{.Size}}' notes:single and save
+      just that number in /lab/size-single.txt. Check that the image contains
+      the Go compiler (docker run --rm notes:single go version).
+    hint: "docker build -t notes:single -f Dockerfile.single . && docker image inspect -f '{{.Size}}' notes:single > /lab/size-single.txt"
+    check: |
+      s=$(docker image inspect -f '{{.Size}}' notes:single 2>/dev/null) || exit 1
+      test "$(tr -dc 0-9 < /lab/size-single.txt 2>/dev/null)" = "$s" || exit 1
+      docker run --rm notes:single go version | grep -q 'go1.23'
+    solution: |
+      cd /lab/notes-api
+      docker build -t notes:single -f Dockerfile.single .
+      docker image inspect -f '{{.Size}}' notes:single > /lab/size-single.txt
+      docker run --rm notes:single go version
+  - prompt: >-
+      Write /lab/notes-api/Dockerfile as a two-stage build. Stage 1: FROM
+      golang:1.23-alpine AS builder, build a static binary with CGO_ENABLED=0
+      into /out/notes. Stage 2: FROM alpine:3.20, COPY --from=builder the
+      binary to /usr/local/bin/notes, EXPOSE 5000, USER 65534, CMD ["notes"].
+      Build it as notes:1.0. It must be under 15 MB and contain no Go
+      toolchain.
+    hint: "Two FROM lines. Builder: WORKDIR /src, COPY go.mod ./, COPY main.go ./, RUN CGO_ENABLED=0 go build -ldflags=\"-s -w\" -o /out/notes . Final: COPY --from=builder /out/notes /usr/local/bin/notes"
+    check: |
+      grep -qiE '^FROM golang:1.23-alpine +AS +builder' /lab/notes-api/Dockerfile || exit 1
+      grep -q -- '--from=builder' /lab/notes-api/Dockerfile || exit 1
+      s=$(docker image inspect -f '{{.Size}}' notes:1.0 2>/dev/null) || exit 1
+      test "$s" -lt 15000000 || exit 1
+      docker run --rm notes:1.0 test -x /usr/local/bin/notes || exit 1
+      docker run --rm notes:1.0 test -e /usr/local/go && exit 1
+      docker run --rm notes:1.0 sh -c 'command -v go' && exit 1
+      test "$(docker run --rm notes:1.0 id -u)" = 65534
+    solution: |
+      cd /lab/notes-api
+      cat > Dockerfile <<'EOF'
+      # ---- stage 1: build ----
+      FROM golang:1.23-alpine AS builder
+      WORKDIR /src
+      COPY go.mod ./
+      RUN go mod download
+      COPY main.go ./
+      RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/notes .
+
+      # ---- stage 2: run ----
+      FROM alpine:3.20
+      COPY --from=builder /out/notes /usr/local/bin/notes
+      EXPOSE 5000
+      USER 65534
+      CMD ["notes"]
+      EOF
+      docker build -t notes:1.0 .
+      docker image inspect -f '{{.Size}}' notes:single notes:1.0
+  - prompt: >-
+      Run notes:1.0 in the background as a container named notes, publishing
+      port 5000 on your machine to 5000 in the container. curl localhost:5000
+      must print "notes API up".
+    hint: "docker run -d --name notes -p 5000:5000 notes:1.0"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' notes 2>/dev/null)" = "true notes:1.0" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:5000 | grep -qx 'notes API up' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name notes -p 5000:5000 notes:1.0
+      sleep 2
+      curl -s localhost:5000
+  - prompt: >-
+      Build ONLY the builder stage of the same Dockerfile and tag it
+      notes:builder. It should contain both the Go toolchain and the compiled
+      /out/notes, and be much bigger than notes:1.0.
+    hint: "docker build --target builder -t notes:builder ."
+    check: |
+      docker run --rm notes:builder test -x /out/notes || exit 1
+      docker run --rm notes:builder go version | grep -q 'go1.23' || exit 1
+      b=$(docker image inspect -f '{{.Size}}' notes:builder) || exit 1
+      f=$(docker image inspect -f '{{.Size}}' notes:1.0) || exit 1
+      test "$b" -gt $((f * 5))
+    solution: |
+      cd /lab/notes-api
+      docker build --target builder -t notes:builder .
+      docker image inspect -f '{{.Size}}' notes:builder notes:1.0
+  - prompt: >-
+      Go smaller. Write /lab/notes-api/Dockerfile.scratch with the same
+      builder stage and a final stage FROM scratch that copies the binary to
+      /notes, sets USER 65534 and ENTRYPOINT ["/notes"]. Build notes:scratch
+      (must be under 5 MB, one layer, no /bin/sh) and run it as
+      notes-scratch with port 5001 on your machine mapped to 5000 inside.
+      curl localhost:5001 must print "notes API up".
+    hint: "FROM scratch / COPY --from=builder /out/notes /notes / USER 65534 / ENTRYPOINT [\"/notes\"]; docker build -t notes:scratch -f Dockerfile.scratch . ; docker run -d --name notes-scratch -p 5001:5000 notes:scratch"
+    check: |
+      grep -q '^FROM scratch' /lab/notes-api/Dockerfile.scratch || exit 1
+      s=$(docker image inspect -f '{{.Size}}' notes:scratch 2>/dev/null) || exit 1
+      test "$s" -lt 5000000 || exit 1
+      test "$(docker image inspect -f '{{len .RootFS.Layers}}' notes:scratch)" = 1 || exit 1
+      docker run --rm --entrypoint /bin/sh notes:scratch -c true >/dev/null 2>&1 && exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' notes-scratch 2>/dev/null)" = "true notes:scratch" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:5001 | grep -qx 'notes API up' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cd /lab/notes-api
+      cat > Dockerfile.scratch <<'EOF'
+      FROM golang:1.23-alpine AS builder
+      WORKDIR /src
+      COPY go.mod ./
+      RUN go mod download
+      COPY main.go ./
+      RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/notes .
+
+      FROM scratch
+      COPY --from=builder /out/notes /notes
+      EXPOSE 5000
+      USER 65534
+      ENTRYPOINT ["/notes"]
+      EOF
+      docker build -t notes:scratch -f Dockerfile.scratch .
+      docker run -d --name notes-scratch -p 5001:5000 notes:scratch
+      sleep 2
+      curl -s localhost:5001

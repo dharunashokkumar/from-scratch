@@ -1,0 +1,77 @@
+questions:
+  - type: order
+    q: Put the steps of debugging a slow endpoint in order.
+    options:
+      - Rank query shapes by total time in pg_stat_statements
+      - Run EXPLAIN (ANALYZE, BUFFERS) on the worst one and read the plan
+      - State one hypothesis and make the smallest fix
+      - Verify same results, new plan and new time, then check the write cost
+    answer: [0, 1, 2, 3]
+    explain: Measure, look, think, change one thing, verify. Changing things before measuring makes it impossible to know what helped.
+  - type: mcq
+    q: "Customers has an index on email. Why does WHERE lower(email) = 'ravi.kumar@shop.example' still do a Seq Scan?"
+    options:
+      - The table is too small
+      - The index is sorted by email as stored, not by lower(email), so it cannot answer that condition
+      - lower() is not allowed in WHERE
+      - Statistics are missing on customers
+    answer: 1
+    explain: An index helps only when the query uses exactly what was indexed. Create an expression index ON customers (lower(email)), or store emails already lower-cased.
+  - type: mcq
+    q: "Query: WHERE customer_id = 1 ORDER BY ordered_on DESC LIMIT 20. Which single index serves both the filter and the sort?"
+    options:
+      - "(ordered_on)"
+      - "(ordered_on, customer_id)"
+      - "(customer_id, ordered_on)"
+      - "Two indexes: (customer_id) and (ordered_on)"
+    answer: 2
+    explain: Sorted by customer first, then date inside each customer. The planner jumps to customer 1 and walks backward through that customer's dates, so no Sort node and LIMIT stops early.
+  - type: mcq
+    q: A plan line says rows=7500 inside the cost and actual rows=300. What does the gap most likely mean?
+    options:
+      - The planner's statistics are missing or stale, so it guessed
+      - The query returned wrong results
+      - The index is corrupt
+      - work_mem is too small
+    answer: 0
+    explain: The first rows= is the estimate, the actual rows= is the truth. A gap of 10x or more points to missing or stale statistics (or correlated columns). 7500 is exactly the 0.5 percent default guess for 1.5 million rows.
+  - type: mcq
+    q: "A plan reads: Index Scan using orders_pkey ... Filter: (status = 'pending') Rows Removed by Filter: 1499700. Is this plan good?"
+    options:
+      - Yes, it uses an index
+      - Yes, because the Limit node is on top
+      - No, it uses the primary key only to walk in id order and throws away 1.5 million rows
+      - It cannot be judged without the table size
+    answer: 2
+    explain: Using an index is not the same as being fast. The index gives order, not filtering, so almost every row is read and thrown away. Fresh statistics let the planner pick the status index instead.
+  - type: short
+    q: Which SQL command collects planner statistics for one table named orders?
+    answer: ANALYZE orders
+    explain: ANALYZE reads a sample of rows and stores per-column statistics (most common values, distinct count, histogram). Autovacuum runs it automatically, unless someone turned autovacuum off for the table.
+  - type: mcq
+    q: Why sort pg_stat_statements by total_exec_time rather than mean_exec_time first?
+    options:
+      - Mean time is not recorded
+      - A fast query called millions of times can cost more server time than a slow report run once
+      - Total time includes network time
+      - Mean time is always zero for SELECTs
+    answer: 1
+    explain: Total time = calls x mean. It shows where the server's time actually goes. Mean time then tells you how slow one call feels to a user.
+  - type: mcq
+    q: You must add an index to a 200 GB orders table on a live production server. What do you run?
+    options:
+      - CREATE INDEX CONCURRENTLY orders_customer_idx ON orders (customer_id)
+      - CREATE INDEX orders_customer_idx ON orders (customer_id)
+      - VACUUM FULL orders, then CREATE INDEX
+      - Restart the server with more memory first
+    answer: 0
+    explain: A plain CREATE INDEX blocks writes to the table for the whole build. CONCURRENTLY builds it without blocking writes (it is slower and cannot run inside a transaction block; check for an INVALID index if it fails).
+  - type: mcq
+    q: Which of these is a real cost of adding an index?
+    options:
+      - SELECTs become slower
+      - The table can no longer be updated
+      - Statistics stop working
+      - Every INSERT, and every UPDATE of an indexed column, must also update the index, and it uses disk and memory
+    answer: 3
+    explain: Indexes speed up reads and slow down writes. Check sizes with \di+ and find unused ones with pg_stat_user_indexes.idx_scan = 0.

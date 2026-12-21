@@ -1,0 +1,301 @@
+id: os-cpu-scheduling-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Scheduler simulator (FCFS, SJF, SRTF, priority, Round Robin)
+steps:
+  - prompt: "TODO 1: write finishMetrics. For each process: tat = completion - arrival, wt = tat - burst, rt = firstRun - arrival. Run the 'lesson set: fcfs and sjf' test: the fcfs half should now match the lesson's FCFS table (avg tat 8.75, wt 4.75)."
+    hint: "Three lines inside a for (auto& x : p) loop. WT uses TAT, so compute TAT first. If P4 shows wt=12 instead of 7 (16 - 4 instead of 16 - 5 - 4), you forgot to subtract the arrival time."
+  - prompt: "TODO 2: write better(a, b, algo). Compare the algorithm's key (arrival for fcfs, burst for sjf, remaining for srtf, priority for priority and priority-p; smaller wins). If the keys are equal, earlier arrival wins, then smaller id. Now sjf and priority (non-preemptive) pass, because runNonPreemptive already calls better()."
+    hint: "Pick ka and kb with if / else if on algo, then: if (ka != kb) return ka < kb; if (a.arrival != b.arrival) return a.arrival < b.arrival; return a.id < b.id;"
+  - prompt: "TODO 3: write runPreemptive for srtf and priority-p. Copy the shape of runNonPreemptive, but run the picked process for 1 ms only, then pick again. Check the lesson's SRTF chart: 0-2:P1 2-4:P2 4-5:P3 5-7:P2 7-11:P4 11-16:P1."
+    hint: "Stepping 1 ms at a time is simple and exact for whole-number times: a new arrival is seen at the very millisecond it arrives. addSegment merges P1 0-1 and P1 1-2 into P1 0-2 for you. Do not forget the idle branch (nextArrivalAfter) or the loop never ends when the CPU must wait."
+  - prompt: "TODO 4: write runRoundRobin. Keep a deque of indexes and a pointer into the processes sorted by (arrival, id). Run the front for min(q, remaining) ms, then admit every process with arrival <= the new time, and only then push the preempted one to the back. Match the lesson's q=2 chart: 0-2:P1 2-4:P2 4-6:P1 6-7:P3 7-9:P2 9-11:P4 11-13:P1 13-15:P4 15-16:P1."
+    hint: "Write a small lambda admit(t) that pushes processes while sorted[next].arrival <= t. Order inside one slice end: admit(t) first, then ready.push_back(preempted). If the queue is empty, jump t to the next arrival (idle segment) and admit."
+io: |
+  Input: one or more simulations, until end of input. Each simulation is:
+    line 1:  the algorithm: fcfs | sjf | srtf | priority | priority-p | rr <q>
+             (priority = non-preemptive, priority-p = preemptive, rr <q> = Round Robin with quantum q)
+    line 2:  n, the number of processes (1 <= n <= 50)
+    n lines: <id> <arrival> <burst> <priority>
+             id: distinct positive integers, printed as P<id>; 0 <= arrival <= 1000;
+             1 <= burst <= 100; 0 <= priority <= 100 (LOWER number = HIGHER priority); 1 <= q <= 100.
+             Lines are not necessarily sorted by id or by arrival.
+  Rules (time in whole ms, context switch cost 0, the CPU starts at time 0):
+    - If no unfinished process has arrived, the CPU is idle until the next arrival.
+    - fcfs, sjf, priority: non-preemptive. When the CPU is free, pick the arrived process with the
+      smallest key (fcfs: arrival, sjf: burst, priority: priority) and run it to completion.
+    - srtf, priority-p: preemptive. At every millisecond pick the arrived process with the smallest key
+      (srtf: remaining time, priority-p: priority).
+    - Ties on the key: earlier arrival first, then smaller id. So a running process is never preempted
+      by a newcomer with an equal key.
+    - rr q: FIFO ready queue, initially filled in order of (arrival, id). The front process runs for
+      min(q, remaining) ms. When the slice ends at time t, every process with arrival <= t that is not yet
+      queued joins the back FIRST (in order of arrival, then id), THEN the preempted process (if it still
+      has work) joins the back. A process alone in the queue simply runs again.
+  Output for each simulation (rows sorted by id):
+    algo <name>                    (for Round Robin: algo rr q=<q>)
+    gantt <start>-<end>:<who> ...  who is P<id> or idle; touching pieces of the same process (or idle)
+                                   are merged into one segment
+    P<id> ct=<CT> tat=<TAT> wt=<WT> rt=<RT>      TAT = CT - AT, WT = TAT - BT, RT = first run - AT
+    avg tat=<x> wt=<y> rt=<z>      each = sum / n as a double, printed with 2 digits after the point
+                                   (std::fixed, std::setprecision(2))
+tests:
+  - name: "lesson set: fcfs and sjf"
+    input: |
+      fcfs
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+      sjf
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+    expected: |
+      algo fcfs
+      gantt 0-7:P1 7-11:P2 11-12:P3 12-16:P4
+      P1 ct=7 tat=7 wt=0 rt=0
+      P2 ct=11 tat=9 wt=5 rt=5
+      P3 ct=12 tat=8 wt=7 rt=7
+      P4 ct=16 tat=11 wt=7 rt=7
+      avg tat=8.75 wt=4.75 rt=4.75
+      algo sjf
+      gantt 0-7:P1 7-8:P3 8-12:P2 12-16:P4
+      P1 ct=7 tat=7 wt=0 rt=0
+      P2 ct=12 tat=10 wt=6 rt=6
+      P3 ct=8 tat=4 wt=3 rt=3
+      P4 ct=16 tat=11 wt=7 rt=7
+      avg tat=8.00 wt=4.00 rt=4.00
+  - name: "lesson set: srtf"
+    input: |
+      srtf
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+    expected: |
+      algo srtf
+      gantt 0-2:P1 2-4:P2 4-5:P3 5-7:P2 7-11:P4 11-16:P1
+      P1 ct=16 tat=16 wt=9 rt=0
+      P2 ct=7 tat=5 wt=1 rt=0
+      P3 ct=5 tat=1 wt=0 rt=0
+      P4 ct=11 tat=6 wt=2 rt=2
+      avg tat=7.00 wt=3.00 rt=0.50
+  - name: "lesson set: priority non-preemptive and preemptive"
+    input: |
+      priority
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+      priority-p
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+    expected: |
+      algo priority
+      gantt 0-7:P1 7-11:P2 11-15:P4 15-16:P3
+      P1 ct=7 tat=7 wt=0 rt=0
+      P2 ct=11 tat=9 wt=5 rt=5
+      P3 ct=16 tat=12 wt=11 rt=11
+      P4 ct=15 tat=10 wt=6 rt=6
+      avg tat=9.50 wt=5.50 rt=5.50
+      algo priority-p
+      gantt 0-2:P1 2-6:P2 6-10:P4 10-15:P1 15-16:P3
+      P1 ct=15 tat=15 wt=8 rt=0
+      P2 ct=6 tat=4 wt=0 rt=0
+      P3 ct=16 tat=12 wt=11 rt=11
+      P4 ct=10 tat=5 wt=1 rt=1
+      avg tat=9.00 wt=5.00 rt=3.00
+  - name: "lesson set: round robin q=2"
+    input: |
+      rr 2
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+    expected: |
+      algo rr q=2
+      gantt 0-2:P1 2-4:P2 4-6:P1 6-7:P3 7-9:P2 9-11:P4 11-13:P1 13-15:P4 15-16:P1
+      P1 ct=16 tat=16 wt=9 rt=0
+      P2 ct=9 tat=7 wt=3 rt=0
+      P3 ct=7 tat=3 wt=2 rt=2
+      P4 ct=15 tat=10 wt=6 rt=4
+      avg tat=9.00 wt=5.00 rt=1.50
+  - name: "convoy effect: long job first vs short jobs first"
+    input: |
+      fcfs
+      3
+      1 0 24 1
+      2 0 3 1
+      3 0 3 1
+      sjf
+      3
+      1 0 24 1
+      2 0 3 1
+      3 0 3 1
+    expected: |
+      algo fcfs
+      gantt 0-24:P1 24-27:P2 27-30:P3
+      P1 ct=24 tat=24 wt=0 rt=0
+      P2 ct=27 tat=27 wt=24 rt=24
+      P3 ct=30 tat=30 wt=27 rt=27
+      avg tat=27.00 wt=17.00 rt=17.00
+      algo sjf
+      gantt 0-3:P2 3-6:P3 6-30:P1
+      P1 ct=30 tat=30 wt=6 rt=6
+      P2 ct=3 tat=3 wt=0 rt=0
+      P3 ct=6 tat=6 wt=3 rt=3
+      avg tat=13.00 wt=3.00 rt=3.00
+  - name: "idle CPU gaps (nothing has arrived yet)"
+    input: |
+      fcfs
+      3
+      1 2 3 1
+      2 10 2 1
+      3 11 4 2
+      srtf
+      3
+      1 2 3 1
+      2 10 2 1
+      3 11 4 2
+      rr 2
+      3
+      1 2 3 1
+      2 10 2 1
+      3 11 4 2
+    expected: |
+      algo fcfs
+      gantt 0-2:idle 2-5:P1 5-10:idle 10-12:P2 12-16:P3
+      P1 ct=5 tat=3 wt=0 rt=0
+      P2 ct=12 tat=2 wt=0 rt=0
+      P3 ct=16 tat=5 wt=1 rt=1
+      avg tat=3.33 wt=0.33 rt=0.33
+      algo srtf
+      gantt 0-2:idle 2-5:P1 5-10:idle 10-12:P2 12-16:P3
+      P1 ct=5 tat=3 wt=0 rt=0
+      P2 ct=12 tat=2 wt=0 rt=0
+      P3 ct=16 tat=5 wt=1 rt=1
+      avg tat=3.33 wt=0.33 rt=0.33
+      algo rr q=2
+      gantt 0-2:idle 2-5:P1 5-10:idle 10-12:P2 12-16:P3
+      P1 ct=5 tat=3 wt=0 rt=0
+      P2 ct=12 tat=2 wt=0 rt=0
+      P3 ct=16 tat=5 wt=1 rt=1
+      avg tat=3.33 wt=0.33 rt=0.33
+  - name: "ties: equal keys, ids given out of order"
+    input: |
+      sjf
+      4
+      3 0 2 5
+      1 0 2 5
+      2 0 2 5
+      4 0 1 5
+      priority
+      3
+      3 0 2 1
+      1 0 3 2
+      2 0 2 1
+    expected: |
+      algo sjf
+      gantt 0-1:P4 1-3:P1 3-5:P2 5-7:P3
+      P1 ct=3 tat=3 wt=1 rt=1
+      P2 ct=5 tat=5 wt=3 rt=3
+      P3 ct=7 tat=7 wt=5 rt=5
+      P4 ct=1 tat=1 wt=0 rt=0
+      avg tat=4.00 wt=2.25 rt=2.25
+      algo priority
+      gantt 0-2:P2 2-4:P3 4-7:P1
+      P1 ct=7 tat=7 wt=4 rt=4
+      P2 ct=2 tat=2 wt=0 rt=0
+      P3 ct=4 tat=4 wt=2 rt=2
+      avg tat=4.33 wt=2.00 rt=2.00
+  - name: "rr: new arrival joins before the preempted process; lone process keeps running"
+    input: |
+      rr 2
+      2
+      1 0 4 1
+      2 2 2 1
+      rr 3
+      1
+      1 0 7 1
+    expected: |
+      algo rr q=2
+      gantt 0-2:P1 2-4:P2 4-6:P1
+      P1 ct=6 tat=6 wt=2 rt=0
+      P2 ct=4 tat=2 wt=0 rt=0
+      avg tat=4.00 wt=1.00 rt=0.00
+      algo rr q=3
+      gantt 0-7:P1
+      P1 ct=7 tat=7 wt=0 rt=0
+      avg tat=7.00 wt=0.00 rt=0.00
+  - name: "srtf and priority-p: no preemption on a tie"
+    input: |
+      srtf
+      2
+      1 0 5 2
+      2 1 4 2
+      priority-p
+      3
+      1 0 3 2
+      2 1 2 2
+      3 1 2 1
+    expected: |
+      algo srtf
+      gantt 0-5:P1 5-9:P2
+      P1 ct=5 tat=5 wt=0 rt=0
+      P2 ct=9 tat=8 wt=4 rt=4
+      avg tat=6.50 wt=2.00 rt=2.00
+      algo priority-p
+      gantt 0-1:P1 1-3:P3 3-5:P1 5-7:P2
+      P1 ct=5 tat=5 wt=2 rt=0
+      P2 ct=7 tat=6 wt=4 rt=4
+      P3 ct=3 tat=2 wt=0 rt=0
+      avg tat=4.33 wt=2.00 rt=1.33
+  - name: "rr with a huge quantum behaves like fcfs; averages with thirds"
+    input: |
+      rr 10
+      4
+      1 0 7 3
+      2 2 4 1
+      3 4 1 4
+      4 5 4 2
+      srtf
+      3
+      1 0 2 1
+      2 0 1 1
+      3 1 1 1
+    expected: |
+      algo rr q=10
+      gantt 0-7:P1 7-11:P2 11-12:P3 12-16:P4
+      P1 ct=7 tat=7 wt=0 rt=0
+      P2 ct=11 tat=9 wt=5 rt=5
+      P3 ct=12 tat=8 wt=7 rt=7
+      P4 ct=16 tat=11 wt=7 rt=7
+      avg tat=8.75 wt=4.75 rt=4.75
+      algo srtf
+      gantt 0-1:P2 1-2:P3 2-4:P1
+      P1 ct=4 tat=4 wt=2 rt=2
+      P2 ct=1 tat=1 wt=0 rt=0
+      P3 ct=2 tat=1 wt=0 rt=0
+      avg tat=2.00 wt=0.67 rt=0.67
+  - name: "single late process"
+    input: |
+      priority-p
+      1
+      7 5 1 0
+    expected: |
+      algo priority-p
+      gantt 0-5:idle 5-6:P7
+      P7 ct=6 tat=1 wt=0 rt=0
+      avg tat=1.00 wt=0.00 rt=0.00

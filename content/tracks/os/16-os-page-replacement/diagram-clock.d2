@@ -1,0 +1,15 @@
+direction: right
+
+title: "Clock after reference 4 (main string, t = 8): frames 4* 0 3, hand at frame 1" {shape: text}
+
+f0: "frame 0\npage 4\nbit 1" {style.fill: "#d8f3dc"}
+f1: "frame 1\npage 0\nbit 0" {style.fill: "#ffe3e3"}
+f2: "frame 2\npage 3\nbit 0"
+hand: "HAND" {shape: oval; style.fill: "#fff3bf"}
+
+f0 -> f1: "next"
+f1 -> f2: "next"
+f2 -> f0: "next (wraps round)"
+hand -> f1: "points here"
+
+rule: "On a fault, look under the hand:\nbit 1 -> set it to 0, move on (second chance)\nbit 0 -> evict this page, put the new page here with bit 1,\nmove the hand one step\nNext fault (ref 2, t = 9): frame 1 has bit 0, so page 0 is evicted" {shape: page}

@@ -1,0 +1,38 @@
+questions:
+  - type: mcq
+    q: "What is the time complexity of v.insert(v.begin(), x) on a vector of size n?"
+    options: ["O(1)", "O(log n)", "O(n)", "Amortized O(1)"]
+    answer: 2
+    explain: "All n elements must shift one cell to the right to make room at index 0."
+  - type: mcq
+    q: "A vector has size 4 and capacity 4. You call push_back. What usually happens?"
+    options: ["The push fails", "A bigger block (about double) is allocated, the 4 elements are copied or moved, the old block is freed", "The new element goes into a separate block linked to the first", "Capacity grows by exactly 1"]
+    answer: 1
+    explain: "Vectors keep elements contiguous, so growing means a new, larger block and moving everything. Doubling makes push_back amortized O(1)."
+  - type: short
+    q: |
+      a = [2, 5, 1, 6], and p is the prefix array with p[0] = 0 and p[i + 1] = p[i] + a[i].
+      What is p[3]?
+    answer: "8"
+    explain: "p = [0, 2, 7, 8, 14]. p[3] is the sum of the first 3 elements: 2 + 5 + 1 = 8."
+  - type: mcq
+    q: "With prefix array p (p[0] = 0), which expression gives the sum of a[l..r], inclusive?"
+    options: ["p[r] - p[l]", "p[r + 1] - p[l]", "p[r] - p[l - 1]", "p[r + 1] - p[l + 1]"]
+    answer: 1
+    explain: "p[r + 1] is the sum of a[0..r] and p[l] is the sum of a[0..l-1]. The difference is a[l..r]."
+  - type: short
+    q: |
+      What does Kadane's algorithm return for a = [-4, -2, -7]?
+      (cur = best = a[0]; then cur = max(x, cur + x); best = max(best, cur))
+    answer: "-2"
+    explain: "cur: -4, then max(-2, -6) = -2, then max(-7, -9) = -7. best ends at -2, the largest single element."
+  - type: mcq
+    q: "In Kadane's algorithm, why do we set cur = max(x, cur + x)?"
+    options: ["To skip negative numbers", "If the best run ending just before x is negative, starting fresh at x is better", "To sort the array as we go", "To count the subarrays"]
+    answer: 1
+    explain: "A negative running sum can only make the next sum smaller, so we drop it and start a new run at x."
+  - type: mcq
+    q: "You need 10^5 range-sum queries on a fixed array of 10^5 numbers. Which approach fits in one second?"
+    options: ["Loop over each range: O(n) per query", "Build prefix sums once in O(n), then O(1) per query", "Sort the array first", "Use nested loops to precompute every range"]
+    answer: 1
+    explain: "Looping is up to 10^10 steps. Prefix sums cost 10^5 to build plus 10^5 queries. Precomputing every range is O(n^2) memory."

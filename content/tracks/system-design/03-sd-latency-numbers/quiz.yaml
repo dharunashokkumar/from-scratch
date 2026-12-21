@@ -1,0 +1,65 @@
+questions:
+  - type: order
+    q: "Order these from fastest to slowest (typical values)."
+    options:
+      - "Read from RAM (main memory)"
+      - "NVMe SSD random 4 KB read"
+      - "Network round trip inside one zone"
+      - "Hard disk seek"
+      - "Bengaluru to Mumbai round trip"
+      - "India to US round trip"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "About 100 ns, 20-100 us, 0.1-0.5 ms, 5-10 ms, 20-30 ms, 200-250 ms. Each step is roughly 10x or more."
+  - type: short
+    q: "A phone opens a NEW HTTPS connection (TLS 1.3) to a server 25 ms away (round trip) and the server needs 40 ms of work. How many ms until the response arrives? Ignore DNS. Give a whole number."
+    answer: "115"
+    explain: "TCP handshake 1 RTT + TLS 1.3 1 RTT + request and response 1 RTT = 3 x 25 = 75 ms, plus 40 ms of server work = 115 ms. On a reused connection it would be 25 + 40 = 65 ms."
+  - type: mcq
+    q: "Your link is 1 Gbps. How long does it take to copy a 5 GB file, ignoring round trips?"
+    options:
+      - "5 seconds"
+      - "0.5 seconds"
+      - "40 seconds"
+      - "125 seconds"
+    answer: 2
+    explain: "1 Gbps = 125 MB/s (divide by 8 for bytes). 5,000 MB / 125 MB/s = 40 seconds."
+  - type: mcq
+    q: "100 requests: 98 take 20 ms and 2 take 2,000 ms. Which statement is true?"
+    options:
+      - "The average (59.6 ms) is a good description of what users feel"
+      - "p50 is 20 ms and p99 is 2,000 ms; the average describes no real request"
+      - "p99 is 59.6 ms"
+      - "p50 is 1,010 ms"
+    answer: 1
+    explain: "Average = (98 x 20 + 2 x 2,000) / 100 = 59.6 ms, which no request took. Sorted, the 50th value is 20 ms and the 99th is 2,000 ms."
+  - type: short
+    q: "A request calls A (10 ms), then B, C and D in parallel (30 ms, 45 ms, 20 ms), then E (5 ms). What is the total in ms?"
+    answer: "60"
+    explain: "Serial parts add, parallel parts take the slowest: 10 + max(30, 45, 20) + 5 = 10 + 45 + 5 = 60 ms. All serial would be 110 ms."
+  - type: mcq
+    q: "A search request fans out to 100 shards and waits for all of them. Each shard is slow 1% of the time, independently. About what share of search requests is slow?"
+    options:
+      - "1%"
+      - "10%"
+      - "100%"
+      - "63%"
+    answer: 3
+    explain: "1 - 0.99^100 = 0.634. With fan-out, one shard's rare p99 becomes the common case for the whole request."
+  - type: mcq
+    q: "TiffinBox users are in India and every API call to a US region feels slow. What is the root cause and the main fix?"
+    options:
+      - "Distance: each round trip is about 200-250 ms and a new connection needs 3; serve from an Indian region and end TLS near users"
+      - "The servers are too small; buy bigger servers"
+      - "The database needs an index"
+      - "Bandwidth is too low; buy a 10 Gbps link"
+    answer: 0
+    explain: "Light in fibre covers about 200 km per ms; India to the US and back is hundreds of ms, and no server or bandwidth upgrade changes that. Move the service (or a CDN edge) closer and reuse connections."
+  - type: mcq
+    q: "What is a hedged request?"
+    options:
+      - "A request that is cancelled after a timeout"
+      - "After waiting about the p95 time, send the same request to a second replica and use whichever answer comes first"
+      - "A request that is retried with exponential backoff after a failure"
+      - "A request that is rate limited to protect the server"
+    answer: 1
+    explain: "Hedging cuts the tail: the rare slow replica no longer decides the response time, at the cost of a few percent extra load (from 'The Tail at Scale', Dean and Barroso, 2013)."

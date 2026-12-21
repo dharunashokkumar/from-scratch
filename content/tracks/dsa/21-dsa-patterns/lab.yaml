@@ -1,0 +1,118 @@
+id: dsa-patterns-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Timed OA mock (No-AI, 90 minutes)"
+steps:
+  - prompt: "Set a 90-minute timer. Close the AI assistant and any search tab. Read BOTH problems in main.cpp and the io section before you write code. Write down n and the value limits for each."
+    hint: "n up to 2*10^5 means O(n) or O(n log n). A grid up to 1000 x 1000 is 10^6 cells: O(r * c) is fine, recursion depth is not."
+  - prompt: "Problem 1: longest subarray with sum exactly k, negatives allowed. Name the pattern before coding."
+    hint: "Prefix sums + hash map. Store the FIRST index of each prefix sum, start with {0: 0}, and look up sum - k at every step."
+  - prompt: "Problem 2: count islands with 4-directional moves. Write the BFS flood fill."
+    hint: "When you push a land cell, mark it as water immediately, not when you pop it. Otherwise the same cell is pushed many times."
+  - prompt: "With the time left, test edge cases you build from the constraints: n = 1, k = 0, no answer, all water, all land, diagonal land. Then stop the timer and write down how long each problem took."
+    hint: "Diagonal neighbours do NOT join islands. A 3 x 3 grid 101 / 010 / 101 has 5 islands."
+io: |
+  Input: the first line is the problem number, 1 or 2.
+  Problem 1: next line "n k", then a line with n integers (may be negative).
+    Output: one line, the length of the longest subarray with sum exactly k, or 0 if none.
+  Problem 2: next line "r c", then r lines of c characters, each '0' or '1'.
+    Output: one line, the number of islands (4-directional).
+tests:
+  - name: p1 sample
+    input: |
+      1
+      5 3
+      1 -1 5 -2 3
+    expected: |
+      4
+  - name: p1 negatives
+    input: |
+      1
+      4 1
+      -2 -1 2 1
+    expected: |
+      2
+  - name: p1 no answer
+    input: |
+      1
+      3 7
+      1 2 3
+    expected: |
+      0
+  - name: p1 k zero needs the first index
+    input: |
+      1
+      5 0
+      3 -3 1 -1 0
+    expected: |
+      5
+  - name: p1 single element
+    input: |
+      1
+      1 5
+      5
+    expected: |
+      1
+  - name: p1 large values
+    input: |
+      1
+      4 2000000000
+      1000000000 1000000000 1000000000 -1000000000
+    expected: |
+      4
+  - name: p2 sample
+    input: |
+      2
+      4 5
+      11000
+      11000
+      00100
+      00011
+    expected: |
+      3
+  - name: p2 all water
+    input: |
+      2
+      2 3
+      000
+      000
+    expected: |
+      0
+  - name: p2 all land
+    input: |
+      2
+      3 3
+      111
+      111
+      111
+    expected: |
+      1
+  - name: p2 diagonals do not connect
+    input: |
+      2
+      3 3
+      101
+      010
+      101
+    expected: |
+      5
+  - name: p2 single cell
+    input: |
+      2
+      1 1
+      1
+    expected: |
+      1
+  - name: p2 snake is one island
+    input: |
+      2
+      5 5
+      11111
+      00001
+      11101
+      10001
+      11111
+    expected: |
+      1

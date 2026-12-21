@@ -1,0 +1,37 @@
+direction: right
+
+lan1: "LAN 1: 10.0.1.0/24" {
+  hostA: "hostA" {
+    nic: "a-eth0\n10.0.1.2/24"
+    table: |md
+      **Routing table**
+      - 10.0.1.0/24 dev a-eth0 (connected)
+      - default via 10.0.1.1
+    |
+  }
+}
+
+router: "router (ip_forward = 1)" {
+  r0: "r-eth0\n10.0.1.1/24"
+  r1: "r-eth1\n10.0.2.1/24"
+  table: |md
+    **Routing table**
+    - 10.0.1.0/24 dev r-eth0 (connected)
+    - 10.0.2.0/24 dev r-eth1 (connected)
+  |
+}
+
+lan2: "LAN 2: 10.0.2.0/24" {
+  hostB: "hostB" {
+    nic: "b-eth0\n10.0.2.2/24"
+    table: |md
+      **Routing table**
+      - 10.0.2.0/24 dev b-eth0 (connected)
+      - default via 10.0.2.1
+    |
+  }
+}
+
+lan1.hostA.nic -> router.r0: "1. dst 10.0.2.2 is not local:\nsend to gateway 10.0.1.1\n(TTL 64)"
+router.r0 -> router.r1: "2. lookup 10.0.2.2:\nmatches 10.0.2.0/24\nTTL 64 -> 63" {style.stroke-dash: 3}
+router.r1 -> lan2.hostB.nic: "3. deliver on the\nconnected link"

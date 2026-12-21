@@ -1,0 +1,22 @@
+direction: right
+
+client_c: "Client in Chennai\n(Ravi)"
+client_m: "Client in Madurai\n(Anu)"
+
+node_a: "Replica A (Chennai)\nbalance = 500" {style.fill: "#d8f3dc"}
+node_b: "Replica B (Madurai)\nbalance = 500" {style.fill: "#e7f5ff"}
+
+client_c -> node_a: "withdraw 300"
+client_m -> node_b: "read balance"
+node_a <-> node_b: "replication link\nCUT (network partition)" {
+  style.stroke: "#e03131"
+  style.stroke-dash: 5
+}
+
+choice: "During the partition, B must choose" {
+  grid-columns: 2
+  k_cp: "CP: refuse\nB answers 'unavailable, try later'\nnever shows a wrong balance" {style.fill: "#ffe3e3"}
+  k_ap: "AP: answer anyway\nB says 500 (stale, A already says 200)\nfix differences after the link returns" {style.fill: "#fff3bf"}
+}
+
+node_b -> choice: "?"

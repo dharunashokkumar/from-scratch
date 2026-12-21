@@ -1,0 +1,37 @@
+questions:
+  - type: mcq
+    q: "You slide a window of size k one step to the right over an array v. The window was [r-k..r-1] and becomes [r-k+1..r]. How do you update the sum?"
+    options: ["sum += v[r] - v[r-k]", "sum += v[r] - v[r-k+1]", "sum = v[r-k+1] + ... + v[r] (add all k values again)", "sum += v[r]"]
+    answer: 0
+    explain: "v[r] enters and v[r-k] leaves. Re-adding all k values works but costs O(k) per step."
+  - type: mcq
+    q: "The variable-size window has a while loop inside a for loop. Why is it still O(n)?"
+    options: ["The while loop runs at most once per step", "l and r only move right, so each element enters once and leaves once", "The compiler optimizes the inner loop away", "It is actually O(n log n)"]
+    answer: 1
+    explain: "Across the whole run, l moves at most n times in total. Total work is about 2n steps, which is O(n)."
+  - type: short
+    q: |
+      What does longestUnique return for the string "abba"?
+      (Length of the longest substring with no repeated character.)
+    answer: "2"
+    explain: "The substrings \"ab\" and \"ba\" both have length 2. A buggy version that moves l back to last['a'] + 1 = 1 at the final 'a' would wrongly get 3 (\"bba\")."
+  - type: mcq
+    q: "Smallest subarray with sum >= target. Why does the shrinking window need all numbers to be positive?"
+    options: ["Because negative numbers cannot be stored in long long", "With negatives, removing a value from the left could make the sum bigger, so the shrink rule is no longer correct", "Because the window would become empty", "It does not; it works for negatives too"]
+    answer: 1
+    explain: "The window relies on monotonic sums: grow makes the sum bigger, shrink makes it smaller. Negatives break that. Use prefix sums + a hash map or other methods instead."
+  - type: short
+    q: |
+      What does this print?
+      vector<int> v = {4, -1, 2, 1, 6};
+      int k = 2;
+      int sum = v[0] + v[1], best = sum;
+      for (int r = k; r < 5; r++) { sum += v[r] - v[r-k]; best = max(best, sum); }
+      cout << best;
+    answer: "7"
+    explain: "Window sums: 4-1=3, -1+2=1, 2+1=3, 1+6=7. The best is 7."
+  - type: mcq
+    q: "Your rate limiter must count requests in the last 60 seconds, from a list of timestamps sorted by time. Which approach fits?"
+    options: ["Sort the timestamps again for every request", "A sliding window: add the new timestamp on the right, drop timestamps older than now - 60 from the left", "A nested loop over all pairs of timestamps", "Binary search on every timestamp, every second"]
+    answer: 1
+    explain: "This is a variable-size window over time. Each timestamp enters once and leaves once, so the work per request is amortized O(1)."

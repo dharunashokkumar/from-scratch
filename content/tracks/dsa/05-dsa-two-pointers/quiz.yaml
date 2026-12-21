@@ -1,0 +1,33 @@
+questions:
+  - type: mcq
+    q: "Pair sum on a SORTED array: a[i] + a[j] is smaller than the target. Which move is safe?"
+    options: ["j--", "i++", "Move both", "Restart with i = 0"]
+    answer: 1
+    explain: "a[j] is the largest value still available, and even a[i] + a[j] is too small, so a[i] cannot be part of any answer. Drop it with i++."
+  - type: short
+    q: |
+      Using the scan i = 0, j = n - 1 (sum < target: i++, sum > target: j--),
+      which indices "i j" are returned for target 8 on a = [1, 2, 3, 5, 6]?
+    answer: "1 4"
+    explain: "1 + 6 = 7 < 8, so i = 1. 2 + 6 = 8, found at i = 1, j = 4. (3 + 5 also works, but the scan finds 1 4 first.)"
+  - type: mcq
+    q: "Why must the pair sum loop be while (i < j) and not while (i <= j)?"
+    options: ["It is faster", "With i == j the same element would be paired with itself", "To avoid reading past the end", "There is no difference"]
+    answer: 1
+    explain: "A pair needs two different positions. With i == j, a value like 5 could wrongly match target 10 using one element twice."
+  - type: short
+    q: |
+      Remove duplicates in place from a = [1, 1, 2, 2, 2, 3] with the write-index method.
+      What length k is returned?
+    answer: "3"
+    explain: "The distinct values are 1, 2, 3, written to a[0..2]. The function returns k = 3."
+  - type: mcq
+    q: "Container with most water: why do we move the SHORTER line inwards?"
+    options: ["It is a convention, either works", "Moving the taller line shrinks the width while the height stays capped by the shorter line, so it can never give a bigger area", "The shorter line is always at index 0", "To keep the array sorted"]
+    answer: 1
+    explain: "Area = min(h[i], h[j]) * width. Keeping the short line, every narrower pair has area at most short * smaller width, so the short line is finished and can be dropped."
+  - type: mcq
+    q: "What is the time complexity of merging sorted arrays of sizes n and m with two pointers?"
+    options: ["O(n * m)", "O(n + m)", "O((n + m) log(n + m))", "O(max(n, m)^2)"]
+    answer: 1
+    explain: "Each step writes one element and advances one index, so there are exactly n + m steps."

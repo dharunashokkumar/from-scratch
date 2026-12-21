@@ -1,0 +1,187 @@
+id: dsa-linked-lists-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Singly linked list from scratch
+steps:
+  - prompt: "Implement push_front and push_back. Keep head, tail and count correct, including when the list is empty."
+    hint: "push_back on an empty list sets head = tail = the new node. Otherwise tail->next = n, then tail = n."
+  - prompt: "Implement print and size, then run the sample test to see your list."
+    hint: "Walk with Node* c = head; while (c != nullptr) { ...; c = c->next; }. Print ' -> ' only between values."
+  - prompt: "Implement pop_front and clear. Free every node you unlink with delete."
+    hint: "Save the node (or its next) in a temporary pointer BEFORE you delete it. If the list became empty, set tail = nullptr."
+  - prompt: "Implement find and insert_at (index 0 to size inclusive)."
+    hint: "For the middle case, walk index - 1 steps to reach the node before the spot. Reuse push_front and push_back for the two ends."
+  - prompt: "Implement remove(v) for the first node holding v, using prev and curr pointers."
+    hint: "If prev is nullptr you are removing the head. If curr == tail, set tail = prev before deleting curr."
+io: |
+  Input: first line q, the number of commands. Then q lines, one command each:
+    push_front x | push_back x | pop_front | insert_at i x | remove x | find x | size | print | clear
+  Output (only these commands print):
+    pop_front  -> the removed value, or "error" if the list is empty
+    insert_at  -> nothing on success, "error" if i is not in 0..size
+    remove     -> nothing on success, "not found" if no node holds x
+    find       -> the 0-based index of the first x, or -1
+    size       -> the number of nodes
+    print      -> values joined by " -> " (for example "3 -> 7 -> 9"), or "empty"
+tests:
+  - name: sample
+    input: |
+      10
+      push_back 3
+      push_back 7
+      push_front 1
+      print
+      insert_at 2 5
+      print
+      find 5
+      size
+      pop_front
+      print
+    expected: |
+      1 -> 3 -> 7
+      1 -> 3 -> 5 -> 7
+      2
+      4
+      1
+      3 -> 5 -> 7
+  - name: every operation on an empty list
+    input: |
+      6
+      pop_front
+      find 4
+      remove 4
+      size
+      print
+      insert_at 1 9
+    expected: |
+      error
+      -1
+      not found
+      0
+      empty
+      error
+  - name: remove the head
+    input: |
+      9
+      push_back 4
+      push_back 5
+      push_back 6
+      remove 4
+      print
+      find 5
+      push_front 2
+      print
+      size
+    expected: |
+      5 -> 6
+      0
+      2 -> 5 -> 6
+      3
+  - name: remove the tail then push_back (tail must move)
+    input: |
+      11
+      push_back 1
+      push_back 2
+      push_back 3
+      remove 3
+      push_back 8
+      print
+      remove 8
+      remove 2
+      push_back 9
+      print
+      size
+    expected: |
+      1 -> 2 -> 8
+      1 -> 9
+      2
+  - name: single element in and out
+    input: |
+      12
+      push_front 5
+      print
+      pop_front
+      print
+      size
+      push_back 6
+      print
+      remove 6
+      print
+      push_back 7
+      push_front 4
+      print
+    expected: |
+      5
+      5
+      empty
+      0
+      6
+      empty
+      4 -> 7
+  - name: insert_at at both ends, middle and bad index
+    input: |
+      10
+      insert_at 0 10
+      insert_at 1 30
+      insert_at 1 20
+      insert_at 4 99
+      insert_at -1 99
+      push_back 40
+      insert_at 4 50
+      push_back 60
+      print
+      size
+    expected: |
+      error
+      error
+      10 -> 20 -> 30 -> 40 -> 50 -> 60
+      6
+  - name: duplicates remove only the first copy
+    input: |
+      14
+      push_back 2
+      push_back 7
+      push_back 2
+      push_back 9
+      push_back 2
+      find 2
+      remove 2
+      find 2
+      remove 2
+      print
+      remove 2
+      push_back 5
+      print
+      remove 2
+    expected: |
+      0
+      1
+      7 -> 9 -> 2
+      7 -> 9 -> 5
+      not found
+  - name: clear then reuse, negative values
+    input: |
+      13
+      push_back -1
+      push_back 2
+      push_front 0
+      clear
+      size
+      print
+      push_back 3
+      push_front -2
+      print
+      pop_front
+      pop_front
+      pop_front
+      size
+    expected: |
+      0
+      empty
+      -2 -> 3
+      -2
+      3
+      error
+      0

@@ -1,0 +1,86 @@
+id: dbms-postgres-admin-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE SCHEMA shop;
+  CREATE TABLE shop.customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+  CREATE TABLE shop.products (id int PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL);
+  CREATE TABLE shop.orders (
+    id int PRIMARY KEY,
+    customer_id int NOT NULL REFERENCES shop.customers(id),
+    total numeric(8,2) NOT NULL,
+    created_by text NOT NULL DEFAULT current_user
+  );
+  INSERT INTO shop.customers VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                                    (4,'Priya','Coimbatore'),(5,'Meena','Madurai');
+  INSERT INTO shop.products VALUES (1,'Pen',10),(2,'Notebook',50),(3,'Bag',400),(4,'Lamp',300);
+  INSERT INTO shop.orders (id, customer_id, total) VALUES (101,1,130),(102,2,400),(103,1,300),(104,3,100),(105,5,50);
+  SQL
+  # A forgotten "nightly report" session: opens a transaction, touches order 101, then waits forever.
+  nohup setsid bash -c '(echo "BEGIN; UPDATE shop.orders SET total = total WHERE id = 101;"; exec sleep 100000) | PGAPPNAME=nightly-report psql -X -q' >/dev/null 2>&1 </dev/null &
+  for i in $(seq 1 40); do
+    test "$(psql -tAXc "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'nightly-report' AND state = 'idle in transaction'")" = 1 && break
+    sleep 0.5
+  done
+  test "$(psql -tAXc "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'nightly-report' AND state = 'idle in transaction'")" = 1
+steps:
+  - prompt: >-
+      Look around first: ps -ef (the postgres processes), SHOW config_file;, and in psql
+      SELECT pid, application_name, state FROM pg_stat_activity;. Then create a login
+      role named app with least privilege on schema shop: it may use the schema, may
+      SELECT, INSERT and UPDATE shop.orders, may only SELECT shop.customers and
+      shop.products, and must have nothing else (no DELETE or TRUNCATE anywhere, no
+      CREATE in the schema, not a superuser). Give it a password if you like.
+    hint: "CREATE ROLE app LOGIN; GRANT USAGE ON SCHEMA shop TO app; GRANT SELECT, INSERT, UPDATE ON shop.orders TO app; GRANT SELECT ON shop.customers, shop.products TO app;"
+    check: |
+      test "$(psql -tAXc "SELECT rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb FROM pg_roles WHERE rolname = 'app'")" = t || exit 1
+      test "$(psql -tAXc "SELECT has_schema_privilege('app', 'shop', 'USAGE')||','||has_schema_privilege('app', 'shop', 'CREATE')")" = "true,false" || exit 1
+      test "$(psql -tAXc "SELECT string_agg(t||'.'||p||'='||has_table_privilege('app', 'shop.'||t, p), ',' ORDER BY t, p) FROM unnest(ARRAY['customers','orders','products']) t, unnest(ARRAY['DELETE','INSERT','SELECT','TRUNCATE','UPDATE']) p")" = "customers.DELETE=false,customers.INSERT=false,customers.SELECT=true,customers.TRUNCATE=false,customers.UPDATE=false,orders.DELETE=false,orders.INSERT=true,orders.SELECT=true,orders.TRUNCATE=false,orders.UPDATE=true,products.DELETE=false,products.INSERT=false,products.SELECT=true,products.TRUNCATE=false,products.UPDATE=false"
+  - prompt: >-
+      Prove the rights by acting as app. Either connect with psql -U app or, inside
+      your superuser psql, run SET ROLE app; Insert order 106 for Priya (customer_id 4)
+      with total 250 into shop.orders (the created_by column fills itself with the
+      current user). Then try DELETE FROM shop.orders WHERE id = 106; and read the
+      error. RESET ROLE; when done. Order 106 must still exist, created by app.
+    hint: "SET ROLE app; INSERT INTO shop.orders (id, customer_id, total) VALUES (106, 4, 250); The DELETE must fail with permission denied for table orders."
+    check: |
+      test "$(psql -tAXc "SELECT customer_id||':'||total||':'||created_by FROM shop.orders WHERE id = 106")" = "4:250.00:app" || exit 1
+      test "$(psql -tAXc "SELECT has_table_privilege('app', 'shop.orders', 'DELETE')")" = f
+  - prompt: >-
+      Create a login role named reporting that can read (SELECT) every table in schema
+      shop and nothing more: no INSERT, UPDATE or DELETE. It must also be able to read
+      tables that postgres creates in shop in the FUTURE. The checker creates a new
+      table as postgres and tests it.
+    hint: "GRANT USAGE ON SCHEMA shop TO reporting; GRANT SELECT ON ALL TABLES IN SCHEMA shop TO reporting; ALTER DEFAULT PRIVILEGES IN SCHEMA shop GRANT SELECT ON TABLES TO reporting;"
+    check: |
+      test "$(psql -tAXc "SELECT rolcanlogin AND NOT rolsuper FROM pg_roles WHERE rolname = 'reporting'")" = t || exit 1
+      test "$(psql -tAXc "SELECT string_agg(t||'.'||p||'='||has_table_privilege('reporting', 'shop.'||t, p), ',' ORDER BY t, p) FROM unnest(ARRAY['customers','orders','products']) t, unnest(ARRAY['DELETE','INSERT','SELECT','UPDATE']) p")" = "customers.DELETE=false,customers.INSERT=false,customers.SELECT=true,customers.UPDATE=false,orders.DELETE=false,orders.INSERT=false,orders.SELECT=true,orders.UPDATE=false,products.DELETE=false,products.INSERT=false,products.SELECT=true,products.UPDATE=false" || exit 1
+      test "$(psql -qtAX -c "BEGIN" -c "CREATE TABLE shop.zz_future_check (x int)" -c "SELECT has_table_privilege('reporting', 'shop.zz_future_check', 'SELECT')" -c "ROLLBACK")" = t
+  - prompt: >-
+      As app, SELECT count(*) FROM orders; fails with relation "orders" does not exist,
+      because app's search_path is "$user", public. Make every new session of app
+      search schema shop first, so plain table names like orders work.
+    hint: "ALTER ROLE app SET search_path = shop, public; then reconnect with psql -U app and try again."
+    check: |
+      test "$(psql -U app -tAXc "SELECT 'orders'::regclass = 'shop.orders'::regclass")" = t
+  - prompt: >-
+      The team wants every statement slower than 250 ms written to the server log.
+      Set log_min_duration_statement to 250ms for the whole server WITHOUT editing a
+      file by hand and WITHOUT a restart (never restart the server in this lab).
+      A new session must show the new value.
+    hint: "ALTER SYSTEM SET log_min_duration_statement = '250ms'; SELECT pg_reload_conf(); then SHOW it in a new psql."
+    check: |
+      test "$(psql -tAXc "SHOW log_min_duration_statement")" = 250ms || exit 1
+      psql -tAXc "SELECT sourcefile FROM pg_settings WHERE name = 'log_min_duration_statement'" | grep -q "postgresql.auto.conf"
+  - prompt: >-
+      Try UPDATE shop.orders SET total = 140 WHERE id = 101; it hangs (press Ctrl+C,
+      or SET lock_timeout = '3s' first). Find the session that is idle in transaction
+      and holding that row, and end it so its transaction is rolled back. Then make
+      sure a stuck app session can never hold locks for long: give role app an
+      idle_in_transaction_session_timeout of 5min.
+    hint: "SELECT pid, application_name, state FROM pg_stat_activity WHERE state = 'idle in transaction'; SELECT pg_terminate_backend(<pid>); ALTER ROLE app SET idle_in_transaction_session_timeout = '5min';"
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_stat_activity WHERE state LIKE 'idle in transaction%'")" = 0 || exit 1
+      psql -X -q -v ON_ERROR_STOP=1 -c "SET lock_timeout = '3s'" -c "UPDATE shop.orders SET total = total WHERE id = 101" || exit 1
+      test "$(psql -U app -tAXc "SHOW idle_in_transaction_session_timeout")" = 5min

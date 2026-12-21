@@ -1,0 +1,35 @@
+direction: right
+
+phone: "TiffinBox app\nPOST /orders\nIdempotency-Key: k1\nAuthorization: Bearer ..." {shape: person}
+
+gw: "API gateway" {
+  auth: "1. check bearer token\n(user id comes from the token)"
+  limit: "2. rate limit\n429 + Retry-After"
+}
+
+api: "Orders service" {
+  parse: "3. parse JSON\nbroken -> 400 bad_json"
+  validate: "4. validate fields\nbad values -> 422"
+  idem: "5. look up key k1\nsame body -> replay 201\nother body -> 422\nstill running -> 409"
+  create: "6. insert order + key\nin ONE transaction\n-> 201, Location: /orders/41"
+  list: "GET /orders?limit=20&cursor=...\nWHERE id < cursor\nORDER BY id DESC LIMIT 21"
+}
+
+db: "Postgres" {
+  shape: cylinder
+  orders: "orders\n(id, user_id, items, ...)"
+  keys: "idempotency_keys\n(key PK, body_hash, order_id,\nsaved response, expires 24 h)"
+}
+
+phone -> gw: "HTTPS"
+gw -> api: "allowed"
+api.create -> db.orders: "INSERT"
+api.create -> db.keys: "INSERT (same tx)"
+api.idem -> db.keys: "SELECT"
+api.list -> db.orders: "index seek, flat cost"
+api -> phone: "201 / 4xx with one error shape\n{error: {code, message}}" {style.stroke-dash: 4}
+
+retry: |md
+  **Retry after a lost answer**: same key k1 ->
+  key found, same body hash -> no new row, same order 41
+| {shape: text}

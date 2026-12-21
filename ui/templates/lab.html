@@ -1,0 +1,65 @@
+{{define "content"}}
+{{- $lab := .D.Lab}}
+<header class="page-head">
+  <p class="crumbs"><a href="/lessons/{{.D.L.ID}}">{{.D.L.Title}}</a> · lab</p>
+  <h1>{{with $lab.Title}}{{.}}{{else}}Lab{{end}}</h1>
+  <p class="meta"><span class="tag">{{$lab.Kind}}</span>{{with $lab.Env}}<span class="tag">{{.}}</span>{{end}}<span>{{len $lab.Steps}} {{plural (len $lab.Steps) "step" "steps"}}</span></p>
+</header>
+
+<section class="sec" aria-labelledby="run-h">
+  <div class="sec-h"><h2 id="run-h">Run it</h2></div>
+  <p>In your terminal, inside your prep workspace:</p>
+  {{template "copy-cmd" .D.Cmd}}
+  <p class="small muted">The CLI sets up the environment, checks each step and sends the result here.</p>
+</section>
+
+{{- with $lab.Bugs}}
+<p class="callout">This program has <strong>{{.}}</strong> planted {{plural . "bug" "bugs"}}. Find and fix them all.</p>
+{{- end}}
+
+{{- with $lab.IO}}
+<section class="sec" aria-labelledby="io-h"><div class="sec-h"><h2 id="io-h">Input and output</h2></div><pre class="io">{{.}}</pre></section>
+{{- end}}
+
+{{- with $lab.Goal}}
+<section class="sec" aria-labelledby="goal-h"><div class="sec-h"><h2 id="goal-h">Goal</h2></div><p>{{.}}</p></section>
+{{- end}}
+
+<section class="sec" aria-labelledby="steps-h">
+  <div class="sec-h"><h2 id="steps-h">Steps</h2><span class="aside">{{len $lab.Steps}} {{plural (len $lab.Steps) "step" "steps"}}</span></div>
+  <ol class="lab-steps big">
+    {{- range $lab.Steps}}
+    <li>
+      <p>{{.Prompt}}</p>
+      {{- with .Hint}}<details><summary>Hint</summary><p>{{.}}</p></details>{{end}}
+    </li>
+    {{- end}}
+  </ol>
+</section>
+
+{{- if $lab.Tests}}
+<section class="sec" aria-labelledby="tests-h">
+  <div class="sec-h"><h2 id="tests-h">Test cases</h2></div>
+  <div class="table-wrap">
+  <table class="results">
+    <thead><tr><th scope="col">Test</th><th scope="col">Input</th><th scope="col">Expected output</th></tr></thead>
+    <tbody>
+    {{- range $i, $t := $lab.Tests}}<tr><td>{{with $t.Name}}{{.}}{{else}}{{add $i 1}}{{end}}</td><td><pre>{{$t.Input}}</pre></td><td><pre>{{$t.Expected}}</pre></td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{- end}}
+
+{{- if $lab.StarterSource}}
+<section class="sec" aria-labelledby="starter-h">
+  <div class="sec-h"><h2 id="starter-h">Starter code</h2>{{with $lab.Starter}}<span class="aside"><code>{{.}}</code></span>{{end}}</div>
+  <pre class="code"><code>{{$lab.StarterSource}}</code></pre>
+</section>
+{{- end}}
+
+<section class="sec" aria-labelledby="res-h">
+  <div class="sec-h"><h2 id="res-h">Your runs</h2></div>
+  {{template "lab-results" .D.Results}}
+</section>
+{{end}}

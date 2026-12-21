@@ -1,0 +1,98 @@
+questions:
+  - type: mcq
+    q: "You need to route /api/* to one backend pool and /images/* to another, based on the URL path. Which load balancer type can do this?"
+    options:
+      - "An L4 load balancer, because it sees the destination port"
+      - "An L7 load balancer, because it reads the HTTP request"
+      - "Either, because both see the URL"
+      - "Neither; path routing needs DNS"
+    answer: 1
+    explain: "The path is inside the HTTP request, which an L4 balancer never parses (and with HTTPS it is encrypted). An L7 balancer terminates the connection, reads method, host, path and headers, and can route on them."
+
+  - type: mcq
+    q: "Behind an AWS ALB (idle timeout 60 s), a Node.js API with the default keepAliveTimeout of 5 s returns a small number of random 502s under light traffic. Backends look healthy. Most likely cause?"
+    options:
+      - "The backend closes idle keep-alive connections before the ALB does, and the ALB sometimes reuses a just-closed connection"
+      - "The health check path is wrong"
+      - "The ALB has too many targets"
+      - "TLS certificates on the targets have expired"
+    answer: 0
+    explain: "When the backend's keep-alive timeout is shorter than the load balancer's idle timeout, the LB can send a request on a connection the backend is closing and gets a reset: 502. Fix: make the backend keep-alive timeout longer than the LB idle timeout. A wrong health check would mark targets unhealthy, which they are not."
+
+  - type: mcq
+    q: "Your app logs every request's client IP as 10.0.0.10, the load balancer's address. What is the correct fix?"
+    options:
+      - "Log the TCP peer address more carefully"
+      - "Have the L7 load balancer send X-Forwarded-For (or use PROXY protocol on an L4 LB) and have the app trust it only from the load balancer's IPs"
+      - "Disable the load balancer for logging requests"
+      - "Use sticky sessions so each client keeps its own IP"
+    answer: 1
+    explain: "After a proxy hop the TCP peer is always the proxy. The client IP must be carried in X-Forwarded-For (L7) or PROXY protocol (L4). Clients can forge X-Forwarded-For, so only trust entries added by your own proxies."
+
+  - type: mcq
+    q: "Users upload large files that take 1-5 minutes each, and short API calls share the same backends. Some servers are overloaded while others idle. Which algorithm helps most?"
+    options: ["Round robin", "Least connections", "IP hash", "Random with weights all equal"]
+    answer: 1
+    explain: "Round robin counts requests, not work, so long uploads pile up on some servers. Least connections sends new work to the server with the fewest open connections. IP hash only adds stickiness."
+
+  - type: mcq
+    q: "All three backends are down. What status code does open source nginx return to the client, and what does its error log say?"
+    options:
+      - "503, 'service unavailable'"
+      - "504, 'upstream timed out'"
+      - "502, 'no live upstreams' (after connection refused errors)"
+      - "500, 'internal server error'"
+    answer: 2
+    explain: "nginx answers 502 Bad Gateway when it cannot get a valid response from any upstream; once all are marked down, the error log says 'no live upstreams'. 504 is for a backend that accepted the connection but did not answer in time. Other products (HAProxy) return 503 in this case, so always check which component answered."
+
+  - type: short
+    q: "Which HTTP status code does a load balancer return when a backend accepted the connection but did not send a response before the proxy read timeout? Give the number."
+    answer: "504"
+    accept: ["504 gateway timeout"]
+    explain: "504 Gateway Timeout: the gateway (the LB) gave up waiting. In the lab, a socat backend that never answers plus proxy_read_timeout 2s produces it."
+
+  - type: mcq
+    q: "Why do teams prefer stateless backends over sticky sessions?"
+    options:
+      - "Sticky sessions are not supported by modern load balancers"
+      - "With stickiness, load spreads unevenly and a server failure loses its users' in-memory sessions; stateless apps let any backend serve any request"
+      - "Stateless apps use less CPU"
+      - "Sticky sessions break TLS"
+    answer: 1
+    explain: "ALB, HAProxy and nginx all support stickiness, so it is not about support. Pinning users causes hot spots and makes deploys and failures visible to users. Keeping session data in Redis, a database or a signed token removes the need."
+
+  - type: order
+    q: "Put the steps of a zero-downtime deploy of one backend behind a load balancer in order."
+    options:
+      - "Deploy the new version and start it"
+      - "Stop sending new requests to the backend (deregister or drain)"
+      - "Health check passes, the LB adds it back to rotation"
+      - "Wait for in-flight requests to finish"
+    answer: [1, 3, 0, 2]
+    explain: "Drain first so no new requests arrive, let in-flight requests finish (the draining or deregistration delay), deploy and start, then let the health check bring it back."
+
+  - type: mcq
+    q: "An nginx access log line shows: status 200, up=10.0.0.22:8000, 10.0.0.23:8000 ustatus=502, 200. What happened?"
+    options:
+      - "The client got two responses, a 502 and a 200"
+      - "nginx tried 10.0.0.22 first, that attempt failed, and it retried the request on 10.0.0.23, which answered 200"
+      - "Both backends served half of the response body"
+      - "10.0.0.23 forwarded the request to 10.0.0.22"
+    answer: 1
+    explain: "Comma-separated upstream values are successive attempts for one request. nginx records a failed connection to a backend as 502 in $upstream_status, then proxy_next_upstream (default: error timeout) retried on the next server. The client only saw the final 200."
+
+  - type: mcq
+    q: "A gRPC service runs behind an L4 (TCP) load balancer with 4 backends. Each client keeps one long-lived HTTP/2 connection. One backend is at 90% CPU, the others idle. Most likely reason?"
+    options:
+      - "The health checks are too slow"
+      - "An L4 balancer picks a backend once per connection, so all requests on that long-lived connection go to the same backend"
+      - "gRPC does not work behind load balancers"
+      - "Round robin always favours the first backend"
+    answer: 1
+    explain: "L4 balancing is per connection. HTTP/2 and gRPC multiplex many requests on one connection, so they all land on one backend. An L7 balancer (or client-side balancing) spreads individual requests."
+
+  - type: short
+    q: "Keys 0 to 11 are placed on servers with key mod N. You go from 3 servers to 4. How many of the 12 keys stay on the same server number? Give the number."
+    answer: "3"
+    accept: ["three"]
+    explain: "A key stays only if key mod 3 equals key mod 4, which holds for keys 0, 1 and 2. The other 9 move, so caches go cold. Consistent hashing would move only about a quarter of the keys."

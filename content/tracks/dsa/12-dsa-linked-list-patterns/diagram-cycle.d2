@@ -1,0 +1,60 @@
+direction: down
+title: "Floyd's cycle detection: slow moves 1, fast moves 2. Node 5 links back to node 2" {shape: text; near: top-center}
+
+list: "List with a loop (index: value)" {
+  direction: right
+  n0: "idx 0 | 0x10"
+  n1: "idx 1 | 0x20"
+  n2: "idx 2 | 0x30\n(cycle start)" {style.fill: "#fff4e0"}
+  n3: "idx 3 | 0x40"
+  n4: "idx 4 | 0x50\n(meeting point)" {style.fill: "#e8f4ff"}
+  n5: "idx 5 | 0x60"
+  n0 -> n1: next
+  n1 -> n2: next
+  n2 -> n3: next
+  n3 -> n4: next
+  n4 -> n5: next
+  n5 -> n2: "next (loop back)"
+}
+
+phase1: "Phase 1: find a meeting point" {
+  grid-columns: 3
+  h0: "step"
+  h1: "slow at"
+  h2: "fast at"
+  r0a: "0"
+  r0b: "idx 0"
+  r0c: "idx 0"
+  r1a: "1"
+  r1b: "idx 1"
+  r1c: "idx 2"
+  r2a: "2"
+  r2b: "idx 2"
+  r2c: "idx 4"
+  r3a: "3"
+  r3b: "idx 3"
+  r3c: "idx 2 (4 to 5 to 2)"
+  r4a: "4"
+  r4b: "idx 4"
+  r4c: "idx 4  MEET"
+}
+
+phase2: "Phase 2: a starts at head, slow stays at meeting point, both move 1" {
+  grid-columns: 3
+  h0: "step"
+  h1: "a at"
+  h2: "slow at"
+  r0a: "0"
+  r0b: "idx 0"
+  r0c: "idx 4"
+  r1a: "1"
+  r1b: "idx 1"
+  r1c: "idx 5"
+  r2a: "2"
+  r2b: "idx 2"
+  r2c: "idx 2  MEET = cycle start"
+}
+
+why: "Why they meet: inside the loop fast gains 1 node per step on slow, so the gap shrinks to 0.\nWhy phase 2 works: head to start = 2 steps, and meeting point to start (going round) = 2 steps." {shape: text}
+
+list -> phase1 -> phase2 -> why

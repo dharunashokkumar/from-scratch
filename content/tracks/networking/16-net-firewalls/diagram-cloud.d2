@@ -1,0 +1,19 @@
+# Cloud: network ACL (subnet edge) vs security group (instance edge)
+direction: right
+
+client: "Client\n203.0.113.7:51514" {shape: person}
+
+vpc: "VPC 10.0.0.0/16" {
+  subnet: "Subnet 10.0.0.0/24" {
+    nacl: "Network ACL\nstateless, numbered rules,\nallow AND deny,\nfirst match wins.\nMust allow return traffic\nto ports 1024-65535" {shape: hexagon}
+    vm: "Instance 10.0.0.5\n(its network interface)" {
+      sg: "Security group\nstateful, allow-only,\nall rules checked,\nreplies allowed\nautomatically" {shape: hexagon}
+      app: "nginx :443"
+      sg -> app: "allowed"
+    }
+    nacl -> vm.sg: "inbound passed"
+  }
+}
+
+client -> vpc.subnet.nacl: "TCP SYN to :443"
+vpc.subnet.vm.app -> client: "reply to :51514\nNACL outbound rule\nmust allow it" {style.stroke-dash: 4}

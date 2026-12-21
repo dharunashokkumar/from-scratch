@@ -1,0 +1,20 @@
+direction: right
+title: "The debugging loop: no code changes until you can reproduce" {shape: text; near: top-center}
+
+spec: "1. Read the spec\nand the failing test" {style.fill: "#e8f4ff"}
+repro: "2. Reproduce with the\nsmallest failing input" {style.fill: "#e8f4ff"}
+hyp: "3. One hypothesis\n'the loop runs k + 1 times'" {style.fill: "#fff3d6"}
+test: "4. Test it\nprint, assert, gdb,\n-fsanitize" {style.fill: "#fff3d6"}
+fix: "5. Fix the cause,\nrun ALL tests" {style.fill: "#e8ffe8"}
+reg: "6. Add a regression test\n(fails before, passes after)" {style.fill: "#e8ffe8"}
+
+spec -> repro
+repro -> hyp
+hyp -> test
+test -> hyp: "wrong: rule it out, next hypothesis" {style.stroke-dash: 3}
+test -> fix: "confirmed"
+fix -> reg
+reg -> spec: "next failing test" {style.stroke-dash: 3}
+
+ai: "AI-pair: the assistant may PROPOSE hypotheses.\nYou still test each one in step 4." {shape: text}
+ai -> hyp {style.stroke-dash: 3}

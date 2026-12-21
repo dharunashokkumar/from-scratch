@@ -1,0 +1,39 @@
+direction: right
+title: "std::vector<int> v: small object on the stack, elements in a heap block" {shape: text; near: top-center}
+
+stack: {
+  label: "STACK: the vector object v"
+  style.fill: "#e8f4ff"
+  data: "data = 0x5000"
+  size: "size = 4"
+  cap: "capacity = 4"
+}
+
+old: {
+  label: "HEAP block @0x5000 (full, capacity 4)"
+  style.fill: "#fff3e0"
+  grid-columns: 4
+  c0: "[0] 1"
+  c1: "[1] 2"
+  c2: "[2] 3"
+  c3: "[3] 4"
+}
+
+new: {
+  label: "HEAP block @0x6000 after push_back(5): capacity 8"
+  style.fill: "#e8ffe8"
+  grid-columns: 8
+  d0: "[0] 1"
+  d1: "[1] 2"
+  d2: "[2] 3"
+  d3: "[3] 4"
+  d4: "[4] 5"
+  d5: "free"
+  d6: "free"
+  d7: "free"
+}
+
+stack.data -> old.c0: "before"
+stack.data -> new.d0: "after: data = 0x6000, size = 5" {style.stroke-dash: 3}
+old -> new: "1. allocate 8  2. copy 4 items  3. free old block" {style.stroke-dash: 3}
+addr: "address of v[i] = data + i * 4  (O(1) indexing)" {shape: text}

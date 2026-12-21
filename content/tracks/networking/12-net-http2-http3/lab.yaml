@@ -1,0 +1,114 @@
+id: net-http2-http3-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: []
+steps:
+  - prompt: "Install the tools for this lab: nginx-light, openssl, curl, ca-certificates and iproute2."
+    hint: "apt-get update, then apt-get install -y with the five package names."
+    check: "command -v nginx >/dev/null && command -v openssl >/dev/null && command -v curl >/dev/null"
+    solution: "apt-get update && apt-get install -y nginx-light openssl curl ca-certificates iproute2"
+    internet: true
+
+  - prompt: >-
+      Browsers speak HTTP/2 only over TLS, so make a self-signed certificate for localhost.
+      Create the folder /lab/tls and run:
+      `openssl req -x509 -newkey rsa:2048 -nodes -keyout /lab/tls/key.pem -out /lab/tls/cert.pem -days 7 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost'`.
+      Check it with `openssl x509 -in /lab/tls/cert.pem -noout -subject -ext subjectAltName`.
+    hint: "-nodes leaves the private key unencrypted so nginx can read it without a passphrase. Certificates are covered properly in the TLS lesson."
+    check: |
+      openssl x509 -in /lab/tls/cert.pem -noout -ext subjectAltName 2>/dev/null | grep -q 'DNS:localhost' &&
+      test "$(openssl x509 -in /lab/tls/cert.pem -noout -pubkey 2>/dev/null)" = "$(openssl pkey -in /lab/tls/key.pem -pubout 2>/dev/null)"
+    solution: |
+      mkdir -p /lab/tls
+      openssl req -x509 -newkey rsa:2048 -nodes -keyout /lab/tls/key.pem -out /lab/tls/cert.pem -days 7 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost'
+
+  - prompt: |-
+      Turn on HTTP/2 in nginx. Create /srv/h2/index.html containing `hello over h2`, remove the packaged
+      default site (`rm -f /etc/nginx/sites-enabled/default`), and save this as /etc/nginx/conf.d/h2.conf:
+
+          server {
+              listen 8443 ssl http2;
+              server_name localhost;
+              ssl_certificate     /lab/tls/cert.pem;
+              ssl_certificate_key /lab/tls/key.pem;
+              root /srv/h2;
+          }
+
+      Run `nginx -t`, then start nginx (`nginx`, or `nginx -s reload` if it runs). Ubuntu 24.04 has nginx 1.24,
+      which uses `listen ... ssl http2;`. On nginx 1.25.1 or newer you would write `listen 8443 ssl;` and
+      `http2 on;` instead. Optional: try that form here, read the error nginx -t gives you, then put the working form back.
+      Test with `curl -sk -o /dev/null -w '%{http_version}\n' https://localhost:8443/`.
+    hint: "-k tells curl to accept the self-signed certificate. The -w output should be 2."
+    check: |
+      ss -Hltn 'sport = :8443' | grep -q ':8443' &&
+      test "$(curl -sk -m 3 -o /dev/null -w '%{http_version}' https://localhost:8443/)" = 2 &&
+      test "$(curl -sk -m 3 https://localhost:8443/)" = 'hello over h2'
+    solution: |
+      mkdir -p /srv/h2
+      echo 'hello over h2' > /srv/h2/index.html
+      rm -f /etc/nginx/sites-enabled/default
+      cat > /etc/nginx/conf.d/h2.conf <<'EOF'
+      server {
+          listen 8443 ssl http2;
+          server_name localhost;
+          ssl_certificate     /lab/tls/cert.pem;
+          ssl_certificate_key /lab/tls/key.pem;
+          root /srv/h2;
+      }
+      EOF
+      nginx -t && (nginx -s reload 2>/dev/null || nginx)
+      sleep 0.5
+
+  - prompt: >-
+      Watch ALPN pick the protocol. Save curl's verbose notes for an HTTP/2 request into h2.txt
+      (`curl -skv --http2 https://localhost:8443/ -o /dev/null 2> h2.txt`) and for a forced HTTP/1.1
+      request into h1.txt (`curl -skv --http1.1 https://localhost:8443/ -o /dev/null 2> h1.txt`).
+      Compare the ALPN lines and the response status lines in the two files.
+    hint: "grep -E 'ALPN|^< HTTP' h2.txt h1.txt"
+    check: |
+      grep -q 'ALPN: server accepted h2' h2.txt &&
+      grep -Eq '^< HTTP/2 200' h2.txt &&
+      grep -q 'ALPN: server accepted http/1.1' h1.txt &&
+      grep -Eq '^< HTTP/1\.1 200' h1.txt
+    solution: |
+      curl -skv --http2 https://localhost:8443/ -o /dev/null 2> h2.txt
+      curl -skv --http1.1 https://localhost:8443/ -o /dev/null 2> h1.txt
+
+  - prompt: >-
+      Negotiate by hand with openssl. Offer only h2 and save the result:
+      `echo | openssl s_client -connect localhost:8443 -alpn h2 > alpn-h2.txt 2>&1`.
+      Then offer only h3 over this TCP connection:
+      `echo | openssl s_client -connect localhost:8443 -alpn h3 > alpn-h3.txt 2>&1`.
+      nginx cannot speak h3 over TCP. What happens to the handshake?
+    hint: "Look for the 'ALPN protocol:' line in the first file and for 'alert number 120' (no_application_protocol) in the second."
+    check: |
+      grep -q '^ALPN protocol: h2' alpn-h2.txt &&
+      grep -q 'alert number 120' alpn-h3.txt &&
+      ! grep -q '^ALPN protocol:' alpn-h3.txt
+    solution: |
+      echo | timeout 5 openssl s_client -connect localhost:8443 -alpn h2 > alpn-h2.txt 2>&1
+      echo | timeout 5 openssl s_client -connect localhost:8443 -alpn h3 > alpn-h3.txt 2>&1 || true
+
+  - prompt: >-
+      See multiplexing. Ask for the page twice in one curl command so both requests share one
+      connection, and save the verbose notes into streams.txt:
+      `curl -skv --http2 https://localhost:8443/ https://localhost:8443/ -o /dev/null -o /dev/null 2> streams.txt`.
+      Find the stream numbers in the `[HTTP/2] [n] OPENED stream` lines and count the TCP connections.
+      Also notice the pseudo-headers :method, :scheme, :authority and :path.
+    hint: "Client-started HTTP/2 streams are odd: 1, 3, 5, ... One 'Connected to' line means one TCP connection."
+    check: |
+      grep -q '\[HTTP/2\] \[1\] OPENED stream' streams.txt &&
+      grep -q '\[HTTP/2\] \[3\] OPENED stream' streams.txt &&
+      grep -q ':authority: localhost:8443' streams.txt &&
+      test "$(grep -c 'Connected to' streams.txt)" -eq 1
+    solution: "curl -skv --http2 https://localhost:8443/ https://localhost:8443/ -o /dev/null -o /dev/null 2> streams.txt"
+
+  - prompt: >-
+      Needs internet. Ask a large public site for its headers over HTTP/2 and save them:
+      `curl -sI --http2 https://www.google.com/ > alt.txt`. Look for an `alt-svc` header such as
+      `h3=":443"`: that is the site telling browsers it also speaks HTTP/3 on UDP port 443.
+      (This curl has no HTTP/3 support, so you cannot follow it from here.)
+    hint: "If alt-svc is missing, try https://www.cloudflare.com/ instead; the check only needs an HTTP/2 response."
+    check: "grep -Eq '^HTTP/2 [0-9]{3}' alt.txt"
+    solution: "curl -sI --http2 https://www.google.com/ > alt.txt"
+    internet: true

@@ -1,0 +1,165 @@
+id: docker-interview-drill-lab
+kind: break-fix
+env: docker:dind
+time_limit_minutes: 25
+setup: |
+  mkdir -p /lab/drill/testdata
+  cd /lab/drill
+  cat > go.mod <<'EOF'
+  module example.com/shop
+
+  go 1.23
+  EOF
+  cat > main.go <<'EOF'
+  // Ravi's shop service, version 2.0.
+  package main
+
+  import (
+  	"fmt"
+  	"log"
+  	"net/http"
+  	"os"
+  )
+
+  func main() {
+  	port := os.Getenv("PORT")
+  	if port == "" {
+  		port = "8080"
+  	}
+  	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+  		fmt.Fprintln(w, "ok")
+  	})
+  	http.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) { // exactly "/"; other paths get 404
+  		fmt.Fprintln(w, "shop 2.0 OK")
+  	})
+  	log.Printf("shop 2.0 listening on :%s as uid %d", port, os.Getuid())
+  	log.Fatal(http.ListenAndServe(":"+port, nil))
+  }
+  EOF
+  cat > start.sh <<'EOF'
+  #!/bin/sh
+  echo "starting shop..."
+  ./shop
+  EOF
+  chmod 755 start.sh
+  # 40 MB of test fixtures that nobody excluded from the build context
+  head -c 41943040 /dev/zero > testdata/replay-traffic.bin
+  cat > Dockerfile <<'EOF'
+  FROM golang:1.23-alpine
+  WORKDIR /src
+  COPY . .
+  RUN CGO_ENABLED=0 go build -o shop .
+  ENV PORT=8081
+  EXPOSE 8080
+  HEALTHCHECK --interval=3s --timeout=2s --retries=2 CMD wget -q -O /dev/null http://localhost:8080/healthz || exit 1
+  CMD ./start.sh
+  EOF
+  cat > TICKET.txt <<'EOF'
+  DRILL (25 min). Ravi's shop:1.0 image is "slow, fat, root-running and broken":
+    - customers cannot reach http://localhost:8080/
+    - docker ps says (unhealthy)
+    - the image is hundreds of MB, builds send 40+ MB of context
+    - it runs as root
+    - "docker stop shop" always takes 10 seconds
+  Deliver shop:2.0 (same app, /lab/drill) and run it as container "shop":
+    small (< 30 MB), non-root, healthy, reachable on localhost:8080, stops fast.
+  EOF
+  docker build -q -t shop:1.0 . >/dev/null
+  docker run -d --name shop -p 8080:8080 shop:1.0 >/dev/null
+  sleep 3
+goal: |
+  Timed interview task (25 minutes). Read /lab/drill/TICKET.txt. The
+  container "shop" runs Ravi's Go service from shop:1.0, which is slow, fat,
+  runs as root and is broken. Deliver a new image **shop:2.0** built from
+  /lab/drill and run it as the container **shop** with port 8080 published.
+  Done means all of this is true:
+  1. `curl localhost:8080` prints `shop 2.0 OK`.
+  2. `docker ps` shows shop as **(healthy)** (keep a real HEALTHCHECK in the image).
+  3. shop:2.0 is **smaller than 30 MB** (`docker image inspect -f '{{.Size}}' shop:2.0`).
+  4. The image runs as a **non-root** user, and no process in the container runs as uid 0.
+  5. A container from shop:2.0 stops in **under 5 seconds** with `docker stop`.
+  6. The 40 MB `testdata/` folder is no longer sent as build context.
+  Talk through what you change and why, as you would to an interviewer.
+hints:
+  - "Start with evidence: docker ps (health), curl -v localhost:8080, docker logs shop (which port does it listen on?), docker inspect for the health log, docker images shop for the size, docker top shop -eo uid,pid,comm."
+  - "Reachable + healthy: the app listens on $PORT. The Dockerfile sets PORT=8081 but publishes and probes 8080, and the probe asks for /healthz while the app serves /health."
+  - "Small: multi-stage. Build with golang:1.23-alpine AS build (CGO_ENABLED=0 go build -o /out/shop .), then FROM alpine:3.20 and COPY --from=build only the binary. Add a .dockerignore with testdata/."
+  - "Non-root and fast stop: RUN adduser -D -H -u 10001 shop, then USER 10001. Replace CMD ./start.sh (shell form plus a wrapper that does not exec) with CMD [\"shop\"] so the Go binary is PID 1 and gets SIGTERM."
+rubric:
+  - "Gathered evidence for each complaint before changing anything (port in logs, probe output, image size, uid, stop time) and stated the plan out loud."
+  - "Fixed reachability and health at the root: PORT 8080 to match the mapping, probe path /health; did not drop the HEALTHCHECK."
+  - "Used a multi-stage build with a static binary (CGO_ENABLED=0) and a small runtime base; explained why the toolchain must not ship."
+  - "Added .dockerignore for testdata (and .git), and ordered COPY lines for cache (go.mod before the source)."
+  - "Ran as a numeric non-root USER, and explained PID 1 signal handling: exec-form CMD, no wrapper shell (or exec in the script), so docker stop takes well under a second."
+  - "Verified every requirement with a command (curl, docker ps health, image size, docker top uid, timed docker stop) and summarised the before/after numbers."
+check: |
+  fail() { echo "$1"; exit 1; }
+  docker image inspect shop:2.0 >/dev/null 2>&1 || fail "image shop:2.0 does not exist"
+  size=$(docker image inspect -f '{{.Size}}' shop:2.0)
+  [ "$size" -lt 31457280 ] || fail "shop:2.0 is $size bytes; must be under 30 MB"
+  u=$(docker image inspect -f '{{.Config.User}}' shop:2.0)
+  case "$u" in ""|0|root|0:*|root:*) fail "shop:2.0 runs as root (USER='$u')";; esac
+  t=$(docker image inspect -f '{{json .Config.Healthcheck.Test}}' shop:2.0)
+  case "$t" in ""|null|'["NONE"]') fail "shop:2.0 has no HEALTHCHECK";; esac
+  grep -Eq '^/?testdata/?(\*\*)?$' /lab/drill/.dockerignore 2>/dev/null || fail "testdata/ is still sent as build context (no .dockerignore entry)"
+  test "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' shop 2>/dev/null)" = "shop:2.0 true" || fail "container shop is not running from shop:2.0"
+  ok=""
+  for i in $(seq 1 30); do
+    h=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' shop)
+    out=$(curl -s -m 3 localhost:8080 || true)
+    if [ "$h" = healthy ] && [ "$out" = "shop 2.0 OK" ]; then ok=1; break; fi
+    sleep 1
+  done
+  [ -n "$ok" ] || fail "shop is not healthy and reachable yet (health=$h, curl='$out')"
+  uids=$(docker top shop -eo uid,pid | tail -n +2 | awk '{print $1}')
+  [ -n "$uids" ] || fail "could not list the processes of shop"
+  echo "$uids" | grep -qx 0 && fail "a process in shop runs as uid 0"
+  n=stopcheck-$$
+  docker run -d --name "$n" shop:2.0 >/dev/null || fail "cannot start a test container from shop:2.0"
+  sleep 2
+  s=$(date +%s%N); docker stop -t 10 "$n" >/dev/null; e=$(date +%s%N)
+  docker rm -f "$n" >/dev/null 2>&1
+  ms=$(( (e - s) / 1000000 ))
+  [ "$ms" -lt 5000 ] || fail "docker stop took ${ms} ms; PID 1 is not handling SIGTERM"
+  echo "all good: $size bytes, user $u, stop ${ms} ms"
+solution: |
+  cd /lab/drill
+  cat TICKET.txt
+  # Evidence first
+  docker ps --format '{{.Names}} {{.Status}} {{.Ports}}'
+  curl -sS localhost:8080 || true
+  docker logs shop 2>&1 | tail -n 2
+  docker images shop
+  docker top shop -eo uid,pid,comm
+  # 1. Do not send 40 MB of test data (and git history) to the builder
+  cat > .dockerignore <<'EOF'
+  testdata/
+  .git
+  *.md
+  EOF
+  # 2. Multi-stage, static binary, non-root, right port, right probe, exec-form CMD
+  cat > Dockerfile <<'EOF'
+  # build stage: Go toolchain (big), never shipped
+  FROM golang:1.23-alpine AS build
+  WORKDIR /src
+  COPY go.mod ./
+  COPY main.go ./
+  RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/shop .
+
+  # runtime stage: small base with busybox wget for the probe
+  FROM alpine:3.20
+  RUN adduser -D -H -u 10001 shop
+  COPY --from=build /out/shop /usr/local/bin/shop
+  USER 10001
+  ENV PORT=8080
+  EXPOSE 8080
+  HEALTHCHECK --interval=3s --timeout=2s --retries=2 CMD wget -q -O /dev/null http://localhost:8080/health || exit 1
+  CMD ["shop"]
+  EOF
+  docker build -t shop:2.0 .
+  docker rm -f shop
+  docker run -d --name shop -p 8080:8080 shop:2.0
+  for i in $(seq 1 20); do docker ps --filter name=shop --format '{{.Status}}' | grep -q '(healthy)' && break; sleep 1; done
+  docker ps --format '{{.Names}} {{.Status}} {{.Ports}}'
+  curl -s localhost:8080
+  docker image inspect -f '{{.Size}} {{.Config.User}}' shop:2.0

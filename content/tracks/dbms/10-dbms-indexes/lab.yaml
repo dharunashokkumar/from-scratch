@@ -1,0 +1,113 @@
+id: dbms-indexes-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (
+    id int PRIMARY KEY,
+    name text NOT NULL,
+    email text NOT NULL,
+    city text NOT NULL
+  );
+  CREATE TABLE orders (
+    id int PRIMARY KEY,
+    customer_id int NOT NULL REFERENCES customers(id),
+    status text NOT NULL,
+    created_at timestamp NOT NULL,
+    total numeric(10,2) NOT NULL,
+    note text
+  );
+  INSERT INTO customers
+  SELECT g,
+         (ARRAY['Ravi','Anu','Kumar','Priya','Meena'])[(g-1)%5+1] || g,
+         (ARRAY['Ravi','Anu','Kumar','Priya','Meena'])[(g-1)%5+1] || g || '@Shop.Test',
+         (ARRAY['Chennai','Madurai','Coimbatore','Salem','Trichy'])[(g*7)%5+1]
+  FROM generate_series(1, 100000) g;
+  INSERT INTO orders
+  SELECT g,
+         (g::bigint * 7919) % 100000 + 1,
+         CASE WHEN g % 200 = 0 THEN 'pending' WHEN g % 50 = 0 THEN 'cancelled' ELSE 'delivered' END,
+         timestamp '2025-01-01' + g * interval '62 seconds',
+         (g * 37) % 4999 + 10,
+         'order ' || g || ' packed in box ' || (g % 97)
+  FROM generate_series(1, 1000000) g;
+  VACUUM ANALYZE customers;
+  VACUUM ANALYZE orders;
+  SQL
+steps:
+  - prompt: >-
+      Open psql and run EXPLAIN ANALYZE SELECT * FROM orders WHERE customer_id = 4711;
+      You will see a (Parallel) Seq Scan that throws away almost a million rows.
+      Create a B-tree index named orders_customer_id_idx on orders(customer_id),
+      then run the EXPLAIN again and compare the time.
+    hint: "CREATE INDEX orders_customer_id_idx ON orders (customer_id); The new plan shows Bitmap Index Scan on orders_customer_id_idx."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE tablename = 'orders' AND indexname = 'orders_customer_id_idx' AND indexdef LIKE '%btree (customer_id)'")" = 1 || exit 1
+      plan="$(psql -tAXc "EXPLAIN SELECT * FROM orders WHERE customer_id = 4711")"
+      echo "$plan" | grep -q "orders_customer_id_idx" && ! echo "$plan" | grep -q "Seq Scan"
+  - prompt: >-
+      The order history page runs:
+      SELECT id, created_at FROM orders WHERE customer_id = 4711 AND created_at >= '2026-01-01' ORDER BY created_at;
+      EXPLAIN shows a Filter on created_at and a Sort node. Create one composite index
+      named orders_cust_created_idx so that both conditions become the Index Cond and
+      the Sort disappears.
+    hint: "Equality column first, range/sort column second: CREATE INDEX orders_cust_created_idx ON orders (customer_id, created_at);"
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE tablename = 'orders' AND indexname = 'orders_cust_created_idx' AND indexdef LIKE '%(customer_id, created_at)'")" = 1 || exit 1
+      plan="$(psql -tAXc "EXPLAIN SELECT id, created_at FROM orders WHERE customer_id = 4711 AND created_at >= '2026-01-01' ORDER BY created_at")"
+      echo "$plan" | grep -q "Index Cond: ((customer_id = 4711) AND (created_at >=" && ! echo "$plan" | grep -q "Sort"
+  - prompt: >-
+      Login looks customers up ignoring case:
+      SELECT * FROM customers WHERE lower(email) = 'ravi4711@shop.test';
+      It is a Seq Scan. Create an expression index named customers_lower_email_idx
+      on lower(email), then run ANALYZE customers so the planner learns about the
+      expression, and check that EXPLAIN now uses your index.
+    hint: "CREATE INDEX customers_lower_email_idx ON customers (lower(email)); ANALYZE customers;"
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE tablename = 'customers' AND indexname = 'customers_lower_email_idx' AND indexdef LIKE '%(lower(email))'")" = 1 || exit 1
+      psql -tAXc "EXPLAIN SELECT * FROM customers WHERE lower(email) = 'ravi4711@shop.test'" | grep -q "customers_lower_email_idx"
+  - prompt: >-
+      The packing team polls pending orders all day:
+      SELECT id, created_at FROM orders WHERE status = 'pending' AND created_at >= '2026-12-01';
+      Only 5,000 of 1,000,000 orders are pending. Create a partial index named
+      orders_pending_idx on orders(created_at) that only covers rows with
+      status = 'pending'. It must stay under 1 MB, and EXPLAIN of the query must use it.
+    hint: "CREATE INDEX orders_pending_idx ON orders (created_at) WHERE status = 'pending'; Compare its size with \\di+ orders*."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE indexname = 'orders_pending_idx' AND indexdef LIKE '%(created_at) WHERE (status = ''pending''::text)'")" = 1 || exit 1
+      test "$(psql -tAXc "SELECT pg_relation_size('orders_pending_idx') < 1048576")" = t || exit 1
+      psql -tAXc "EXPLAIN SELECT id, created_at FROM orders WHERE status = 'pending' AND created_at >= '2026-12-01'" | grep -q "orders_pending_idx"
+  - prompt: >-
+      The daily report counts the orders of one day with
+      SELECT count(*) FROM orders WHERE created_at::date = '2026-11-15';
+      Even with an index on created_at this is a Seq Scan, because of the cast on the
+      column. Create a plain index named orders_created_at_idx on orders(created_at),
+      and save a rewritten query that gives the same count as view q_day_count with
+      one column n. EXPLAIN SELECT * FROM q_day_count must use orders_created_at_idx
+      and must not contain a Seq Scan.
+    hint: "Compare the bare column with a half-open range: created_at >= '2026-11-15' AND created_at < '2026-11-16'. Expect 1394."
+    check: |
+      test "$(psql -tAXc "SELECT n FROM q_day_count")" = 1394 || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE indexname = 'orders_created_at_idx' AND indexdef LIKE '%btree (created_at)'")" = 1 || exit 1
+      plan="$(psql -tAXc "EXPLAIN SELECT * FROM q_day_count")"
+      echo "$plan" | grep -q "orders_created_at_idx" && ! echo "$plan" | grep -q "Seq Scan"
+  - prompt: >-
+      A dashboard runs SELECT customer_id, total FROM orders WHERE customer_id = 4711;
+      thousands of times a minute. Make EXPLAIN show an Index Only Scan for it, using
+      a new index named orders_cust_total_idx whose key is customer_id and which
+      stores total as a non-key column.
+    hint: "CREATE INDEX orders_cust_total_idx ON orders (customer_id) INCLUDE (total); The table was vacuumed in setup, so the visibility map is set."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE indexname = 'orders_cust_total_idx' AND indexdef LIKE '%(customer_id) INCLUDE (total)'")" = 1 || exit 1
+      psql -tAXc "EXPLAIN SELECT customer_id, total FROM orders WHERE customer_id = 4711" | grep -q "Index Only Scan using orders_cust_total_idx"
+  - prompt: >-
+      Interview level: two customers must never share an email, ignoring case, so
+      'RAVI4711@shop.test' must be rejected because 'Ravi4711@Shop.Test' exists.
+      Create a UNIQUE index named customers_email_ci_key that enforces this.
+      (Your non-unique customers_lower_email_idx from step 3 is now redundant;
+      you may drop it.)
+    hint: "A unique expression index: CREATE UNIQUE INDEX customers_email_ci_key ON customers (lower(email));"
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE indexname = 'customers_email_ci_key' AND indexdef LIKE 'CREATE UNIQUE INDEX%(lower(email))'")" = 1 || exit 1
+      out="$(psql -X -v ON_ERROR_STOP=1 -c "BEGIN" -c "INSERT INTO customers VALUES (100001, 'Copy', 'RAVI4711@shop.test', 'Salem')" -c "ROLLBACK" 2>&1)" && exit 1
+      echo "$out" | grep -q "duplicate key value violates unique constraint \"customers_email_ci_key\""

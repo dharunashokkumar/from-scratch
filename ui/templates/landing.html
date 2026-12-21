@@ -1,0 +1,37 @@
+{{define "content"}}
+<div class="intro-grid">
+  <section aria-labelledby="intro-h">
+    <h1 id="intro-h">Backend, Linux and DevOps, learned from zero.</h1>
+    <p class="lede">A library of {{.D.Lessons}} {{plural .D.Lessons "lesson" "lessons"}} for people preparing for backend, DevOps and cloud interviews. Every lesson starts with a diagram and a plain-English explanation, then you do the thing in a real terminal and get quizzed on it. Your own Claude Code, on your computer, answers questions about the lesson you are reading.</p>
+    <p class="actions"><a class="btn primary" href="/register">Create account</a> <a href="/login">Sign in</a></p>
+  </section>
+
+  <section aria-labelledby="anatomy-h">
+    <p class="anatomy-h" id="anatomy-h">What every lesson contains, in this order</p>
+    <dl class="anatomy">
+      <div><dt>Picture</dt><dd>A diagram of the idea, before any text.</dd></div>
+      <div><dt>Understand it simply</dt><dd>An everyday analogy for each moving part, then a step-by-step trace of what the system does.</dd></div>
+      <div><dt>Learn</dt><dd>The real terms and commands, in short plain sentences.</dd></div>
+      <div><dt>Do it</dt><dd>A lab in your terminal. <code>fromscratch lab</code> checks each step.</dd></div>
+      <div><dt>Check yourself</dt><dd>A short quiz. Passing moves the skill on your skills map.</dd></div>
+      <div><dt>Interview angle</dt><dd>Questions as they are asked, practised with no AI or with an AI interviewer.</dd></div>
+    </dl>
+  </section>
+</div>
+
+<section id="tracks" class="sec" aria-labelledby="tracks-h">
+  <div class="sec-h"><h2 id="tracks-h">Tracks</h2></div>
+  {{- if .D.Tracks}}
+  <ul class="library">
+    {{- range .D.Tracks}}
+    <li>
+      <h3><a href="/tracks/{{.Track.ID}}">{{.Track.Title}}</a> <span class="count">{{.Total}} {{plural .Total "lesson" "lessons"}}</span></h3>
+      {{- with .Track.Summary}}<p>{{.}}</p>{{end}}
+    </li>
+    {{- end}}
+  </ul>
+  {{- else}}
+  <p class="empty">The library is empty right now.</p>
+  {{- end}}
+</section>
+{{end}}

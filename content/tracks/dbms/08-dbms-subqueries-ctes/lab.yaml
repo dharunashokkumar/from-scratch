@@ -1,0 +1,81 @@
+id: dbms-subqueries-ctes-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL);
+  CREATE TABLE orders (id int PRIMARY KEY, customer_id int REFERENCES customers(id),
+                       ordered_on date NOT NULL, total numeric(8,2) NOT NULL);
+  -- product_id is NULL for service lines such as gift wrapping
+  CREATE TABLE order_items (order_id int NOT NULL REFERENCES orders(id), product_id int REFERENCES products(id),
+                            description text NOT NULL, qty int NOT NULL);
+  CREATE TABLE employees (id int PRIMARY KEY, name text NOT NULL, manager_id int REFERENCES employees(id));
+  INSERT INTO customers VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                               (4,'Priya','Coimbatore'),(5,'Meena','Madurai');
+  INSERT INTO products VALUES (1,'Pen',10),(2,'Notebook',50),(3,'Bag',400),(4,'Lamp',300),
+                              (5,'Torch',250),(6,'Ruler',15),(7,'Glue',12);
+  INSERT INTO orders VALUES (301,1,'2026-12-01',120),(302,2,'2026-12-03',450),(303,1,'2026-12-09',60),
+                            (304,3,'2026-12-04',520),(305,NULL,'2026-12-05',30),(306,5,'2026-12-06',90),
+                            (307,5,'2026-12-08',300),(308,3,'2026-12-02',40);
+  INSERT INTO order_items VALUES
+    (301,1,'Pen',2),(301,2,'Notebook',2),(302,3,'Bag',1),(302,2,'Notebook',1),(302,NULL,'Gift wrap',1),
+    (303,2,'Notebook',1),(303,1,'Pen',1),(304,5,'Torch',2),(304,1,'Pen',2),(305,1,'Pen',3),
+    (306,2,'Notebook',1),(306,1,'Pen',4),(307,4,'Lamp',1),(308,1,'Pen',4);
+  INSERT INTO employees VALUES (1,'Deepa',NULL),(2,'Suresh',1),(3,'Kavya',1),(4,'Mohan',3),
+                               (5,'Nisha',3),(6,'Rahul',5),(7,'Asha',2),(8,'Gopal',6);
+  SQL
+steps:
+  - prompt: >-
+      Open psql and look at the data (TABLE products; TABLE orders;). Which
+      products cost more than the average price of all products? Use a
+      scalar subquery. Columns: name, price. Save it as view q_above_avg.
+    hint: "WHERE price > (SELECT AVG(price) FROM products). The average here is about 148.14."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price, ',' ORDER BY name) FROM q_above_avg")" = "Bag:400.00,Lamp:300.00,Torch:250.00"
+  - prompt: >-
+      Which customers have at least one order with a total greater than 400?
+      Use EXISTS with a subquery that refers to the outer customer. Each
+      customer once. One column: name. Save it as view q_big_customers.
+    hint: "FROM customers c WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.total > 400)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name, ',' ORDER BY name) FROM q_big_customers")" = "Anu,Kumar"
+  - prompt: >-
+      Which products have never been sold (never appear in order_items)? One
+      column: name. Save it as view q_never_sold. First try
+      SELECT name FROM products WHERE id NOT IN (SELECT product_id FROM order_items);
+      and explain to yourself why it returns 0 rows.
+    hint: "The gift-wrap line has product_id NULL, which poisons NOT IN. Use WHERE NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name, ',' ORDER BY name) FROM q_never_sold")" = "Glue,Ruler"
+  - prompt: >-
+      Each customer's latest order (by ordered_on), using a correlated
+      subquery that finds the customer's MAX(ordered_on). Only customers who
+      have orders; guest orders are not included. Columns: customer (name),
+      order_id, ordered_on. Save it as view q_latest_order.
+    hint: "FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.ordered_on = (SELECT MAX(o2.ordered_on) FROM orders o2 WHERE o2.customer_id = o.customer_id)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||order_id||':'||ordered_on, ',' ORDER BY customer) FROM q_latest_order")" = "Anu:302:2026-12-03,Kumar:304:2026-12-04,Meena:307:2026-12-08,Ravi:303:2026-12-09"
+  - prompt: >-
+      Using a CTE (WITH ...), find customers whose total spend (sum of their
+      orders.total) is ABOVE the average spend per customer. Count only
+      orders that have a customer: the guest order must not affect the
+      average. Columns: customer, spent. Save it as view q_top_spenders.
+    hint: "WITH spend AS (SELECT customer_id, SUM(total) AS spent FROM orders WHERE customer_id IS NOT NULL GROUP BY customer_id) ... WHERE spent > (SELECT AVG(spent) FROM spend). The average is 395.00; Meena (390) just misses."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||spent, ',' ORDER BY customer) FROM q_top_spenders")" = "Anu:450.00,Kumar:560.00"
+  - prompt: >-
+      The org chart: employees(id, name, manager_id). With a recursive CTE,
+      list every employee with their depth: the boss (no manager) is 0, their
+      direct reports 1, and so on. Columns: name, depth. Save it as view
+      q_org_chart.
+    hint: "WITH RECURSIVE chain AS (SELECT id, name, 0 AS depth FROM employees WHERE manager_id IS NULL UNION ALL SELECT e.id, e.name, ch.depth + 1 FROM employees e JOIN chain ch ON e.manager_id = ch.id) SELECT name, depth FROM chain."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||depth, ',' ORDER BY name) FROM q_org_chart")" = "Asha:2,Deepa:0,Gopal:4,Kavya:1,Mohan:2,Nisha:2,Rahul:3,Suresh:1"
+  - prompt: >-
+      Interview level: list everyone who reports to Kavya directly or
+      indirectly (Kavya is not in the list), with levels counted from Kavya:
+      Kavya's direct reports are 1. Columns: name, level. Save it as view q_under_kavya.
+    hint: "Same recursion, but the anchor is Kavya's direct reports (manager_id = Kavya's id, level 1). Or anchor on Kavya with level 0 and filter Kavya out at the end."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||level, ',' ORDER BY name) FROM q_under_kavya")" = "Gopal:3,Mohan:1,Nisha:1,Rahul:2"

@@ -1,0 +1,34 @@
+direction: down
+
+dau: "DAU\n2,000,000 users" {shape: person}
+
+perday: "Requests per day\nDAU x actions per user\n2 M x 10 menus = 20 M reads/day"
+
+avg: "Average QPS\nper day / 86,400 (about 10^5)\n20 M / 86,400 = 231 reads/s"
+
+peak: "Peak QPS\naverage x peak factor (2-10x)\n231 x 5 = 1,157 reads/s" {
+  style.fill: "#ffe3e3"
+}
+
+outputs: "What the numbers decide" {
+  direction: right
+  storage: "Storage\nrecords x size x days x copies\n200 K orders x 5 KB x 365 x 3\n= ~1.1 TB/year" {shape: cylinder}
+  bandwidth: "Bandwidth\nQPS x bytes x 8\n1,157 x 20 KB x 8\n= 185 Mbps"
+  cache: "Cache\nhot 20% of items\n0.2 x 1 GB = 0.2 GB" {
+    style.fill: "#d8f3dc"
+  }
+  servers: "Servers\npeak / per-server, round UP, +2\n1,169 / 400 = 2.9 -> 3 + 2 = 5" {
+    shape: hexagon
+  }
+}
+
+check: "Sanity check\n'5 servers for 2 M users in one city?'\nplausible -> start designing" {shape: diamond}
+
+dau -> perday: "x actions per user"
+perday -> avg: "/ 86,400"
+avg -> peak: "x peak factor"
+peak -> outputs.bandwidth
+peak -> outputs.servers
+perday -> outputs.storage: "writes only"
+perday -> outputs.cache: "which items are hot"
+outputs -> check

@@ -1,0 +1,20 @@
+direction: right
+title: "Counting semaphore printers = 2 (moment after Kumar calls wait)" {shape: text; near: top-center}
+
+sem: "Semaphore printers\nvalue = 0\n(2 permits, both taken)" {shape: cylinder; style.fill: "#fff6e0"}
+q: "Waiting list of the semaphore\nKumar (sleeping in wait)" {shape: queue; style.fill: "#f8e8ff"}
+
+printers: "Printers (the resource)" {
+  p1: "Printer 1\nused by Ravi" {style.fill: "#e8ffe8"}
+  p2: "Printer 2\nused by Anu" {style.fill: "#e8ffe8"}
+}
+
+ravi: "Ravi\nwait() passed: 2 -> 1" {shape: person}
+anu: "Anu\nwait() passed: 1 -> 0" {shape: person}
+kumar: "Kumar\nwait() found 0: blocked" {shape: person}
+
+ravi -> printers.p1
+anu -> printers.p2
+kumar -> q: "sleeps, uses no CPU"
+sem -> q: "owns"
+ravi -> sem: "next: signal() -> value 1, wakes Kumar" {style.stroke-dash: 3}

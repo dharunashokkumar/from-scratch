@@ -1,0 +1,40 @@
+direction: right
+
+clients: "Clients" {
+  k_app: "app (role app)"
+  k_rep: "reporting (read-only role)"
+  k_stuck: "nightly-report\nidle in transaction\nholds lock on order 101" {style.fill: "#ffe3e3"}
+}
+
+pool: "PgBouncer (optional)\nmany client connections ->\nfew server connections" {style.fill: "#f1f3f5"}
+
+server: "PostgreSQL server" {
+  k_pm: "postmaster (PID 1)\nlistens on 5432\nchecks pg_hba.conf, forks backends" {style.fill: "#e7f5ff"}
+  backends: "backend processes\n(one per connection)" {style.fill: "#fff3bf"}
+  shm: "shared memory\nshared_buffers (8 KB pages)\nWAL buffers, lock table" {style.fill: "#d8f3dc"}
+  helpers: "helpers" {
+    grid-columns: 1
+    k_wal: walwriter
+    k_ckpt: checkpointer
+    k_bgw: "background writer"
+    k_av: "autovacuum launcher + workers"
+    k_log: logger
+  }
+  k_pm -> backends: fork
+  backends -> shm: "read / change pages"
+  helpers -> shm
+}
+
+disk: "disk (data directory PGDATA)" {
+  k_data: "data files\n(tables, indexes)"
+  k_walf: "pg_wal/\n(write-ahead log)"
+  k_conf: "postgresql.conf\npostgresql.auto.conf\npg_hba.conf"
+}
+
+clients.k_app -> pool
+clients.k_rep -> pool
+pool -> server.k_pm: "connect"
+clients.k_stuck -> server.k_pm
+server.helpers.k_wal -> disk.k_walf: "flush on COMMIT"
+server.helpers.k_ckpt -> disk.k_data: "write dirty pages"
+disk.k_conf -> server.k_pm: "read at start\nand on pg_reload_conf()" {style.stroke-dash: 3}

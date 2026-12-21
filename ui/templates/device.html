@@ -1,0 +1,36 @@
+{{define "content"}}
+{{- $d := .D}}
+<section class="auth">
+  <h1>Connect a device</h1>
+  {{- with $d.Error}}<p class="notice no" role="alert">{{.}}</p>{{end}}
+  {{- if eq $d.Result "approved"}}
+  <p class="notice ok">Approved. Go back to your terminal; <code>fromscratch</code> is signed in.</p>
+  {{- else if eq $d.Result "denied"}}
+  <p class="notice info">Denied. That terminal was not signed in.</p>
+  {{- else if $d.Device}}
+  {{- if eq (print $d.Device.Status) "pending"}}
+  <p>A terminal wants to sign in to your account.</p>
+  <dl class="facts">
+    <dt>Code</dt><dd><code class="big-code">{{$d.Device.UserCode}}</code></dd>
+    <dt>Client</dt><dd>{{if $d.Device.ClientName}}{{$d.Device.ClientName}}{{else}}fromscratch CLI{{end}}</dd>
+  </dl>
+  <p class="muted small">Only approve if this code matches the one in your terminal and you started the login yourself.</p>
+  <form method="post" action="/device" class="actions">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="code" value="{{$d.Device.UserCode}}">
+    <button type="submit" name="action" value="approve" class="primary">Approve</button>
+    <button type="submit" name="action" value="deny" class="danger">Deny</button>
+  </form>
+  {{- else}}
+  <p class="notice info">This code was already used ({{$d.Device.Status}}). Run <code>fromscratch login</code> again if you need a new one.</p>
+  {{- end}}
+  {{- else}}
+  <p>Type the code shown by <code>fromscratch login</code>.</p>
+  <form method="get" action="/device" class="stack">
+    <label for="code">Code</label>
+    <input id="code" name="code" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" required>
+    <button type="submit" class="primary">Continue</button>
+  </form>
+  {{- end}}
+</section>
+{{end}}

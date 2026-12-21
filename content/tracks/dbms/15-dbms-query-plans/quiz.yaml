@@ -1,0 +1,66 @@
+questions:
+  - type: mcq
+    q: What is the difference between EXPLAIN and EXPLAIN ANALYZE?
+    options:
+      - EXPLAIN shows the plan without running the query; EXPLAIN ANALYZE runs it and adds actual rows and times
+      - They are the same
+      - EXPLAIN ANALYZE also runs ANALYZE on the table
+      - EXPLAIN ANALYZE only works on SELECT
+    answer: 0
+    explain: ANALYZE here means "execute and measure". It does not refresh statistics, and it really executes INSERT, UPDATE and DELETE, so wrap those in BEGIN ... ROLLBACK.
+  - type: order
+    q: "A plan reads: HashAggregate -> Hash Join -> (Seq Scan on orders, Hash -> Seq Scan on customers). Put the nodes in the order they start producing rows."
+    options:
+      - Seq Scan on customers
+      - Hash (build the table)
+      - Seq Scan on orders (probe)
+      - Hash Join
+      - HashAggregate
+    answer: [0, 1, 2, 3, 4]
+    explain: Read bottom-up. The build side under Hash runs first, then the probe side streams through the Hash Join, then the aggregate groups what arrives.
+  - type: mcq
+    q: "An inner node shows (actual time=0.001..0.001 rows=1 loops=199000). How many rows did it return in total?"
+    options: ["1", "199", "199,000", "Unknown"]
+    answer: 2
+    explain: Actual rows and time are per loop. Multiply by loops to get the total.
+  - type: mcq
+    q: The Seq Scan at the bottom of a plan estimates rows=1 but actual rows=199000. What should you try first?
+    options:
+      - Increase work_mem
+      - Add more CPU
+      - Rewrite the query as a subquery
+      - Refresh the table's statistics with ANALYZE
+    answer: 3
+    explain: A huge estimate gap at the lowest node usually means stale or missing statistics. Every decision above it (here a Nested Loop) was based on the wrong number.
+  - type: mcq
+    q: Which join method fits "for one customer, fetch their 10 orders" when orders has an index on customer_id?
+    options: ["Hash Join", "Nested Loop", "Merge Join", "Cross Join"]
+    answer: 1
+    explain: A small outer side (one customer) and an indexed inner side is exactly what a Nested Loop is good at.
+  - type: short
+    q: A Sort node shows "Sort Method external merge Disk 11264kB". Which setting controls how much memory the sort may use before spilling?
+    answer: work_mem
+    explain: Each sort or hash operation may use up to work_mem before writing temp files. It is per operation and per session, so raise it carefully.
+  - type: mcq
+    q: You ran SET work_mem = '64MB' in psql, but the application's queries still spill to disk. Why?
+    options:
+      - SET only changes the setting for your own session
+      - work_mem needs a server restart
+      - 64MB is too small for any sort
+      - The application uses a different database engine
+    answer: 0
+    explain: Use ALTER DATABASE ... SET, ALTER ROLE ... SET, or the config file plus reload to change it for other sessions.
+  - type: mcq
+    q: In pg_stat_statements, which column best finds the query costing the server the most overall?
+    options: ["max_exec_time", "mean_exec_time", "total_exec_time", "rows"]
+    answer: 2
+    explain: total = mean x calls. A 20 ms query called millions of times outweighs one slow nightly report.
+  - type: mcq
+    q: "Seq Scan on orders (cost=0.00..12915.00 rows=10 width=0). What does 12915.00 mean?"
+    options:
+      - Milliseconds the query will take
+      - Estimated total cost in planner units, to compare plans
+      - Number of pages read
+      - Bytes returned
+    answer: 1
+    explain: Costs are arbitrary units (one sequential page read = 1). Here 6,665 pages + 500,000 rows x 0.01 + 500,000 x 0.0025 for the filter.

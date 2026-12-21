@@ -1,0 +1,25 @@
+direction: right
+
+status: "systemctl status hello-web\n(state, exit code, last log lines)" {shape: rectangle; style.fill: "#d0ebff"}
+journal: "journalctl -u hello-web -n 50\n(full story)" {style.fill: "#d0ebff"}
+cat: "systemctl cat hello-web\n(unit file + drop-ins)" {style.fill: "#d0ebff"}
+fix: "Fix the unit\n(edit file or systemctl edit)" {style.fill: "#fff3bf"}
+reload: "systemctl daemon-reload\n(re-read unit files)" {style.fill: "#ffe3e3"}
+restart: "systemctl restart hello-web"
+verify: "is-active + is-enabled\n+ curl the port" {shape: hexagon; style.fill: "#d8f3dc"}
+
+status -> journal: "why?"
+journal -> cat: "what does it run?"
+cat -> fix
+fix -> reload: "after every file change"
+reload -> restart
+restart -> verify
+verify -> status: "still failing" {style.stroke-dash: 4}
+
+codes: |md
+  **status=203/EXEC** program path wrong or not executable
+  **status=200/CHDIR** WorkingDirectory missing
+  **status=217/USER** User= does not exist
+  **status=1/FAILURE** the program itself failed: read its log
+|
+status -> codes {style.stroke-dash: 4}

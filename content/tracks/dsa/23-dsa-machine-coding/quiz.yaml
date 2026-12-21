@@ -1,0 +1,48 @@
+questions:
+  - type: mcq
+    q: "Why does an O(1) LRU cache need BOTH a hash map and a doubly linked list?"
+    options:
+      - "The map finds a key's node in O(1); the list keeps the use order and lets a node move or leave in O(1)"
+      - "The list is a backup copy of the map in case of a crash"
+      - "The map stores the order and the list stores the values"
+      - "Only one is needed; the second is for readability"
+    answer: 0
+    explain: "A map alone has no order, so finding the least recently used key is O(n). A list alone needs O(n) to find a key. Together, each operation is O(1) average."
+  - type: mcq
+    q: "Why does each list node store its key, not just its value?"
+    options:
+      - "To print it in lru_print only"
+      - "On eviction we hold the node (tail->prev) and must erase its key from the map"
+      - "Because the map stores values, not pointers"
+      - "Keys are needed to sort the list"
+    answer: 1
+    explain: "Eviction starts from the list side. Without the key we could not find which map entry points to the node we are deleting."
+  - type: mcq
+    q: "What do the dummy head and tail nodes buy you?"
+    options:
+      - "Faster hashing"
+      - "Every real node always has a non-null prev and next, so insert and unlink need no empty-list or end-of-list special cases"
+      - "They store the capacity and the size"
+      - "They make the list circular so it can never be empty"
+    answer: 1
+    explain: "With dummies, unlink is always the same two lines and pushFront always the same four, for the first, last or only node."
+  - type: short
+    q: |
+      Capacity 2. Commands: put 1 1, put 2 2, get 1, put 3 3, put 1 10.
+      What does lru_print show after them (most recent first)?
+    answer: "1 3"
+    explain: "After get 1 the order is 1, 2. put 3 evicts 2 (the least recent): 3, 1. put 1 10 updates key 1 and moves it to the front with no eviction: 1, 3."
+  - type: mcq
+    q: "Sliding window log, limit 2, window 10. Accepted times for a user: 3 and 8. A request arrives at t = 13. What happens?"
+    options:
+      - "DENY, because 3 and 8 are both in the window"
+      - "ALLOW, because 3 <= 13 - 10 is popped, leaving only 8"
+      - "ALLOW, because the window resets every 10 seconds"
+      - "DENY, because 13 - 8 < 10"
+    answer: 1
+    explain: "The window counts times > 13 - 10 = 3. Time 3 is exactly 10 seconds old, so it is outside and gets popped. One accepted request remains, fewer than 2: ALLOW."
+  - type: mcq
+    q: "Which rate limiting algorithm can let through up to twice the limit in a short burst around a boundary?"
+    options: ["Sliding window log", "Fixed window counter", "Token bucket with a bucket of size limit", "None of them"]
+    answer: 1
+    explain: "With a per-minute counter, limit requests at 0:59 and limit more at 1:00 are both allowed: 2 x limit in about one second. The sliding log checks any window, so it never allows that."

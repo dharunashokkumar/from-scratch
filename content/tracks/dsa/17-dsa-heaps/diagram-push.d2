@@ -1,0 +1,50 @@
+direction: down
+title: "push(0): append at the end, then sift up while smaller than the parent" {shape: text; near: top-center}
+
+s0: "Step 1: append 0 at i = 7. parent(7) = 3 holds 7. 0 < 7, swap." {
+  grid-columns: 8
+  c0: "1"
+  c1: "3"
+  c2: "2"
+  c3: "7" {style.fill: "#fff3e0"}
+  c4: "4"
+  c5: "5"
+  c6: "8"
+  c7: "0" {style.fill: "#ffe0e0"}
+}
+s1: "Step 2: 0 is now at i = 3. parent(3) = 1 holds 3. 0 < 3, swap." {
+  grid-columns: 8
+  c0: "1"
+  c1: "3" {style.fill: "#fff3e0"}
+  c2: "2"
+  c3: "0" {style.fill: "#ffe0e0"}
+  c4: "4"
+  c5: "5"
+  c6: "8"
+  c7: "7"
+}
+s2: "Step 3: 0 is now at i = 1. parent(1) = 0 holds 1. 0 < 1, swap." {
+  grid-columns: 8
+  c0: "1" {style.fill: "#fff3e0"}
+  c1: "0" {style.fill: "#ffe0e0"}
+  c2: "2"
+  c3: "3"
+  c4: "4"
+  c5: "5"
+  c6: "8"
+  c7: "7"
+}
+s3: "Done: 0 reached i = 0 (the root). At most log2(n) swaps." {
+  grid-columns: 8
+  c0: "0" {style.fill: "#e8ffe8"}
+  c1: "1"
+  c2: "2"
+  c3: "3"
+  c4: "4"
+  c5: "5"
+  c6: "8"
+  c7: "7"
+}
+s0 -> s1: "swap a[7], a[3]"
+s1 -> s2: "swap a[3], a[1]"
+s2 -> s3: "swap a[1], a[0]"

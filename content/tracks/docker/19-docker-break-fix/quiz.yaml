@@ -1,0 +1,96 @@
+questions:
+- type: mcq
+  q: "docker compose ps shows web with PORTS '8000/tcp, 0.0.0.0:8080->80/tcp' and the app logs say it
+    listens on 8000. What is wrong?"
+  options:
+  - Nothing, 8000/tcp means it is published
+  - The host port must be 8000
+  - The mapping sends host 8080 to container port 80, but the app listens on 8000; it should be 8080:8000
+  - EXPOSE 8000 is missing
+  answer: 2
+  explain: The mapping is HOST:CONTAINER and the container side must match the app's listen port.
+    The bare 8000/tcp is only the EXPOSEd port (documentation).
+- type: mcq
+  q: curl localhost:8080 says "Recv failure - Connection reset by peer" while the port IS published.
+    Which cause fits best?
+  options:
+  - The app inside listens on 127.0.0.1 (or a different port), so nothing accepts the forwarded connection
+  - The host firewall drops packets
+  - The app returned HTTP 500
+  - DNS cannot resolve localhost
+  answer: 0
+  explain: Docker accepted the connection on the host port and tried to forward it, but nothing
+    accepted it on the container's eth0. Check with netstat -tln inside the container.
+- type: mcq
+  q: Why is an app bound to 127.0.0.1 inside a container unreachable through a published port?
+  options:
+  - Docker blocks the loopback address for security
+  - Each container has its own network namespace; published traffic arrives on the container's eth0
+    address, not on its private loopback
+  - 127.0.0.1 only works with IPv6
+  - Because the image has no curl
+  answer: 1
+  explain: The container's 127.0.0.1 is its own private loopback. Bind to 0.0.0.0, and restrict
+    access with -p 127.0.0.1:8080:8000 on the host side if needed.
+- type: mcq
+  q: "The web logs say 'redis error talking to redis:6379: Name does not resolve'. The redis service in
+    compose.yaml is called cache. What is the fix?"
+  options:
+  - Publish port 6379 on the host
+  - Add --privileged to web
+  - Restart the Docker daemon
+  - Set REDIS_HOST=cache, because Compose service names are the DNS names on the project network
+  answer: 3
+  explain: Containers on a Compose network find each other by service name through Docker's embedded
+    DNS. A name that is not a service (or alias) does not resolve.
+- type: mcq
+  q: curl now returns "shop OK", but web stays (unhealthy). Where do you look first?
+  options:
+  - docker inspect .State.Health.Log, which holds the probe's own output and exit codes
+  - docker stats
+  - The host's /etc/hosts
+  - docker image history
+  answer: 0
+  explain: The health log shows why the probe fails, for example "curl not found" in an alpine image.
+- type: mcq
+  q: You fixed the port mapping and the error message stayed exactly the same. What is the right
+    conclusion?
+  options:
+  - The fix was wrong, undo it
+  - Restart the host
+  - The fix may be right and another fault behind it gives the same symptom; keep going layer by layer
+  - Delete the stack and start over
+  answer: 2
+  explain: Stacked faults hide each other. Verify each fix with evidence (docker compose port,
+    netstat) instead of judging only by the end-to-end symptom.
+- type: mcq
+  q: Which command prints the final, merged configuration that Compose will actually apply?
+  options:
+  - docker compose ls
+  - docker compose config
+  - docker compose top
+  - docker compose images
+  answer: 1
+  explain: docker compose config resolves variables, defaults and the long forms, so you see what is
+    really applied.
+- type: short
+  q: "Which docker compose up flag blocks until all services are running and healthy (useful as a CI
+    smoke test)? (just the flag)"
+  answer: --wait
+  explain: docker compose up -d --wait returns only when services are running/healthy, or fails.
+- type: order
+  q: Order the outside-in debug steps for a broken Compose stack.
+  options:
+  - Reproduce as the user (curl -v)
+  - Check state, health and ports (docker compose ps)
+  - Read the app logs
+  - Check from inside the container (netstat, getent, the probe)
+  - Change one thing, apply with docker compose up -d, re-test
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Start with the user's view and the cheap broad checks, go deeper only as needed, and
+    re-test after every single change.

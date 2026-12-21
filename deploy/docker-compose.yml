@@ -1,0 +1,50 @@
+# Local / homelab stack: Postgres 17 + the from-scratch server.
+#   docker compose -f deploy/docker-compose.yml up --build
+# Live content edits (templates + lessons reload, no rebuild):
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up --build
+name: fromscratch
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: fromscratch
+      POSTGRES_PASSWORD: fromscratch   # change for anything beyond your own machine
+      POSTGRES_DB: fromscratch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fromscratch -d fromscratch"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    # Uncomment to reach Postgres from the host (e.g. make test-pg):
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+    image: fromscratch:${VERSION:-dev}
+    environment:
+      FS_DATABASE_URL: postgres://fromscratch:fromscratch@db:5432/fromscratch?sslmode=disable
+      FS_BASE_URL: ${FS_BASE_URL:-http://localhost:8080}
+      FS_CONTENT_DIR: /app/content
+      FS_REGISTRATION: ${FS_REGISTRATION:-first-only}
+      FS_LOG_LEVEL: ${FS_LOG_LEVEL:-info}
+      # FS_SECRET: set a fixed 64-hex secret so sessions survive restarts
+      # (openssl rand -hex 32). Unset = a new one at every start.
+      FS_SECRET: ${FS_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

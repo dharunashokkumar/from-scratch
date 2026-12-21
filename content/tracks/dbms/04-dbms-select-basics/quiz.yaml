@@ -1,0 +1,66 @@
+questions:
+  - type: mcq
+    q: "WHERE category = 'stationery' OR category = 'school' AND price > 30. How does SQL read it?"
+    options:
+      - "(category = 'stationery' OR category = 'school') AND price > 30"
+      - "category = 'stationery' OR (category = 'school' AND price > 30)"
+      - It is a syntax error without brackets
+      - The conditions are tried left to right and the first true one wins
+    answer: 1
+    explain: AND binds tighter than OR, like multiplication before addition. So every stationery item passes, even a 10 rupee Pen. Add brackets or use IN.
+  - type: mcq
+    q: "Customers: Ravi (Chennai), Anu (Madurai), Meena (city NULL). How many rows does WHERE city <> 'Chennai' return?"
+    options: ["0", "1", "2", "3"]
+    answer: 1
+    explain: Only Anu. Ravi is false, and Meena is unknown (NULL <> 'Chennai'), and WHERE keeps only true rows.
+  - type: mcq
+    q: Which condition finds customers with no email?
+    options: ["email = NULL", "email = ''", "email IS NULL", "NOT email"]
+    answer: 2
+    explain: Any = comparison with NULL is unknown, so email = NULL returns zero rows. An empty string '' is a real value, not NULL.
+  - type: mcq
+    q: "Products are named Notebook, Bookmark and Story Book. How many rows does WHERE name LIKE '%book%' return?"
+    options: ["1", "2", "3", "0"]
+    answer: 0
+    explain: LIKE is case sensitive, so only Notebook has a lowercase "book". ILIKE ignores case and would return all 3.
+  - type: short
+    q: In PostgreSQL, with ORDER BY city ASC, where do rows with a NULL city go by default? Answer first or last.
+    answer: last
+    explain: PostgreSQL sorts NULL as larger than any value, so last in ASC and first in DESC. Use NULLS FIRST or NULLS LAST to choose.
+  - type: mcq
+    q: "Why does SELECT name AS customer_name FROM customers WHERE customer_name = 'Ravi' fail?"
+    options:
+      - Aliases must be in double quotes
+      - WHERE is evaluated before SELECT, so the alias does not exist yet
+      - customer_name is a reserved word
+      - You cannot filter on text columns
+    answer: 1
+    explain: Logical order is FROM, WHERE, (GROUP BY), SELECT, DISTINCT, ORDER BY, LIMIT. ORDER BY can use the alias because it runs after SELECT.
+  - type: order
+    q: Put the logical evaluation order of these clauses in order.
+    options: ["FROM", "WHERE", "SELECT", "ORDER BY", "LIMIT"]
+    answer: [0, 1, 2, 3, 4]
+    explain: The database opens the table, filters rows, computes output columns, sorts, then cuts. You write SELECT first, but it is evaluated after WHERE.
+  - type: mcq
+    q: "CASE WHEN price < 50 THEN 'cheap' WHEN price < 300 THEN 'medium' ELSE 'premium' END. What band does a product priced exactly 50.00 get?"
+    options: ["cheap", "premium", "NULL", "medium"]
+    answer: 3
+    explain: 50 < 50 is false, so the first WHEN fails; 50 < 300 is true, so it is medium. The first true WHEN wins.
+  - type: mcq
+    q: "Which rows does WHERE price BETWEEN 300 AND 400 keep from Bag 400, Lamp 300 and Water Bottle 250?"
+    options:
+      - Bag and Lamp
+      - Only Bag
+      - Only Lamp
+      - None, the ends are excluded
+    answer: 0
+    explain: BETWEEN includes both ends, so it means price >= 300 AND price <= 400.
+  - type: mcq
+    q: You run SELECT name FROM products LIMIT 3 with no ORDER BY. What do you get?
+    options:
+      - The 3 cheapest products
+      - The 3 newest products
+      - Any 3 rows; which ones is not guaranteed
+      - The first 3 by id, always
+    answer: 2
+    explain: Tables have no built-in order. Without ORDER BY, LIMIT just stops after 3 rows of whatever order the plan produced. Top-N needs ORDER BY.

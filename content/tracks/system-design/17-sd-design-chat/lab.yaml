@@ -1,0 +1,318 @@
+id: sd-design-chat-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build the core of a chat server - ordering, retries, read receipts, presence
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/chat.py <<'PY'
+  """The core of a WhatsApp-like chat server, in memory. Fill in the methods step by step (steps 1-5).
+
+  Nothing here talks to a network: in the real system the gateway servers that hold the
+  WebSocket connections call these methods. Time is always passed in as now= (seconds),
+  so the tests can use a fake clock. Never call time.time() and never sleep.
+  """
+
+  TIMEOUT = 30  # seconds without a heartbeat before a user counts as offline
+
+
+  class ChatServer:
+      def __init__(self):
+          self.messages = {}    # conv_id -> list of message dicts, oldest first
+          self.next_seq = {}    # conv_id -> the next seq number to hand out (first one is 1)
+          self.seen = {}        # (conv_id, sender, client_msg_id) -> seq it got the first time (step 2)
+          self.read_upto = {}   # (conv_id, user) -> highest seq this user has read (step 3)
+          self.last_beat = {}   # user -> time of the user's last heartbeat, in seconds (step 4)
+
+      def send(self, conv_id, sender, text, client_msg_id):
+          """Store one message and return its seq number.
+
+          Step 1: seq is per conversation. The first message in each conversation gets 1,
+          the next one 2, and so on. Conversations never share a counter.
+          Store the message as a dict:
+              {"seq": seq, "sender": sender, "text": text, "client_msg_id": client_msg_id}
+
+          Step 2: the phone may send the same message twice (it never got our ack, so it
+          retried). If this sender already sent this client_msg_id in this conversation,
+          return the seq it got the first time and store NOTHING new.
+          """
+          raise NotImplementedError
+
+      def sync(self, conv_id, after_seq=0):
+          """Return the messages of conv_id with seq > after_seq, oldest first (the dicts above).
+
+          This is what a phone calls when it reconnects: "I have everything up to after_seq,
+          give me the rest". An unknown conversation returns [].
+          """
+          raise NotImplementedError
+
+      def mark_read(self, conv_id, user, seq):
+          """Step 3. The user has read everything in conv_id up to and including seq.
+
+          The read pointer only moves FORWARD: a late, smaller seq (for example from the
+          user's old tablet) must not move it back.
+          """
+          raise NotImplementedError
+
+      def unread_count(self, conv_id, user):
+          """Step 3. How many messages in conv_id have seq > the user's read pointer AND were
+          sent by someone else? (Your own messages are never unread.) A user who never
+          called mark_read has a read pointer of 0.
+          """
+          raise NotImplementedError
+
+      def heartbeat(self, user, now):
+          """Step 4. The user's app sent a ping at time now (seconds)."""
+          raise NotImplementedError
+
+      def is_online(self, user, now):
+          """Step 4. True if the user's last heartbeat was LESS than TIMEOUT seconds before now.
+          Exactly TIMEOUT seconds later counts as offline. A user never seen is offline.
+          """
+          raise NotImplementedError
+
+      def fanout(self, conv_id, sender, members, now):
+          """Step 5. A new message from sender arrived in conv_id. Decide how each member hears about it.
+
+          Return a tuple (online, push) of two lists. Keep the order of members and leave the
+          sender out of both lists.
+              online = members with is_online(member, now) True  -> deliver over their WebSocket
+              push   = every other member                         -> send a push notification (FCM / APNs)
+          """
+          raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/test_chat.py <<'PY'
+  from chat import ChatServer, TIMEOUT
+
+
+  def seqs(msgs):
+      return [m["seq"] for m in msgs]
+
+
+  def texts(msgs):
+      return [m["text"] for m in msgs]
+
+
+  def test_step1_seq_per_conversation():
+      s = ChatServer()
+      assert s.send("c42", "ravi", "Lunch at 1?", "r-1") == 1, "the first message in a conversation must get seq 1"
+      assert s.send("c42", "anu", "Yes, Meghana?", "a-1") == 2, "the second message in c42 must get seq 2"
+      assert s.send("c7", "kumar", "Deploy done", "k-1") == 1, "each conversation has its own counter: c7 starts at 1"
+      assert s.send("c42", "ravi", "Booked a table", "r-2") == 3, "c42 must continue at 3; sending in c7 must not change c42's counter"
+
+
+  def test_step1_sync_in_order():
+      s = ChatServer()
+      for i, t in enumerate(["hi", "lunch?", "1 pm", "ok"], 1):
+          s.send("c1", "ravi", t, "m%d" % i)
+      got = s.sync("c1", 0)
+      assert seqs(got) == [1, 2, 3, 4], "sync(c1, 0) must return every message in seq order, got seqs %s" % seqs(got)
+      assert texts(got) == ["hi", "lunch?", "1 pm", "ok"], "the texts must come back in the order they were sent"
+      assert got[0]["sender"] == "ravi" and got[0]["client_msg_id"] == "m1", "each message dict needs seq, sender, text and client_msg_id"
+      assert seqs(s.sync("c1", 2)) == [3, 4], "sync(c1, after_seq=2) must return only seq 3 and 4 (the phone already has 1 and 2)"
+      assert s.sync("c1", 4) == [], "nothing is newer than seq 4, so sync must return []"
+      assert s.sync("no-such-chat", 0) == [], "an unknown conversation must return []"
+
+
+  def test_step2_retry_is_deduped():
+      s = ChatServer()
+      first = s.send("c42", "ravi", "Lunch at 1?", "r-1")
+      again = s.send("c42", "ravi", "Lunch at 1?", "r-1")  # the ack was lost, the phone retried
+      assert first == 1 and again == 1, "a retry with the same client_msg_id must return the same seq (got %s then %s)" % (first, again)
+      assert len(s.sync("c42", 0)) == 1, "a retry must not store a second copy: Anu would see 'Lunch at 1?' twice"
+      assert s.send("c42", "ravi", "Meghana?", "r-2") == 2, "a retry must not use up a seq number: the next new message is seq 2"
+
+
+  def test_step2_dedupe_key_scope():
+      s = ChatServer()
+      assert s.send("c1", "ravi", "hi", "m1") == 1
+      assert s.send("c1", "anu", "hello", "m1") == 2, "another sender using the same client_msg_id is a different message"
+      assert s.send("c2", "ravi", "hi", "m1") == 1, "the same client_msg_id in another conversation is a different message"
+      assert len(s.sync("c1", 0)) == 2, "c1 must hold 2 messages"
+
+
+  def test_step3_unread_and_read_pointer():
+      s = ChatServer()
+      s.send("c42", "ravi", "Lunch at 1?", "r-1")
+      s.send("c42", "ravi", "Meghana?", "r-2")
+      s.send("c42", "anu", "ok", "a-1")
+      assert s.unread_count("c42", "anu") == 2, "anu has not read ravi's 2 messages (her own message never counts)"
+      assert s.unread_count("c42", "ravi") == 1, "ravi has not read anu's 1 message"
+      s.mark_read("c42", "anu", 2)
+      assert s.unread_count("c42", "anu") == 0, "after mark_read(c42, anu, 2) anu has nothing unread"
+      s.send("c42", "ravi", "Leaving now", "r-3")
+      assert s.unread_count("c42", "anu") == 1, "a new message from ravi (seq 4) is unread for anu"
+      s.mark_read("c42", "anu", 4)
+      s.mark_read("c42", "anu", 1)  # a late receipt from anu's old tablet
+      assert s.unread_count("c42", "anu") == 0, "the read pointer must never move backwards (late mark_read with seq 1)"
+      assert s.unread_count("c42", "kumar") == 4, "kumar never read anything, so all 4 messages are unread for him"
+
+
+  def test_step4_presence_with_timeout():
+      s = ChatServer()
+      assert TIMEOUT == 30, "keep TIMEOUT at 30 seconds"
+      assert s.is_online("anu", 0) is False, "a user who never sent a heartbeat is offline"
+      s.heartbeat("anu", 100)
+      assert s.is_online("anu", 100) is True, "right after a heartbeat the user is online"
+      assert s.is_online("anu", 129.9) is True, "29.9 s after the heartbeat she is still online"
+      assert s.is_online("anu", 130) is False, "exactly 30 s after the last heartbeat she counts as offline"
+      s.heartbeat("anu", 140)
+      assert s.is_online("anu", 169) is True, "a new heartbeat at 140 keeps her online until 170"
+      assert s.is_online("anu", 170) is False, "at 170 the heartbeat from 140 has timed out"
+      assert s.is_online("ravi", 140) is False, "presence is per user: ravi never sent a heartbeat"
+
+
+  def test_step5_fanout_online_vs_push():
+      s = ChatServer()
+      s.heartbeat("ravi", 0)
+      s.heartbeat("anu", 0)
+      s.heartbeat("kumar", -40)
+      members = ["ravi", "anu", "kumar", "meena"]
+      online, push = s.fanout("g1", "ravi", members, 10)
+      assert online == ["anu"], "at t=10 only anu is online (ravi is the sender, kumar timed out, meena never connected); got %s" % online
+      assert push == ["kumar", "meena"], "offline members get a push notification, in member order; got %s" % push
+      online, push = s.fanout("g1", "anu", members, 30)
+      assert online == [], "at t=30 ravi's heartbeat from t=0 has timed out; got online=%s" % online
+      assert push == ["ravi", "kumar", "meena"], "the sender (anu) is never in either list; got push=%s" % push
+  PY
+  cp /var/lib/lab-check/test_chat.py /lab/tests/test_chat.py
+steps:
+  - prompt: >-
+      Open /lab/chat.py. Implement send() and sync() for step 1: every conversation has its
+      own seq counter that starts at 1, send() stores the message dict and returns its seq,
+      and sync(conv_id, after_seq) returns the messages with seq > after_seq, oldest first.
+      Ignore client_msg_id for now (just store it). Test yourself with:
+      labcheck test tests/test_chat.py step1
+    hint: >-
+      seq = self.next_seq.get(conv_id, 1); self.next_seq[conv_id] = seq + 1; append the dict to
+      self.messages.setdefault(conv_id, []). In sync, the list is already in seq order, so a
+      list comprehension with m["seq"] > after_seq is enough.
+    check: "labcheck test /var/lib/lab-check/test_chat.py step1"
+  - prompt: >-
+      Ravi's phone sent "Lunch at 1?", the server stored it, but the ack got lost in a lift.
+      The phone retries with the same client_msg_id, and Anu now sees the message twice.
+      Make send() idempotent: the key (conv_id, sender, client_msg_id) that was seen before
+      returns the old seq and stores nothing. A retry must not use up a seq number.
+    hint: >-
+      At the top of send(): key = (conv_id, sender, client_msg_id); if key in self.seen:
+      return self.seen[key]. After you store a new message, set self.seen[key] = seq.
+    check: "labcheck test /var/lib/lab-check/test_chat.py step2"
+  - prompt: >-
+      Add read receipts. Implement mark_read(conv_id, user, seq), which moves the user's read
+      pointer forward only, and unread_count(conv_id, user), which counts messages after the
+      pointer that someone else sent. This is the number on the green badge.
+    hint: >-
+      mark_read: key = (conv_id, user); self.read_upto[key] = max(self.read_upto.get(key, 0), seq).
+      unread_count: sum(1 for m in self.messages.get(conv_id, []) if m["seq"] > pointer and m["sender"] != user).
+    check: "labcheck test /var/lib/lab-check/test_chat.py step3"
+  - prompt: >-
+      Add presence. heartbeat(user, now) records the time of the user's last ping;
+      is_online(user, now) is True only when now - last heartbeat < TIMEOUT (30 s).
+      Exactly 30 s later is offline. Use the now argument, never the real clock.
+    hint: "self.last_beat[user] = now. is_online: last = self.last_beat.get(user); return last is not None and now - last < TIMEOUT"
+    check: "labcheck test /var/lib/lab-check/test_chat.py step4"
+  - prompt: >-
+      A message arrives in a group. Implement fanout(conv_id, sender, members, now): return
+      (online, push), keeping member order and leaving the sender out. Online members get the
+      message over their open WebSocket; everyone else gets a push notification.
+    hint: >-
+      Loop over members, skip the sender, and put each member in online if
+      self.is_online(member, now) else in push. Return (online, push).
+    check: "labcheck test /var/lib/lab-check/test_chat.py step5"
+  - prompt: >-
+      Estimates for the design round. Create /lab/answers/chat.env with four KEY=value lines
+      (plain numbers, no commas needed, round to the nearest whole number):
+      avg_msgs_per_sec = 50 million DAU x 40 messages per user per day, spread over 86,400 s;
+      peak_msgs_per_sec = 3 x the average;
+      storage_gb_per_day = messages per day x 200 bytes (100 bytes of text + 100 bytes of
+      ids, seq, timestamps and status), with 1 GB = 1,000,000,000 bytes, before replication;
+      gateway_servers = 15 million connections open at peak / 100,000 connections per gateway box.
+    hint: >-
+      50,000,000 x 40 = 2,000,000,000 messages a day. 2e9 / 86,400 = about 23,148 per second.
+      2e9 x 200 bytes = 400e9 bytes. 15,000,000 / 100,000 = 150.
+    check: |
+      labcheck num /lab/answers/chat.env avg_msgs_per_sec 22000 24500 &&
+      labcheck num /lab/answers/chat.env peak_msgs_per_sec 66000 72000 &&
+      labcheck num /lab/answers/chat.env storage_gb_per_day 380 420 &&
+      labcheck num /lab/answers/chat.env gateway_servers 145 155

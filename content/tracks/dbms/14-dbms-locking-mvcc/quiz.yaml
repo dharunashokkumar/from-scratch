@@ -1,0 +1,73 @@
+questions:
+  - type: mcq
+    q: "Ravi's row is at ctid (0,1) with xmin 790. You run UPDATE accounts SET balance = 450 WHERE id = 1 in transaction 804. What does SELECT ctid, xmin FROM accounts WHERE id = 1 show afterwards?"
+    options:
+      - "A new ctid such as (0,9) and xmin 804"
+      - "(0,1) and xmin 804"
+      - "(0,1) and xmin 790"
+      - "A new ctid and xmin 790"
+    answer: 0
+    explain: An UPDATE writes a new row version in a new place with xmin = the updating transaction, and sets xmax on the old version. The old version stays on the page until VACUUM.
+  - type: mcq
+    q: "Session A has updated Ravi's row but not committed. Session B runs SELECT balance FROM accounts WHERE id = 1. What happens?"
+    options:
+      - "B waits until A commits"
+      - "B gets an error"
+      - "B sees the old committed version at once"
+      - "B sees A's uncommitted value"
+    answer: 2
+    explain: MVCC. Readers never wait for writers; B's snapshot does not include A, so it reads the old version (whose xmax is A's transaction id).
+  - type: mcq
+    q: "VACUUM VERBOSE says '10000 are dead but not yet removable'. What is the most likely cause?"
+    options:
+      - "autovacuum is switched off"
+      - "The table has no primary key"
+      - "The disk is full"
+      - "A transaction older than those updates is still open"
+    answer: 3
+    explain: Dead versions can only be removed when no running snapshot could still see them. An old open transaction (often 'idle in transaction') holds the horizon back.
+  - type: mcq
+    q: "Which lock does ALTER TABLE customers ADD COLUMN phone text take?"
+    options: ["ROW EXCLUSIVE", "ACCESS EXCLUSIVE", "SHARE", "ACCESS SHARE"]
+    answer: 1
+    explain: ACCESS EXCLUSIVE conflicts with everything, even plain SELECT. While it waits for a long reader, every new query queues behind it.
+  - type: mcq
+    q: "Two workers run SELECT ... FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED at the same time. What do they get?"
+    options:
+      - "Both get job 1"
+      - "Worker 2 waits for worker 1"
+      - "Worker 1 gets job 1, worker 2 gets job 2, nobody waits"
+      - "Worker 2 gets an error"
+    answer: 2
+    explain: SKIP LOCKED jumps over rows locked by others. Plain FOR UPDATE would make worker 2 wait; NOWAIT would make it fail.
+  - type: short
+    q: "Which function returns the pids of the sessions that block a given pid?"
+    answer: pg_blocking_pids
+    explain: SELECT pid, pg_blocking_pids(pid) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0; then look at the blockers in pg_stat_activity.
+  - type: mcq
+    q: "What is the difference between pg_cancel_backend(pid) and pg_terminate_backend(pid)?"
+    options:
+      - "cancel stops the current query; terminate ends the whole session and rolls back its transaction"
+      - "They are the same"
+      - "cancel ends the session; terminate only stops the query"
+      - "terminate also drops the user"
+    answer: 0
+    explain: An 'idle in transaction' session runs no query, so cancel does nothing useful there; terminate ends the connection and releases its locks.
+  - type: order
+    q: "Put the steps of handling 'everything on accounts hangs' in order."
+    options:
+      - "Find waiting sessions: pg_stat_activity with pg_blocking_pids"
+      - "Look at the blocker: query, state, now() - xact_start, application_name"
+      - "End it: pg_terminate_backend(blocker pid)"
+      - "Fix the cause: app commits on every path, idle_in_transaction_session_timeout"
+    answer: [0, 1, 2, 3]
+    explain: Find, understand, end, then prevent. Killing without looking may kill a migration halfway or an important batch.
+  - type: mcq
+    q: "Why does VACUUM FULL hurt on a busy production table while plain VACUUM does not?"
+    options:
+      - "VACUUM FULL is slower to type"
+      - "VACUUM FULL rewrites the table under an ACCESS EXCLUSIVE lock, blocking all reads and writes"
+      - "Plain VACUUM deletes live rows"
+      - "VACUUM FULL turns off autovacuum"
+    answer: 1
+    explain: Plain VACUUM works alongside reads and writes (SHARE UPDATE EXCLUSIVE). VACUUM FULL copies the table and holds the strongest lock the whole time.

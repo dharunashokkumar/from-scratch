@@ -1,0 +1,117 @@
+id: dsa-hashing-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Hash map drills
+steps:
+  - prompt: "Implement twoSum(v, target): scan j from left to right; return {i, j} for the first j that has an earlier i with v[i] + v[j] == target, using the smallest such i. Return {-1, -1} if there is none."
+    hint: "Map value -> FIRST index where it appeared. Look up target - v[j] before inserting v[j]. Insert only if the value is not already in the map (try_emplace or a count check)."
+  - prompt: "Implement firstUnique(s): the index of the first character that appears exactly once, or -1."
+    hint: "Two passes: count every character, then scan again and return the first index with count 1."
+  - prompt: "Implement countSubarraysSumK(v, k): how many contiguous subarrays have sum exactly k. Values may be negative."
+    hint: "Running prefix p. Add seen[p - k] to the answer, then seen[p]++. Start with seen[0] = 1."
+  - prompt: "Implement countAnagramGroups(words): how many groups you get when words that are anagrams of each other share a group."
+    hint: "Key = the word with its letters sorted. Count distinct keys with an unordered_set<string>."
+io: |
+  Input: one command per line, until end of input.
+    two_sum <target> <n> <v1> ... <vn>           integers, may be negative, 0 <= n
+    first_unique <s>                             one word of lowercase letters, length >= 1
+    subarray_sum_k <k> <n> <v1> ... <vn>         integers, may be negative, 0 <= n
+    group_anagrams <n> <w1> ... <wn>             lowercase words, 0 <= n
+  Output: one line per command.
+    two_sum         "i j" with i < j: the pair with the smallest j, and for that j the smallest i,
+                    such that v[i] + v[j] == target. "-1 -1" if no pair exists.
+                    (This is exactly what a left-to-right scan with a map of value -> first index finds.)
+    first_unique    the index of the first character that occurs exactly once in s, or -1
+    subarray_sum_k  the number of contiguous non-empty subarrays whose sum is k (use long long)
+    group_anagrams  the number of anagram groups (equal words are in the same group)
+tests:
+  - name: sample
+    input: |
+      two_sum 9 4 2 7 11 15
+      first_unique leetcode
+      subarray_sum_k 2 3 1 1 1
+      group_anagrams 6 eat tea tan ate nat bat
+    expected: |
+      0 1
+      0
+      2
+      3
+  - name: two_sum with duplicates
+    input: |
+      two_sum 6 2 3 3
+      two_sum 6 3 3 2 4
+      two_sum 8 5 4 4 4 1 7
+      two_sum 2 4 1 1 1 1
+    expected: |
+      0 1
+      1 2
+      0 1
+      0 1
+  - name: two_sum negatives and no answer
+    input: |
+      two_sum 10 3 1 2 3
+      two_sum -3 4 -1 5 -2 7
+      two_sum 0 4 -3 1 3 -1
+      two_sum 5 0
+      two_sum 4 1 2
+    expected: |
+      -1 -1
+      0 2
+      0 2
+      -1 -1
+      -1 -1
+  - name: first_unique cases
+    input: |
+      first_unique loveleetcode
+      first_unique aabb
+      first_unique z
+      first_unique aabbc
+      first_unique abab
+    expected: |
+      2
+      -1
+      0
+      4
+      -1
+  - name: subarray_sum_k with negatives
+    input: |
+      subarray_sum_k 0 4 1 -1 1 -1
+      subarray_sum_k 7 8 3 4 7 2 -3 1 4 2
+      subarray_sum_k -2 3 -1 -1 -1
+      subarray_sum_k 5 2 1 2
+      subarray_sum_k 0 1 0
+    expected: |
+      4
+      4
+      2
+      0
+      1
+  - name: subarray_sum_k all zeros and empty
+    input: |
+      subarray_sum_k 0 5 0 0 0 0 0
+      subarray_sum_k 0 0
+    expected: |
+      15
+      0
+  - name: group_anagrams edges
+    input: |
+      group_anagrams 1 a
+      group_anagrams 3 abc bca cab
+      group_anagrams 4 ab ba ab abc
+      group_anagrams 0
+      group_anagrams 3 aab abb bba
+    expected: |
+      1
+      1
+      2
+      0
+      2
+  - name: large values need long long
+    input: |
+      two_sum 2000000000 3 1000000000 5 1000000000
+      subarray_sum_k 3000000000 3 1000000000 1000000000 1000000000
+    expected: |
+      0 2
+      1

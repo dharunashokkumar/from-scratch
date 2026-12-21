@@ -1,0 +1,76 @@
+questions:
+  - type: order
+    q: "Put the segments of a TCP open in order, starting with the first one the client sends."
+    options: ["ACK", "SYN", "SYN-ACK"]
+    answer: [1, 2, 0]
+    explain: "The client sends SYN, the server answers SYN-ACK, the client finishes with ACK. Only after that are both sides ESTABLISHED."
+
+  - type: mcq
+    q: "A client's SYN carries seq=1000. What ack number does the server put in its SYN-ACK?"
+    options: ["1000", "1001", "0", "The server's own ISN plus 1"]
+    answer: 1
+    explain: "A SYN uses up one sequence number, so the server acknowledges 1001: 'I got your SYN, next I expect 1001'. The server's own ISN goes in the seq field of the SYN-ACK, not in ack."
+
+  - type: mcq
+    q: "Which side of a TCP connection enters TIME-WAIT?"
+    options: ["Always the server", "Always the client", "The side that sends the first FIN", "The side that receives the first FIN"]
+    answer: 2
+    explain: "The active closer (the side that closed first) ends in TIME-WAIT. That is often the client, but an HTTP server that closes idle connections is the active closer and collects the TIME-WAIT sockets. The side that receives the first FIN goes through CLOSE-WAIT and LAST-ACK instead."
+
+  - type: mcq
+    q: "On a busy API pod, `ss -tan state close-wait | wc -l` shows 2,400 and the number grows every hour until the app logs 'too many open files'. What is the most likely cause?"
+    options:
+      - "The kernel TIME-WAIT timeout is too long; lower it with sysctl"
+      - "The app receives FINs from peers but never calls close() on those sockets"
+      - "A SYN flood is filling the backlog"
+      - "The peers are sending RST instead of FIN"
+    answer: 1
+    explain: "CLOSE-WAIT means the peer has closed and the local application has not. Only the application can leave this state by calling close(), so a growing count is a code bug (a missed close, an unclosed response body). TIME-WAIT settings have nothing to do with it, and a SYN flood shows up as SYN-RECV sockets, not CLOSE-WAIT."
+
+  - type: mcq
+    q: "tcpdump shows `Flags [S]` from the client to port 5432 and `Flags [R.]` straight back. What does the client application report?"
+    options: ["Connection timed out", "Connection refused", "Connection reset by peer, after some data", "Nothing, it retries silently"]
+    answer: 1
+    explain: "An RST in answer to a SYN means nothing is listening on that port (or something rejects it), and the app sees 'Connection refused' immediately. A timeout means no answer at all came back, typically a firewall dropping packets."
+
+  - type: short
+    q: "How many seconds does Linux keep a socket in TIME-WAIT? (number only)"
+    answer: "60"
+    accept: ["60s", "60 s", "60 seconds"]
+    explain: "Linux uses a fixed 60 seconds, the kernel constant TCP_TIMEWAIT_LEN. The standard describes the wait as 2 x MSL."
+
+  - type: mcq
+    q: "Why do you often see only three segments when a connection closes instead of four?"
+    options:
+      - "The second side skips its FIN"
+      - "The second side sends its ACK and its FIN together in one segment"
+      - "Linux does not ACK FIN segments"
+      - "RST replaces the last ACK"
+    answer: 1
+    explain: "If the receiving app closes right away, its kernel puts the ACK of the peer's FIN and its own FIN into one segment, shown by tcpdump as [F.]. Every FIN is still acknowledged."
+
+  - type: mcq
+    q: "Why do connection pools help a service that calls a database 500 times per second?"
+    options:
+      - "They make each query use UDP"
+      - "They skip the handshake round trip (and TLS setup) per query and avoid piling up TIME-WAIT sockets"
+      - "They disable Nagle's algorithm"
+      - "They raise net.core.somaxconn"
+    answer: 1
+    explain: "A pool keeps connections open and reuses them, so you pay the handshake RTT (plus TLS and auth) once. It also avoids opening and closing hundreds of short connections per second, each of which would park a local port in TIME-WAIT for 60 s."
+
+  - type: short
+    q: "The server's ISN was 7000. After the handshake it sends a 40-byte reply (seq 7001 to 7040) and then a FIN. What ack number does the client put in the segment that acknowledges both the reply and the FIN? (number only)"
+    answer: "7042"
+    accept: ["ack=7042", "ack 7042"]
+    explain: "The reply covers 7001 to 7040, so the next byte would be 7041. The FIN uses up one sequence number, 7041, so acking it means 'next I expect 7042'. Forgetting the +1 for the FIN gives 7041."
+
+  - type: mcq
+    q: "`ss -tan` on an API server shows hundreds of sockets in SYN-RECV to port 443, and real users report slow or failed connects. What does SYN-RECV mean here?"
+    options:
+      - "The app has accepted those connections but not read from them"
+      - "The server answered SYNs with SYN-ACK but the final ACK never arrived, as in a SYN flood or lost replies"
+      - "The clients closed first and the server is waiting to time out"
+      - "The server sent RST to each client"
+    answer: 1
+    explain: "SYN-RECV is the half-open state between the server's SYN-ACK and the client's final ACK. Many of them point to a SYN flood (SYNs from spoofed sources that never finish) or SYN-ACKs lost on the way back. SYN cookies let the server keep answering without storing these. Accepted-but-unread sockets are ESTABLISHED, and clients closing first gives CLOSE-WAIT on the server."

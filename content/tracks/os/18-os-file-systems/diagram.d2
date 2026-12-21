@@ -1,0 +1,21 @@
+direction: right
+
+dir: "Directory /mnt/data (a file of name -> inode)" {
+  shape: sql_table
+  "report.txt": "inode 19"
+  "report-hard.txt": "inode 19"
+  "report-soft.txt": "inode 20"
+  reports: "inode 12"
+}
+
+i19: "inode 19\nregular file, 3 bytes\nowner root, mode 0666\nlink count 2\nblock pointers -> 1 data block" {style.fill: "#e7f5ff"}
+i20: "inode 20\nsymbolic link, 20 bytes\ncontent: \"/mnt/data/report.txt\"" {style.fill: "#fff3bf"}
+blk: "one 4 KB data block\n\"hi\\n\"" {shape: page; style.fill: "#d8f3dc"}
+
+dir."report.txt" -> i19
+dir."report-hard.txt" -> i19: "hard link:\nsame inode"
+dir."report-soft.txt" -> i20
+i20 -> dir."report.txt": "soft link: looks the\nNAME up again" {style.stroke-dash: 3}
+i19 -> blk
+
+note: "rm report.txt: link count 2 -> 1, data stays.\nThe soft link now points at a missing name." {shape: text}

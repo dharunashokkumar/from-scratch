@@ -1,0 +1,73 @@
+questions:
+  - type: mcq
+    q: "Salaries in one department, highest first: 90000, 80000, 80000, 70000. What does RANK() OVER (ORDER BY salary DESC) give?"
+    options: ["1, 2, 3, 4", "1, 2, 2, 3", "1, 2, 2, 4", "1, 1, 2, 3"]
+    answer: 2
+    explain: RANK gives ties the same rank and then skips (two people share 2, so the next is 4). DENSE_RANK would give 1, 2, 2, 3 and ROW_NUMBER 1, 2, 3, 4.
+  - type: mcq
+    q: employees has 7 rows in 2 departments. How many rows does SELECT name, AVG(salary) OVER (PARTITION BY dept) FROM employees return?
+    options: ["7", "2", "1", "14"]
+    answer: 0
+    explain: A window function adds a value to every row and removes nothing. GROUP BY dept would return 2 rows.
+  - type: mcq
+    q: "SELECT name FROM employees WHERE ROW_NUMBER() OVER (ORDER BY salary DESC) <= 3 fails. Why?"
+    options:
+      - ROW_NUMBER needs PARTITION BY
+      - Window functions are computed in the SELECT step, after WHERE, so WHERE cannot use them
+      - You must use RANK instead
+      - LIMIT is required with ROW_NUMBER
+    answer: 1
+    explain: The logical order is FROM, WHERE, GROUP BY, HAVING, then window functions with SELECT. Compute the number in a subquery or CTE and filter it outside.
+  - type: mcq
+    q: Which query finds the 2nd highest DISTINCT salary when the top salaries are 90000, 80000, 80000?
+    options:
+      - SELECT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1
+      - SELECT salary FROM (SELECT salary, ROW_NUMBER() OVER (ORDER BY salary DESC) AS r FROM employees) t WHERE r = 2
+      - SELECT MAX(salary) FROM employees
+      - SELECT DISTINCT salary FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS r FROM employees) t WHERE r = 2
+    answer: 3
+    explain: DENSE_RANK gives each distinct salary its own rank without gaps. LIMIT/OFFSET and ROW_NUMBER count tied rows separately, which breaks for the 3rd highest.
+  - type: mcq
+    q: "Orders 102 and 103 are both on Dec 2. With SUM(total) OVER (ORDER BY ordered_on) and no frame written, what is true?"
+    options:
+      - Both Dec 2 rows show the same running total, including both orders
+      - The query fails because of the tie
+      - Only the first Dec 2 row gets a total
+      - Each Dec 2 row includes only itself
+    answer: 0
+    explain: The default frame is RANGE ... CURRENT ROW, which includes all peers (rows with the same ORDER BY value). Use ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW for a row-by-row total.
+  - type: short
+    q: Which window function returns the previous row's value, for example yesterday's sales?
+    answer: LAG
+    explain: LAG(amount) OVER (ORDER BY day). LEAD returns the next row. Both give NULL when there is no neighbour, unless you pass a default.
+  - type: order
+    q: Put the steps of deleting duplicate emails (keeping the lowest id) in order.
+    options:
+      - Number each email's rows with ROW_NUMBER() OVER (PARTITION BY email ORDER BY id)
+      - SELECT the rows with number greater than 1 and check them
+      - DELETE the rows whose id is in that list
+      - Add a UNIQUE constraint on email
+    answer: [0, 1, 2, 3]
+    explain: Number, look, delete, then prevent it from happening again.
+  - type: short
+    q: Which frame clause gives a 3-row moving average (the current row and the two before it)?
+    answer: ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+    explain: AVG(amount) OVER (ORDER BY day ROWS BETWEEN 2 PRECEDING AND CURRENT ROW). ROWS counts rows; a missing day makes the window cover more calendar days.
+  - type: mcq
+    q: You use ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC) for "top 1 per department" and two people share the top salary. What happens?
+    options:
+      - Both are returned
+      - The query fails
+      - One of them is returned, and which one may change between runs
+      - Neither is returned
+    answer: 2
+    explain: ROW_NUMBER must give unique numbers, so it breaks the tie arbitrarily. Add a unique tie-breaker (ORDER BY salary DESC, id), or use RANK to return both.
+  - type: mcq
+    q: "FIRST_VALUE(name) OVER (PARTITION BY dept ORDER BY salary DESC) shows the top earner on every row. Why does LAST_VALUE(name) with the same OVER often just return the current row's name?"
+    options:
+      - LAST_VALUE is not supported in PostgreSQL
+      - The default frame ends at the current row (and its peers), so the current row is the last one in the frame
+      - LAST_VALUE ignores ORDER BY
+      - PARTITION BY reverses the order
+    answer: 1
+    explain: Add ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING to let LAST_VALUE see the whole partition.

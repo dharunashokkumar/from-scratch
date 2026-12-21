@@ -1,0 +1,27 @@
+direction: right
+
+k_written: "How you WRITE it" {
+  direction: down
+  w1: "SELECT name, price * 1.18 AS with_tax"
+  w2: "FROM products"
+  w3: "WHERE (category = 'stationery' OR category = 'school')\n  AND price > 30"
+  w4: "ORDER BY with_tax DESC"
+  w5: "LIMIT 3"
+  w1 -> w2 -> w3 -> w4 -> w5
+}
+
+k_run: "How the database EVALUATES it" {
+  direction: down
+  r1: "1. FROM\nopen products: 9 rows"
+  r2: "2. WHERE\nkeep only rows where the test is TRUE\n(false and unknown/NULL are dropped)\n-> 4 rows" {style.fill: "#ffe3e3"}
+  r3: "3. SELECT\ncompute columns, make alias with_tax"
+  r4: "4. DISTINCT (if asked)\nremove repeated result rows"
+  r5: "5. ORDER BY\nsort (alias usable here)"
+  r6: "6. LIMIT / OFFSET\ncut to 3 rows" {style.fill: "#d8f3dc"}
+  r1 -> r2 -> r3 -> r4 -> r5 -> r6
+}
+
+k_written.w2 -> k_run.r1: "runs first"
+
+k_logic: "Three-valued logic in WHERE\ntrue -> kept\nfalse -> dropped\nunknown (any = NULL) -> dropped\nuse IS NULL / IS DISTINCT FROM" {style.fill: "#fff3bf"}
+k_logic -> k_run.r2

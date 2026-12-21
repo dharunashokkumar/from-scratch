@@ -1,0 +1,40 @@
+direction: down
+title: "Checking \"{[()]}\": push openers, a closer must match the top" {shape: text; near: top-center}
+
+scan: "One character per row (stack shown bottom to top)" {
+  grid-columns: 4
+  h0: "step"
+  h1: "char"
+  h2: "action"
+  h3: "stack after"
+  r1a: "1"
+  r1b: "{"
+  r1c: "opener: push"
+  r1d: "{"
+  r2a: "2"
+  r2b: "["
+  r2c: "opener: push"
+  r2d: "{ ["
+  r3a: "3"
+  r3b: "("
+  r3c: "opener: push"
+  r3d: "{ [ ("
+  r4a: "4"
+  r4b: ")"
+  r4c: "top is ( : match, pop"
+  r4d: "{ ["
+  r5a: "5"
+  r5b: "]"
+  r5c: "top is [ : match, pop"
+  r5d: "{"
+  r6a: "6"
+  r6b: "}"
+  r6c: "top is { : match, pop"
+  r6d: "(empty)"
+}
+
+end: "End of string and stack is empty: YES" {style.fill: "#e8f4ff"}
+
+bad: "Counter example \"([)]\": at ')' the top is '[' so answer NO right away.\nAlso NO: a closer when the stack is empty, or openers left over at the end." {shape: text}
+
+scan -> end -> bad

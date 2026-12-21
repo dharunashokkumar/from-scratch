@@ -1,0 +1,330 @@
+id: sd-queues-async-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build an SQS-like queue with a dead-letter list and an idempotent receipt consumer
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/mq.py <<'PY'
+  """An in-memory queue that behaves like an Amazon SQS standard queue. Fill in steps 1-3.
+
+  Time is passed in as `now` (seconds). Never call time.time() or sleep: the tests use a fake clock.
+  """
+
+
+  class Queue:
+      def __init__(self, visibility_timeout=30, max_receives=3):
+          self.visibility_timeout = visibility_timeout  # seconds a received message stays hidden
+          self.max_receives = max_receives              # a message may be received this many times at most
+          self.messages = {}   # id -> {"body": body, "visible_at": 0, "receives": 0}; dict keeps send order
+          self.dead = []       # dead-letter list: bodies of messages that failed too many times
+          self._next = 1
+
+      def send(self, body):
+          """Step 1. Store body under a new id "m1", "m2", ... (visible at once, 0 receives). Return the id."""
+          raise NotImplementedError
+
+      def receive(self, now):
+          """Return (id, body) of the OLDEST message that is visible at time `now`, or None.
+          Step 1: hide the message you return, so a second receive does not get it again.
+          Step 2: hide it only until now + visibility_timeout (then it is visible again),
+                  and add 1 to its "receives" count.
+          Step 3: if a visible message has ALREADY been received max_receives times, do not
+                  return it: move its body to self.dead, remove it from self.messages, and
+                  keep looking for the next visible message."""
+          raise NotImplementedError
+
+      def ack(self, msg_id):
+          """Step 1. The consumer finished: delete the message for good. Ignore unknown ids."""
+          raise NotImplementedError
+
+      def depth(self):
+          """Messages still in the queue (visible or hidden). Dead ones do not count."""
+          return len(self.messages)
+  PY
+
+  cat > /lab/consumer.py <<'PY'
+  """TiffinBox payment-receipt consumer. Fill in steps 4-5.
+
+  Every message body looks like {"order_id": "o-101", "amount": 249}.
+  Handling a message means calling send_receipt(order_id, amount) exactly once per order,
+  even when the queue delivers the same message again (at-least-once delivery).
+  """
+  import sqlite3
+
+
+  class ReceiptConsumer:
+      def __init__(self, db_path, send_receipt):
+          self.send_receipt = send_receipt          # the side effect: an SMS / email to the customer
+          self.db = sqlite3.connect(db_path)
+          self.db.execute("CREATE TABLE IF NOT EXISTS processed (key TEXT PRIMARY KEY)")
+          self.db.commit()
+
+      def handle(self, msg_id, body):
+          """Step 4. If this message id is already in the processed table, return "duplicate"
+          and do nothing. Otherwise call self.send_receipt(order_id, amount), THEN record the
+          id (commit it), and return "done". If send_receipt raises, let the error go up and
+          record nothing, so the redelivered message is tried again.
+          Step 5: change what you record so a second message for the SAME order is a duplicate too."""
+          raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/test_mq.py <<'PY'
+  import os
+  from mq import Queue
+  from consumer import ReceiptConsumer
+
+  B1 = {"order_id": "o-101", "amount": 249}
+  B2 = {"order_id": "o-102", "amount": 99}
+
+
+  def test_step1_send_receive_ack():
+      q = Queue()
+      assert q.receive(0) is None, "empty queue: receive must return None"
+      a = q.send(B1)
+      b = q.send(B2)
+      assert a != b, "every message needs its own id"
+      assert q.depth() == 2
+      got = q.receive(0)
+      assert got == (a, B1), "receive must return (id, body) of the oldest message first, got %r" % (got,)
+      assert q.receive(0) == (b, B2), "the first message is hidden now, so the next receive gets the second"
+      assert q.receive(1) is None, "both messages are hidden (received, not acked): nothing to receive"
+      q.ack(a)
+      q.ack("no-such-id")
+      assert q.depth() == 1, "ack must delete the message for good (and ignore unknown ids)"
+
+
+  def test_step2_visibility_timeout():
+      q = Queue(visibility_timeout=30)
+      a = q.send(B1)
+      b = q.send(B2)
+      assert q.receive(0)[0] == a
+      assert q.receive(10)[0] == b
+      assert q.receive(29.9) is None, "message a is hidden until 0 + 30 = 30"
+      assert q.receive(30) == (a, B1), "at t=30 the unacked message a is visible again (the consumer may have crashed)"
+      assert q.messages[a]["receives"] == 2, "message a has now been received 2 times"
+      assert q.receive(35) is None, "a is hidden again until 60, b until 40"
+      assert q.receive(40)[0] == b, "b comes back at 10 + 30 = 40"
+      q.ack(a); q.ack(b)
+      assert q.receive(1000) is None and q.depth() == 0
+
+
+  def test_step3_dead_letter():
+      q = Queue(visibility_timeout=30, max_receives=3)
+      poison = q.send({"order_id": "o-666", "amount": -1})
+      good = q.send(B2)
+      assert q.receive(0)[0] == poison
+      g = q.receive(0)
+      assert g[0] == good
+      q.ack(good)
+      assert q.receive(30)[0] == poison, "second receive of the poison message"
+      assert q.receive(60)[0] == poison, "third receive (max_receives=3 allows 3)"
+      assert q.receive(90) is None, "4th time: the message must go to the dead-letter list, not to a consumer"
+      assert q.dead == [{"order_id": "o-666", "amount": -1}], "q.dead must hold the poison body, got %r" % (q.dead,)
+      assert q.depth() == 0, "a dead message leaves the main queue"
+      fresh = q.send(B1)
+      assert q.receive(91) == (fresh, B1), "new messages still flow after a message went dead"
+
+
+  def fresh_db(name):
+      path = "/tmp/%s-%d.db" % (name, os.getpid())
+      if os.path.exists(path):
+          os.remove(path)
+      return path
+
+
+  def test_step4_redelivery_sends_once():
+      path = fresh_db("receipts4")
+      sent = []
+      c = ReceiptConsumer(path, lambda o, a: sent.append((o, a)))
+      q = Queue(visibility_timeout=30)
+      mid = q.send(B1)
+      got = q.receive(0)
+      assert c.handle(*got) == "done"
+      # the worker crashed before ack, so SQS shows the message again after 30 s
+      again = q.receive(30)
+      assert again is not None and again[0] == mid
+      assert c.handle(*again) == "duplicate", "same message id delivered again: must return 'duplicate'"
+      q.ack(mid)
+      assert sent == [("o-101", 249)], "the customer must get exactly ONE receipt, got %r" % (sent,)
+      c2 = ReceiptConsumer(path, lambda o, a: sent.append((o, a)))
+      assert c2.handle(mid, B1) == "duplicate", "after a restart (new consumer, same db file) it must still remember"
+      assert c2.handle("m9", B2) == "done", "a new order is processed normally"
+      assert sent == [("o-101", 249), ("o-102", 99)]
+
+
+  def test_step4_failed_send_is_retried():
+      path = fresh_db("receipts4b")
+      calls = []
+
+      def flaky(o, a):
+          calls.append(o)
+          if len(calls) == 1:
+              raise ConnectionError("SMS provider timed out")
+
+      c = ReceiptConsumer(path, flaky)
+      try:
+          c.handle("m1", B1)
+          raised = False
+      except ConnectionError:
+          raised = True
+      assert raised, "if send_receipt fails, handle must let the error go up (so the message is not acked)"
+      assert c.handle("m1", B1) == "done", "the first try failed, so the retry must really send (do not record before sending)"
+      assert calls == ["o-101", "o-101"]
+
+
+  def test_step5_same_order_two_messages():
+      path = fresh_db("receipts5")
+      sent = []
+      c = ReceiptConsumer(path, lambda o, a: sent.append((o, a)))
+      assert c.handle("m1", {"order_id": "o-201", "amount": 180}) == "done"
+      # the checkout service timed out and sent the same event again: NEW message id, SAME order
+      assert c.handle("m2", {"order_id": "o-201", "amount": 180}) == "duplicate", \
+          "two messages for order o-201: the second must be a duplicate (key on the order, not the message id)"
+      assert sent == [("o-201", 180)], "exactly one receipt per order, got %r" % (sent,)
+  PY
+  cp /var/lib/lab-check/test_mq.py /lab/tests/test_mq.py
+steps:
+  - prompt: >-
+      Open /lab/mq.py. Implement send(), ack() and a first receive(): receive returns (id, body)
+      of the oldest message that is not hidden and hides it (for now, hidden forever).
+      Test yourself with: labcheck test tests/test_mq.py step1
+    hint: >-
+      send: mid = "m%d" % self._next; self._next += 1; self.messages[mid] = {"body": body,
+      "visible_at": 0, "receives": 0}. receive: loop over self.messages.items() (send order) and
+      return the first with m["visible_at"] <= now after setting m["visible_at"] = float("inf").
+      ack: self.messages.pop(msg_id, None).
+    check: "labcheck test /var/lib/lab-check/test_mq.py step1"
+  - prompt: >-
+      Add the visibility timeout. A received message is hidden only until
+      now + visibility_timeout; if nobody acks it by then, it becomes visible again (the
+      consumer probably crashed). Count every receive in m["receives"].
+    hint: "In receive: m[\"visible_at\"] = now + self.visibility_timeout; m[\"receives\"] += 1. A message is visible when m[\"visible_at\"] <= now."
+    check: "labcheck test /var/lib/lab-check/test_mq.py step2"
+  - prompt: >-
+      Add a dead-letter list. A message that was already received max_receives times and
+      becomes visible again is a "poison" message: move its body to self.dead, remove it from
+      self.messages, and keep looking for the next visible message. This is SQS's
+      maxReceiveCount redrive policy.
+    hint: >-
+      Loop over list(self.messages.items()) (a copy, because you delete while looping). For a
+      visible message with m["receives"] >= self.max_receives: self.dead.append(m["body"]);
+      del self.messages[mid]; continue.
+    check: "labcheck test /var/lib/lab-check/test_mq.py step3"
+  - prompt: >-
+      Open /lab/consumer.py and implement handle(msg_id, body) for TiffinBox receipts. The
+      queue is at-least-once, so the same message can arrive twice. Use the processed table
+      in SQLite: a message id that is already there returns "duplicate" and sends nothing;
+      otherwise call send_receipt(order_id, amount), then insert the id, commit, and return
+      "done". If send_receipt raises, record nothing. The table lives in a file, so the
+      memory survives a restart.
+    hint: >-
+      row = self.db.execute("SELECT 1 FROM processed WHERE key = ?", (msg_id,)).fetchone();
+      if row: return "duplicate". After the send: self.db.execute("INSERT INTO processed (key)
+      VALUES (?)", (msg_id,)); self.db.commit().
+    check: "labcheck test /var/lib/lab-check/test_mq.py step4"
+  - prompt: >-
+      New bug: the checkout service timed out while sending and retried, so the queue holds
+      TWO messages (m1 and m2) for the same order o-201, and the customer got two receipts.
+      Change handle() so the idempotency key is the order, not the message id. A redelivered
+      message (same id, same order) must still be a duplicate.
+    hint: "Use key = \"order:\" + body[\"order_id\"] for both the SELECT and the INSERT."
+    check: "labcheck test /var/lib/lab-check/test_mq.py step5"
+  - prompt: >-
+      Size the worker pool with Little's law (busy workers = arrival rate x time per job).
+      Create /lab/answers/workers.env with four lines.
+      workers_needed=<receipts arrive at 300 per second and each takes 200 ms; workers busy on average>.
+      workers_at_70=<workers so that they are only 70% busy on average; round UP to a whole worker>.
+      ipl_peak_workers=<IPL final: 1,200 receipts per second and the SMS provider slows each job to 250 ms>.
+      drain_seconds=<after an outage 65,000 messages are waiting; you run workers_at_70 workers
+      at 200 ms per job while new receipts still arrive at 300 per second; seconds until the
+      backlog is gone>.
+    hint: >-
+      300 x 0.2 = 60. 60 / 0.7 = 85.7, round up. 1,200 x 0.25. Each worker does 1 / 0.2 = 5 jobs
+      per second, so 86 workers do 430 per second; the backlog shrinks by 430 - 300 per second.
+    check: |
+      f=/lab/answers/workers.env
+      labcheck num $f workers_needed 60 60 &&
+      labcheck num $f workers_at_70 86 86 &&
+      labcheck num $f ipl_peak_workers 300 300 &&
+      labcheck num $f drain_seconds 495 505

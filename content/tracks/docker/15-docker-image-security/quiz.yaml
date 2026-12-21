@@ -1,0 +1,94 @@
+questions:
+- type: mcq
+  q: A Dockerfile has `COPY api_key.txt /app/` and two lines later `RUN rm /app/api_key.txt`. Is the key
+    still in the image?
+  options:
+  - No, rm deletes it from the image
+  - Only if the image was built without BuildKit
+  - No, but it is still in the build cache on the builder machine only
+  - Yes, the COPY layer still holds the file; the rm layer only adds a whiteout that hides it
+  answer: 3
+  explain: Layers are append-only. The later layer adds a .wh.api_key.txt whiteout marker so the file
+    looks gone in the container, but `docker save` exposes the earlier layer with the real file.
+- type: mcq
+  q: Where can anyone with the image see `ENV DB_PASSWORD=hunter2`?
+  options:
+  - Nowhere, ENV values are encrypted
+  - In docker history and in docker image inspect (Config.Env)
+  - Only inside a running container
+  - Only in the registry's web UI
+  answer: 1
+  explain: ENV is stored in the image config in plain text. history shows the instruction and inspect
+    shows the final Env list. Pass passwords at run time instead.
+- type: mcq
+  q: A build step needs a private token. Which way keeps it out of every layer and out of history?
+  options:
+  - "`RUN --mount=type=secret,id=token ...` with `docker build --secret id=token,src=token.txt`"
+  - "`ARG TOKEN` and `docker build --build-arg TOKEN=...`"
+  - "`ENV TOKEN=...` and unset it in the next line"
+  - COPY the token, use it, and delete it in the same Dockerfile
+  answer: 0
+  explain: A BuildKit secret mount exists only while that RUN runs (at /run/secrets/token by default)
+    and is never written into a layer. Build args show up in history.
+- type: mcq
+  q: Why use a numeric UID like `USER 10001` instead of `USER app`?
+  options:
+  - Names are not allowed in the USER instruction
+  - Numbers make the image smaller
+  - Tools like Kubernetes runAsNonRoot can only prove "not root" from a number; a name could map to UID 0,
+    and scratch images have no /etc/passwd to look names up
+  - Numeric users get more capabilities
+  answer: 2
+  explain: The kernel only knows numbers. A numeric USER can be verified without reading the image's
+    passwd file, and it works in scratch and distroless images.
+- type: mcq
+  q: What does `--cap-drop ALL` do to the container's root user?
+  options:
+  - Removes all Linux capabilities, so even UID 0 inside cannot do privileged things like change file
+    owners or bind ports below 1024
+  - Makes the container read-only
+  - Blocks all network traffic
+  - Switches the process to the nobody user
+  answer: 0
+  explain: Capabilities are root's powers split into pieces. Dropping all of them (CapEff becomes 0) and
+    adding back only what is needed limits what an exploit can do.
+- type: short
+  q: Which docker run flag mounts the container's root filesystem read-only? (just the flag)
+  answer: --read-only
+  explain: "`--read-only` makes the root filesystem unwritable; add `--tmpfs /tmp` or volumes for the
+    paths the app must write."
+- type: mcq
+  q: Your Go service is a static binary. Which final base gives the smallest image with no shell for an
+    attacker to use?
+  options:
+  - ubuntu:24.04
+  - python:3.12-alpine
+  - scratch
+  - golang:1.23-alpine
+  answer: 2
+  explain: scratch is an empty image. A CGO_ENABLED=0 binary needs nothing else; the lab's tiny:1.0 is
+    about 2 MB and has no /bin/sh.
+- type: mcq
+  q: How does an image scanner like Trivy find vulnerabilities?
+  options:
+  - It runs the container and attacks it
+  - It reads the package lists and versions inside the image layers and matches them against CVE databases
+  - It asks Docker Hub whether the image is safe
+  - It checks whether the image runs as root
+  answer: 1
+  explain: Scanners inventory installed packages (apk, dpkg, pip, Go modules...) and compare versions with
+    known-vulnerable versions. The usual fix is rebuilding on a patched base image.
+- type: order
+  q: A secret was pushed inside an image to a registry. Put the response steps in a sensible order.
+  options:
+  - Rotate (revoke and replace) the leaked secret
+  - Fix the Dockerfile so the secret is not in any layer (secret mount or run-time injection)
+  - Rebuild and push the clean image, redeploy it
+  - Delete the leaky image tags and digests from the registry
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Assume the secret is already copied, so rotate it first. Then fix the cause, ship the clean
+    image, and remove the old one.

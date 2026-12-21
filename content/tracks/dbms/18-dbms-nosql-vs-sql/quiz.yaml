@@ -1,0 +1,81 @@
+questions:
+  - type: mcq
+    q: You need to store login sessions, read by session id on every request, and drop them after 30 minutes. Which family fits best?
+    options: ["Key-value store like Redis", "Graph database like Neo4j", "Search engine like Elasticsearch", "Wide-column store like Cassandra"]
+    answer: 0
+    explain: Every access is by one exact key and entries expire. That is exactly what a key-value store with a TTL (time to live) does, in memory, in well under a millisecond.
+  - type: mcq
+    q: "During a network partition, replica B cannot reach replica A. A CP system receives a read at B. What does it do?"
+    options:
+      - Answers with B's copy and fixes it later
+      - Forwards the read to A over the broken link
+      - Returns an error or waits, because it cannot promise the latest value
+      - Deletes B's copy
+    answer: 2
+    explain: CP chooses consistency during a partition. If B cannot confirm it has the latest write, it refuses to answer rather than risk a stale value. An AP system would answer from B's copy.
+  - type: mcq
+    q: What does the CAP theorem NOT say?
+    options:
+      - During a partition you must choose between consistency and availability
+      - Partitions can happen in any distributed system
+      - A system that refuses reads during a partition is choosing consistency
+      - On a normal day with no partition, you can only ever have two of C, A and P
+    answer: 3
+    explain: CAP is about the moment a partition happens. Without a partition a system can be both consistent and available. PACELC adds the normal-day trade-off, latency versus consistency.
+  - type: mcq
+    q: "Your orders table is sharded by ordered_on (the order date). What goes wrong?"
+    options:
+      - Nothing, dates spread evenly
+      - All of today's inserts go to one shard, a hot partition, while the others sit idle
+      - Reads become impossible
+      - Replication stops working
+    answer: 1
+    explain: Nearly every write is for today, so one shard takes all the write load. A key like hash(customer_id) spreads writes and still matches the main query (one customer's orders).
+  - type: short
+    q: Which jsonb operator returns text instead of jsonb? Write the operator.
+    answer: "->>"
+    explain: "-> returns jsonb (so doc->'name' is \"Pen\" with quotes), ->> returns text (Pen). Text compares letter by letter, so cast numbers: (doc->>'price')::numeric."
+  - type: mcq
+    q: "Which query can use a GIN index on products(doc)?"
+    options:
+      - "WHERE doc->'specs'->>'color' = 'black'"
+      - "WHERE (doc->>'price')::numeric < 100"
+      - "WHERE doc::text LIKE '%black%'"
+      - "WHERE doc @> '{\"specs\":{\"color\":\"black\"}}'"
+    answer: 3
+    explain: A GIN index on a jsonb column serves the containment and key-exists operators (@>, ?, ?|, ?&). An ->> equality needs a B-tree expression index on that exact expression instead.
+  - type: mcq
+    q: You add 3 read replicas to a PostgreSQL server that is overloaded by INSERTs. What happens to the write load on the primary?
+    options:
+      - It drops to one quarter
+      - It stays the same, because every write still goes to the primary and is copied to every replica
+      - It moves to the replicas
+      - Writes stop until the replicas catch up
+    answer: 1
+    explain: Replication copies data; it helps reads and survival, not write capacity. To spread writes you need sharding (or a smaller write load).
+  - type: mcq
+    q: "UPDATE products SET doc = jsonb_set(doc, '{price}', '\"55\"') WHERE id = 2; What is stored as the price?"
+    options: ["The number 55", "The string \"55\"", "NULL", "An error is raised"]
+    answer: 1
+    explain: >-
+      The third argument is a JSON value. '"55"' is a JSON string, '55' is a JSON number.
+      Now some documents have a string price, which breaks numeric comparisons in every
+      reader. That is schema-on-read in action.
+  - type: order
+    q: Put the steps of choosing a database for a new feature in a sensible order.
+    options:
+      - List the main reads and writes with rough numbers (access patterns)
+      - Decide what must be exact (money, stock) and what may lag
+      - Estimate size and growth; check if one good PostgreSQL server is enough
+      - Add a specialist store only for a pattern it clearly serves better
+    answer: [0, 1, 2, 3]
+    explain: Access patterns first, then correctness needs, then scale. Most apps keep PostgreSQL as the source of truth and add Redis, Elasticsearch or Cassandra next to it for one job each.
+  - type: mcq
+    q: "ACID versus BASE: what does 'eventually consistent' mean?"
+    options:
+      - Every read always sees the latest write
+      - Writes are never lost
+      - If writes stop, all replicas end up equal, but a read right after a write may see old data
+      - Data is checked against a schema eventually
+    answer: 2
+    explain: Eventual consistency only promises that replicas converge. Reading your own write a moment later from another replica may still show the old value.

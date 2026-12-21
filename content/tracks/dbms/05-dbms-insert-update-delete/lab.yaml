@@ -1,0 +1,86 @@
+id: dbms-insert-update-delete-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL, deleted_at timestamptz);
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL UNIQUE, category text NOT NULL,
+                         price numeric(8,2) NOT NULL);
+  CREATE TABLE stock (product_id int PRIMARY KEY REFERENCES products(id), qty int NOT NULL);
+  CREATE TABLE orders (id int PRIMARY KEY, customer_id int REFERENCES customers(id), ordered_on date NOT NULL,
+                       status text NOT NULL DEFAULT 'new', shipped_on date, total numeric(8,2) NOT NULL);
+  CREATE TABLE order_items (order_id int REFERENCES orders(id), product_id int REFERENCES products(id),
+                            qty int NOT NULL, PRIMARY KEY (order_id, product_id));
+  CREATE TABLE shipments (order_id int NOT NULL, shipped_on date NOT NULL);
+  CREATE TABLE delivery (product_id int NOT NULL, qty int NOT NULL);
+  CREATE TABLE discontinued (name text NOT NULL);
+  INSERT INTO customers (id, name, city) VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                                               (4,'Priya','Coimbatore');
+  INSERT INTO products VALUES (1,'Pen','stationery',10),(2,'Notebook','stationery',50),(3,'Bag','accessories',400),
+                              (4,'Lamp','electronics',300),(5,'Eraser','stationery',5);
+  INSERT INTO stock VALUES (1,100),(2,40),(3,5),(5,60);
+  INSERT INTO orders (id, customer_id, ordered_on, status, total) VALUES
+    (101,1,'2026-12-01','new',130),(102,2,'2026-12-02','cancelled',400),(103,1,'2026-12-05','new',300),
+    (104,3,'2026-12-06','cancelled',110),(105,4,'2026-12-07','new',50);
+  INSERT INTO order_items VALUES (101,1,3),(101,2,2),(102,3,1),(103,4,1),(104,1,10),(104,5,2),(105,2,1);
+  INSERT INTO shipments VALUES (101,'2026-12-10'),(104,'2026-12-10'),(105,'2026-12-11');
+  INSERT INTO delivery VALUES (1,50),(4,7),(6,20);
+  INSERT INTO discontinued VALUES ('Eraser'),('Bag');
+  SQL
+steps:
+  - prompt: >-
+      Open psql and look around: \dt lists the tables, TABLE products; shows one.
+      Add customer 5, Meena, city Madurai. Then add two products with ONE
+      INSERT statement: id 6 'Stapler' (stationery, 45) and id 7 'Glue'
+      (stationery, 12). Always write the column list.
+    hint: "INSERT INTO customers (id, name, city) VALUES (5, 'Meena', 'Madurai'); then INSERT INTO products (id, name, category, price) VALUES (6, ...), (7, ...);"
+    check: |
+      test "$(psql -tAXc "SELECT (SELECT name||'@'||city FROM customers WHERE id = 5 AND deleted_at IS NULL) || ',' || (SELECT string_agg(id||':'||name||':'||category||':'||price, ',' ORDER BY id) FROM products WHERE id IN (6,7))")" = "Meena@Madurai,6:Stapler:stationery:45.00,7:Glue:stationery:12.00"
+  - prompt: >-
+      Price change: every stationery product that costs LESS than 50 gets 2
+      rupees more. Nothing else may change (Notebook costs exactly 50, so it
+      stays). Do it the safe way: SELECT the rows first, then BEGIN, UPDATE,
+      check the row count, COMMIT. The checker reads every price in products.
+    hint: "SELECT * FROM products WHERE category = 'stationery' AND price < 50; should show 4 rows (Pen, Eraser, Stapler, Glue). Then UPDATE products SET price = price + 2 WHERE ... the same condition; expect UPDATE 4."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price, ',' ORDER BY id) FROM products")" = "Pen:12.00,Notebook:50.00,Bag:400.00,Lamp:300.00,Eraser:7.00,Stapler:47.00,Glue:14.00"
+  - prompt: >-
+      The courier's file is the table shipments (order_id, shipped_on). For
+      every order listed there whose status is still 'new', set status to
+      'shipped' and copy shipped_on from the file, in one UPDATE ... FROM.
+      Careful: order 104 is in the file but was cancelled; it must stay
+      'cancelled' with shipped_on NULL.
+    hint: "UPDATE orders o SET status = 'shipped', shipped_on = s.shipped_on FROM shipments s WHERE s.order_id = o.id AND o.status = 'new'; expect UPDATE 2."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id||':'||status||':'||coalesce(shipped_on::text,'-'), ',' ORDER BY id) FROM orders")" = "101:shipped:2026-12-10,102:cancelled:-,103:new:-,104:cancelled:-,105:shipped:2026-12-11"
+  - prompt: >-
+      A delivery arrived: table delivery (product_id, qty). Add every delivered
+      quantity to the stock table with one INSERT ... SELECT ... ON CONFLICT.
+      Delivered numbers ADD to what is on the shelf (Pen had 100, 50 arrive ->
+      150). Products with no stock row yet (Lamp 4, Stapler 6) get a new row.
+    hint: "INSERT INTO stock (product_id, qty) SELECT product_id, qty FROM delivery ON CONFLICT (product_id) DO UPDATE SET qty = stock.qty + EXCLUDED.qty; stock.qty is the old value, EXCLUDED.qty the delivered one."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(product_id||':'||qty, ',' ORDER BY product_id) FROM stock")" = "1:150,2:40,3:5,4:7,5:60,6:20"
+  - prompt: >-
+      The supplier stopped making the products named in table discontinued
+      (name). Delete their rows from stock with ONE DELETE ... USING that
+      matches stock to products by product_id and products to discontinued by
+      name. Keep the products rows themselves (old orders still point to them).
+    hint: "DELETE FROM stock s USING products p, discontinued d WHERE s.product_id = p.id AND p.name = d.name; expect DELETE 2 (Bag and Eraser)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(product_id||':'||qty, ',' ORDER BY product_id) FROM stock")" = "1:150,2:40,4:7,6:20" && test "$(psql -tAXc "SELECT count(*) FROM products")" = "7"
+  - prompt: >-
+      Remove the cancelled orders (102 and 104) completely: first their
+      order_items rows, then the orders themselves. The foreign key will stop
+      you if you do it in the wrong order. Every other order and item stays.
+    hint: "DELETE FROM order_items oi USING orders o WHERE oi.order_id = o.id AND o.status = 'cancelled'; then DELETE FROM orders WHERE status = 'cancelled';"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id::text, ',' ORDER BY id) FROM orders")" = "101,103,105" && test "$(psql -tAXc "SELECT string_agg(order_id||'/'||product_id, ',' ORDER BY order_id, product_id) FROM order_items")" = "101/1,101/2,103/4,105/2"
+  - prompt: >-
+      Priya (id 4) closed the account, but order 105 must stay. Soft-delete
+      Priya: set deleted_at to now() for that one row only. Then create the view
+      q_active_customers with one column, name, listing only customers who are
+      not deleted.
+    hint: "UPDATE customers SET deleted_at = now() WHERE id = 4; CREATE OR REPLACE VIEW q_active_customers AS SELECT name FROM customers WHERE deleted_at IS NULL;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||(deleted_at IS NOT NULL), ',' ORDER BY id) FROM customers")" = "Ravi:false,Anu:false,Kumar:false,Priya:true,Meena:false" && test "$(psql -tAXc "SELECT string_agg(name, ',' ORDER BY name) FROM q_active_customers")" = "Anu,Kumar,Meena,Ravi"

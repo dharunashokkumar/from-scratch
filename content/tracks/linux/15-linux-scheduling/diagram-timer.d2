@@ -1,0 +1,26 @@
+direction: right
+
+timer: "backup.timer" {
+  style.fill: "#fff3bf"
+  t: "[Timer]\nOnCalendar=*:0/15\nPersistent=true\n\n[Install]\nWantedBy=timers.target" {shape: text}
+}
+service: "backup.service" {
+  style.fill: "#d8f3dc"
+  s: "[Service]\nType=oneshot\nExecStart=/lab/backup.sh" {shape: text}
+}
+timer -> service: "same name: starts it\nwhen the time comes"
+
+enable: "systemctl enable --now backup.timer\n(enable the TIMER, not the service)" {shape: hexagon}
+enable -> timer
+
+journal: "journalctl -u backup.service\n(output and exit code kept)" {style.fill: "#d0ebff"}
+service -> journal: "logs go to"
+
+list: "systemctl list-timers\n(next and last run)" {style.fill: "#d0ebff"}
+timer -> list: "inspect"
+
+missed: "Machine was off at 02:30?\nPersistent=true runs it at next boot" {style.fill: "#f3d9fa"}
+timer -> missed {style.stroke-dash: 4}
+
+manual: "systemctl start backup.service\n(test it now, no waiting)" {style.fill: "#e9ecef"}
+manual -> service

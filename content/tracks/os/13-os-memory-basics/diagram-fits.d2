@@ -1,0 +1,17 @@
+direction: down
+
+input: "Holes in address order: 100, 500, 200, 300, 600 KB\nRequests in order: A 212, B 417, C 112, D 426" {shape: page}
+
+fits: {
+  grid-columns: 3
+  first: "FIRST FIT\nA 212 -> 500 (left 288)\nB 417 -> 600 (left 183)\nC 112 -> 288 (left 176)\nD 426 -> waits\nholes: 100 176 200 300 183" {style.fill: "#fff3bf"}
+  best: "BEST FIT\nA 212 -> 300 (left 88)\nB 417 -> 500 (left 83)\nC 112 -> 200 (left 88)\nD 426 -> 600 (left 174)\nholes: 100 83 88 88 174" {style.fill: "#d8f3dc"}
+  worst: "WORST FIT\nA 212 -> 600 (left 388)\nB 417 -> 500 (left 83)\nC 112 -> 388 (left 276)\nD 426 -> waits\nholes: 100 83 200 300 276" {style.fill: "#ffe3e3"}
+}
+
+ext: "External fragmentation (first fit):\n959 KB free in total, largest hole 300 KB,\nso D (426 KB) cannot be placed" {style.fill: "#ffe3e3"}
+comp: "Compaction: slide all blocks together\n-> one 959 KB hole, D fits" {style.fill: "#d8f3dc"}
+
+input -> fits
+fits.first -> ext
+ext -> comp

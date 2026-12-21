@@ -1,0 +1,177 @@
+id: net-load-balancers-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: []
+steps:
+  - prompt: "Install the tools for this lab: nginx-light, python3, curl, socat and iproute2."
+    hint: "apt-get update && apt-get install -y ..."
+    check: "command -v nginx >/dev/null && command -v python3 >/dev/null && command -v curl >/dev/null && command -v socat >/dev/null && command -v ss >/dev/null"
+    solution: "apt-get update && apt-get install -y nginx-light python3 curl socat iproute2"
+    internet: true
+
+  - prompt: >-
+      Start three backends. Create /lab/b1/index.html containing just "b1" (and b2, b3 the same
+      way). Serve each with python3 -m http.server on 127.0.0.1 ports 9001, 9002, 9003
+      (--directory /lab/bN), in the background, and write each process ID to /lab/b1.pid,
+      /lab/b2.pid, /lab/b3.pid. Check each one with curl.
+    hint: "nohup python3 -m http.server 9001 --bind 127.0.0.1 --directory /lab/b1 >/tmp/b1.log 2>&1 & echo $! > /lab/b1.pid"
+    check: |
+      for n in 1 2 3; do
+        test "$(curl -s --max-time 2 http://127.0.0.1:900$n/)" = "b$n" || exit 1
+        kill -0 "$(cat /lab/b$n.pid)" 2>/dev/null || exit 1
+      done
+    solution: |
+      for n in 1 2 3; do
+        mkdir -p /lab/b$n && echo "b$n" > /lab/b$n/index.html
+        nohup python3 -m http.server 900$n --bind 127.0.0.1 --directory /lab/b$n >/tmp/b$n.log 2>&1 &
+        echo $! > /lab/b$n.pid
+      done
+      sleep 1
+      for n in 1 2 3; do curl -s http://127.0.0.1:900$n/; done
+
+  - prompt: >-
+      Put nginx in front as a round-robin load balancer. Remove /etc/nginx/sites-enabled/default.
+      Write /etc/nginx/conf.d/lb.conf with an "upstream app" block listing the three backends
+      (add "zone app 64k;" so all nginx worker processes share one round-robin state), and a
+      server on port 8080 with "proxy_pass http://app;". Start nginx, then request
+      http://127.0.0.1:8080/ six times and save the six bodies, one per line, to rr.txt.
+    hint: "for i in 1 2 3 4 5 6; do curl -s http://127.0.0.1:8080/; done > rr.txt"
+    check: |
+      ss -ltn | grep -q ':8080 ' &&
+      test "$(grep -c . rr.txt)" = 6 &&
+      ! grep -vqxE 'b[123]' rr.txt &&
+      grep -qx b1 rr.txt && grep -qx b2 rr.txt && grep -qx b3 rr.txt &&
+      nginx -T 2>/dev/null | grep -q 'upstream app'
+    solution: |
+      rm -f /etc/nginx/sites-enabled/default
+      cat > /etc/nginx/conf.d/lb.conf <<'EOF'
+      upstream app {
+          zone app 64k;
+          server 127.0.0.1:9001;
+          server 127.0.0.1:9002;
+          server 127.0.0.1:9003;
+      }
+      server {
+          listen 8080;
+          location / {
+              proxy_pass http://app;
+          }
+      }
+      EOF
+      nginx -t && (nginx -s reload 2>/dev/null || nginx)
+      sleep 1
+      for i in 1 2 3 4 5 6; do curl -s http://127.0.0.1:8080/; done > rr.txt
+      cat rr.txt
+
+  - prompt: >-
+      Kill backend b2 (kill the PID in b2.pid). Request http://127.0.0.1:8080/ six times again and
+      save the bodies to down.txt. Every request should still succeed. Then find the line in
+      /var/log/nginx/error.log where nginx noticed 127.0.0.1:9002 refusing the connection.
+    hint: "kill $(cat b2.pid). nginx retries the next backend on a connection error and marks b2 down for fail_timeout (10 s by default)."
+    check: |
+      ! ss -ltn | grep -q ':9002 ' &&
+      test "$(grep -c . down.txt)" = 6 &&
+      ! grep -vqxE 'b[13]' down.txt &&
+      grep -q '127.0.0.1:9002' /var/log/nginx/error.log
+    solution: |
+      kill "$(cat b2.pid)"
+      sleep 1
+      for i in 1 2 3 4 5 6; do curl -s http://127.0.0.1:8080/; done > down.txt
+      cat down.txt
+      grep 'Connection refused' /var/log/nginx/error.log | tail -1
+
+  - prompt: >-
+      Weighted round robin. Start b2 again (update b2.pid). Change the upstream so 127.0.0.1:9001
+      has weight=4 (the others keep weight 1). Reload nginx, request six times and save the bodies
+      to weighted.txt. b1 should get about 4 of every 6 requests.
+    hint: "server 127.0.0.1:9001 weight=4; then nginx -t && nginx -s reload"
+    check: |
+      test "$(grep -c . weighted.txt)" = 6 &&
+      ! grep -vqxE 'b[123]' weighted.txt &&
+      test "$(grep -cx b1 weighted.txt)" -ge 3 &&
+      grep -qx b2 weighted.txt &&
+      nginx -T 2>/dev/null | grep -Eq '9001 +weight=4'
+    solution: |
+      sed -i 's/server 127.0.0.1:9001;/server 127.0.0.1:9001 weight=4;/' /etc/nginx/conf.d/lb.conf
+      nohup python3 -m http.server 9002 --bind 127.0.0.1 --directory /lab/b2 >/tmp/b2.log 2>&1 &
+      echo $! > /lab/b2.pid
+      nginx -t && nginx -s reload
+      sleep 1
+      for i in 1 2 3 4 5 6; do curl -s http://127.0.0.1:8080/; done > weighted.txt
+      cat weighted.txt
+
+  - prompt: >-
+      Pass the client's IP to the backend. Add a fake "echo" backend: a second nginx server
+      listening on 127.0.0.1:9100 that answers with
+      return 200 "xff=$http_x_forwarded_for proto=$http_x_forwarded_proto peer=$remote_addr\n";
+      In the 8080 server add "location /whoami" that proxies to http://127.0.0.1:9100 and sets
+      X-Forwarded-For to $proxy_add_x_forwarded_for, X-Forwarded-Proto to $scheme and X-Real-IP
+      to $remote_addr. Save the response of http://127.0.0.1:8080/whoami to whoami.txt. Then send
+      the request with a fake header -H 'X-Forwarded-For: 203.0.113.50' and save it to spoof.txt.
+    hint: "Without these headers the backend only sees peer=127.0.0.1, the load balancer. $proxy_add_x_forwarded_for appends the client IP to any X-Forwarded-For it received."
+    check: |
+      grep -q 'xff=127.0.0.1 proto=http' whoami.txt &&
+      grep -q 'xff=203.0.113.50, 127.0.0.1' spoof.txt &&
+      test "$(curl -s --max-time 2 http://127.0.0.1:8080/whoami | grep -c 'proto=http')" = 1
+    solution: |
+      cat > /etc/nginx/conf.d/echo.conf <<'EOF'
+      server {
+          listen 127.0.0.1:9100;
+          default_type text/plain;
+          return 200 "xff=$http_x_forwarded_for proto=$http_x_forwarded_proto peer=$remote_addr\n";
+      }
+      EOF
+      python3 - <<'EOF'
+      p = '/etc/nginx/conf.d/lb.conf'
+      s = open(p).read()
+      block = """    location /whoami {
+              proxy_pass http://127.0.0.1:9100;
+              proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_set_header X-Real-IP         $remote_addr;
+          }
+          location / {"""
+      if '/whoami' not in s:
+          s = s.replace("    location / {", block, 1)
+      open(p, 'w').write(s)
+      EOF
+      nginx -t && nginx -s reload
+      sleep 1
+      curl -s http://127.0.0.1:8080/whoami > whoami.txt
+      curl -s -H 'X-Forwarded-For: 203.0.113.50' http://127.0.0.1:8080/whoami > spoof.txt
+      cat whoami.txt spoof.txt
+
+  - prompt: >-
+      Make a 504. Start a backend that accepts TCP connections but never answers:
+      socat TCP-LISTEN:9200,bind=127.0.0.1,reuseaddr,fork SYSTEM:'sleep 60'
+      (in the background). Add "location /slow" in the 8080 server that proxies to
+      http://127.0.0.1:9200 with "proxy_read_timeout 2s;". Reload, then save only the HTTP status
+      code of http://127.0.0.1:8080/slow to status-slow.txt.
+    hint: "curl -s -o /dev/null -w '%{http_code}' URL > status-slow.txt. It takes about 2 seconds."
+    check: |
+      test "$(tr -d ' \n' < status-slow.txt)" = 504 &&
+      ss -ltn | grep -q '127.0.0.1:9200 ' &&
+      nginx -T 2>/dev/null | grep -q 'proxy_read_timeout 2s'
+    solution: |
+      sed -i 's|    location / {|    location /slow {\n        proxy_pass http://127.0.0.1:9200;\n        proxy_read_timeout 2s;\n    }\n    location / {|' /etc/nginx/conf.d/lb.conf
+      nohup socat TCP-LISTEN:9200,bind=127.0.0.1,reuseaddr,fork SYSTEM:'sleep 60' >/dev/null 2>&1 &
+      nginx -t && nginx -s reload
+      sleep 1
+      curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/slow > status-slow.txt
+      cat status-slow.txt
+
+  - prompt: >-
+      Make a 502. Stop all three web backends (kill the PIDs in b1.pid, b2.pid, b3.pid). Save the
+      HTTP status code of http://127.0.0.1:8080/ to status-down.txt, and find the matching
+      "no live upstreams" or "Connection refused" line in /var/log/nginx/error.log.
+    hint: "kill $(cat b1.pid b2.pid b3.pid). The load balancer itself is up; it has nobody to forward to."
+    check: |
+      test "$(tr -d ' \n' < status-down.txt)" = 502 &&
+      ! ss -ltn | grep -Eq '127.0.0.1:900[123] ' &&
+      test "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8080/)" = 502
+    solution: |
+      kill $(cat b1.pid b2.pid b3.pid)
+      sleep 1
+      curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ > status-down.txt
+      cat status-down.txt
+      tail -2 /var/log/nginx/error.log

@@ -1,0 +1,143 @@
+id: docker-networking-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server, os, socket
+
+  PORT = int(os.environ.get("PORT", "8080"))
+  REDIS_HOST = os.environ.get("REDIS_HOST", "redis")
+
+
+  def incr_hits():
+      # Talk to Redis with its plain-text protocol (RESP): INCR hits
+      with socket.create_connection((REDIS_HOST, 6379), timeout=2) as s:
+          s.sendall(b"*2\r\n$4\r\nINCR\r\n$4\r\nhits\r\n")
+          reply = s.recv(64)  # looks like b":7\r\n"
+      return int(reply[1:].strip())
+
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          try:
+              body, code = f"shop hits: {incr_hits()}\n", 200
+          except OSError as exc:
+              body, code = f"shop error: cannot reach {REDIS_HOST}:6379 ({exc})\n", 503
+          data = body.encode()
+          self.send_response(code)
+          self.send_header("Content-Length", str(len(data)))
+          self.end_headers()
+          self.wfile.write(data)
+
+
+  print(f"shop listening on :{PORT}, redis at {REDIS_HOST}:6379", flush=True)
+  http.server.HTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+  EOF
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 8080
+  CMD ["python", "app.py"]
+  EOF
+  docker build -q -t shop:1.0 /lab/shop
+steps:
+  - prompt: >-
+      The image shop:1.0 is already built from /lab/shop (Ravi's app: it connects
+      to a host called "redis" on port 6379 and counts visits). Create your own
+      bridge network named shopnet, then start a Redis container named redis from
+      redis:7-alpine on that network, in the background. Do NOT publish any port
+      for Redis.
+    hint: "docker network create shopnet; docker run -d --name redis --network shopnet redis:7-alpine"
+    check: |
+      test "$(docker network inspect -f '{{.Driver}}' shopnet 2>/dev/null)" = bridge || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' redis 2>/dev/null)" = "true redis:7-alpine" || exit 1
+      docker inspect -f '{{json .NetworkSettings.Networks}}' redis | grep -q '"shopnet"' || exit 1
+      test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' redis)" = '{}' || exit 1
+    solution: |
+      docker network create shopnet
+      docker run -d --name redis --network shopnet redis:7-alpine
+  - prompt: >-
+      Start the app as a container named shop from shop:1.0 on shopnet, publishing
+      port 8080 of your machine to port 8080 in the container. curl
+      localhost:8080 should print "shop hits: 1", then "shop hits: 2" and so on.
+      The app finds Redis only by its name "redis".
+    hint: "docker run -d --name shop --network shopnet -p 8080:8080 shop:1.0  (no --network = default bridge = no name lookup)"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop 2>/dev/null)" = "true shop:1.0" || exit 1
+      docker inspect -f '{{json .NetworkSettings.Networks}}' shop | grep -q '"shopnet"' || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 | grep -Eq '^shop hits: [0-9]+$' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name shop --network shopnet -p 8080:8080 shop:1.0
+      sleep 2
+  - prompt: >-
+      Now prove the default bridge has no name lookup. Start redis-old
+      (redis:7-alpine) and oldbox (busybox:1.36 running "sleep 3600") WITHOUT
+      any --network flag. From oldbox, ping redis-old by name once and save the
+      output (stdout and stderr) to /lab/default-name.txt. Then ping redis-old by
+      its IP address (find it with docker inspect) and see that it works.
+    hint: "docker exec oldbox ping -c1 -W2 redis-old > /lab/default-name.txt 2>&1; docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' redis-old"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}}' redis-old 2>/dev/null)" = true || exit 1
+      test "$(docker inspect -f '{{.State.Running}}' oldbox 2>/dev/null)" = true || exit 1
+      test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' redis-old)" = bridge || exit 1
+      test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' oldbox)" = bridge || exit 1
+      grep -q 'bad address' /lab/default-name.txt || exit 1
+      IP=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' redis-old)
+      test -n "$IP" || exit 1
+      ! docker exec oldbox ping -c1 -W2 redis-old >/dev/null 2>&1 || exit 1
+      docker exec oldbox ping -c1 -W2 "$IP" >/dev/null 2>&1
+    solution: |
+      docker run -d --name redis-old redis:7-alpine
+      docker run -d --name oldbox busybox:1.36 sleep 3600
+      sleep 1
+      docker exec oldbox ping -c1 -W2 redis-old > /lab/default-name.txt 2>&1 || true
+      IP=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' redis-old)
+      docker exec oldbox ping -c1 -W2 "$IP"
+  - prompt: >-
+      Give oldbox a second network card: connect the running oldbox container to
+      shopnet as well (keep it on the default bridge too). After that, ping
+      redis by name from oldbox: it should work now.
+    hint: "docker network connect shopnet oldbox; docker exec oldbox ping -c1 redis"
+    check: |
+      NETS=$(docker inspect -f '{{json .NetworkSettings.Networks}}' oldbox 2>/dev/null) || exit 1
+      echo "$NETS" | grep -q '"bridge"' || exit 1
+      echo "$NETS" | grep -q '"shopnet"' || exit 1
+      docker exec oldbox ping -c1 -W2 redis >/dev/null 2>&1
+    solution: |
+      docker network connect shopnet oldbox
+      docker exec oldbox ping -c1 -W2 redis
+  - prompt: >-
+      Anu wants a database nobody else can reach. Create a network named vault
+      and start secret-db (redis:7-alpine) attached ONLY to vault. Then confirm
+      the shop container cannot reach secret-db, neither by name nor by its IP,
+      while shop can still reach redis.
+    hint: "docker network create vault; docker run -d --name secret-db --network vault redis:7-alpine; test from shop with: docker exec shop python -c \"import socket;socket.create_connection(('secret-db',6379),timeout=2)\""
+    check: |
+      test "$(docker inspect -f '{{.State.Running}}' secret-db 2>/dev/null)" = true || exit 1
+      test "$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' secret-db)" = "vault " || exit 1
+      SIP=$(docker inspect -f '{{.NetworkSettings.Networks.vault.IPAddress}}' secret-db)
+      test -n "$SIP" || exit 1
+      ! docker exec shop python -c "import socket;socket.create_connection(('secret-db',6379),timeout=2)" 2>/dev/null || exit 1
+      ! docker exec shop python -c "import socket;socket.create_connection(('$SIP',6379),timeout=2)" 2>/dev/null || exit 1
+      docker exec shop python -c "import socket;socket.create_connection(('redis',6379),timeout=2)"
+    solution: |
+      docker network create vault
+      docker run -d --name secret-db --network vault redis:7-alpine
+      sleep 1
+      docker exec shop python -c "import socket;socket.create_connection(('secret-db',6379),timeout=2)" || echo "blocked by name (good)"
+  - prompt: >-
+      Last: run nginx:1.27-alpine as a container named hostweb in HOST network
+      mode, with no -p flag at all. curl localhost:80 should show the nginx
+      welcome page, because nginx now binds the host's own port 80.
+    hint: "docker run -d --name hostweb --network host nginx:1.27-alpine"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.HostConfig.NetworkMode}}' hostweb 2>/dev/null)" = "true host" || exit 1
+      test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' hostweb)" = '{}' || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:80 | grep -q 'Welcome to nginx' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name hostweb --network host nginx:1.27-alpine
+      sleep 2

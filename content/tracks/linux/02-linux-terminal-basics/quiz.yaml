@@ -1,0 +1,67 @@
+questions:
+- type: mcq
+  q: In the line  tar -c -f backup.tar /etc  which part is an argument?
+  options:
+  - /etc
+  - tar
+  - -c
+  - -c -f
+  answer: 0
+  explain: 'tar is the command, -c and -f are options (-f takes the value backup.tar), and /etc is the
+    argument: what to archive.'
+- type: mcq
+  q: You want a quick list of options for cp. What is the fastest reliable way?
+  options:
+  - help cp
+  - type cp
+  - which cp
+  - cp --help
+  answer: 3
+  explain: --help prints a short usage summary for most programs. help is only for bash builtins; type
+    and which tell you what and where cp is, not its options.
+- type: mcq
+  q: type cd prints 'cd is a shell builtin'. What does that mean?
+  options:
+  - cd is a file in /usr/bin
+  - cd is an alias
+  - cd is part of bash itself, not a separate program
+  - cd is not installed
+  answer: 2
+  explain: 'Builtins run inside the shell. cd has to be a builtin: a separate program could only change
+    its own folder, not the shell''s.'
+- type: short
+  q: Which key combination stops a running command in the terminal?
+  answer: Ctrl-C
+  explain: Ctrl-C sends SIGINT to the running program, which normally makes it stop.
+- type: mcq
+  q: 'With HOME=/root, what does  echo ''dir: $HOME''  print?'
+  options:
+  - 'dir: /root'
+  - 'dir: $HOME'
+  - 'dir:'
+  - an error
+  answer: 1
+  explain: Single quotes keep everything literal. Double quotes would expand $HOME to /root.
+- type: mcq
+  q: You run  touch new report.txt . What do you get?
+  options:
+  - 'Two files: new and report.txt'
+  - One file called 'new report.txt'
+  - An error
+  - A folder called new
+  answer: 0
+  explain: The shell splits on spaces, so touch gets two arguments. Quote the name to keep it one word.
+- type: order
+  q: Put the steps bash takes to find a command name in order.
+  options:
+  - Search each folder in $PATH
+  - Check for an alias
+  - Print 'command not found'
+  - Check for a builtin
+  answer:
+  - 1
+  - 3
+  - 0
+  - 2
+  explain: Alias first, then builtins (functions also sit before PATH), then the PATH folders left to
+    right, and only then 'command not found'.

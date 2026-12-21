@@ -1,0 +1,220 @@
+id: dsa-bst-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: BST from scratch
+steps:
+  - prompt: "Implement insertAt() recursively with Node*& so the new node is linked into its parent. Ignore duplicates."
+    hint: "if (!node) { node = new Node(x); return true; } then go left or right."
+  - prompt: "Implement contains(), minValue() and maxValue() with simple loops"
+    hint: "min: start at root and follow left until left is nullptr."
+  - prompt: "Implement inorderAt(), preorderAt() and heightOf()"
+    hint: "Inorder of a BST is sorted. Use it to check your insert."
+  - prompt: "Implement removeAt() with the three cases: leaf, one child, two children (inorder successor)"
+    hint: "For two children: find the smallest node in node->right, copy its value into node, then call removeAt(node->right, thatValue)."
+  - prompt: "Implement kth() and destroy()"
+    hint: "kth: an inorder walk with a counter. destroy: postorder delete."
+io: |
+  Input: one command per line until end of input. Values x are integers from 0 to 10^9.
+    insert x   add x; if x is already present, do nothing (duplicates are ignored); prints nothing
+    remove x   delete x (two children: replace with the inorder successor); prints "not found" if x is absent, else nothing
+    find x     prints YES or NO
+    min        prints the smallest value, or "empty"
+    max        prints the largest value, or "empty"
+    inorder    prints all values in sorted order separated by spaces, or "empty"
+    preorder   prints the preorder walk (node, left, right), or "empty"
+    height     prints the height in nodes (empty tree = 0, one node = 1)
+    kth k      prints the k-th smallest value (k counted from 1), or -1 if k < 1 or k > size
+  Output: one line for each command that prints.
+tests:
+  - name: sample
+    input: |
+      insert 50
+      insert 30
+      insert 70
+      insert 20
+      insert 40
+      insert 60
+      insert 80
+      inorder
+      find 60
+      find 65
+      min
+      max
+      height
+      kth 3
+      kth 8
+    expected: |
+      20 30 40 50 60 70 80
+      YES
+      NO
+      20
+      80
+      3
+      40
+      -1
+  - name: delete root with two children
+    input: |
+      insert 50
+      insert 30
+      insert 70
+      insert 20
+      insert 40
+      insert 60
+      insert 80
+      remove 50
+      preorder
+      inorder
+      height
+      find 50
+      kth 4
+    expected: |
+      60 30 20 40 70 80
+      20 30 40 60 70 80
+      3
+      NO
+      60
+  - name: delete leaf, one child, and missing value
+    input: |
+      insert 8
+      insert 3
+      insert 10
+      insert 1
+      insert 6
+      insert 14
+      insert 4
+      insert 7
+      insert 13
+      height
+      remove 7
+      remove 10
+      remove 6
+      remove 99
+      remove 7
+      preorder
+      inorder
+      height
+    expected: |
+      4
+      not found
+      not found
+      8 3 1 4 14 13
+      1 3 4 8 13 14
+      3
+  - name: single-node tree, delete it
+    input: |
+      insert 5
+      remove 5
+      inorder
+      min
+      max
+      height
+      find 5
+      kth 1
+      remove 5
+      insert 9
+      inorder
+      preorder
+    expected: |
+      empty
+      empty
+      empty
+      0
+      NO
+      -1
+      not found
+      9
+      9
+  - name: duplicates ignored
+    input: |
+      insert 5
+      insert 5
+      insert 3
+      insert 5
+      insert 3
+      inorder
+      height
+      kth 2
+      kth 3
+      remove 5
+      inorder
+      remove 5
+      height
+    expected: |
+      3 5
+      2
+      5
+      -1
+      3
+      not found
+      1
+  - name: skewed insert order
+    input: |
+      insert 1
+      insert 2
+      insert 3
+      insert 4
+      insert 5
+      insert 6
+      height
+      inorder
+      preorder
+      min
+      max
+      kth 6
+      kth 0
+      remove 1
+      preorder
+      height
+    expected: |
+      6
+      1 2 3 4 5 6
+      1 2 3 4 5 6
+      1
+      6
+      6
+      -1
+      2 3 4 5 6
+      5
+  - name: commands on an empty tree
+    input: |
+      preorder
+      inorder
+      height
+      min
+      max
+      kth 1
+      find 0
+      remove 3
+    expected: |
+      empty
+      empty
+      0
+      empty
+      empty
+      -1
+      NO
+      not found
+  - name: successor has a right child
+    input: |
+      insert 20
+      insert 10
+      insert 30
+      insert 25
+      insert 40
+      insert 27
+      preorder
+      remove 20
+      preorder
+      inorder
+      height
+      kth 1
+      kth 5
+    expected: |
+      20 10 30 25 27 40
+      25 10 30 27 40
+      10 25 27 30 40
+      3
+      10
+      40

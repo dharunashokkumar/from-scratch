@@ -1,0 +1,22 @@
+# How `fromscratch init` / `fromscratch update-kit` render this kit into a
+# learner workspace. Read by the CLI (platform core). Spec: docs/harness/DESIGN.md 1.1
+version: 1
+kit_version: 0.1.0
+default_workspace: ~/from-scratch-learner
+files:
+  - {src: TUTOR.md,       dst: CLAUDE.md,   mode: copy}      # overwritten on update
+  - {src: claude/,        dst: .claude/,    mode: copy}      # overwritten on update (whole tree)
+  - {src: mcp.json.tmpl,  dst: .mcp.json,   mode: render, perm: "0600"}
+  - {src: gitignore,      dst: .gitignore,  mode: copy}
+  - {src: learner/,       dst: learner/,    mode: seed}      # only files that do not exist yet
+mkdirs: [labs, mocks, learner/sessions, learner/state]
+skip: [CLAUDE.md, manifest.yaml]                             # builder-only files in this folder
+render:
+  # Placeholders in mode: render files. The CLI must JSON-escape values.
+  SERVER_URL: "platform MCP endpoint, e.g. https://prep.dharun.dev/mcp"
+  TOKEN: "per-learner API token from device-code login"
+after_init:
+  # Local settings the CLI writes (not in the kit, so updates never clobber them)
+  settings_local:
+    path: .claude/settings.local.json
+    content: {enabledMcpjsonServers: [fromscratch]}

@@ -1,0 +1,65 @@
+id: dbms-joins-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL);
+  CREATE TABLE orders (id int PRIMARY KEY, customer_id int REFERENCES customers(id),
+                       ordered_on date NOT NULL, total numeric(8,2) NOT NULL);
+  CREATE TABLE order_items (order_id int REFERENCES orders(id), product_id int REFERENCES products(id),
+                            qty int NOT NULL, PRIMARY KEY (order_id, product_id));
+  INSERT INTO customers VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                               (4,'Priya','Coimbatore'),(5,'Meena','Madurai');
+  INSERT INTO products VALUES (1,'Pen',10),(2,'Notebook',50),(3,'Bag',400),(4,'Lamp',300);
+  INSERT INTO orders VALUES (101,1,'2026-12-01',130),(102,2,'2026-12-02',400),(103,1,'2026-12-05',300),
+                            (104,3,'2026-12-06',100),(105,NULL,'2026-12-07',50);
+  INSERT INTO order_items VALUES (101,1,3),(101,2,2),(102,3,1),(103,4,1),(104,1,10),(105,2,1);
+  SQL
+steps:
+  - prompt: >-
+      Open psql (type psql) and look around: \dt lists the tables, TABLE customers;
+      shows one. Then write an inner join that lists every order with the name of
+      the customer who placed it. Columns: order_id, customer. Save it as a view:
+      CREATE OR REPLACE VIEW q_order_customer AS SELECT ... ;
+    hint: "FROM orders o JOIN customers c ON c.id = o.customer_id. Guest order 105 has no customer, so it should not appear."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(order_id||':'||customer, ',' ORDER BY order_id) FROM q_order_customer")" = "101:Ravi,102:Anu,103:Ravi,104:Kumar"
+  - prompt: >-
+      List every customer with each of their order ids, and keep customers who
+      have no orders (their order_id is NULL). Columns: customer, order_id.
+      Save it as view q_all_customers.
+    hint: "Start FROM customers and LEFT JOIN orders. Expect 6 rows: Ravi twice, Priya and Meena with NULL."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||coalesce(order_id::text,'-'), ',' ORDER BY customer, order_id) FROM q_all_customers")" = "Anu:102,Kumar:104,Meena:-,Priya:-,Ravi:101,Ravi:103"
+  - prompt: >-
+      Which customers have never placed an order? One column: customer.
+      Save it as view q_never_ordered. Bonus: first try
+      SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders);
+      and see why it returns nothing.
+    hint: "LEFT JOIN orders ... WHERE o.id IS NULL, or WHERE NOT EXISTS (...). NOT IN breaks because guest order 105 has customer_id NULL."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer, ',' ORDER BY customer) FROM q_never_ordered")" = "Meena,Priya"
+  - prompt: >-
+      Show what every order contained: order_id, product (the product's name)
+      and qty, for all orders. Save it as view q_order_lines.
+    hint: "Three tables: orders -> order_items (oi.order_id = o.id) -> products (p.id = oi.product_id)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(order_id||':'||product||':'||qty, ',' ORDER BY order_id, product) FROM q_order_lines")" = "101:Notebook:2,101:Pen:3,102:Bag:1,103:Lamp:1,104:Pen:10,105:Notebook:1"
+  - prompt: >-
+      Find pairs of different customers who live in the same city, each pair
+      only once. Columns: first, second, city, with first having the smaller id.
+      Save it as view q_same_city.
+    hint: "Self join: FROM customers a JOIN customers b ON a.city = b.city AND a.id < b.id."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(first||'+'||second||'@'||city, ',' ORDER BY city) FROM q_same_city")" = "Ravi+Kumar@Chennai,Anu+Meena@Madurai"
+  - prompt: >-
+      A teammate wrote this to show every customer and their big orders
+      (total over 200), but Kumar, Priya and Meena disappeared:
+      SELECT c.name AS customer, o.id AS order_id FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id WHERE o.total > 200;
+      Fix it so all 5 customers appear, with order_id NULL when they have no big
+      order. Save it as view q_big_orders.
+    hint: "Move the total filter from WHERE into the ON clause: ON o.customer_id = c.id AND o.total > 200."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||coalesce(order_id::text,'-'), ',' ORDER BY customer) FROM q_big_orders")" = "Anu:102,Kumar:-,Meena:-,Priya:-,Ravi:103"

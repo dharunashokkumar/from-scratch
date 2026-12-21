@@ -1,0 +1,34 @@
+direction: right
+
+bad: "leaky:1.0 (what the attacker can read)" {
+  style.fill: "#ffe3e3"
+  cfg: "image config\nEnv: DB_PASSWORD=hunter2-shop\n(docker history / inspect shows it)" {style.fill: "#fff3bf"}
+  l1: "layer: COPY api_key.txt\napp/api_key.txt = sk-live-RAVI..." {style.fill: "#ffc9c9"}
+  l2: "layer: RUN rm api_key.txt\napp/.wh.api_key.txt (whiteout)\nonly HIDES the file" {style.fill: "#ffc9c9"}
+  run: "container view: /app has no api_key.txt\n(looks clean, is not)"
+  l1 -> l2 -> run
+}
+
+good: "hardened" {
+  style.fill: "#d8f3dc"
+  build: "BUILD time" {
+    s1: "base: python:3.12-alpine (small)\nor scratch / distroless (smallest)"
+    s2: "RUN --mount=type=secret,id=api_key\nkey visible only during this RUN\nnot in any layer"
+    s3: "USER 10001 (numeric, non-root)"
+    s1 -> s2 -> s3
+  }
+  runt: "RUN time" {
+    r1: "--read-only + --tmpfs /tmp\n(app cannot change its own files)"
+    r2: "--cap-drop ALL\n(CapEff 0000000000000000)"
+    r3: "--security-opt no-new-privileges\n(setuid cannot gain root)"
+    r4: "secrets from env/file at run time,\nnever baked in"
+  }
+  build -> runt: "docker run"
+}
+
+scan: "scanner (Trivy / Docker Scout)\nreads package lists in layers\n-> CVE report: CRITICAL / HIGH ..." {shape: hexagon; style.fill: "#e7f5ff"}
+
+attacker: "anyone who can pull the image" {shape: person}
+attacker -> bad.cfg: "docker history"
+attacker -> bad.l1: "docker save | tar -x"
+scan -> good.build: "scan in CI, fail on CRITICAL"

@@ -1,0 +1,57 @@
+id: os-kernel-syscalls-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends strace >/dev/null
+  printf 'Ravi 85\nAnu 92\n' > /lab/marks.txt
+steps:
+  - prompt: "strace shows every system call a program makes. Run cat on /lab/marks.txt under strace in counting mode, and save the summary table into /lab/cat-summary.txt (not on the screen)."
+    hint: "strace -c counts the calls; -o FILE writes strace's own output into a file: strace -c -o /lab/cat-summary.txt cat /lab/marks.txt"
+    check: |
+      grep -qE '[[:space:]]total$' /lab/cat-summary.txt && grep -qw execve /lab/cat-summary.txt && grep -qw openat /lab/cat-summary.txt
+    solution: "strace -c -o /lab/cat-summary.txt cat /lab/marks.txt"
+  - prompt: "Look at the last line of /lab/cat-summary.txt (the 'total' line). How many system calls did cat make in total? Write only that number into /lab/total-calls.txt."
+    hint: "The columns are: % time, seconds, usecs/call, calls, errors, syscall. On the total line the 4th column is the number of calls: awk '$NF == \"total\" {print $4}' /lab/cat-summary.txt"
+    check: |
+      want=$(awk '$NF == "total" {print $4}' /lab/cat-summary.txt)
+      test -n "$want" && test "$(tr -d ' \n' < /lab/total-calls.txt)" = "$want"
+    solution: "awk '$NF == \"total\" {print $4}' /lab/cat-summary.txt > /lab/total-calls.txt"
+  - prompt: "Which system call does cat use to pull the file's bytes into its memory? Trace cat /lab/marks.txt with its output sent to /dev/null, find the call that returns the text 'Ravi 85...', and write just the syscall name into /lab/read-syscall.txt."
+    hint: "strace cat /lab/marks.txt > /dev/null shows every call (strace prints on stderr, so you still see it). Look for the line with \"Ravi 85\\nAnu 92\\n\" coming back. Careful: if you send the output to a regular file instead, coreutils 9 cat switches to copy_file_range."
+    check: |
+      test "$(tr -d ' \n' < /lab/read-syscall.txt)" = read
+    solution: "echo read > /lab/read-syscall.txt"
+  - prompt: "Catch the moment cat opens the file. Trace only the openat calls of cat /lab/marks.txt and save the one line that opens /lab/marks.txt into /lab/openat.txt."
+    hint: "strace -e trace=openat cat /lab/marks.txt 2>&1 >/dev/null | grep marks.txt > /lab/openat.txt  (2>&1 first sends strace's stderr into the pipe, then >/dev/null throws away cat's own output)."
+    check: |
+      grep -qE '^openat\(.*"/lab/marks\.txt".*\) += [0-9]+$' /lab/openat.txt
+    solution: "strace -e trace=openat cat /lab/marks.txt 2>&1 >/dev/null | grep '/lab/marks.txt' > /lab/openat.txt"
+  - prompt: "openat returned a small number: the file descriptor (fd) that cat uses from then on for this file. Write that number into /lab/fd.txt. Why is it not 0, 1 or 2?"
+    hint: "It is the number after '=' at the end of the line in /lab/openat.txt. 0, 1 and 2 are already taken by stdin, stdout and stderr, and the kernel always hands out the lowest free number."
+    check: |
+      want=$(grep -oE '= [0-9]+$' /lab/openat.txt | grep -oE '[0-9]+')
+      test -n "$want" && test "$(tr -d ' \n' < /lab/fd.txt)" = "$want"
+    solution: "grep -oE '= [0-9]+$' /lab/openat.txt | grep -oE '[0-9]+' > /lab/fd.txt"
+  - prompt: "Each write system call costs a trip into the kernel. Count the write calls made by: bash -c 'for i in 1 2 3 4 5; do echo line $i; done' > /dev/null  Write the number into /lab/echo-writes.txt."
+    hint: "strace -c -e trace=write bash -c 'for i in 1 2 3 4 5; do echo line $i; done' > /dev/null  The calls column of the write row is your answer. bash's built-in echo writes each line at once."
+    check: |
+      strace -c -e trace=write -o /tmp/echo-check.txt bash -c 'for i in 1 2 3 4 5; do echo line $i; done' > /dev/null
+      want=$(awk '$NF == "write" {print $4}' /tmp/echo-check.txt)
+      test -n "$want" && test "$(tr -d ' \n' < /lab/echo-writes.txt)" = "$want"
+    solution: |
+      strace -c -e trace=write -o /tmp/echo.txt bash -c 'for i in 1 2 3 4 5; do echo line $i; done' > /dev/null
+      awk '$NF == "write" {print $4}' /tmp/echo.txt > /lab/echo-writes.txt
+  - prompt: "Now count the write calls of seq 1 5 > /dev/null (it also prints 5 lines). Write the number into /lab/seq-writes.txt. Why is it different from the last step?"
+    hint: "strace -c -e trace=write seq 1 5 > /dev/null. seq uses C stdio (printf), which collects output in a memory buffer and writes it in one go when the output is not a terminal. Fewer syscalls = faster."
+    check: |
+      strace -c -e trace=write -o /tmp/seq-check.txt seq 1 5 > /dev/null
+      want=$(awk '$NF == "write" {print $4}' /tmp/seq-check.txt)
+      test -n "$want" && test "$(tr -d ' \n' < /lab/seq-writes.txt)" = "$want"
+    solution: |
+      strace -c -e trace=write -o /tmp/seq.txt seq 1 5 > /dev/null
+      awk '$NF == "write" {print $4}' /tmp/seq.txt > /lab/seq-writes.txt
+  - prompt: "System calls can fail. Run cat /lab/nope.txt (the file does not exist) under strace, find the failing openat, and write the error code name it shows (the word in capitals after -1) into /lab/errno.txt."
+    hint: "strace -e trace=openat cat /lab/nope.txt  The kernel returns -1 and a code; strace prints its name and meaning, like -1 EXXXX (No such file or directory)."
+    check: |
+      test "$(tr -d ' \n' < /lab/errno.txt)" = ENOENT
+    solution: "strace -e trace=openat cat /lab/nope.txt 2>&1 | grep -oE '= -1 [A-Z]+' | awk '{print $3}' > /lab/errno.txt"

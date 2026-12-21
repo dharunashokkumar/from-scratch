@@ -1,0 +1,406 @@
+id: sd-reliability-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build retries with full jitter and a circuit breaker, then do the availability math
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/resilience.py <<'PY'
+  """Resilience helpers for TiffinBox: backoff with full jitter, safe retries, a circuit breaker.
+  Fill in the functions step by step. Never call time.sleep() or random directly in tests:
+  every function takes the sleep / rng / clock it should use, so the tests can pass fakes."""
+  import random
+  import time
+
+
+  class CircuitOpenError(Exception):
+      """Raised by CircuitBreaker.call() when the breaker is open (we fail fast, fn is NOT called)."""
+
+
+  def backoff_delays(base, cap, attempts, rng):
+      """Return a list of `attempts` delays (seconds), one per retry, using FULL JITTER:
+          delay_i = rng.uniform(0, min(cap, base * 2 ** i))   for i = 0, 1, ..., attempts - 1
+      Example with base=0.1, cap=1.0: the upper bounds are 0.1, 0.2, 0.4, 0.8, 1.0, 1.0 ...
+      and each delay is a random number between 0 and that bound.
+      attempts=0 -> []."""
+      raise NotImplementedError
+
+
+  def retry(fn, attempts, sleep, is_retryable, base=0.1, cap=2.0, rng=None):
+      """Call fn() at most `attempts` times IN TOTAL (attempts=4 -> 1 try + 3 retries).
+      - fn() returns normally -> return its result at once.
+      - fn() raises e and is_retryable(e) is False -> raise e at once (no retry, no sleep).
+      - fn() raises a retryable e on the LAST attempt -> raise that last e (no sleep after it).
+      - otherwise sleep(delay) and try again. The delay before retry number i (i = 0 for the
+        first retry) is rng.uniform(0, min(cap, base * 2 ** i)), exactly as in backoff_delays.
+      rng=None means use the `random` module."""
+      raise NotImplementedError
+
+
+  class CircuitBreaker:
+      """Protects TiffinBox from a sick dependency (the ratings service).
+
+      States (the `state` property returns one of these strings):
+        "closed"    normal: call fn. Count CONSECUTIVE failures; a success resets the count to 0.
+                    When the count reaches failure_threshold -> "open" (remember opened_at = clock()).
+        "open"      fail fast: call() raises CircuitOpenError and does NOT call fn.
+                    Once clock() - opened_at >= reset_timeout, the state reads "half_open".
+        "half_open" let ONE trial call through:
+                    success -> "closed" (count back to 0); failure -> "open" again (opened_at = now).
+      call(fn) returns fn()'s result, or re-raises fn()'s exception after counting it."""
+
+      def __init__(self, failure_threshold, reset_timeout, clock=time.monotonic):
+          self.failure_threshold = failure_threshold   # e.g. 5 consecutive failures
+          self.reset_timeout = reset_timeout           # seconds to stay open before a trial call
+          self.clock = clock                           # call self.clock() for "now" (tests pass a fake)
+
+      @property
+      def state(self):
+          raise NotImplementedError
+
+      def call(self, fn):
+          raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/test_resilience.py <<'PY'
+  import random
+  import resilience as R
+
+
+  class FakeRng:
+      """uniform(a, b) returns a + (b - a) * frac and remembers every (a, b) it was asked for."""
+      def __init__(self, frac):
+          self.frac, self.calls = frac, []
+
+      def uniform(self, a, b):
+          self.calls.append((a, b))
+          return a + (b - a) * self.frac
+
+
+  class Clock:
+      def __init__(self, t=0.0):
+          self.t = t
+
+      def __call__(self):
+          return self.t
+
+
+  class Flaky:
+      """Raises the given errors one by one, then returns result. Counts calls."""
+      def __init__(self, errors, result="ok"):
+          self.errors, self.result, self.calls = list(errors), result, 0
+
+      def __call__(self):
+          self.calls += 1
+          if self.errors:
+              raise self.errors.pop(0)
+          return self.result
+
+
+  def same(xs, ys):
+      return len(xs) == len(ys) and all(abs(a - b) < 1e-9 for a, b in zip(xs, ys))
+
+
+  def boom():
+      raise ConnectionError("ratings service down")
+
+
+  def ok():
+      return "ratings"
+
+
+  def fail_n(cb, n):
+      for _ in range(n):
+          try:
+              cb.call(boom)
+          except ConnectionError:
+              pass
+          else:
+              assert False, "call(fn) must re-raise the exception that fn raised"
+
+
+  # ---------- step 1: backoff with full jitter ----------
+  def test_step1_bounds_double_then_cap():
+      rng = FakeRng(1.0)
+      d = R.backoff_delays(0.1, 1.0, 6, rng)
+      assert len(d) == 6, "6 attempts must give 6 delays, got %d" % len(d)
+      want = [0.1, 0.2, 0.4, 0.8, 1.0, 1.0]
+      assert same(d, want), "with the random number at the top of its range the delays must be %s (double each time, never above cap), got %s" % (want, d)
+      assert all(a == 0 for a, _ in rng.calls), "full jitter draws from 0: call rng.uniform(0, bound), not from half the bound or the last delay"
+
+
+  def test_step1_jitter_spreads_clients():
+      d = R.backoff_delays(0.5, 4.0, 5, FakeRng(0.5))
+      assert same(d, [0.25, 0.5, 1.0, 2.0, 2.0]), "with the random number in the middle, delays must be half of each bound: got %s" % d
+      real = random.Random(7)
+      d = R.backoff_delays(0.1, 2.0, 10, real)
+      for i, x in enumerate(d):
+          assert 0 <= x <= min(2.0, 0.1 * 2 ** i), "delay %d = %s is outside [0, %s]" % (i, x, min(2.0, 0.1 * 2 ** i))
+      assert len(set(d)) > 5, "draw a NEW random number for every attempt (the delays all look the same)"
+      assert R.backoff_delays(0.1, 2.0, 0, real) == [], "attempts=0 must give an empty list"
+
+
+  # ---------- step 2: retry ----------
+  def test_step2_retries_then_succeeds():
+      sleeps = []
+      fn = Flaky([ConnectionError("ratings down"), TimeoutError("ratings slow")])
+      got = R.retry(fn, 5, sleeps.append, lambda e: True, base=0.1, cap=2.0, rng=FakeRng(0.5))
+      assert got == "ok", "retry must return what fn returned once it worked, got %r" % (got,)
+      assert fn.calls == 3, "two failures then success = 3 calls, got %d" % fn.calls
+      assert same(sleeps, [0.05, 0.1]), "sleeps before retry 0 and 1 must be uniform(0, 0.1) and uniform(0, 0.2) -> 0.05, 0.1 here; got %s" % sleeps
+
+
+  def test_step2_gives_up_after_attempts():
+      sleeps = []
+      fn = Flaky([ConnectionError(str(i)) for i in range(10)])
+      raised = None
+      try:
+          R.retry(fn, 4, sleeps.append, lambda e: True, base=1.0, cap=10.0, rng=FakeRng(1.0))
+      except ConnectionError as e:
+          raised = e
+      assert raised is not None, "when every attempt fails, retry must raise the error to the caller"
+      assert fn.calls == 4, "attempts=4 means 4 calls in total (1 try + 3 retries), got %d" % fn.calls
+      assert str(raised) == "3", "raise the LAST error (from call 4), got the one from call %s" % (int(str(raised)) + 1)
+      assert same(sleeps, [1.0, 2.0, 4.0]), "3 sleeps (none after the last attempt): expected [1, 2, 4], got %s" % sleeps
+
+
+  def test_step2_never_retries_non_retryable():
+      sleeps = []
+      fn = Flaky([ValueError("card number is invalid")])
+      only_network = lambda e: isinstance(e, (ConnectionError, TimeoutError))
+      try:
+          R.retry(fn, 5, sleeps.append, only_network, rng=FakeRng(0.5))
+      except ValueError:
+          pass
+      else:
+          assert False, "a non-retryable error must be raised to the caller"
+      assert fn.calls == 1, "a non-retryable error (bad input) must NOT be retried: fn was called %d times" % fn.calls
+      assert sleeps == [], "no sleep for a non-retryable error"
+
+
+  def test_step2_first_try_ok():
+      sleeps = []
+      fn = Flaky([])
+      assert R.retry(fn, 3, sleeps.append, lambda e: True) == "ok"
+      assert fn.calls == 1 and sleeps == [], "a first-try success must not sleep or call again"
+
+
+  # ---------- step 3: circuit breaker, closed -> open ----------
+  def test_step3_opens_after_threshold():
+      cb = R.CircuitBreaker(failure_threshold=3, reset_timeout=30, clock=Clock())
+      assert cb.state == "closed", "a new breaker starts closed"
+      assert cb.call(ok) == "ratings", "closed breaker must call fn and return its result"
+      fail_n(cb, 2)
+      assert cb.state == "closed", "2 failures with threshold 3: still closed"
+      fail_n(cb, 1)
+      assert cb.state == "open", "3 consecutive failures with threshold 3 must open the breaker"
+      calls = []
+
+      def spy():
+          calls.append(1)
+          return "x"
+      try:
+          cb.call(spy)
+      except R.CircuitOpenError:
+          pass
+      else:
+          assert False, "an open breaker must raise CircuitOpenError"
+      assert calls == [], "an open breaker must NOT call fn at all (that is the point: fail fast)"
+
+
+  def test_step3_success_resets_count():
+      cb = R.CircuitBreaker(3, 30, clock=Clock())
+      fail_n(cb, 2)
+      cb.call(ok)
+      fail_n(cb, 2)
+      assert cb.state == "closed", "the threshold counts CONSECUTIVE failures: a success in between resets the count"
+
+
+  def test_step3_stays_open_before_timeout():
+      clock = Clock(0.0)
+      cb = R.CircuitBreaker(3, 30, clock=clock)
+      fail_n(cb, 3)
+      clock.t = 29.9
+      assert cb.state == "open", "29.9 s after opening (reset_timeout 30) the breaker is still open"
+      try:
+          cb.call(ok)
+      except R.CircuitOpenError:
+          pass
+      else:
+          assert False, "still open at t=29.9: call must raise CircuitOpenError"
+
+
+  # ---------- step 4: half-open ----------
+  def test_step4_half_open_then_close():
+      clock = Clock(100.0)
+      cb = R.CircuitBreaker(3, 30, clock=clock)
+      fail_n(cb, 3)
+      clock.t = 130.0
+      assert cb.state == "half_open", "30 s after opening at t=100, state must read 'half_open'"
+      assert cb.call(ok) == "ratings", "half_open lets a trial call through and returns its result"
+      assert cb.state == "closed", "a successful trial call closes the breaker"
+      fail_n(cb, 2)
+      assert cb.state == "closed", "after closing, the failure count starts again from 0"
+      fail_n(cb, 1)
+      assert cb.state == "open", "3 new failures open it again"
+
+
+  def test_step4_failed_trial_reopens():
+      clock = Clock(0.0)
+      cb = R.CircuitBreaker(3, 30, clock=clock)
+      fail_n(cb, 3)
+      clock.t = 30.0
+      assert cb.state == "half_open", "at exactly reset_timeout the state must read 'half_open'"
+      fail_n(cb, 1)
+      assert cb.state == "open", "a failed trial call must open the breaker again at once"
+      clock.t = 59.9
+      assert cb.state == "open", "the 30 s wait restarts at the failed trial (t=30): still open at t=59.9"
+      clock.t = 60.0
+      assert cb.state == "half_open", "at t=60 (30 s after the failed trial) it is half_open again"
+  PY
+  cp /var/lib/lab-check/test_resilience.py /lab/tests/test_resilience.py
+steps:
+  - prompt: >-
+      Open /lab/resilience.py and implement backoff_delays(base, cap, attempts, rng) with FULL
+      JITTER: delay number i (starting at 0) is rng.uniform(0, min(cap, base * 2 ** i)). The
+      upper bound doubles every time and stops growing at cap; the delay itself is a random
+      point between 0 and that bound, so 1,000 clients that failed at the same moment do not
+      all come back at the same moment. Test yourself with: labcheck test tests/test_resilience.py step1
+    hint: >-
+      A list comprehension is enough:
+      [rng.uniform(0, min(cap, base * 2 ** i)) for i in range(attempts)].
+      Use the rng you were given, not the random module, or the fake in the test cannot steer it.
+    check: "labcheck test /var/lib/lab-check/test_resilience.py step1"
+  - prompt: >-
+      Implement retry(fn, attempts, sleep, is_retryable, base, cap, rng). attempts is the TOTAL
+      number of calls (4 = 1 try + 3 retries). Return as soon as fn() works. If fn() raises an
+      error that is_retryable() says no to (bad input, "card declined"), raise it at once: retrying
+      cannot fix it. Sleep before each retry using the same full-jitter delay as step 1 (call the
+      sleep you were given, never time.sleep), and do not sleep after the last attempt: raise the
+      last error instead.
+    hint: >-
+      for i in range(attempts): try: return fn() / except Exception as e: if not is_retryable(e)
+      or i == attempts - 1: raise / sleep(rng.uniform(0, min(cap, base * 2 ** i))).
+      Set rng = rng or random at the top.
+    check: "labcheck test /var/lib/lab-check/test_resilience.py step2"
+  - prompt: >-
+      Start the CircuitBreaker. Keep three things in __init__: the current state ("closed"),
+      the count of consecutive failures, and opened_at. call(fn): if the breaker is open, raise
+      CircuitOpenError WITHOUT calling fn. Otherwise call fn; on success reset the count to 0 and
+      return the result; on an exception add 1 to the count, open the breaker (opened_at =
+      self.clock()) when the count reaches failure_threshold, and re-raise. The state property
+      returns the current state. (Half-open comes in the next step: for now an open breaker may
+      stay open.)
+    hint: >-
+      Store self._state = "closed", self.failures = 0, self.opened_at = None. In call, wrap fn()
+      in try/except Exception: and use a bare `raise` to re-raise after counting.
+    check: "labcheck test /var/lib/lab-check/test_resilience.py step3"
+  - prompt: >-
+      Add half-open. When the breaker is open and self.clock() - opened_at >= reset_timeout, the
+      state must read "half_open" and the next call() goes through as a trial: success closes the
+      breaker (count back to 0), failure opens it again with opened_at = now (the wait starts
+      over). All step 3 tests must still pass.
+    hint: >-
+      Make the state property do the time check: if self._state == "open" and self.clock() -
+      self.opened_at >= self.reset_timeout: return "half_open". In call(), read s = self.state
+      first; raise CircuitOpenError only if s == "open". On a failure in half_open, open again
+      at once (do not wait for failure_threshold failures).
+    check: "labcheck test /var/lib/lab-check/test_resilience.py step4"
+  - prompt: >-
+      Do the reliability math for Kumar's SLO review. Create /lab/answers/reliability.env with
+      five KEY=value lines (one month = 30 days; percents as plain numbers without the % sign):
+      budget_minutes=<error budget in minutes for a 99.95% SLO over 30 days, 1 decimal>,
+      budget_left_minutes=<minutes of a 99.9% monthly budget left after a 25-minute outage, 1 decimal>,
+      series_percent=<availability of checkout when it needs three services that are each 99.9%, all must work; 2 decimals>,
+      parallel_percent=<availability of two independent replicas of 99.5% each, where one working replica is enough; 4 decimals>,
+      worst_case_attempts=<calls that reach the database for ONE user request when the app, the API
+      gateway and the order service each try up to 3 times (1 try + 2 retries) and the database keeps failing>.
+    hint: >-
+      30 days = 43,200 minutes. Budget = minutes x (1 - SLO). Series: multiply the availabilities.
+      Parallel: 1 - (chance both are down) = 1 - 0.005 x 0.005. Retries multiply across layers: 3 x 3 x 3.
+    check: |
+      labcheck num /lab/answers/reliability.env budget_minutes 21.5 21.7 &&
+      labcheck num /lab/answers/reliability.env budget_left_minutes 18.1 18.3 &&
+      labcheck num /lab/answers/reliability.env series_percent 99.69 99.71 &&
+      labcheck num /lab/answers/reliability.env parallel_percent 99.997 99.998 &&
+      labcheck num /lab/answers/reliability.env worst_case_attempts 27 27

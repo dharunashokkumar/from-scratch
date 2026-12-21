@@ -1,0 +1,170 @@
+id: dbms-isolation-levels-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE accounts (
+    id      int PRIMARY KEY,
+    owner   text NOT NULL,
+    balance numeric(10,2) NOT NULL CHECK (balance >= 0)
+  );
+  INSERT INTO accounts VALUES (1,'Ravi',500),(2,'Anu',300),(3,'Kumar',200),(4,'Priya',0);
+
+  -- ATM withdrawal: read the balance, talk to the bank network, write the new balance.
+  CREATE FUNCTION withdraw(p_id int, p_amount numeric) RETURNS numeric
+  LANGUAGE plpgsql AS $$
+  DECLARE
+    v_balance numeric;
+  BEGIN
+    SELECT balance INTO v_balance FROM accounts WHERE id = p_id;
+    IF v_balance < p_amount THEN
+      RAISE EXCEPTION 'insufficient funds: balance %, asked %', v_balance, p_amount;
+    END IF;
+    PERFORM pg_sleep(1);                       -- the ATM talks to the bank network
+    UPDATE accounts SET balance = v_balance - p_amount WHERE id = p_id;
+    RETURN v_balance - p_amount;
+  END $$;
+
+  -- Hospital rule: every shift must keep at least one doctor on call.
+  CREATE TABLE doctors (name text PRIMARY KEY, shift text NOT NULL, on_call boolean NOT NULL);
+  INSERT INTO doctors VALUES ('Priya','night',true),('Meena','night',true),('Kumar','day',true);
+
+  CREATE FUNCTION go_off_call(p_name text) RETURNS text
+  LANGUAGE plpgsql AS $$
+  DECLARE
+    v_shift text;
+    v_count int;
+  BEGIN
+    SELECT shift INTO v_shift FROM doctors WHERE name = p_name;
+    SELECT count(*) INTO v_count FROM doctors WHERE shift = v_shift AND on_call;
+    IF v_count < 2 THEN
+      RAISE EXCEPTION 'cannot go off call: you are the last doctor on the % shift', v_shift;
+    END IF;
+    PERFORM pg_sleep(1);                       -- fill in the hand-over form
+    UPDATE doctors SET on_call = false WHERE name = p_name;
+    RETURN p_name || ' is off call';
+  END $$;
+  SQL
+  cat > /lab/report.sh <<'EOF'
+  #!/bin/bash
+  # End-of-day report. It reads the total money twice, inside one transaction.
+  # Both lines must always show the same number.
+  psql -qtAX -v ON_ERROR_STOP=1 <<'SQL'
+  BEGIN;
+  SELECT 'total=' || sum(balance) FROM accounts;
+  SELECT pg_sleep(2);
+  SELECT 'total=' || sum(balance) FROM accounts;
+  COMMIT;
+  SQL
+  EOF
+  cat > /lab/bonus.sh <<'EOF'
+  #!/bin/bash
+  # Adds a bonus of 10 to Kumar (id 3) inside a REPEATABLE READ transaction.
+  psql -qtAX -v ON_ERROR_STOP=1 <<'SQL'
+  BEGIN ISOLATION LEVEL REPEATABLE READ;
+  SELECT balance FROM accounts WHERE id = 3;
+  SELECT pg_sleep(1);
+  UPDATE accounts SET balance = balance + 10 WHERE id = 3;
+  COMMIT;
+  SQL
+  EOF
+  chmod +x /lab/report.sh /lab/bonus.sh
+steps:
+  - prompt: >-
+      Run ./report.sh in one terminal and, within 2 seconds, deposit 1 rupee into
+      Priya's account from a second terminal:
+      psql -c "UPDATE accounts SET balance = balance + 1 WHERE id = 4". The two
+      total lines differ: a non-repeatable read, because READ COMMITTED takes a new
+      snapshot for every statement. Edit /lab/report.sh so both reads always see
+      the same snapshot (change only the BEGIN line). Then set Priya back with
+      psql -c "UPDATE accounts SET balance = 0 WHERE id = 4".
+    hint: "BEGIN ISOLATION LEVEL REPEATABLE READ; takes one snapshot at the first query and keeps it for the whole transaction. (READ ONLY is a nice extra for a report.)"
+    check: |
+      cd /lab
+      ./report.sh > /tmp/report.out 2>&1 &
+      sleep 0.7
+      psql -qX -c "UPDATE accounts SET balance = balance + 1 WHERE id = 4"
+      wait
+      psql -qX -c "UPDATE accounts SET balance = balance - 1 WHERE id = 4"
+      n=$(grep -c '^total=' /tmp/report.out)
+      u=$(grep '^total=' /tmp/report.out | sort -u | wc -l)
+      test "$n" = 2 && test "$u" = 1
+  - prompt: >-
+      Meet the serialization error. Open two psql sessions (two terminals), A and B.
+      A: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT balance FROM accounts WHERE id = 3;
+      B: UPDATE accounts SET balance = balance + 10 WHERE id = 3;
+      A: UPDATE accounts SET balance = balance - 10 WHERE id = 3;  (read the error)
+      A: \echo :LAST_ERROR_SQLSTATE   then  ROLLBACK;
+      Save the 5-character code psql printed into /lab/sqlstate.txt
+      (echo CODE > /lab/sqlstate.txt). Kumar ends with 210: B's change stays, A's is refused.
+    hint: "REPEATABLE READ refuses to update a row that another transaction changed after A's snapshot. The code is the standard SQLSTATE for serialization_failure."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/sqlstate.txt)" = "40001" &&
+      test "$(psql -tAXc "SELECT balance FROM accounts WHERE id = 3")" = "210.00"
+  - prompt: >-
+      The ATM function withdraw(p_id, p_amount) loses updates. Two withdrawals of
+      100 from Ravi's 500 at the same moment leave 400 instead of 300, and two
+      withdrawals of 300 both succeed. Try it:
+      psql -c "SELECT withdraw(1,100)" & psql -c "SELECT withdraw(1,100)" & wait
+      then look at Ravi's balance and set it back to 500. Fix withdraw with CREATE OR REPLACE
+      FUNCTION (same name, parameters and return value: the new balance) so that
+      concurrent withdrawals never lose money and never overdraw: 2 x 100 from 500
+      leaves 300; 2 x 300 from 500 gives one success and one error, leaving 200.
+      Keep the pg_sleep(1) in the function (it stands for the slow network).
+    hint: "Lock the row when you read it: SELECT balance INTO v_balance FROM accounts WHERE id = p_id FOR UPDATE; The second caller then waits and reads the new balance. Another fix: one atomic UPDATE ... SET balance = balance - p_amount WHERE id = p_id AND balance >= p_amount, raising an error when NOT FOUND."
+    check: |
+      psql -qX -c "UPDATE accounts SET balance = 500 WHERE id = 1"
+      psql -qtAX -c "SELECT withdraw(1, 100)" > /tmp/w1 2>&1 &
+      psql -qtAX -c "SELECT withdraw(1, 100)" > /tmp/w2 2>&1 &
+      wait
+      b1=$(psql -tAXc "SELECT balance FROM accounts WHERE id = 1")
+      psql -qX -c "UPDATE accounts SET balance = 500 WHERE id = 1"
+      psql -qtAX -c "SELECT withdraw(1, 300)" > /tmp/w3 2>&1 &
+      psql -qtAX -c "SELECT withdraw(1, 300)" > /tmp/w4 2>&1 &
+      wait
+      b2=$(psql -tAXc "SELECT balance FROM accounts WHERE id = 1")
+      errs=$(cat /tmp/w3 /tmp/w4 | grep -c ERROR)
+      psql -qX -c "UPDATE accounts SET balance = 500 WHERE id = 1"
+      test "$b1" = "300.00" && test "$b2" = "200.00" && test "$errs" = 1
+  - prompt: >-
+      Write skew. The night shift has two doctors on call, Priya and Meena, and the
+      rule says at least one must stay on call. go_off_call(name) counts the on-call
+      doctors first, so one at a time it works, but when Priya and Meena call it at
+      the same moment both see "2 on call", both leave, and nobody is on call. Try:
+      psql -c "SELECT go_off_call('Priya')" & psql -c "SELECT go_off_call('Meena')" & wait
+      then TABLE doctors; and put them back: UPDATE doctors SET on_call = true;
+      Fix it so that two concurrent calls leave exactly one night doctor on call
+      and the other caller gets an error. Lock inside the function (CREATE OR REPLACE
+      FUNCTION) or make the whole lab database SERIALIZABLE; both are accepted.
+    hint: "The two calls update DIFFERENT rows, so no row lock collides. Make them collide: before counting, lock every doctor row of that shift with PERFORM 1 FROM doctors WHERE shift = v_shift FOR UPDATE; Or: ALTER DATABASE lab SET default_transaction_isolation = 'serializable'; (new sessions only) so one caller gets error 40001."
+    check: |
+      psql -qX -c "UPDATE doctors SET on_call = true"
+      psql -qtAX -c "SELECT go_off_call('Priya')" > /tmp/d1 2>&1 &
+      psql -qtAX -c "SELECT go_off_call('Meena')" > /tmp/d2 2>&1 &
+      wait
+      n=$(psql -tAXc "SELECT count(*) FROM doctors WHERE shift = 'night' AND on_call")
+      errs=$(cat /tmp/d1 /tmp/d2 | grep -c ERROR)
+      psql -qX -c "UPDATE doctors SET on_call = true"
+      test "$n" = 1 && test "$errs" = 1
+  - prompt: >-
+      Retry on serialization failure. /lab/bonus.sh gives Kumar a bonus of 10 in a
+      REPEATABLE READ transaction. Run two at once:
+      ./bonus.sh & ./bonus.sh & wait
+      One of them fails with "could not serialize access" (SQLSTATE 40001). That is
+      not a bug in PostgreSQL: the application must retry the whole transaction.
+      Rewrite bonus.sh so it retries the full transaction (up to 5 tries, with a
+      short pause) only when the error is a serialization failure, and exits 0 when
+      it succeeds. Two concurrent runs must then both succeed and add 20 in total.
+      Keep REPEATABLE READ and the pg_sleep.
+    hint: "Wrap the psql call in a for loop: capture its output with out=$(psql ... 2>&1 <<'SQL' ... SQL) && exit 0; then if echo \"$out\" | grep -q 'could not serialize' sleep 0.3 and try again, else print the error and exit 1."
+    check: |
+      cd /lab
+      before=$(psql -tAXc "SELECT balance FROM accounts WHERE id = 3")
+      ./bonus.sh > /tmp/b1 2>&1 & p1=$!
+      ./bonus.sh > /tmp/b2 2>&1 & p2=$!
+      wait $p1; r1=$?
+      wait $p2; r2=$?
+      after=$(psql -tAXc "SELECT balance FROM accounts WHERE id = 3")
+      psql -qX -c "UPDATE accounts SET balance = $before WHERE id = 3"
+      test "$r1" = 0 && test "$r2" = 0 &&
+      test "$(psql -tAXc "SELECT $after - $before")" = "20.00"

@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "A host has these routes: default via 10.0.1.1; 10.20.0.0/16 via 10.0.1.5; 10.20.30.0/24 via 10.0.1.9. Which next hop is used for 10.20.30.40?"
+    options: ["10.0.1.1, because the default route is listed first", "10.0.1.5, because 10.20.0.0/16 covers the address", "10.0.1.9, because /24 is the longest matching prefix", "The packet is dropped because more than one route matches"]
+    answer: 2
+    explain: "All three rows match, and the kernel always picks the most specific one (longest prefix), here the /24. The order rows are listed in does not matter, and several matches are normal, not an error."
+  - type: mcq
+    q: "hostA (10.0.1.2/24) sends a packet to 10.0.2.2 through its gateway 10.0.1.1. Which destination MAC address does hostA put on the frame?"
+    options: ["The MAC of 10.0.2.2", "The MAC of the gateway 10.0.1.1", "The broadcast MAC ff:ff:ff:ff:ff:ff", "No MAC, because routed packets only use IP addresses"]
+    answer: 1
+    explain: "The destination IP stays 10.0.2.2 end to end, but each hop's frame is addressed to the next hop on that link. hostA ARPs for 10.0.1.1 and sends the frame to the router's MAC. It cannot ARP for 10.0.2.2 because that host is not on its wire."
+  - type: mcq
+    q: "Why does traceroute learn the address of each router on the path?"
+    options: ["Each router appends its address to the probe packet", "Probes with a small TTL expire at each router in turn, and that router sends back ICMP Time Exceeded from its own address", "traceroute asks each router for its routing table", "The destination host replies with the full list of hops"]
+    answer: 1
+    explain: "traceroute sends probes with TTL 1, 2, 3 and so on. The router that lowers the TTL to 0 drops the probe and replies with ICMP Time Exceeded, which reveals its address. Nothing is appended to packets and routers do not share tables with traceroute."
+  - type: mcq
+    q: "A new Linux VM has two interfaces, one in 10.0.1.0/24 and one in 10.0.2.0/24. Hosts on both sides use it as their gateway and have correct routes, but they still cannot ping each other. The VM itself can ping both sides. What is the most likely cause?"
+    options: ["The VM needs a default route", "net.ipv4.ip_forward is 0 on the VM", "The hosts need static ARP entries", "TTL 64 is too low for two hops"]
+    answer: 1
+    explain: "Linux does not forward packets between interfaces unless ip_forward is 1, and fresh installs default to 0. The VM reaches both sides because those are its own connected networks. A default route is not needed to route between two connected subnets, and TTL 64 is plenty."
+  - type: short
+    q: "When no route matches the destination, `ip route get` prints 'RTNETLINK answers:' followed by which error text?"
+    answer: "Network is unreachable"
+    accept: ["network unreachable"]
+    explain: "With no matching route, not even a default, the kernel answers 'RTNETLINK answers: Network is unreachable'. Add a route or a default gateway to fix it."
+  - type: mcq
+    q: "Instances in a private subnet of a cloud VPC cannot reach the internet to download packages. Instances in the public subnet can. Which route table row is most likely missing in the private subnet?"
+    options: ["10.0.0.0/16 -> local", "0.0.0.0/0 -> NAT gateway", "0.0.0.0/0 -> the private instances' own IPs", "A route to the DNS server"]
+    answer: 1
+    explain: "Private subnets reach the internet through a NAT gateway with a 0.0.0.0/0 row pointing to it. The local route is always present and only covers the VPC itself. Routes do not point at the instances' own addresses."
+  - type: order
+    q: "Put the steps a router takes for a packet that is not addressed to itself in order."
+    options: ["Send it out of the interface toward the chosen next hop", "Look up the destination IP in the routing table with longest prefix match", "Receive the packet on an interface and see the destination IP is not one of its own", "Lower the TTL by one (drop it and send Time Exceeded if it reaches 0)"]
+    answer: [2, 1, 3, 0]
+    explain: "Receive, decide it is not local, look up the best route, decrement TTL, then send it on. If the TTL hits 0 the packet goes no further."
+  - type: mcq
+    q: "From your laptop, `ping 10.0.0.5` prints `64 bytes from 10.0.0.5: icmp_seq=1 ttl=62`. The server runs Linux. What does ttl=62 most likely tell you?"
+    options: ["The round trip took 62 ms", "The reply crossed 2 routers: it started at 64 and each router lowered it by one", "62 more routers could forward it", "The request crossed 62 hops"]
+    answer: 1
+    explain: "ping prints the TTL of the reply. Linux sends with 64, so 62 means two routers lowered it. Time is shown separately as time=. It is a hint, since a sender can choose another start value."

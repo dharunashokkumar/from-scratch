@@ -1,0 +1,23 @@
+shape: sequence_diagram
+
+laptop: "Laptop\n192.168.1.20\n02:00:00:00:00:20"
+switch: "Switch"
+phone: "Phone\n192.168.1.21"
+router: "Router (gateway)\n192.168.1.1\n02:00:00:00:00:01"
+
+laptop.n1: "Needs the MAC of 192.168.1.1.\nNot in the ARP cache yet."
+
+laptop -> switch: "ARP request, dst MAC ff:ff:ff:ff:ff:ff\nWho has 192.168.1.1? Tell 192.168.1.20"
+switch -> phone: "broadcast: flooded to every port"
+switch -> router: "broadcast: flooded to every port"
+
+phone.n2: "Not my IP: ignore."
+router.n3: "My IP. Cache 192.168.1.20\nat 02:00:00:00:00:20."
+
+router -> switch: "ARP reply, dst MAC 02:00:00:00:00:20\n192.168.1.1 is at 02:00:00:00:00:01"
+switch -> laptop: "unicast: only to the laptop's port\n(learned from the request)"
+
+laptop.n4: "Cache 192.168.1.1 -> 02:00:00:00:00:01\n(ip neigh shows it)."
+
+laptop -> switch: "IP packet in a frame, dst MAC 02:00:00:00:00:01"
+switch -> router: "forwarded by the MAC table"

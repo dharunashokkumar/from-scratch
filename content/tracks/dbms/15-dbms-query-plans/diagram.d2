@@ -1,0 +1,22 @@
+direction: up
+
+title: "EXPLAIN tree for: SELECT c.city, count(*) FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY c.city" {
+  shape: text
+  near: top-center
+}
+
+k_scan_c: "1a. Seq Scan on customers c\nrows=50000" {style.fill: "#e7f5ff"}
+k_hash: "1b. Hash\nbuild table in work_mem\nBuckets 65536, Batches 1, 2700kB" {style.fill: "#e7f5ff"}
+k_scan_o: "2. Seq Scan on orders o\nrows=500000 (probe side)" {style.fill: "#fff3bf"}
+k_join: "3. Hash Join\nHash Cond: o.customer_id = c.id\nrows=500000" {style.fill: "#d8f3dc"}
+k_agg: "4. HashAggregate\nGroup Key: c.city\nrows=5 -> result" {style.fill: "#ffe3e3"}
+
+k_scan_c -> k_hash: "rows flow up"
+k_hash -> k_join: "build side"
+k_scan_o -> k_join: "probe side"
+k_join -> k_agg
+
+read: "Read bottom-up:\nchildren run first, feed rows to the parent.\nCompare estimated rows with actual rows at each node;\nthe lowest big gap is the root cause." {
+  shape: page
+  style.fill: "#f1f3f5"
+}

@@ -1,0 +1,27 @@
+direction: right
+
+alert: "Alert: orders API slow\np95 latency 250 ms" {style.fill: "#ffe3e3"}
+
+loop: "The debugging loop" {
+  direction: down
+  s1: "1. pg_stat_statements\nwhich queries cost the most\n(total time = calls x mean)"
+  s2: "2. EXPLAIN (ANALYZE, BUFFERS)\nthe real plan, real rows, real time"
+  s3: "3. Read the plan\nSeq Scan? Rows Removed by Filter?\nestimate rows=7500 vs actual 300?"
+  s4: "4. Hypothesis\n'no index matches lower(email)'"
+  s5: "5. Smallest fix\nindex / rewrite / ANALYZE"
+  s6: "6. Verify\nsame rows, new plan, new time"
+  s7: "7. Watch the write cost\nindex size, insert speed, unused indexes"
+  s1 -> s2 -> s3 -> s4 -> s5 -> s6 -> s7
+  s6 -> s3: "still slow" {style.stroke-dash: 4}
+}
+
+alert -> loop.s1
+
+faults: "The three faults in this lab" {
+  grid-columns: 1
+  f1: "lower(email) = ...\nplain index on email cannot help\nfix: index ON (lower(email))" {style.fill: "#fff3bf"}
+  f2: "WHERE customer_id = 1 ORDER BY ordered_on\nno matching index: scan 1.5M rows + sort\nfix: index ON (customer_id, ordered_on)" {style.fill: "#e7f5ff"}
+  f3: "no statistics (autovacuum off)\nplanner guesses 7500 pending, walks the primary key\nfix: ANALYZE + autovacuum back on" {style.fill: "#f3d9fa"}
+}
+
+loop.s3 -> faults

@@ -1,0 +1,32 @@
+direction: down
+title: "Level order (BFS): the queue, one level at a time" {shape: text; near: top-center}
+
+s0: "Start: queue = [1]" {
+  grid-columns: 3
+  style.fill: "#f5f5f5"
+  q0: "1"
+}
+s1: "Level 0: size 1. Pop 1, print 1, push 2 and 3. Queue = [2, 3]" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  q0: "2"
+  q1: "3"
+}
+s2: "Level 1: size 2. Pop 2 (push 4, 5), pop 3 (push 6). Print 2 3. Queue = [4, 5, 6]" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  q0: "4"
+  q1: "5"
+  q2: "6"
+}
+s3: "Level 2: size 3. Pop 4, 5, 6 (no children). Print 4 5 6. Queue = []" {
+  grid-columns: 3
+  style.fill: "#e8ffe8"
+  q0: "(empty)"
+}
+out: "Output, one line per level:\n1\n2 3\n4 5 6" {shape: text}
+
+s0 -> s1: "pop 1"
+s1 -> s2: "pop 2, pop 3"
+s2 -> s3: "pop 4, 5, 6"
+s3 -> out: "queue empty: stop"

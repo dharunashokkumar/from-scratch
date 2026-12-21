@@ -1,0 +1,47 @@
+direction: down
+title: "Inserting: push_front(1) and insert after node 3 (value 5)" {shape: text; near: top-center}
+
+pf: "push_front(1): 2 pointer changes, O(1)" {
+  direction: right
+  before: "Before" {
+    direction: right
+    h: "head = 0x40" {shape: text}
+    a: "0x40 | 3 | next 0x10"
+    b: "0x10 | 7 | next nullptr"
+    h -> a
+    a -> b: next
+  }
+  after: "After" {
+    direction: right
+    h: "head = 0x90" {shape: text}
+    n: "NEW 0x90 | 1 | next 0x40" {style.fill: "#e8f4ff"}
+    a: "0x40 | 3 | next 0x10"
+    b: "0x10 | 7 | next nullptr"
+    h -> n: "step 2: head = n"
+    n -> a: "step 1: n->next = head"
+    a -> b: next
+  }
+  before -> after
+}
+
+ia: "insert 5 after node 3: link the new node FIRST, then the old node" {
+  direction: right
+  before: "Before (prev points at 0x40)" {
+    direction: right
+    p: "prev" {shape: text}
+    a: "0x40 | 3 | next 0x10"
+    b: "0x10 | 7 | next nullptr"
+    p -> a
+    a -> b: next
+  }
+  after: "After" {
+    direction: right
+    a: "0x40 | 3 | next 0x50"
+    n: "NEW 0x50 | 5 | next 0x10" {style.fill: "#e8f4ff"}
+    b: "0x10 | 7 | next nullptr"
+    n -> b: "step 1: n->next = prev->next"
+    a -> n: "step 2: prev->next = n"
+  }
+  before -> after
+}
+pf -> ia: "" {style.stroke-dash: 3}

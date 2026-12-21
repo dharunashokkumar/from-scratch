@@ -1,0 +1,96 @@
+id: dbms-normalization-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE orders_flat (
+    order_id       int NOT NULL,
+    ordered_on     date NOT NULL,
+    customer_name  text NOT NULL,
+    customer_city  text NOT NULL,
+    customer_phone text NOT NULL,
+    product_name   text NOT NULL,
+    product_price  numeric(8,2) NOT NULL,
+    qty            int NOT NULL,
+    PRIMARY KEY (order_id, product_name)
+  );
+  INSERT INTO orders_flat VALUES
+    (101, '2026-12-01', 'Ravi',  'Chennai',    '98400 11111', 'Pen',      10.00,  3),
+    (101, '2026-12-01', 'Ravi',  'Chennai',    '98400 11111', 'Notebook', 50.00,  2),
+    (102, '2026-12-02', 'Anu',   'Madurai',    '98400 22222', 'Bag',     400.00,  1),
+    (103, '2026-12-05', 'Ravi',  'Chennai',    '98400 11111', 'Lamp',    300.00,  1),
+    (104, '2026-12-06', 'Kumar', 'Chennai',    '98400 33333', 'Pen',      10.00, 10),
+    (104, '2026-12-06', 'Kumar', 'Chennai',    '98400 3333',  'Notebook', 50.00,  1),
+    (105, '2026-12-08', 'Priya', 'Coimbatore', '98400 44444', 'Notebook', 50.00,  4),
+    (106, '2026-12-09', 'Meena', 'Madurai',    '98400 55555', 'Bag',     400.00,  1),
+    (106, '2026-12-09', 'Meena', 'Madurai',    '98400 55555', 'Pen',      10.00,  2),
+    (107, '2026-12-10', 'Kumar', 'Chennai',    '98400 33333', 'Lamp',    300.00,  2);
+  SQL
+steps:
+  - prompt: >-
+      Open psql and look at the flat table: TABLE orders_flat; Every line repeats
+      the customer's city and phone and the product's price. Find every customer
+      whose name appears with more than one different city or more than one
+      different phone. One column: customer_name. Save it as view q_conflicts.
+    hint: "GROUP BY customer_name HAVING count(DISTINCT customer_city) > 1 OR count(DISTINCT customer_phone) > 1."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer_name, ',' ORDER BY customer_name) FROM q_conflicts")" = "Kumar"
+  - prompt: >-
+      Kumar's real phone is '98400 33333'; one line has the typo '98400 3333'.
+      Fix the flat table with one UPDATE so every Kumar line has the right phone.
+      Your view q_conflicts must now return no rows.
+    hint: "UPDATE orders_flat SET customer_phone = '98400 33333' WHERE customer_name = 'Kumar';"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(DISTINCT customer_phone, ',') FROM orders_flat WHERE customer_name = 'Kumar'")" = "98400 33333" || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM orders_flat")" = 10 || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM q_conflicts")" = 0
+  - prompt: >-
+      Create table customers with columns id (int, GENERATED ALWAYS AS IDENTITY,
+      PRIMARY KEY), name (text NOT NULL UNIQUE), city (text NOT NULL), phone
+      (text NOT NULL), and fill it from orders_flat with one INSERT ... SELECT DISTINCT.
+      Expect 5 customers.
+    hint: "INSERT INTO customers (name, city, phone) SELECT DISTINCT customer_name, customer_city, customer_phone FROM orders_flat;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||city||':'||phone, ',' ORDER BY name) FROM customers")" = "Anu:Madurai:98400 22222,Kumar:Chennai:98400 33333,Meena:Madurai:98400 55555,Priya:Coimbatore:98400 44444,Ravi:Chennai:98400 11111" || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'customers'::regclass AND contype IN ('p','u')")" = 2 || exit 1
+      test "$(psql -tAXc "SELECT is_identity FROM information_schema.columns WHERE table_name = 'customers' AND column_name = 'id'")" = YES
+  - prompt: >-
+      Create table products with id (int, GENERATED ALWAYS AS IDENTITY, PRIMARY KEY),
+      name (text NOT NULL UNIQUE) and price (numeric(8,2) NOT NULL), and fill it from
+      orders_flat. Expect 4 products.
+    hint: "Same pattern: INSERT INTO products (name, price) SELECT DISTINCT product_name, product_price FROM orders_flat;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price, ',' ORDER BY name) FROM products")" = "Bag:400.00,Lamp:300.00,Notebook:50.00,Pen:10.00" || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'products'::regclass AND contype IN ('p','u')")" = 2
+  - prompt: >-
+      Create table orders with id (int PRIMARY KEY, the old order_id), customer_id
+      (int NOT NULL, foreign key to customers(id)) and ordered_on (date NOT NULL).
+      Fill it from orders_flat, looking up each customer's new id by name. Expect 7 orders.
+    hint: "INSERT INTO orders (id, customer_id, ordered_on) SELECT DISTINCT f.order_id, c.id, f.ordered_on FROM orders_flat f JOIN customers c ON c.name = f.customer_name;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(o.id||':'||c.name||':'||o.ordered_on, ',' ORDER BY o.id) FROM orders o JOIN customers c ON c.id = o.customer_id")" = "101:Ravi:2026-12-01,102:Anu:2026-12-02,103:Ravi:2026-12-05,104:Kumar:2026-12-06,105:Priya:2026-12-08,106:Meena:2026-12-09,107:Kumar:2026-12-10" || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'orders'::regclass AND contype = 'f' AND confrelid = 'customers'::regclass")" = 1 || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'orders'::regclass AND contype = 'p'")" = 1
+  - prompt: >-
+      Create table order_items with order_id (int NOT NULL, foreign key to orders(id)),
+      product_id (int NOT NULL, foreign key to products(id)), qty (int NOT NULL,
+      CHECK qty > 0) and the PRIMARY KEY (order_id, product_id). Fill it from
+      orders_flat. Expect 10 rows.
+    hint: "INSERT INTO order_items (order_id, product_id, qty) SELECT f.order_id, p.id, f.qty FROM orders_flat f JOIN products p ON p.name = f.product_name;"
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM order_items")" = 10 || exit 1
+      test "$(psql -tAXc "SELECT sum(qty) FROM order_items")" = 27 || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'order_items'::regclass AND contype = 'f'")" = 2 || exit 1
+      test "$(psql -tAXc "SELECT array_length(conkey, 1) FROM pg_constraint WHERE conrelid = 'order_items'::regclass AND contype = 'p'")" = 2 || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'order_items'::regclass AND contype = 'c'")" -ge 1
+  - prompt: >-
+      Prove the migration lost nothing. Save a view q_rebuilt that joins your four
+      tables back into exactly the shape of orders_flat: columns order_id, ordered_on,
+      customer_name, customer_city, customer_phone, product_name, product_price, qty
+      (same names, same order). The checker compares it with orders_flat row for row
+      in both directions. (Only after the check passes, try the payoff in a
+      transaction: BEGIN; UPDATE one customer's city; look at q_rebuilt; ROLLBACK;)
+    hint: "FROM orders o JOIN customers c ON c.id = o.customer_id JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id, with AS to rename the columns."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM q_rebuilt")" = 10 || exit 1
+      test "$(psql -tAXc "SELECT count(*) FROM ((TABLE orders_flat EXCEPT TABLE q_rebuilt) UNION ALL (TABLE q_rebuilt EXCEPT TABLE orders_flat)) d")" = 0

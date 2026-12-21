@@ -1,0 +1,75 @@
+id: dbms-select-basics-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text, email text, joined_on date NOT NULL);
+  INSERT INTO customers VALUES
+    (1,'Ravi','Chennai','ravi@example.com','2025-03-14'),
+    (2,'Anu','Madurai','anu@example.com','2025-11-02'),
+    (3,'Kumar','Chennai',NULL,'2026-01-20'),
+    (4,'Priya','Coimbatore','priya@example.com','2026-06-05'),
+    (5,'Meena',NULL,'meena@example.com','2026-09-30'),
+    (6,'Divya','Salem',NULL,'2026-12-01');
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL, category text NOT NULL,
+                         price numeric(8,2) NOT NULL, stock int NOT NULL);
+  INSERT INTO products VALUES
+    (1,'Pen','stationery',10,100),(2,'Notebook','stationery',50,40),(3,'Bag','travel',400,5),
+    (4,'Lamp','home',300,0),(5,'Bookmark','stationery',15,60),(6,'Water Bottle','travel',250,12),
+    (7,'Pencil Box','school',35,25),(8,'Story Book','school',120,8),(9,'Tiffin Box','school',180,0);
+  SQL
+steps:
+  - prompt: >-
+      Open psql and run TABLE products; and TABLE customers; to see the data.
+      Then list every product that costs less than 100 with its price after
+      18% tax. Columns: name, price, with_tax, where with_tax is price * 1.18
+      rounded to 2 decimal places. Save it as view q_cheap:
+      CREATE OR REPLACE VIEW q_cheap AS SELECT ... ;
+    hint: "SELECT name, price, round(price * 1.18, 2) AS with_tax FROM products WHERE price < 100"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price||':'||with_tax, ',' ORDER BY name) FROM q_cheap")" = "Bookmark:15.00:17.70,Notebook:50.00:59.00,Pen:10.00:11.80,Pencil Box:35.00:41.30"
+  - prompt: >-
+      A teammate wanted "stationery or school products that cost more than 30"
+      and wrote: SELECT name, category, price FROM products
+      WHERE category = 'stationery' OR category = 'school' AND price > 30;
+      Run it: Pen and Bookmark show up although they are cheap. Fix it.
+      Columns: name, category, price. Save it as view q_over_30.
+    hint: "AND is applied before OR. Put brackets around the OR part, or use category IN ('stationery', 'school')."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name, ',' ORDER BY name) FROM q_over_30")" = "Notebook,Pencil Box,Story Book,Tiffin Box"
+  - prompt: >-
+      Marketing wants every customer who does NOT live in Chennai, and that
+      includes customers whose city is unknown (NULL). The query
+      SELECT name, city FROM customers WHERE city <> 'Chennai'; loses Meena.
+      Fix it. Columns: name, city. Save it as view q_not_chennai.
+    hint: "city <> 'Chennai' is unknown when city is NULL, and WHERE drops unknown. Add OR city IS NULL, or use city IS DISTINCT FROM 'Chennai'."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||coalesce(city,'NULL'), ',' ORDER BY name) FROM q_not_chennai")" = "Anu:Madurai,Divya:Salem,Meena:NULL,Priya:Coimbatore"
+  - prompt: >-
+      A customer searches the shop for "book". Find products whose name
+      contains book in any upper or lower case, and that cost between 20 and
+      200 (both ends included). Columns: name, price. Save it as view q_book_search.
+    hint: "name ILIKE '%book%' AND price BETWEEN 20 AND 200. LIKE would miss Bookmark and Story Book because of the capital B."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price, ',' ORDER BY name) FROM q_book_search")" = "Notebook:50.00,Story Book:120.00"
+  - prompt: >-
+      Show the 3 most expensive products, most expensive first. Columns: name,
+      price. The ORDER BY must be inside the view, because the checker reads
+      the rows in the view's own order. Save it as view q_top3.
+    hint: "ORDER BY price DESC LIMIT 3. LIMIT without ORDER BY gives any 3 rows, not the top 3."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price, ',') FROM q_top3")" = "Bag:400.00,Lamp:300.00,Water Bottle:250.00"
+  - prompt: >-
+      Put every product in a price band: 'cheap' if the price is under 50,
+      'medium' if it is 50 or more but under 300, and 'premium' for 300 and
+      above. Columns: name, band. Save it as view q_bands.
+    hint: "CASE WHEN price < 50 THEN 'cheap' WHEN price < 300 THEN 'medium' ELSE 'premium' END AS band. The first true WHEN wins."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||band, ',' ORDER BY name) FROM q_bands")" = "Bag:premium,Bookmark:cheap,Lamp:premium,Notebook:medium,Pen:cheap,Pencil Box:cheap,Story Book:medium,Tiffin Box:medium,Water Bottle:medium"
+  - prompt: >-
+      List each city where customers live, once, in alphabetical order, with
+      the unknown city (NULL) as the very first row. One column: city. Keep the
+      ORDER BY inside the view. Save it as view q_cities.
+    hint: "SELECT DISTINCT city FROM customers ORDER BY city NULLS FIRST. By default PostgreSQL puts NULLs last in ascending order."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(coalesce(city,'NULL'), ',') FROM q_cities")" = "NULL,Chennai,Coimbatore,Madurai,Salem"

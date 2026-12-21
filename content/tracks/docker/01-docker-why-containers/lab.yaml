@@ -1,0 +1,91 @@
+id: docker-why-containers-lab
+kind: terminal
+env: docker:dind
+steps:
+  - prompt: >-
+      Ask Docker who is talking to whom. Save the full output of `docker version`
+      into /lab/version.txt. The file must show BOTH parts: the Client (the
+      `docker` command you type) and the Server (the daemon, dockerd).
+    hint: "docker version > /lab/version.txt   then   cat /lab/version.txt  (look for the 'Client:' and 'Server:' blocks)"
+    check: |
+      test -s /lab/version.txt || exit 1
+      grep -q '^Client' /lab/version.txt || exit 1
+      grep -q '^Server' /lab/version.txt || exit 1
+      v="$(docker version -f '{{.Server.Version}}')"
+      grep -qF "$v" /lab/version.txt
+    solution: |
+      docker version > /lab/version.txt
+      cat /lab/version.txt
+  - prompt: >-
+      Now ask the daemon about itself. Write /lab/daemon.txt with exactly three
+      lines, taken from `docker info`: line 1 the server version, line 2 the
+      storage driver, line 3 the number of images the daemon holds.
+    hint: "docker info --format '{{.ServerVersion}}' gives line 1. Use {{.Driver}} and {{.Images}} for lines 2 and 3. Three commands, the first with >, the next two with >>."
+    check: |
+      test -s /lab/daemon.txt || exit 1
+      test "$(wc -l < /lab/daemon.txt)" -eq 3 || exit 1
+      test "$(sed -n 1p /lab/daemon.txt)" = "$(docker info --format '{{.ServerVersion}}')" || exit 1
+      test "$(sed -n 2p /lab/daemon.txt)" = "$(docker info --format '{{.Driver}}')" || exit 1
+      test "$(sed -n 3p /lab/daemon.txt)" = "$(docker info --format '{{.Images}}')"
+    solution: |
+      docker info --format '{{.ServerVersion}}' > /lab/daemon.txt
+      docker info --format '{{.Driver}}' >> /lab/daemon.txt
+      docker info --format '{{.Images}}' >> /lab/daemon.txt
+      cat /lab/daemon.txt
+  - prompt: >-
+      Run your first container. From the image busybox:1.36, run a container
+      NAMED hello that prints exactly: hello from the shop server
+      (Do not use --rm: we want the stopped container to stay so you can look at it.)
+    hint: "docker run --name hello busybox:1.36 echo \"hello from the shop server\""
+    check: |
+      test "$(docker inspect -f '{{.Config.Image}}' hello 2>/dev/null)" = "busybox:1.36" || exit 1
+      test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' hello)" = "exited 0" || exit 1
+      test "$(docker logs hello 2>&1)" = "hello from the shop server"
+    solution: |
+      docker run --name hello busybox:1.36 echo "hello from the shop server"
+  - prompt: >-
+      Prove that a container carries its own files. Run a container NAMED whoami
+      from alpine:3.20 that prints /etc/os-release, and save what it prints into
+      /lab/alpine-os.txt on the lab machine. Then compare it with the lab
+      machine's own /etc/os-release (Ubuntu).
+    hint: "The > redirect runs in YOUR shell, so: docker run --name whoami alpine:3.20 cat /etc/os-release > /lab/alpine-os.txt"
+    check: |
+      test "$(docker inspect -f '{{.Config.Image}}' whoami 2>/dev/null)" = "alpine:3.20" || exit 1
+      grep -q '^ID=alpine' /lab/alpine-os.txt || exit 1
+      ! grep -qi ubuntu /lab/alpine-os.txt || exit 1
+      grep -q '^ID=ubuntu' /etc/os-release
+    solution: |
+      docker run --name whoami alpine:3.20 cat /etc/os-release > /lab/alpine-os.txt
+      head -2 /lab/alpine-os.txt
+      head -2 /etc/os-release
+  - prompt: >-
+      "Works on my machine": the lab machine has its own Python, the image
+      python:3.12-alpine has another. Save `python3 --version` of the lab
+      machine into /lab/host-python.txt, and the Python version inside the
+      image (use a throwaway container with --rm) into /lab/image-python.txt.
+      Look at both: same "3.12", different patch level.
+    hint: "python3 --version > /lab/host-python.txt ; docker run --rm python:3.12-alpine python --version > /lab/image-python.txt"
+    check: |
+      test "$(cat /lab/host-python.txt 2>/dev/null)" = "$(python3 --version 2>&1)" || exit 1
+      test "$(cat /lab/image-python.txt 2>/dev/null)" = "$(docker run --rm python:3.12-alpine python --version 2>&1)" || exit 1
+      ! cmp -s /lab/host-python.txt /lab/image-python.txt
+    solution: |
+      python3 --version > /lab/host-python.txt
+      docker run --rm python:3.12-alpine python --version > /lab/image-python.txt
+      cat /lab/host-python.txt /lab/image-python.txt
+  - prompt: >-
+      Take stock. Save the list of images as repository:tag, one per line,
+      sorted, into /lab/images.txt. Save every container (running AND stopped)
+      as "name status" lines into /lab/containers.txt. hello and whoami must be
+      in it as Exited (0); the --rm container from the last step must not.
+    hint: "docker images --format '{{.Repository}}:{{.Tag}}' | sort > /lab/images.txt ; docker ps -a --format '{{.Names}} {{.Status}}' > /lab/containers.txt"
+    check: |
+      test -s /lab/images.txt || exit 1
+      diff -q <(docker images --format '{{.Repository}}:{{.Tag}}' | sort) /lab/images.txt >/dev/null || exit 1
+      grep -q '^hello Exited (0)' /lab/containers.txt || exit 1
+      grep -q '^whoami Exited (0)' /lab/containers.txt || exit 1
+      test "$(wc -l < /lab/containers.txt)" -eq "$(docker ps -aq | wc -l)"
+    solution: |
+      docker images --format '{{.Repository}}:{{.Tag}}' | sort > /lab/images.txt
+      docker ps -a --format '{{.Names}} {{.Status}}' > /lab/containers.txt
+      cat /lab/images.txt /lab/containers.txt

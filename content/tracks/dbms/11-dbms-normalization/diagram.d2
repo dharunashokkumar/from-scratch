@@ -1,0 +1,55 @@
+direction: right
+
+flat: orders_flat (one big notebook) {
+  shape: sql_table
+  order_id: int {constraint: primary_key}
+  product_name: text {constraint: primary_key}
+  ordered_on: date
+  customer_name: text
+  customer_city: text
+  customer_phone: text
+  product_price: numeric
+  qty: int
+}
+
+norm: "Normalized (3NF): each fact once" {
+  direction: right
+  customers: customers {
+    shape: sql_table
+    id: int {constraint: primary_key}
+    name: text {constraint: unique}
+    city: text
+    phone: text
+  }
+  orders: orders {
+    shape: sql_table
+    id: int {constraint: primary_key}
+    customer_id: int {constraint: foreign_key}
+    ordered_on: date
+  }
+  order_items: order_items {
+    shape: sql_table
+    order_id: int {constraint: [primary_key; foreign_key]}
+    product_id: int {constraint: [primary_key; foreign_key]}
+    qty: int
+  }
+  products: products {
+    shape: sql_table
+    id: int {constraint: primary_key}
+    name: text {constraint: unique}
+    price: numeric
+  }
+  orders.customer_id -> customers.id
+  order_items.order_id -> orders.id
+  order_items.product_id -> products.id
+}
+
+anomalies: "Anomalies in the flat table" {
+  grid-columns: 1
+  k_upd: "update: Ravi's city on 3 rows,\nfix 2, miss 1 -> two cities" {style.fill: "#ffe3e3"}
+  k_ins: "insert: new product with no order\n-> NULL order_id rejected" {style.fill: "#fff3bf"}
+  k_del: "delete: drop order 105\n-> Priya forgotten" {style.fill: "#e7f5ff"}
+}
+
+flat -> norm: "2NF: split by part of key\n3NF: split order -> customer -> city\nINSERT ... SELECT DISTINCT"
+flat -> anomalies: "why split" {style.stroke-dash: 3}

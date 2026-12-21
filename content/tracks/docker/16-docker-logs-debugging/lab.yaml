@@ -1,0 +1,179 @@
+id: docker-logs-debugging-lab
+kind: terminal
+env: docker:dind
+setup: |
+  # Three broken apps, each crashing in a different way.
+  # notes  (Anu's notes API): needs env var DB_URL, crashes with KeyError -> exit 1, restart on-failure:3
+  # worker (Ravi's order worker): entrypoint has a typo "pyhton" -> exit 127
+  # report (nightly report): script copied without the execute bit -> exit 126
+  mkdir -p /lab/notes /lab/worker /lab/report /lab/findings
+  cat > /lab/notes/server.py <<'EOF'
+  import http.server, os, sys
+
+  print("notes: starting", flush=True)
+  DB_URL = os.environ["DB_URL"]          # crashes with KeyError if missing
+  PORT = int(os.environ.get("PORT", "5000"))
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = f"notes API up (db={DB_URL})\n".encode()
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+      def log_message(self, fmt, *args):
+          print("notes: GET", self.path, flush=True)
+
+  print(f"notes: listening on :{PORT}", flush=True)
+  http.server.HTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+  EOF
+  cat > /lab/notes/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY server.py .
+  EXPOSE 5000
+  CMD ["python", "server.py"]
+  EOF
+  cat > /lab/worker/worker.py <<'EOF'
+  import time
+  print("worker started", flush=True)
+  n = 0
+  while True:
+      n += 1
+      print(f"worker: processed order batch {n}", flush=True)
+      time.sleep(5)
+  EOF
+  cat > /lab/worker/entrypoint.sh <<'EOF'
+  #!/bin/sh
+  echo "entrypoint: launching worker"
+  exec pyhton /app/worker.py
+  EOF
+  chmod 755 /lab/worker/entrypoint.sh
+  cat > /lab/worker/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY worker.py entrypoint.sh ./
+  CMD ["/app/entrypoint.sh"]
+  EOF
+  cat > /lab/report/report.sh <<'EOF'
+  #!/bin/sh
+  echo "report: 3 orders today"
+  echo "report done"
+  EOF
+  chmod 644 /lab/report/report.sh
+  cat > /lab/report/Dockerfile <<'EOF'
+  FROM alpine:3.20
+  WORKDIR /app
+  COPY report.sh .
+  CMD ["/app/report.sh"]
+  EOF
+  cd /lab/notes && docker build -q -t notes:1.0 . >/dev/null
+  cd /lab/worker && docker build -q -t worker:1.0 . >/dev/null
+  cd /lab/report && docker build -q -t report:1.0 . >/dev/null
+  docker run -d --name notes --restart on-failure:3 -p 5000:5000 notes:1.0 >/dev/null
+  docker run -d --name worker worker:1.0 >/dev/null
+  docker run -d --name report report:1.0 >/dev/null 2>&1 || true
+  sleep 8
+steps:
+  - prompt: >-
+      Three containers were started for you: notes, worker and report. None of
+      them is running. Use docker ps -a and docker inspect to find each one's
+      exit code, and write them into /lab/findings/exit-codes.txt, one line per
+      container in the form "<name> <exit code>", for example "notes 1".
+    hint: "docker inspect -f '{{.Name}} {{.State.ExitCode}} {{.State.Status}} {{.RestartCount}}' notes worker report. Leave out the leading slash of the name."
+    check: |
+      f=/lab/findings/exit-codes.txt
+      test -s "$f" || { echo "missing $f"; exit 1; }
+      grep -Eqx 'notes +1' "$f" || { echo "notes line wrong"; exit 1; }
+      grep -Eqx 'worker +127' "$f" || { echo "worker line wrong"; exit 1; }
+      grep -Eqx 'report +126' "$f" || { echo "report line wrong"; exit 1; }
+    solution: |
+      for c in notes worker report; do
+        echo "$c $(docker inspect -f '{{.State.ExitCode}}' $c)"
+      done > /lab/findings/exit-codes.txt
+      cat /lab/findings/exit-codes.txt
+  - prompt: >-
+      notes restarted 3 times and gave up. Save ALL its logs (stdout AND
+      stderr) into /lab/findings/notes-crash.log and read the error. Then
+      remove the dead container and start a new one, still named notes, from
+      notes:1.0 with the missing setting DB_URL=postgres://db:5432/notes, port
+      5000 published to 5000 and --restart on-failure:3. curl localhost:5000
+      should print "notes API up (db=postgres://db:5432/notes)".
+    hint: "docker logs notes > /lab/findings/notes-crash.log 2>&1 (the traceback goes to stderr). Then docker rm notes and docker run -d --name notes -e DB_URL=... -p 5000:5000 --restart on-failure:3 notes:1.0"
+    check: |
+      grep -q "KeyError: 'DB_URL'" /lab/findings/notes-crash.log 2>/dev/null || { echo "notes-crash.log has no KeyError line (did you capture stderr with 2>&1?)"; exit 1; }
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' notes 2>/dev/null)" = "true notes:1.0" || { echo "notes is not running from notes:1.0"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}}' notes)" = "on-failure:3" || { echo "restart policy is not on-failure:3"; exit 1; }
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        curl -fs localhost:5000 | grep -qx 'notes API up (db=postgres://db:5432/notes)' && exit 0
+        sleep 1
+      done
+      echo "curl localhost:5000 did not answer"; exit 1
+    solution: |
+      docker logs notes > /lab/findings/notes-crash.log 2>&1
+      tail -n 2 /lab/findings/notes-crash.log
+      docker rm -f notes
+      docker run -d --name notes -e DB_URL=postgres://db:5432/notes -p 5000:5000 --restart on-failure:3 notes:1.0
+      sleep 2
+      curl -s localhost:5000
+  - prompt: >-
+      worker exited with 127. Read its logs, then open a shell in the SAME image
+      without starting the app (override the entrypoint/command) and look at
+      /app/entrypoint.sh. Fix the bug in /lab/worker/entrypoint.sh, build
+      worker:1.1 from /lab/worker, remove the old container and run a new one
+      named worker from worker:1.1. Its logs should show "worker started".
+    hint: "docker logs worker; docker run --rm -it --entrypoint sh worker:1.0 then cat /app/entrypoint.sh and which python. 127 = command not found: look for a typo."
+    check: |
+      grep -q 'exec python /app/worker.py' /lab/worker/entrypoint.sh || { echo "entrypoint.sh still has the bug"; exit 1; }
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' worker 2>/dev/null)" = "true worker:1.1" || { echo "worker is not running from worker:1.1"; exit 1; }
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        docker logs worker 2>&1 | grep -q 'worker started' && exit 0
+        sleep 1
+      done
+      echo "worker logs do not show 'worker started'"; exit 1
+    solution: |
+      docker logs worker
+      docker run --rm --entrypoint sh worker:1.0 -c 'cat /app/entrypoint.sh; which python'
+      sed -i 's/pyhton/python/' /lab/worker/entrypoint.sh
+      cd /lab/worker && docker build -t worker:1.1 .
+      docker rm -f worker
+      docker run -d --name worker worker:1.1
+      sleep 2
+      docker logs worker
+  - prompt: >-
+      report never even started (status Created, exit 126). Read
+      .State.Error with docker inspect to see why. Fix it so the script can be
+      executed, build report:1.1 from /lab/report, remove the old container
+      and run a new one named report from report:1.1. It should run once,
+      print "report done" and exit with code 0.
+    hint: "docker inspect -f '{{.State.Error}}' report says permission denied. 126 = found but cannot execute. chmod +x /lab/report/report.sh (or COPY --chmod=755) and rebuild."
+    check: |
+      test "$(docker inspect -f '{{.Config.Image}}' report 2>/dev/null)" = report:1.1 || { echo "report container is not from report:1.1"; exit 1; }
+      for i in 1 2 3 4 5; do
+        test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' report)" = "exited 0" && break
+        sleep 1
+      done
+      test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' report)" = "exited 0" || { echo "report did not exit with 0"; exit 1; }
+      docker logs report 2>&1 | grep -qx 'report done' || { echo "no 'report done' in logs"; exit 1; }
+    solution: |
+      docker inspect -f '{{.State.Error}}' report
+      chmod 755 /lab/report/report.sh
+      cd /lab/report && docker build -t report:1.1 .
+      docker rm -f report
+      docker run -d --name report report:1.1
+      sleep 2
+      docker logs report
+  - prompt: >-
+      Ravi's servers once filled a disk with container logs. Start a container
+      named chatty from busybox:1.36 that prints a line every 0.1 s forever,
+      with the json-file log driver rotated at 1 MB and at most 3 files kept.
+      Prove it with docker inspect (HostConfig.LogConfig).
+    hint: "docker run -d --name chatty --log-driver json-file --log-opt max-size=1m --log-opt max-file=3 busybox:1.36 sh -c 'while true; do date; sleep 0.1; done'"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}}' chatty 2>/dev/null)" = true || { echo "chatty is not running"; exit 1; }
+      test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' chatty)" = json-file || { echo "log driver is not json-file"; exit 1; }
+      test "$(docker inspect -f '{{index .HostConfig.LogConfig.Config "max-size"}}' chatty)" = 1m || { echo "max-size is not 1m"; exit 1; }
+      test "$(docker inspect -f '{{index .HostConfig.LogConfig.Config "max-file"}}' chatty)" = 3 || { echo "max-file is not 3"; exit 1; }
+    solution: |
+      docker run -d --name chatty --log-driver json-file --log-opt max-size=1m --log-opt max-file=3 busybox:1.36 sh -c 'while true; do date; sleep 0.1; done'
+      docker inspect -f '{{json .HostConfig.LogConfig}}' chatty

@@ -1,0 +1,142 @@
+id: dbms-locking-mvcc-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE accounts (
+    id      int PRIMARY KEY,
+    owner   text NOT NULL,
+    balance numeric(10,2) NOT NULL CHECK (balance >= 0)
+  );
+  INSERT INTO accounts VALUES (1,'Ravi',500),(2,'Anu',300),(3,'Kumar',200),(4,'Priya',0);
+
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+  INSERT INTO customers VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                               (4,'Priya','Coimbatore'),(5,'Meena','Madurai');
+
+  -- A job queue: workers claim jobs one by one.
+  CREATE TABLE jobs (
+    id      int PRIMARY KEY,
+    payload text NOT NULL,
+    status  text NOT NULL DEFAULT 'queued',
+    worker  text
+  );
+  INSERT INTO jobs SELECT g, 'send invoice for order ' || (100 + g), 'queued', NULL
+  FROM generate_series(1, 5) g;
+
+  CREATE FUNCTION claim_job(p_worker text) RETURNS int
+  LANGUAGE plpgsql AS $$
+  DECLARE
+    v_id int;
+  BEGIN
+    SELECT id INTO v_id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1;
+    PERFORM pg_sleep(1);                      -- the worker gets ready
+    UPDATE jobs SET status = 'running', worker = p_worker WHERE id = v_id;
+    RETURN v_id;
+  END $$;
+
+  -- Click events. Autovacuum is switched off for this table so you can watch dead rows.
+  CREATE TABLE events (id int PRIMARY KEY, kind text NOT NULL, seen boolean NOT NULL)
+    WITH (autovacuum_enabled = false);
+  INSERT INTO events SELECT g, 'click', false FROM generate_series(1, 10000) g;
+  SQL
+
+  # Someone opened a transaction, changed Anu's row and went for lunch.
+  PGAPPNAME=nightly_report setsid nohup psql -X -q -c \
+    "BEGIN; UPDATE accounts SET balance = balance WHERE id = 2; SELECT pg_sleep(86400); COMMIT;" \
+    >/dev/null 2>&1 </dev/null &
+  for i in $(seq 1 50); do
+    n=$(psql -tAXc "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'nightly_report' AND state = 'active'")
+    [ "$n" = 1 ] && break
+    sleep 0.2
+  done
+
+  # Every event gets marked as seen: 10000 new row versions, 10000 dead ones.
+  psql -v ON_ERROR_STOP=1 -q -c "UPDATE events SET seen = true"
+
+  cat > /lab/migrate.sql <<'EOF'
+  -- Migration 042: customers get a phone number.
+  ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone text;
+  EOF
+steps:
+  - prompt: >-
+      Watch MVCC happen. Create a table to keep what you see:
+      CREATE TABLE mvcc_seen (step text, row_xmin text, row_xmax text, row_ctid text);
+      Save Ravi's row (accounts id 1) as it is now:
+      INSERT INTO mvcc_seen SELECT 'before', xmin, xmax, ctid FROM accounts WHERE id = 1;
+      Then change Ravi's balance with one UPDATE (any new value, at least 0), and save the row again
+      with step 'after'. The checker wants the two rows to show a new row version:
+      a different ctid (place on disk) and a newer xmin (the writing transaction),
+      with the 'after' row matching Ravi's current row. (The columns are called
+      row_xmin and so on because a table may not have its own column named xmin.)
+    hint: "xmin, xmax and ctid are hidden system columns: you only see them when you name them. xmin and ctid are not text; INSERT ... SELECT turns them into text for the text columns."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM mvcc_seen s1 JOIN mvcc_seen s2 ON s1.step = 'before' AND s2.step = 'after'
+        JOIN accounts a ON a.id = 1
+        WHERE s1.row_ctid <> s2.row_ctid AND s2.row_xmin::bigint > s1.row_xmin::bigint
+          AND s2.row_xmin = a.xmin::text AND s2.row_ctid = a.ctid::text AND s2.row_xmax = '0'")" = "1"
+  - prompt: >-
+      Fix the job queue. claim_job(worker) picks the first queued job, gets ready for
+      1 second, then marks it running. Two workers at once both pick job 1. Try:
+      psql -c "SELECT claim_job('w1')" & psql -c "SELECT claim_job('w2')" & wait
+      then TABLE jobs; and reset: UPDATE jobs SET status = 'queued', worker = NULL;
+      Fix claim_job with CREATE OR REPLACE FUNCTION so two workers calling it at the
+      same moment get two DIFFERENT jobs (1 and 2) and never wait for each other:
+      both calls together must finish in under 1.7 seconds. Keep the pg_sleep(1)
+      between picking and marking, and return the job id.
+    hint: "Lock the row you pick and let the other worker jump over locked rows: ... ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED. Plain FOR UPDATE is correct but makes worker 2 wait a full second."
+    check: |
+      psql -qX -c "UPDATE jobs SET status = 'queued', worker = NULL"
+      s=$(date +%s%N)
+      psql -qtAX -c "SELECT claim_job('w1')" > /tmp/j1 2>&1 &
+      psql -qtAX -c "SELECT claim_job('w2')" > /tmp/j2 2>&1 &
+      wait
+      ms=$(( ($(date +%s%N) - s) / 1000000 ))
+      ids=$(cat /tmp/j1 /tmp/j2 | sort -n | tr '\n' ' ')
+      running=$(psql -tAXc "SELECT string_agg(id||':'||worker, ',' ORDER BY worker) FROM jobs WHERE status = 'running'")
+      psql -qX -c "UPDATE jobs SET status = 'queued', worker = NULL"
+      echo "ids=$ids running=$running ms=$ms"
+      test "$ids" = "1 2 " && test "$(echo "$running" | tr ',' '\n' | wc -l)" = 2 &&
+      test "$(echo "$running" | cut -d, -f1 | cut -d: -f2)" = w1 && test "$ms" -lt 1700
+  - prompt: >-
+      Something is stuck. Try psql -c "SET lock_timeout = '3s'; UPDATE accounts SET balance = balance + 1 WHERE id = 2"
+      and it fails after 3 seconds: another session holds a lock on Anu's row. Find
+      that session: while your UPDATE waits (run it without lock_timeout in one
+      terminal), use pg_stat_activity and pg_blocking_pids(pid) in a second terminal
+      to get the blocker's pid, see what it is running and for how long
+      (now() - xact_start), then end it with SELECT pg_terminate_backend(pid);
+      Afterwards the UPDATE on Anu's row must work at once.
+    hint: "SELECT pid, pg_blocking_pids(pid) AS blocked_by, state, query FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0; then SELECT pid, application_name, now() - xact_start AS open_for, query FROM pg_stat_activity WHERE pid = <the blocker>;"
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'nightly_report'")" = 0 &&
+      psql -qX -v ON_ERROR_STOP=1 -c "SET lock_timeout = '2s'" -c "BEGIN" -c "UPDATE accounts SET balance = balance WHERE id = 2" -c "ROLLBACK"
+  - prompt: >-
+      Clean up dead rows. The setup marked all 10000 events as seen, so the table
+      holds 10000 dead row versions. Look:
+      SELECT n_live_tup, n_dead_tup FROM pg_stat_user_tables WHERE relname = 'events';
+      Run VACUUM (VERBOSE) events; and read what it says it removed. (If it says the
+      dead rows "are dead but not yet removable", an old transaction is still open:
+      finish step 3 first.) The checker wants a manual VACUUM recorded on events
+      and n_dead_tup back at 0.
+    hint: "VACUUM (VERBOSE) events; then run the pg_stat_user_tables query again. The statistics can lag by up to a second."
+    check: |
+      sleep 1
+      test "$(psql -tAXc "SELECT (last_vacuum IS NOT NULL)::text || ':' || n_dead_tup FROM pg_stat_user_tables WHERE relname = 'events'")" = "true:0"
+  - prompt: >-
+      Make the migration safe. /lab/migrate.sql runs ALTER TABLE, which needs an
+      ACCESS EXCLUSIVE lock. If any long transaction is reading customers, the ALTER
+      waits, and every new query on customers queues up behind the waiting ALTER:
+      the site goes down. Edit /lab/migrate.sql so the ALTER gives up after at
+      most 2 seconds of waiting for its lock (and the script then fails with an
+      error) instead of waiting forever. Keep the ALTER TABLE line.
+    hint: "Put SET lock_timeout = '2s'; before the ALTER TABLE. A real deploy then retries the migration a few times."
+    check: |
+      cd /lab
+      grep -qi 'alter table customers' /lab/migrate.sql || exit 1
+      PGAPPNAME=check_reader psql -qX -c "BEGIN; SELECT count(*) FROM customers; SELECT pg_sleep(8); COMMIT;" >/dev/null 2>&1 &
+      sleep 0.7
+      out=$(timeout 5 psql -X -v ON_ERROR_STOP=1 -f /lab/migrate.sql 2>&1); rc=$?
+      psql -qtAX -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'check_reader'" >/dev/null
+      wait
+      echo "rc=$rc $out"
+      test "$rc" != 0 && test "$rc" != 124 && echo "$out" | grep -q 'lock timeout'

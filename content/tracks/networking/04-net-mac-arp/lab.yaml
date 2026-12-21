@@ -1,0 +1,115 @@
+id: net-mac-arp-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN, SYS_ADMIN, NET_RAW]
+steps:
+  - prompt: "Install the tools for this lab: iproute2, iputils-ping and tcpdump."
+    hint: "apt-get update && apt-get install -y ..."
+    check: "command -v ip >/dev/null && command -v ping >/dev/null && command -v tcpdump >/dev/null"
+    solution: "apt-get update && apt-get install -y iproute2 iputils-ping tcpdump"
+    internet: true
+
+  - prompt: "Build a tiny LAN. Create namespaces laptop and router, and a veth pair with ends veth-l (move it into laptop) and veth-r (move it into router). Give them fixed MAC addresses so the output is easy to read: veth-l 02:00:00:00:00:20 and veth-r 02:00:00:00:00:01. Then add 192.168.1.20/24 on veth-l and 192.168.1.1/24 on veth-r, and bring both ends and both lo interfaces up."
+    hint: "ip -n laptop link set veth-l address 02:00:00:00:00:20; ip -n laptop addr add 192.168.1.20/24 dev veth-l; ip -n laptop link set veth-l up"
+    check: |
+      ip -n laptop -br link show veth-l 2>/dev/null | grep -q '02:00:00:00:00:20' \
+        && ip -n router -br link show veth-r 2>/dev/null | grep -q '02:00:00:00:00:01' \
+        && ip -n laptop -4 -br addr show veth-l | grep -q 'UP.*192\.168\.1\.20/24' \
+        && ip -n router -4 -br addr show veth-r | grep -q 'UP.*192\.168\.1\.1/24'
+    solution: |
+      ip netns add laptop
+      ip netns add router
+      ip link add veth-l type veth peer name veth-r
+      ip link set veth-l netns laptop
+      ip link set veth-r netns router
+      ip -n laptop link set veth-l address 02:00:00:00:00:20
+      ip -n router link set veth-r address 02:00:00:00:00:01
+      ip -n laptop addr add 192.168.1.20/24 dev veth-l
+      ip -n router addr add 192.168.1.1/24 dev veth-r
+      ip -n laptop link set lo up
+      ip -n router link set lo up
+      ip -n laptop link set veth-l up
+      ip -n router link set veth-r up
+      sleep 1
+      ip -n laptop -br addr
+
+  - prompt: "Capture an ARP exchange. In the router namespace start `timeout 5 tcpdump -U -n -i veth-r -w /lab/arp.pcap arp &`. Wait a second, flush the laptop's neighbour table (`ip -n laptop neigh flush all`), ping the router once from the laptop (`ip netns exec laptop ping -c1 -W1 192.168.1.1`), then wait for tcpdump to finish. Read it with `tcpdump -enr arp.pcap`."
+    hint: "ip netns exec router timeout 5 tcpdump ... & then the flush and ping, then wait."
+    check: |
+      out=$(tcpdump -enr arp.pcap 2>/dev/null)
+      echo "$out" | grep -q 'Request who-has 192.168.1.1 tell 192.168.1.20' \
+        && echo "$out" | grep -q 'Reply 192.168.1.1 is-at 02:00:00:00:00:01'
+    solution: |
+      ip netns exec router timeout 5 tcpdump -U -n -i veth-r -w /lab/arp.pcap arp >/dev/null 2>&1 &
+      p=$!
+      sleep 1
+      ip -n laptop neigh flush all
+      ip netns exec laptop ping -c1 -W1 192.168.1.1
+      wait $p
+      tcpdump -enr arp.pcap
+
+  - prompt: "Read the capture with `tcpdump -enr arp.pcap` (-e shows MAC addresses). Write the destination MAC of the ARP request frame to req-dst.txt, and the destination MAC of the ARP reply frame to reply-dst.txt."
+    hint: "With -e each line starts `SRC_MAC > DST_MAC`. Requests are sent to everyone; replies go back to one host."
+    check: |
+      test "$(tr -d ' \n\r' < req-dst.txt | tr 'A-F' 'a-f')" = "ff:ff:ff:ff:ff:ff" \
+        && test "$(tr -d ' \n\r' < reply-dst.txt | tr 'A-F' 'a-f')" = "02:00:00:00:00:20"
+    solution: |
+      tcpdump -enr arp.pcap 2>/dev/null | grep 'Request' | head -n1 | awk '{print $4}' | tr -d ',' > req-dst.txt
+      tcpdump -enr arp.pcap 2>/dev/null | grep 'Reply' | head -n1 | awk '{print $4}' | tr -d ',' > reply-dst.txt
+      cat req-dst.txt reply-dst.txt
+
+  - prompt: "Look at both neighbour tables. Save the laptop's table to neigh-laptop.txt (`ip -n laptop neigh > neigh-laptop.txt`) and the router's table to neigh-router.txt. Notice the router learned the laptop's MAC from the request without asking."
+    hint: "ip -n NAMESPACE neigh"
+    check: |
+      grep -q '^192\.168\.1\.1 dev veth-l lladdr 02:00:00:00:00:01' neigh-laptop.txt \
+        && grep -q '^192\.168\.1\.20 dev veth-r lladdr 02:00:00:00:00:20' neigh-router.txt
+    solution: |
+      ip -n laptop neigh > neigh-laptop.txt
+      ip -n router neigh > neigh-router.txt
+      cat neigh-laptop.txt neigh-router.txt
+
+  - prompt: "Add a static (permanent) neighbour entry in the laptop for a host that does not exist: 192.168.1.50 at 02:00:00:00:00:50 on veth-l."
+    hint: "ip -n laptop neigh add IP lladdr MAC dev veth-l nud permanent"
+    check: "ip -n laptop neigh show 192.168.1.50 2>/dev/null | grep -q 'lladdr 02:00:00:00:00:50 PERMANENT'"
+    solution: |
+      ip -n laptop neigh add 192.168.1.50 lladdr 02:00:00:00:00:50 dev veth-l nud permanent
+      ip -n laptop neigh show 192.168.1.50
+
+  - prompt: "Prove the static entry skips ARP. Capture everything on veth-r into /lab/static.pcap (`ip netns exec router timeout 4 tcpdump -U -n -i veth-r -w /lab/static.pcap &`), ping 192.168.1.50 once from the laptop, and wait. The ping fails (nobody is there), but the capture should show an ICMP frame sent straight to 02:00:00:00:00:50 and no `who-has 192.168.1.50`."
+    hint: "Same pattern as the ARP capture, without the arp filter. Read it with tcpdump -enr static.pcap."
+    check: |
+      out=$(tcpdump -enr static.pcap 2>/dev/null) || exit 1
+      echo "$out" | grep -q '> 02:00:00:00:00:50, ethertype IPv4.*192.168.1.20 > 192.168.1.50: ICMP echo request' \
+        && ! echo "$out" | grep -q 'who-has 192.168.1.50'
+    solution: |
+      ip netns exec router timeout 4 tcpdump -U -n -i veth-r -w /lab/static.pcap >/dev/null 2>&1 &
+      p=$!
+      sleep 1
+      ip netns exec laptop ping -c1 -W1 192.168.1.50
+      wait $p
+      tcpdump -enr static.pcap
+
+  - prompt: "Now try another subnet. The laptop has no default route. Ping 10.0.0.5 from the laptop and save everything ping prints (stdout and stderr) to offnet.txt: `ip netns exec laptop ping -c1 -W1 10.0.0.5 > offnet.txt 2>&1`. Look at the error: no ARP was even attempted."
+    hint: "Redirect both streams with > offnet.txt 2>&1."
+    check: "grep -qi 'network is unreachable' offnet.txt"
+    solution: |
+      ip netns exec laptop ping -c1 -W1 10.0.0.5 > offnet.txt 2>&1
+      cat offnet.txt
+
+  - prompt: "Give the laptop a default route via 192.168.1.1, flush its neighbour table, capture on veth-r into /lab/gw.pcap again, and ping 10.0.0.5 once. The ping still fails (the router has no route onward), but the capture shows the laptop ARPing for the gateway, not for 10.0.0.5, and an ICMP frame addressed to the router's MAC with IP destination 10.0.0.5."
+    hint: "ip -n laptop route add default via 192.168.1.1, then the same capture pattern as before."
+    check: |
+      ip -n laptop route show default | grep -q 'via 192.168.1.1' || exit 1
+      out=$(tcpdump -enr gw.pcap 2>/dev/null) || exit 1
+      echo "$out" | grep -q 'who-has 192.168.1.1 tell 192.168.1.20' \
+        && ! echo "$out" | grep -q 'who-has 10.0.0.5' \
+        && echo "$out" | grep -q '02:00:00:00:00:20 > 02:00:00:00:00:01, ethertype IPv4.*192.168.1.20 > 10.0.0.5: ICMP echo request'
+    solution: |
+      ip -n laptop route add default via 192.168.1.1
+      ip -n laptop neigh flush all
+      ip netns exec router timeout 4 tcpdump -U -n -i veth-r -w /lab/gw.pcap >/dev/null 2>&1 &
+      p=$!
+      sleep 1
+      ip netns exec laptop ping -c1 -W1 10.0.0.5
+      wait $p
+      tcpdump -enr gw.pcap

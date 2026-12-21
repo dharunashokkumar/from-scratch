@@ -1,0 +1,25 @@
+direction: right
+
+title: "Two ways logrotate can rotate app.log" {shape: text; style.font-size: 20}
+
+create: "create (default)" {
+  direction: down
+  c1: "mv app.log -> app.log.1"
+  c2: "create a new empty app.log"
+  c3: "tell the app to reopen\n(postrotate: kill -HUP or systemctl reload)" {style.fill: "#d8f3dc"}
+  c1 -> c2 -> c3
+}
+
+copy: "copytruncate" {
+  direction: down
+  t1: "copy app.log -> app.log.1"
+  t2: "truncate app.log to 0 bytes\n(same file, app keeps writing)"
+  t3: "lines written between copy\nand truncate are lost" {style.fill: "#ffe3e3"}
+  t1 -> t2 -> t3
+}
+
+title -> create: "app can reopen its log"
+title -> copy: "app cannot be told to reopen"
+
+why: "Without either: app keeps writing to the\nrenamed file (it holds the open file, not the name)" {style.fill: "#fff3bf"}
+create -> why: "why the reopen matters" {style.stroke-dash: 4}

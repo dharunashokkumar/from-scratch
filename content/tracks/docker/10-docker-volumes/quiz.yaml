@@ -1,0 +1,83 @@
+questions:
+- type: mcq
+  q: A container wrote /orders.txt into its own filesystem (no mounts). You run `docker rm` on it and start a new container from the same image. Is /orders.txt there?
+  options:
+  - Yes, files are saved into the image on exit
+  - Only if the container was stopped cleanly
+  - No, the writable layer was deleted with the container and the new one starts fresh
+  - Yes, but read-only
+  answer: 2
+  explain: Each container has its own thin writable layer. docker rm deletes it. Data you want to keep must be on a volume or bind mount.
+- type: mcq
+  q: Which statement about a named volume like shopdata is true?
+  options:
+  - It is deleted when the last container using it is removed
+  - It is managed by Docker under /var/lib/docker/volumes and stays until you remove it with docker volume rm or prune
+  - It lives in RAM
+  - It can only be used by one container ever
+  answer: 1
+  explain: Named volumes outlive containers. Even docker run --rm keeps named volumes; it only deletes anonymous ones.
+- type: mcq
+  q: You run `docker run -v /data/shpo:/var/lib/redis redis` with a typo in the host path. What happens?
+  options:
+  - Docker refuses to start the container
+  - Docker uses a named volume called shpo
+  - The container starts with the image's original files
+  - Docker silently creates an empty root-owned folder /data/shpo on the host and mounts it
+  answer: 3
+  explain: The -v form creates missing bind source paths. --mount type=bind fails with "bind source path does not exist", which catches typos.
+- type: mcq
+  q: A backup container mounts a volume with `-v shopdata:/data:ro`. What does `touch /data/x` inside it do?
+  options:
+  - Fails with "Read-only file system"
+  - Creates the file only inside the container
+  - Creates the file in the volume
+  - Makes the volume writable again
+  answer: 0
+  explain: 'The :ro option (readonly with --mount) makes the mount read-only for that container. docker inspect shows RW false for it.'
+- type: mcq
+  q: A container started with `--user 1000:1000 -v /srv/notes:/notes` gets "Permission denied" writing to /notes. /srv/notes on the host is owned by root, mode 755. Best fix?
+  options:
+  - chmod 777 /srv/notes
+  - Run the container as root
+  - chown 1000:1000 /srv/notes on the host, because the kernel checks the numeric UID
+  - Rebuild the image
+  answer: 2
+  explain: Ownership is stored as numbers. Give the folder to the UID the container runs as. 777 and running as root work but throw away security.
+- type: mcq
+  q: Where is a tmpfs mount (--tmpfs /scratch) stored, and what happens on stop?
+  options:
+  - In memory; its contents are gone when the container stops
+  - On disk under /var/lib/docker/tmpfs; kept forever
+  - In the image layer
+  - In a named volume called tmpfs
+  answer: 0
+  explain: tmpfs is RAM only. Good for scratch files and secrets that must never hit the disk, and with --read-only for hardening.
+- type: short
+  q: Which tool runs inside a throwaway container to pack a volume's files into a .tgz backup in the classic pattern? (one word)
+  answer: tar
+  explain: "docker run --rm -v shopdata:/data:ro -v /lab/backup:/backup busybox tar czf /backup/shopdata.tgz -C /data ."
+- type: mcq
+  q: You mount an EMPTY named volume on /usr/share/nginx/html of nginx:1.27-alpine. What is inside the volume afterwards?
+  options:
+  - Nothing, the image files are hidden
+  - Only files you copy in later
+  - An error, volumes cannot be mounted over existing folders
+  - A copy of the image's files at that path (index.html, 50x.html)
+  answer: 3
+  explain: An empty named volume is pre-filled from the image's folder on first mount. A bind mount does not do this; it hides the image's files.
+- type: order
+  q: Put the steps for moving Redis data to a new container in order.
+  options:
+  - docker volume create shopdata
+  - docker run -d --name cache -v shopdata:/data redis:7-alpine
+  - docker exec cache redis-cli save
+  - docker rm -f cache
+  - docker run -d --name cache2 -v shopdata:/data redis:7-alpine
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Create the volume, mount it, make sure the data is flushed to disk, then replace the container while the volume stays.

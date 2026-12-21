@@ -1,0 +1,40 @@
+direction: right
+
+user: "Customer app" {shape: person}
+
+svc: "TiffinBox services" {
+  gw: "api-gateway\nmakes trace id + request id"
+  orders: "orders-svc\nRED: rate, errors, p99"
+  pay: "payments-svc"
+  gw -> orders: "traceparent: 00-4bf9...-A-01"
+  orders -> pay: "traceparent: 00-4bf9...-B-01"
+}
+
+psp: "UPI provider\n(slow: 2.3 s self time)" {style.fill: "#ffe3e3"}
+
+otel: "OpenTelemetry Collector\ntail sampling: keep all errors\nand slow traces + 5% of the rest"
+
+prom: "Prometheus\nhistograms, merged by le\nNO user_id labels" {shape: cylinder}
+loki: "Loki\nJSON logs with trace_id\n~173 GB/day before sampling" {shape: cylinder}
+tempo: "Tempo / Jaeger\ntraces and spans" {shape: cylinder}
+
+grafana: "Grafana dashboards\nRED on top, USE below"
+am: "Alertmanager\npage on SYMPTOMS:\n5xx > 2% for 5 min,\np99 > 800 ms for 10 min"
+kumar: "Kumar (SRE on call)" {shape: person}
+
+user -> svc.gw: "POST /api/orders"
+svc.pay -> psp: "collect"
+svc -> prom: "metrics (scraped every 15 s)"
+svc -> otel: "spans + logs"
+otel -> tempo
+otel -> loki
+prom -> grafana
+loki -> grafana
+tempo -> grafana
+prom -> am: "alert rules"
+am -> kumar: "page + runbook link"
+
+order: |md
+  **During an incident:** metrics say *what and where* ->
+  traces say *which hop* -> logs with that trace_id say *why*
+| {shape: text}

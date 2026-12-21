@@ -1,0 +1,92 @@
+questions:
+  - type: mcq
+    q: "An origin sends 'Cache-Control: no-cache' on /pricing. What does a standards-following CDN do?"
+    options:
+      - "Never stores the response"
+      - "May store it, but must revalidate with the origin before every use"
+      - "Caches it for the CDN's default TTL"
+      - "Caches it only in the browser"
+    answer: 1
+    explain: "no-cache means 'store if you like, but check with the origin each time' (a cheap conditional request that can return 304). The directive that forbids storing is no-store. 'Only in the browser' is private."
+
+  - type: mcq
+    q: "After a deploy, users keep getting the old app.js for hours. HTML and JS are both served with 'Cache-Control: public, max-age=86400' from fixed URLs. What is the best long-term fix?"
+    options:
+      - "Purge the CDN after every deploy and keep the same filenames"
+      - "Set max-age=0 on everything"
+      - "Name JS files by content hash (app.3f2a1c.js) with a long max-age, and give the HTML a short max-age or no-cache"
+      - "Add Vary: User-Agent"
+    answer: 2
+    explain: "A new filename is a new cache key, so it can never be stale, while the short-lived HTML points to it. Purges help but are slow to propagate and do not clear browser caches. max-age=0 everywhere throws away the CDN's benefit. Vary: User-Agent only fragments the cache."
+
+  - type: mcq
+    q: "Support reports that a user saw another customer's name on /account. The CDN logs show 'HIT' for /account. Which origin header would have prevented this?"
+    options:
+      - "Cache-Control: public, max-age=60"
+      - "Cache-Control: private, no-store"
+      - "Vary: Accept-Encoding"
+      - "Age: 0"
+    answer: 1
+    explain: "private forbids shared caches (the CDN) from storing it, and no-store forbids any storage. public explicitly allows the CDN to store it. Age is set by caches, not a control, and Vary on encoding does not separate users."
+
+  - type: mcq
+    q: "How does anycast send a user in London to the London PoP?"
+    options:
+      - "The CDN's DNS returns a different IP per country"
+      - "Every PoP announces the same IP prefix with BGP, and routers deliver packets to the nearest announcing PoP in network terms"
+      - "The browser measures latency to every PoP and picks the best"
+      - "The origin redirects the user with HTTP 302"
+    answer: 1
+    explain: "With anycast one IP lives in many places and normal internet routing picks the closest. Returning different IPs per location is the DNS-based method, a different technique (many CDNs use both)."
+
+  - type: short
+    q: "Which Cache-Control directive sets a freshness lifetime that applies only to shared caches such as CDNs and proxies, overriding max-age for them?"
+    answer: "s-maxage"
+    accept: ["s-max-age"]
+    explain: "s-maxage (the s is for shared) lets you cache longer at the CDN while browsers use max-age, e.g. 'max-age=60, s-maxage=3600'."
+
+  - type: mcq
+    q: "Response headers from the CDN are: 'cache-control: public, max-age=600', 'age: 540', 'x-cache: HIT'. For how many more seconds is this copy fresh at the edge?"
+    options: ["600", "540", "60", "0, it is already stale"]
+    answer: 2
+    explain: "Age is how long ago the copy came from the origin. Freshness remaining = max-age - Age = 600 - 540 = 60 seconds. After that it is stale and the edge refetches or revalidates."
+
+  - type: mcq
+    q: "Your CDN hit rate drops from 95% to 20% after a release. You find the origin now sends 'Vary: Cookie' on static files. Why does that hurt?"
+    options:
+      - "Cookies make responses uncacheable by law"
+      - "The cache keeps a separate copy per distinct Cookie header value, and almost every user's cookies differ"
+      - "Vary disables TLS at the edge"
+      - "Vary forces the CDN to purge on every request"
+    answer: 1
+    explain: "Vary adds the named request header to the cache key. With session cookies nearly every request has a unique value, so nearly every request is a miss. Static files should vary at most on Accept-Encoding."
+
+  - type: order
+    q: "Put the events of a first request for /logo.png through a CDN with an origin shield in order."
+    options:
+      - "Shield misses and fetches from the origin"
+      - "User's request reaches the nearest edge PoP"
+      - "Edge stores the response and serves the user"
+      - "Edge misses and asks the shield"
+    answer: [1, 3, 0, 2]
+    explain: "Edge first, a miss goes to the shield, a miss there goes to the origin; the response is stored on the way back so the next user gets a HIT."
+
+  - type: mcq
+    q: "The origin sends 'Cache-Control: public, max-age=60, s-maxage=86400' for /index.html. You deploy a new index.html. With no purge, how long can the CDN keep serving the old one?"
+    options:
+      - "Up to 60 seconds"
+      - "Up to one day, because s-maxage overrides max-age for shared caches"
+      - "Zero, because public responses are always revalidated"
+      - "Forever, until the file is renamed"
+    answer: 1
+    explain: "s-maxage applies only to shared caches such as CDNs and wins over max-age there, so the edge may serve the old HTML for up to 86400 s. Browsers use max-age=60, but their rechecks are answered by the CDN. Purge after deploying, or give HTML a short s-maxage."
+
+  - type: mcq
+    q: "An edge holds a stale copy of /logo.png with ETag \"a1\". It sends If-None-Match: \"a1\" and the origin answers 304 Not Modified. What happens next?"
+    options:
+      - "The edge deletes its copy and returns 304 to the user's first-ever request"
+      - "The edge keeps the stored body, refreshes its freshness from the 304's headers, and serves the body (nginx reports REVALIDATED)"
+      - "The edge fetches the full file again with a second request"
+      - "The edge returns 502 because the origin sent no body"
+    answer: 1
+    explain: "304 means the stored copy is still correct, so only headers crossed the network. The edge resets the entry's freshness (Age back to about 0) and answers the user with the cached body. A new ETag would have come with a full 200 response instead (nginx: EXPIRED)."

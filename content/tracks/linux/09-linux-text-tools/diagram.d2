@@ -1,0 +1,18 @@
+direction: right
+
+log: "access.log\n400 lines" {shape: page}
+
+grep: "grep\nkeep matching ROWS" {style.fill: "#e7f5ff"}
+cut: "cut / awk\nkeep some COLUMNS" {style.fill: "#d8f3dc"}
+sort1: "sort\ngroup equal lines" {style.fill: "#fff3bf"}
+uniq: "uniq -c\ncount each group" {style.fill: "#fff3bf"}
+sort2: "sort -nr\nbiggest count first" {style.fill: "#fff3bf"}
+head: "head -3\ntop 3" {style.fill: "#ffe3e3"}
+
+log -> grep -> cut -> sort1 -> uniq -> sort2 -> head
+
+note: |`md
+  `grep ' 404 ' access.log | awk '{print $7}' | sort | uniq -c | sort -nr | head -3`
+`| {shape: text}
+
+head -> note: "= top 3 missing pages" {style.stroke-dash: 3}

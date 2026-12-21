@@ -1,0 +1,19 @@
+direction: right
+title: "int x = 7;  int* p = &x;  int& r = x;" {shape: text; near: top-center}
+
+x: {
+  label: "x  @0x1000"
+  style.fill: "#e8f4ff"
+  v: "7"
+}
+p: {
+  label: "p  @0x2000 (8 bytes)"
+  style.fill: "#fff3e0"
+  v: "0x1000"
+}
+r: "r (no box of its own: another name for x)" {shape: text}
+
+p.v -> x: "*p reads 7"
+r -> x: "alias" {style.stroke-dash: 3}
+
+facts: "&x == 0x1000\np == 0x1000\n*p == 7\n&p == 0x2000" {shape: text}

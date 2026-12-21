@@ -1,0 +1,45 @@
+direction: right
+
+title: "A 45-minute design round: phases, clock and what each phase is scored on" {
+  shape: text
+  near: top-center
+  style.font-size: 20
+}
+
+p1: "1. Requirements\n00-05\nfunctional, non-functional,\nout of scope" {style.fill: "#e7f5ff"}
+p2: "2. Estimates\n05-10\nwrites/s, bytes/s,\nstorage, connections" {style.fill: "#e7f5ff"}
+p3: "3. API + data model\n10-15" {style.fill: "#fff9db"}
+p4: "4. High-level\n15-20\nboxes + a number\non each arrow" {style.fill: "#fff9db"}
+p5: "5. Deep dive\n20-32\nhardest part,\nstep by step" {style.fill: "#d8f3dc"}
+p6: "6. Failures + ops\n32-38\nmitigate first" {style.fill: "#ffe3e3"}
+p7: "7. Trade-offs + summary\n38-45\n60-second recap" {style.fill: "#f3f0ff"}
+
+p1 -> p2 -> p3 -> p4 -> p5 -> p6 -> p7
+
+kumar: "Interviewer\n(answers with numbers,\npushes, injects a failure)" {shape: person}
+kumar -> p5: "\"go deeper here\"" {style.stroke-dash: 4}
+kumar -> p6: "\"Redis just died\"" {style.stroke-dash: 4}
+
+sheet: "Score sheet (each 1-4)" {
+  shape: sql_table
+  R: "requirements and scope"
+  E: "estimation with numbers"
+  H: "high-level design"
+  D: "deep dive"
+  T: "trade-offs"
+  O: "reliability and operations"
+  C: "communication and driving"
+}
+
+p1 -> sheet.R {style.stroke: "#1971c2"}
+p2 -> sheet.E {style.stroke: "#1971c2"}
+p4 -> sheet.H {style.stroke: "#e67700"}
+p5 -> sheet.D {style.stroke: "#2b8a3e"}
+p6 -> sheet.O {style.stroke: "#c92a2a"}
+p7 -> sheet.T {style.stroke: "#6741d9"}
+
+note: |md
+  **C** is scored the whole time: think out loud, check in, keep the clock.
+  **Total of 28**: 24+ hire, 19-23 lean hire, 14-18 lean no, under 14 no hire.
+  A 1 in R, E or C caps the result at "lean no".
+| {shape: text}

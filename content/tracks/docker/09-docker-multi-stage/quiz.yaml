@@ -1,0 +1,76 @@
+questions:
+- type: mcq
+  q: A Dockerfile has three FROM lines. Which stage becomes the image that `docker build -t notes:1.0 .` tags?
+  options:
+  - The first stage
+  - All three, merged together
+  - The stage with the biggest layers
+  - The last stage (unless you pass --target)
+  answer: 3
+  explain: Only the last stage is the output image. Earlier stages are build scratch space and stay in the build cache.
+- type: mcq
+  q: What does `COPY --from=builder /out/notes /usr/local/bin/notes` do?
+  options:
+  - Copies /out/notes from the filesystem of the stage named builder into the current stage
+  - Copies /out/notes from your laptop's build context
+  - Downloads the file from a registry called builder
+  - Moves the whole builder stage into the final image
+  answer: 0
+  explain: --from points at another stage (or an image). Only the named path crosses over; nothing else from that stage ends up in the final image.
+- type: mcq
+  q: Why build the Go binary with CGO_ENABLED=0 before putting it in a FROM scratch image?
+  options:
+  - It makes the binary run faster
+  - It makes a static binary that does not need a C library or loader, which scratch does not have
+  - scratch only accepts binaries smaller than 5 MB
+  - It turns off garbage collection
+  answer: 1
+  explain: A cgo binary needs the C library's loader at start. In an empty scratch image it fails with a confusing "no such file or directory".
+- type: mcq
+  q: Which of these is NOT available in a FROM scratch image with only your binary copied in?
+  options:
+  - Your binary
+  - The image config (ENTRYPOINT, USER, EXPOSE)
+  - A shell, CA certificates and /etc/passwd
+  - The ability to listen on a port
+  answer: 2
+  explain: scratch is empty. Copy CA certificates from the builder for HTTPS, use a numeric USER, and debug from outside the container.
+- type: short
+  q: Which docker build flag builds only up to a named stage, e.g. the builder stage? (just the flag)
+  answer: --target
+  explain: "`docker build --target builder -t notes:builder .` stops after the builder stage. Handy for tests or debugging a compile."
+- type: mcq
+  q: "Anu's single-stage Go image is 99.9 MB, the multi-stage one 5.8 MB. Besides pull time, what is the main win?"
+  options:
+  - The app uses less CPU
+  - Containers start with more memory
+  - Logs are smaller
+  - Fewer tools in production (no compiler, no sources), so a smaller attack surface and fewer scanner findings
+  answer: 3
+  explain: Everything in the image can be used by an attacker and must be patched. The final stage should hold only what the process needs at run time.
+- type: mcq
+  q: You add a `test` stage (FROM builder AS test, RUN go test ./...) after the builder stage and before the final stage. A normal `docker build -t notes:1.0 .` runs...
+  options:
+  - Every stage in the file, including test
+  - Only the stages that the final stage depends on, so test is skipped
+  - Only the test stage
+  - Nothing, the build fails because of the extra stage
+  answer: 1
+  explain: BuildKit builds only the stages needed for the target. CI runs the tests with --target test.
+- type: order
+  q: Put the lines of a two-stage Go Dockerfile in order.
+  options:
+  - FROM golang:1.23-alpine AS builder
+  - COPY go.mod main.go ./
+  - RUN CGO_ENABLED=0 go build -o /out/notes .
+  - FROM alpine:3.20
+  - COPY --from=builder /out/notes /usr/local/bin/notes
+  - CMD ["notes"]
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  explain: Build stage (base, sources, compile), then a new FROM for the run stage, copy the artifact across, and set the start command.

@@ -1,0 +1,17 @@
+direction: down
+
+box: "the server" {
+  grid-columns: 3
+  cpu: "CPU\nuptime, top, vmstat 1\n(r, us, sy, wa)" {style.fill: "#ffe3e3"}
+  mem: "Memory\nfree -m (available)\nvmstat si/so, dmesg OOM" {style.fill: "#fff3bf"}
+  disk: "Disk\ndf -h, df -i\niostat -xz 1" {style.fill: "#e7f5ff"}
+  net: "Network\nss -s, ss -tanp\ncurl -m, ss -tlnp" {style.fill: "#d8f3dc"}
+  proc: "Processes\nps, top, strace -p\nlsof -p" {style.fill: "#f3d9fa"}
+  logs: "Logs\ndmesg -T | tail\njournalctl -p err -b" {style.fill: "#e9ecef"}
+}
+
+use: "For each resource ask:\nU = Utilization (how busy?)\nS = Saturation (is work queuing?)\nE = Errors (anything failing?)" {
+  shape: page
+}
+
+box -> use: "USE method"

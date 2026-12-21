@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "Which statement of the CAP theorem is correct?"
+    options:
+      - "A system can pick any 2 of consistency, availability and partition tolerance"
+      - "When a network partition happens, a system must give up either consistency or availability"
+      - "A distributed database can never be consistent"
+      - "Partition tolerance only matters for systems in more than one region"
+    answer: 1
+    explain: "Partitions are not optional in a real network, so the choice is made only during a partition: refuse requests (keep C) or answer with possibly stale data (keep A). With no partition you can have both."
+  - type: short
+    q: "A leaderless store keeps N = 5 copies of every key and writes with W = 3. What is the smallest R that guarantees every read sees the latest successful write? Answer with a whole number."
+    answer: "3"
+    explain: "You need R + W > N, so R + 3 > 5, so R > 2. The smallest whole R is 3."
+  - type: short
+    q: "N = 3, W = 2, R = 2. How many replicas can be down while WRITES still succeed? Answer with a whole number."
+    answer: "1"
+    explain: "A write needs 2 confirmations out of 3 replicas, so 3 - 2 = 1 replica may be down. Reads are the same: 3 - 2 = 1."
+  - type: mcq
+    q: "PACELC adds a second trade-off to CAP. What is it?"
+    options:
+      - "Price versus capacity"
+      - "Partitions versus clocks"
+      - "Availability versus durability"
+      - "When there is no partition: latency versus consistency"
+    answer: 3
+    explain: "If Partition: Availability or Consistency. Else: Latency or Consistency. Strong consistency costs extra round trips on every normal day, for example about 25 ms per commit to a synchronous replica in Mumbai."
+  - type: mcq
+    q: "Ravi changes his delivery address on TiffinBox. He must see the new address at once; other users do not care. Which is the weakest consistency model that is enough?"
+    options:
+      - "Read-your-writes"
+      - "Linearizable"
+      - "Eventual"
+      - "Causal across all users"
+    answer: 0
+    explain: "Only the writer needs to see the change immediately. Read from the leader for a short time after a user's own write, or remember the version they wrote. Linearizable would also work but costs more than needed."
+  - type: mcq
+    q: "During a partition, Bengaluru sets Ravi's address to Jayanagar and Mumbai sets it to Andheri. The system uses last-write-wins with timestamps. What is the risk?"
+    options:
+      - "Both addresses are kept and the app must merge them"
+      - "The write is rejected and Ravi sees an error"
+      - "One of the two writes is silently thrown away, and with clock skew it may be the newer one"
+      - "The two replicas never agree again"
+    answer: 2
+    explain: "LWW keeps the bigger timestamp and drops the other write without telling anyone. If Mumbai's clock is fast, its older write can win. Version vectors keep both as siblings instead."
+  - type: mcq
+    q: "A Cassandra keyspace has replication factor 3. How many replicas must answer a QUORUM read?"
+    options:
+      - "1"
+      - "3"
+      - "All replicas in every data centre"
+      - "2"
+    answer: 3
+    explain: "QUORUM is a majority: floor(3 / 2) + 1 = 2. Writes and reads both at QUORUM give 2 + 2 > 3."
+  - type: order
+    q: "Put a quorum read with read repair in order (N=3, R=2)."
+    options:
+      - "Pick 2 reachable replicas to ask"
+      - "Collect (version, value) from each of them"
+      - "Take the value with the highest version"
+      - "Write that newest version back to any asked replica that was behind"
+      - "Return the value to the client"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Ask R replicas, keep the newest version, repair the stale ones you asked, then answer. Replicas you did not ask are fixed later by hints or anti-entropy."

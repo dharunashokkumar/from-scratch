@@ -1,0 +1,109 @@
+id: dbms-query-plans-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  ALTER DATABASE lab SET max_parallel_workers_per_gather = 0;
+  CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+  CREATE TABLE customers (
+    id int PRIMARY KEY,
+    name text NOT NULL,
+    city text NOT NULL
+  );
+  CREATE TABLE orders (
+    id int PRIMARY KEY,
+    customer_id int NOT NULL REFERENCES customers(id),
+    created_at timestamp NOT NULL,
+    total numeric(10,2) NOT NULL,
+    note text NOT NULL
+  );
+  CREATE TABLE shipments (
+    id int PRIMARY KEY,
+    order_id int NOT NULL,
+    status text NOT NULL,
+    shipped_on date NOT NULL
+  ) WITH (autovacuum_enabled = false);
+  INSERT INTO customers
+  SELECT g, (ARRAY['Ravi','Anu','Kumar','Priya','Meena'])[(g-1)%5+1] || g,
+         (ARRAY['Chennai','Madurai','Coimbatore','Salem','Trichy'])[(g*7)%5+1]
+  FROM generate_series(1, 50000) g;
+  INSERT INTO orders
+  SELECT g, (g::bigint * 7919) % 50000 + 1,
+         timestamp '2025-01-01' + g * interval '120 seconds',
+         (g * 37) % 4999 + 10,
+         'order ' || g || ' for the shop, packed with care in box ' || (g % 97)
+  FROM generate_series(1, 500000) g;
+  INSERT INTO shipments
+  SELECT g, g, 'new', date '2026-12-01' FROM generate_series(1, 1000) g;
+  VACUUM ANALYZE customers;
+  VACUUM ANALYZE orders;
+  ANALYZE shipments;
+  INSERT INTO shipments
+  SELECT g, g, 'delivered', date '2025-01-01' + (g % 700) FROM generate_series(1001, 200000) g;
+  \o /dev/null
+  SELECT pg_stat_statements_reset();
+  \o
+  SQL
+  for i in $(seq 1 30); do echo "SELECT count(*) FROM orders WHERE customer_id = $((i * 1009));"; done | psql -q -X >/dev/null
+  for i in $(seq 1 200); do echo "SELECT name, city FROM customers WHERE id = $i;"; done | psql -q -X >/dev/null
+  for i in $(seq 1 50); do echo "SELECT id, total FROM orders WHERE id = $((i * 7));"; done | psql -q -X >/dev/null
+steps:
+  - prompt: >-
+      A workload already ran and pg_stat_statements recorded it. Find the query
+      that used the most total execution time. Save it as view q_worst with columns
+      query, calls and total_exec_time, holding only that one row (the worst).
+    hint: "SELECT query, calls, total_exec_time FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 1"
+    check: |
+      test "$(psql -tAXc "SELECT count(*)||'|'||bool_and(query LIKE '%FROM orders WHERE customer_id = \$1%')||'|'||bool_and(calls >= 30) FROM q_worst")" = "1|true|true"
+  - prompt: >-
+      Read a plan bottom-up. Run
+      EXPLAIN SELECT c.city, count(*) FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY c.city;
+      Save view q_plan_read with three text columns: top_node (the name of the top
+      node, e.g. 'Sort'), join_method (the join node's name, e.g. 'Nested Loop') and
+      build_table (the table under the Hash node, the one loaded into memory:
+      'customers' or 'orders').
+    hint: "The deepest line under 'Hash' is the build side. Write it as SELECT 'X'::text AS top_node, 'Y'::text AS join_method, 'Z'::text AS build_table;"
+    check: |
+      test "$(psql -tAXc "SELECT top_node||'|'||join_method||'|'||build_table FROM q_plan_read")" = "HashAggregate|Hash Join|customers"
+  - prompt: >-
+      Run EXPLAIN ANALYZE SELECT count(*) FROM shipments s JOIN orders o ON o.id = s.order_id WHERE s.status = 'delivered';
+      The Seq Scan on shipments is estimated at rows=1 but really returns 199,000, so
+      the planner picked a Nested Loop that loops 199,000 times. Autovacuum is off for
+      this table and its statistics are stale. Fix the statistics so the estimate for
+      status = 'delivered' is close to reality and the planner switches to a Hash Join.
+    hint: "ANALYZE shipments; then EXPLAIN again and compare the rows= on the Seq Scan."
+    check: |
+      est="$(psql -tAXc "EXPLAIN SELECT * FROM shipments WHERE status = 'delivered'" | grep -o 'rows=[0-9]*' | head -1 | cut -d= -f2)"
+      test "${est:-0}" -gt 150000 || exit 1
+      psql -tAXc "EXPLAIN SELECT count(*) FROM shipments s JOIN orders o ON o.id = s.order_id WHERE s.status = 'delivered'" | grep -q "Hash Join"
+  - prompt: >-
+      Run EXPLAIN (ANALYZE, BUFFERS) SELECT id, customer_id, total FROM orders ORDER BY total DESC, id;
+      The Sort says "external merge Disk": it spilled to temp files because work_mem
+      is 4MB. Make this sort fit in memory (Sort Method: quicksort) for EVERY new
+      session in database lab, not just your own. Plain SET only lasts for your session.
+    hint: "ALTER DATABASE lab SET work_mem = '64MB'; then quit psql and open it again before you test."
+    check: |
+      plan="$(psql -tAXc "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) SELECT id, customer_id, total FROM orders ORDER BY total DESC, id")"
+      echo "$plan" | grep -q "Sort Method: quicksort" && ! echo "$plan" | grep -q "external"
+  - prompt: >-
+      Now fix the worst query from step 1. Create an index named
+      orders_customer_id_idx so that EXPLAIN SELECT count(*) FROM orders WHERE customer_id = 4711;
+      has no Seq Scan, and so that
+      EXPLAIN SELECT c.name, o.id, o.total FROM customers c JOIN orders o ON o.customer_id = c.id WHERE c.id = 4711;
+      becomes a Nested Loop whose inner side uses your index instead of a Seq Scan on orders.
+    hint: "CREATE INDEX orders_customer_id_idx ON orders (customer_id); then compare both plans."
+    check: |
+      test "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE indexname = 'orders_customer_id_idx' AND indexdef LIKE '%btree (customer_id)'")" = 1 || exit 1
+      p1="$(psql -tAXc "EXPLAIN SELECT count(*) FROM orders WHERE customer_id = 4711")"
+      echo "$p1" | grep -q "orders_customer_id_idx" && ! echo "$p1" | grep -q "Seq Scan" || exit 1
+      p2="$(psql -tAXc "EXPLAIN SELECT c.name, o.id, o.total FROM customers c JOIN orders o ON o.customer_id = c.id WHERE c.id = 4711")"
+      echo "$p2" | grep -q "Nested Loop" && echo "$p2" | grep -q "orders_customer_id_idx" && ! echo "$p2" | grep -q "Seq Scan"
+  - prompt: >-
+      Prove the fix with numbers. Run the worst query a few times with any customer
+      ids, for example SELECT count(*) FROM orders WHERE customer_id = 4711;
+      pg_stat_statements adds these calls to the same entry (constants become $1).
+      The check passes when that entry's min_exec_time is below 2 ms. Then compare
+      mean_exec_time and min_exec_time yourself.
+    hint: "Run it 3-5 times, then: SELECT calls, min_exec_time, mean_exec_time FROM pg_stat_statements WHERE query LIKE '%customer_id = $1%';"
+    check: |
+      test "$(psql -tAXc "SELECT bool_and(min_exec_time < 2 AND calls > 30) FROM pg_stat_statements WHERE query = 'SELECT count(*) FROM orders WHERE customer_id = \$1'")" = t

@@ -1,0 +1,46 @@
+direction: down
+
+you: "You" {shape: person}
+
+user: User space (programs) {
+  style.fill: "#e7f5ff"
+  grid-columns: 3
+  terminal: "terminal\n(window)"
+  shell: "shell\n(bash)"
+  prog: "programs\n(ls, nginx, python)"
+}
+
+syscalls: "System calls\nopen, read, write, fork, exec" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+kernel: Kernel (Linux) {
+  style.fill: "#d8f3dc"
+  grid-columns: 4
+  sched: "CPU\nscheduler"
+  mem: "memory\nmanager"
+  fs: "files\n(+ /proc, /dev)"
+  net: "network\nstack"
+}
+
+hw: Hardware {
+  style.fill: "#ffe3e3"
+  grid-columns: 4
+  cpu: CPU
+  ram: RAM
+  disk: Disk
+  nic: Network card
+}
+
+you -> user.terminal: "type keys"
+user.terminal -> user.shell: "your line"
+user.shell -> user.prog: "starts"
+user -> syscalls: "asks for help"
+syscalls -> kernel: "kernel does it"
+kernel -> hw: "drives"
+
+distro: "Distribution = kernel + tools + package manager\n(Ubuntu, Debian, RHEL, Alpine)" {
+  shape: page
+}
+distro -> kernel: "same kernel" {style.stroke-dash: 3}

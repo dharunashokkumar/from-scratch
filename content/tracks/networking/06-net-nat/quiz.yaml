@@ -1,0 +1,40 @@
+questions:
+  - type: mcq
+    q: "In which iptables nat chain does source NAT (SNAT or MASQUERADE) belong, and why?"
+    options: ["PREROUTING, because the source must be changed before anything else happens", "POSTROUTING, because the kernel must already know the outgoing interface and route", "INPUT, because NAT only applies to packets for the router itself", "FORWARD, because NAT happens while forwarding"]
+    answer: 1
+    explain: "SNAT is done in POSTROUTING, after the routing decision, so rules can match the outgoing interface (-o wan0). DNAT is the one in PREROUTING, so the new destination is used for routing. FORWARD is in the filter table and is for allowing or dropping, not translating."
+  - type: mcq
+    q: "A web server on a LAN host (192.168.1.20) is reached through a DNAT port-forward on the router. Which client address does the web server log for a request from 198.51.100.10?"
+    options: ["192.168.1.1, the router's LAN address", "203.0.113.7, the router's public address", "198.51.100.10, the real client", "127.0.0.1, because the router proxies it"]
+    answer: 2
+    explain: "DNAT rewrites only the destination. The source stays the real client address, so the server sees 198.51.100.10 and must send replies back through the router so they can be un-translated. The router's address only appears if you also add SNAT."
+  - type: mcq
+    q: "Why can't a server on the internet open a new connection to your laptop behind a home router?"
+    options: ["Laptops block all inbound traffic by default", "The router has no translation entry for a connection that starts from outside, so it does not know which inside host should get it", "Private addresses cannot receive TCP", "The server's ISP filters inbound SYN packets"]
+    answer: 1
+    explain: "NAT mappings are created by outbound traffic. An unsolicited inbound packet to the public IP matches no conntrack entry and no port-forward rule, so the router cannot deliver it. Port forwarding or an outbound tunnel solves it."
+  - type: mcq
+    q: "You set up port forwarding on your home router, but nothing from outside reaches it. The router status page shows its WAN address as 100.72.15.3. What is going on?"
+    options: ["The router's firewall blocks the forwarded port", "The ISP uses carrier-grade NAT (100.64.0.0/10), so your router has no public address to forward from", "100.72.15.3 is a multicast address", "Port forwarding only works with IPv6"]
+    answer: 1
+    explain: "100.64.0.0/10 (100.64.x.x to 100.127.x.x) is the shared CGNAT range from RFC 6598. The ISP's NAT sits in front of your router, so inbound traffic never reaches it. A tunnel that connects outward (SSH -R, Cloudflare Tunnel) works; an IPv6 or a public IPv4 from the ISP also fixes it."
+  - type: short
+    q: "What is the address range (in CIDR notation) reserved for carrier-grade NAT?"
+    answer: "100.64.0.0/10"
+    explain: "RFC 6598 reserves 100.64.0.0/10 as shared address space between an ISP's CGNAT and customer routers."
+  - type: mcq
+    q: "A Kubernetes node under heavy traffic starts failing new connections, and dmesg shows 'nf_conntrack: table full, dropping packet'. What is the right first fix?"
+    options: ["Restart the network service to clear ARP", "Raise net.netfilter.nf_conntrack_max (and check why so many entries exist, such as short-lived connections or long timeouts)", "Disable IP forwarding", "Lower the TCP window size"]
+    answer: 1
+    explain: "The conntrack table has hit its limit, so new flows cannot be tracked or NATed. Raise the limit with enough memory and look at what fills it. Turning off forwarding would break the node, and ARP or TCP windows are unrelated."
+  - type: mcq
+    q: "What does `docker run -p 8080:80 nginx` add on a typical Linux host?"
+    options: ["A route from port 8080 to the container", "A DNAT rule in the nat table sending host port 8080 to the container's IP on port 80", "An SNAT rule that changes the container's port to 8080", "A new network interface with port 8080"]
+    answer: 1
+    explain: "Docker publishes ports with a DNAT rule (in its DOCKER chain of the nat table) that rewrites the destination to containerIP:80. Routes do not deal with ports, and SNAT changes sources, not destinations."
+  - type: mcq
+    q: "After a long download through your Linux NAT box, `iptables -t nat -L POSTROUTING -v` shows only 3 packets on the MASQUERADE rule. Why so few?"
+    options: ["Most packets bypassed NAT and left with private addresses", "The nat table only sees the first packet of each connection; later packets use the stored conntrack entry, so 3 means 3 connections", "The counters reset every second", "MASQUERADE only counts SYN-ACK packets"]
+    answer: 1
+    explain: "NAT rules are evaluated once per connection. The translation is saved in conntrack and applied to every later packet without touching the rules, so nat-table counters count connections, not packets."

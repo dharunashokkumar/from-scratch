@@ -1,0 +1,116 @@
+id: docker-images-layers-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop
+  echo "tea 10" > /lab/shop/menu.txt
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM alpine:3.20
+  RUN echo "welcome to Ravi's shop" > /greeting.txt
+  COPY menu.txt /shop/menu.txt
+  EOF
+steps:
+  - prompt: >-
+      An image is a stack of read-only layers plus config. Count the layers of
+      nginx:1.27-alpine (the RootFS.Layers list in docker image inspect) and
+      write just the number into /lab/nginx-layers.txt. Also save the output of
+      `docker history nginx:1.27-alpine` into /lab/nginx-history.txt and find
+      which lines added files (non-zero SIZE) and which only changed config (0B).
+    hint: "docker image inspect -f '{{len .RootFS.Layers}}' nginx:1.27-alpine > /lab/nginx-layers.txt ; docker history nginx:1.27-alpine > /lab/nginx-history.txt"
+    check: |
+      test "$(tr -d ' \n' < /lab/nginx-layers.txt 2>/dev/null)" = "$(docker image inspect -f '{{len .RootFS.Layers}}' nginx:1.27-alpine)" || exit 1
+      grep -q 'ENTRYPOINT' /lab/nginx-history.txt || exit 1
+      grep -q 'CREATED BY' /lab/nginx-history.txt
+    solution: |
+      docker image inspect -f '{{len .RootFS.Layers}}' nginx:1.27-alpine > /lab/nginx-layers.txt
+      docker history nginx:1.27-alpine > /lab/nginx-history.txt
+      cat /lab/nginx-layers.txt; head -5 /lab/nginx-history.txt
+  - prompt: >-
+      /lab/shop has a 3-line Dockerfile (FROM alpine:3.20, a RUN, a COPY). Build
+      it as shop:1.0. Then prove layer sharing: the FIRST layer of shop:1.0 is
+      the very same layer as alpine:3.20's only layer. Write that layer's
+      sha256 digest (the first entry of RootFS.Layers) into /lab/shared-layer.txt.
+    hint: "cd /lab/shop && docker build -t shop:1.0 . ; docker image inspect -f '{{index .RootFS.Layers 0}}' shop:1.0 > /lab/shared-layer.txt ; compare with alpine:3.20"
+    check: |
+      docker image inspect shop:1.0 >/dev/null 2>&1 || exit 1
+      test "$(docker image inspect -f '{{len .RootFS.Layers}}' shop:1.0)" = 3 || exit 1
+      a="$(docker image inspect -f '{{index .RootFS.Layers 0}}' alpine:3.20)"
+      s="$(docker image inspect -f '{{index .RootFS.Layers 0}}' shop:1.0)"
+      test "$a" = "$s" || exit 1
+      test "$(tr -d ' \n' < /lab/shared-layer.txt 2>/dev/null)" = "$a"
+    solution: |
+      cd /lab/shop
+      docker build -t shop:1.0 .
+      docker image inspect -f '{{index .RootFS.Layers 0}}' shop:1.0 > /lab/shared-layer.txt
+      docker image inspect -f '{{json .RootFS.Layers}}' alpine:3.20 shop:1.0
+  - prompt: >-
+      Tags are just names. Give shop:1.0 two more names: shop:latest and
+      ravi/shop:stable. All three must point to the SAME image ID. Write that
+      full image ID (sha256:...) into /lab/shop-id.txt.
+    hint: "docker tag shop:1.0 shop:latest ; docker tag shop:1.0 ravi/shop:stable ; docker image inspect -f '{{.Id}}' shop:1.0 > /lab/shop-id.txt ; docker images"
+    check: |
+      id="$(docker image inspect -f '{{.Id}}' shop:1.0 2>/dev/null)" || exit 1
+      test "$(docker image inspect -f '{{.Id}}' shop:latest 2>/dev/null)" = "$id" || exit 1
+      test "$(docker image inspect -f '{{.Id}}' ravi/shop:stable 2>/dev/null)" = "$id" || exit 1
+      test "$(tr -d ' \n' < /lab/shop-id.txt 2>/dev/null)" = "$id"
+    solution: |
+      docker tag shop:1.0 shop:latest
+      docker tag shop:1.0 ravi/shop:stable
+      docker image inspect -f '{{.Id}}' shop:1.0 > /lab/shop-id.txt
+      docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep shop
+  - prompt: >-
+      Copy-on-write. Start a detached container NAMED shopbox from shop:1.0
+      running `sleep 3600`. Inside it: append the line "coffee 20" to
+      /shop/menu.txt, delete /greeting.txt, and create the file /tmp/cart/order1.
+      Save `docker diff shopbox` into /lab/diff.txt. The image itself must stay
+      untouched (a new container from shop:1.0 still sees only "tea 10").
+    hint: "docker run -d --name shopbox shop:1.0 sleep 3600 ; docker exec shopbox sh -c 'echo \"coffee 20\" >> /shop/menu.txt; rm /greeting.txt; mkdir -p /tmp/cart; touch /tmp/cart/order1' ; docker diff shopbox > /lab/diff.txt"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shopbox 2>/dev/null)" = "true shop:1.0" || exit 1
+      grep -qx 'C /shop/menu.txt' /lab/diff.txt || exit 1
+      grep -qx 'D /greeting.txt' /lab/diff.txt || exit 1
+      grep -qx 'A /tmp/cart/order1' /lab/diff.txt || exit 1
+      docker exec shopbox grep -qx 'coffee 20' /shop/menu.txt || exit 1
+      test "$(docker run --rm shop:1.0 cat /shop/menu.txt)" = "tea 10" || exit 1
+      docker run --rm shop:1.0 test -f /greeting.txt
+    solution: |
+      docker run -d --name shopbox shop:1.0 sleep 3600
+      docker exec shopbox sh -c 'echo "coffee 20" >> /shop/menu.txt; rm /greeting.txt; mkdir -p /tmp/cart; touch /tmp/cart/order1'
+      docker diff shopbox > /lab/diff.txt
+      cat /lab/diff.txt
+      docker run --rm shop:1.0 cat /shop/menu.txt
+  - prompt: >-
+      docker commit (and its trap). Commit shopbox into a new image
+      shop:1.1-commit with the message "add coffee". It should have exactly one
+      layer more than shop:1.0. Then look at the new image's default command
+      (Config.Cmd) and write it, as docker inspect prints it, into
+      /lab/commit-cmd.txt. Surprise: it is not /bin/sh any more.
+    hint: "docker commit -m \"add coffee\" shopbox shop:1.1-commit ; docker image inspect -f '{{.Config.Cmd}}' shop:1.1-commit > /lab/commit-cmd.txt"
+    check: |
+      docker image inspect shop:1.1-commit >/dev/null 2>&1 || exit 1
+      test "$(docker image inspect -f '{{len .RootFS.Layers}}' shop:1.1-commit)" = 4 || exit 1
+      docker run --rm shop:1.1-commit grep -qx 'coffee 20' /shop/menu.txt || exit 1
+      grep -q 'sleep 3600' /lab/commit-cmd.txt 2>/dev/null || exit 1
+      test "$(cat /lab/commit-cmd.txt)" = "$(docker image inspect -f '{{.Config.Cmd}}' shop:1.1-commit)"
+    solution: |
+      docker commit -m "add coffee" shopbox shop:1.1-commit
+      docker image inspect -f '{{.Config.Cmd}}' shop:1.1-commit > /lab/commit-cmd.txt
+      cat /lab/commit-cmd.txt
+      docker history shop:1.1-commit
+  - prompt: >-
+      Pin by digest. A tag can be moved; a digest cannot. Write alpine:3.20's
+      repo digest (the alpine@sha256:... string from RepoDigests) into
+      /lab/alpine-digest.txt, then run a container NAMED pinned from that exact
+      digest reference (not the tag) that echoes pinned.
+    hint: "docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.20 > /lab/alpine-digest.txt ; docker run --name pinned \"$(cat /lab/alpine-digest.txt)\" echo pinned"
+    check: |
+      d="$(docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.20)"
+      test "$(tr -d ' \n' < /lab/alpine-digest.txt 2>/dev/null)" = "$d" || exit 1
+      img="$(docker inspect -f '{{.Config.Image}}' pinned 2>/dev/null)" || exit 1
+      echo "$img" | grep -q '@sha256:' || exit 1
+      test "${img#*@}" = "${d#*@}" || exit 1
+      test "$(docker logs pinned 2>&1)" = pinned
+    solution: |
+      docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.20 > /lab/alpine-digest.txt
+      docker run --name pinned "$(cat /lab/alpine-digest.txt)" echo pinned
+      docker inspect -f '{{.Config.Image}}' pinned

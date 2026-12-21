@@ -1,0 +1,53 @@
+direction: right
+title: "Undirected graph, 5 vertices, 5 edges, stored two ways" {shape: text; near: top-center}
+
+g: "the graph" {
+  direction: down
+  v0: "0" {shape: circle}
+  v1: "1" {shape: circle}
+  v2: "2" {shape: circle}
+  v3: "3" {shape: circle}
+  v4: "4" {shape: circle}
+  v0 -- v1
+  v0 -- v2
+  v1 -- v3
+  v2 -- v3
+  v3 -- v4
+}
+
+adj: "adjacency list: vector<vector<int>> adj  (O(V + E) memory)" {
+  direction: down
+  r0: "adj[0] @0x4000" {
+    grid-columns: 2
+    a: "1"
+    b: "2"
+  }
+  r1: "adj[1] @0x4020" {
+    grid-columns: 2
+    a: "0"
+    b: "3"
+  }
+  r2: "adj[2] @0x4040" {
+    grid-columns: 2
+    a: "0"
+    b: "3"
+  }
+  r3: "adj[3] @0x4060" {
+    grid-columns: 3
+    a: "1"
+    b: "2"
+    c: "4"
+  }
+  r4: "adj[4] @0x4080" {
+    grid-columns: 1
+    a: "3"
+  }
+}
+
+mat: "adjacency matrix: m[u][v] = 1 if edge  (O(V^2) memory)\n\n     0 1 2 3 4\n  0  0 1 1 0 0\n  1  1 0 0 1 0\n  2  1 0 0 1 0\n  3  0 1 1 0 1\n  4  0 0 0 1 0" {shape: text}
+
+note: "Undirected: edge 1-3 is stored twice, as 3 in adj[1] and 1 in adj[3].\nSum of all list sizes = 2E = 10." {shape: text}
+
+g -> adj: "for each edge u v: adj[u].push_back(v); adj[v].push_back(u)"
+adj -> mat {style.opacity: 0}
+mat -> note {style.opacity: 0}

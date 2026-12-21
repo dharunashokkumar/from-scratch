@@ -1,0 +1,88 @@
+id: net-ip-subnets-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN]
+steps:
+  - prompt: "Install the tools for this lab: iproute2, ipcalc and python3."
+    hint: "apt-get update && apt-get install -y ..."
+    check: "command -v ip >/dev/null && command -v ipcalc >/dev/null && command -v python3 >/dev/null"
+    solution: "apt-get update && apt-get install -y iproute2 ipcalc python3"
+    internet: true
+
+  - prompt: "Drill by hand first (block size trick), then check with ipcalc if you like. For the host 10.20.30.140/27, write the network address (no /prefix) to answer1.txt and the broadcast address to answer2.txt."
+    hint: "/27 means the last octet mask is 224. Block size 256 - 224 = 32. Which multiple of 32 is just below 140?"
+    check: |
+      test "$(tr -d ' \n\r' < answer1.txt)" = "10.20.30.128" && test "$(tr -d ' \n\r' < answer2.txt)" = "10.20.30.159"
+    solution: |
+      echo 10.20.30.128 > answer1.txt
+      echo 10.20.30.159 > answer2.txt
+      ipcalc -n 10.20.30.140/27 | grep -E 'Network|Broadcast'
+
+  - prompt: "How many usable host addresses are in a /23 (classic subnet, not AWS)? Write just the number to answer3.txt."
+    hint: "32 - 23 = 9 host bits. 2^9 - 2."
+    check: "test \"$(tr -d ' \\n\\r' < answer3.txt)\" = \"510\""
+    solution: "echo 510 > answer3.txt"
+
+  - prompt: "Are 10.0.1.130/25 and 10.0.1.100/25 in the same subnet? Write yes or no to answer4.txt."
+    hint: "/25 splits the last octet into two blocks of 128: 0-127 and 128-255."
+    check: |
+      a=$(tr 'A-Z' 'a-z' < answer4.txt | tr -d ' \n\r.')
+      [ "$a" = "no" ]
+    solution: |
+      ipcalc -n 10.0.1.130/25 | grep Network
+      ipcalc -n 10.0.1.100/25 | grep Network
+      echo no > answer4.txt
+
+  - prompt: "Split 192.168.1.0/24 into 4 equal subnets. Write the 4 subnets in CIDR form, one per line, lowest first, to split.txt (for example 192.168.1.0/xx on the first line)."
+    hint: "4 subnets = borrow 2 bits, so /26. Block size 64."
+    check: |
+      printf '192.168.1.0/26\n192.168.1.64/26\n192.168.1.128/26\n192.168.1.192/26\n' > /tmp/split.want
+      sed 's/[[:space:]]//g; /^$/d' split.txt | diff -q - /tmp/split.want >/dev/null
+    solution: |
+      python3 -c "import ipaddress as i; [print(n) for n in i.ip_network('192.168.1.0/24').subnets(new_prefix=26)]" > split.txt
+      cat split.txt
+
+  - prompt: "Which /20 network contains the host 172.31.77.9? Write it in CIDR form (network/20) to answer5.txt."
+    hint: "/20: the third octet mask is 240, block 16. Multiples of 16 near 77: 64, 80."
+    check: "test \"$(tr -d ' \\n\\r' < answer5.txt)\" = \"172.31.64.0/20\""
+    solution: "echo 172.31.64.0/20 > answer5.txt"
+
+  - prompt: "Write a helper /lab/subnet.py that takes one CIDR host argument (like 10.20.30.140/27) and prints one line: `network=<address> broadcast=<address> usable=<count>`. Use Python's ipaddress module. The checker runs it on several inputs."
+    hint: "ipaddress.ip_interface(arg).network gives the network; it has .network_address, .broadcast_address and .num_addresses."
+    check: |
+      [ -f subnet.py ] || exit 1
+      t() { python3 subnet.py "$1" 2>/dev/null | grep -qx "network=$2 broadcast=$3 usable=$4"; }
+      t 10.20.30.140/27 10.20.30.128 10.20.30.159 30 \
+        && t 172.31.77.9/20 172.31.64.0 172.31.79.255 4094 \
+        && t 203.0.113.77/29 203.0.113.72 203.0.113.79 6
+    solution: |
+      cat > subnet.py <<'PY'
+      import ipaddress
+      import sys
+
+      net = ipaddress.ip_interface(sys.argv[1]).network
+      usable = net.num_addresses - 2 if net.prefixlen < 31 else net.num_addresses
+      print(f"network={net.network_address} broadcast={net.broadcast_address} usable={usable}")
+      PY
+      python3 subnet.py 10.20.30.140/27
+
+  - prompt: "Now make the kernel do subnet math. Create a software interface named lab0 (`ip link add lab0 type dummy`; if your kernel has no dummy module, use `ip link add lab0 type bridge` instead), give it 10.0.5.10/24, and bring it up. Then run `ip route show dev lab0`: you never added a route, but one is there."
+    hint: "ip addr add 10.0.5.10/24 dev lab0; ip link set lab0 up"
+    check: |
+      ip -4 -br addr show lab0 2>/dev/null | grep -q '10\.0\.5\.10/24' \
+        && ip route show dev lab0 | grep -q '^10\.0\.5\.0/24 proto kernel scope link src 10\.0\.5\.10'
+    solution: |
+      ip link add lab0 type dummy 2>/dev/null || ip link add lab0 type bridge
+      ip addr add 10.0.5.10/24 dev lab0
+      ip link set lab0 up
+      ip route show dev lab0
+
+  - prompt: "Ask the kernel which way it would send packets. Save `ip route get 10.0.5.99` to routeget1.txt and `ip route get 198.51.100.7` to routeget2.txt. The first should use lab0 directly (same subnet, a connected route); the second should go via your default gateway."
+    hint: "ip route get ADDRESS > file"
+    check: |
+      grep -q 'dev lab0' routeget1.txt && ! grep -q ' via ' routeget1.txt \
+        && grep -q ' via ' routeget2.txt && ! grep -q 'dev lab0' routeget2.txt
+    solution: |
+      ip route get 10.0.5.99 > routeget1.txt
+      ip route get 198.51.100.7 > routeget2.txt
+      cat routeget1.txt routeget2.txt

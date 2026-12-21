@@ -1,0 +1,15 @@
+direction: down
+
+power: "Power button" {shape: oval}
+fw: "1. Firmware (UEFI or BIOS)\nPOST: CPU, RAM, devices OK\nread boot order" {style.fill: "#fff3bf"}
+bl: "2. Bootloader (GRUB)\nreads /boot/grub/grub.cfg\nloads vmlinuz + initrd.img into RAM\ncommand line: root=UUID=3f1c... ro quiet" {style.fill: "#fff3bf"}
+k: "3. Kernel (ring 0)\nmemory, CPUs, interrupts,\nscheduler, built-in drivers" {style.fill: "#e7f5ff"}
+ird: "4. initramfs (temporary root in RAM)\n/init as PID 1: load nvme module,\nfind root, mount it, switch_root" {style.fill: "#e7f5ff"}
+pid1: "5. PID 1 = systemd (PPID 0)\nfirst process on the real root" {style.fill: "#d8f3dc"}
+tg: "6. Targets and services\nmulti-user.target: sshd, network, cron\ngraphical.target: login screen" {style.fill: "#d8f3dc"}
+login: "7. Login prompt" {shape: oval}
+
+power -> fw -> bl -> k -> ird -> pid1 -> tg -> login
+
+ctr: "Container: no steps 1-4.\nThe HOST kernel starts the entry\nprogram as PID 1 in a new namespace\n(docker-init in the lab)" {style.fill: "#f1f3f5"; style.stroke-dash: 3}
+ctr -> pid1: "skips straight to\na PID 1 of its own" {style.stroke-dash: 3}

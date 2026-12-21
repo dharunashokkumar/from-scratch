@@ -1,0 +1,62 @@
+{{define "content"}}
+{{- $d := .D}}
+<header class="page-head">
+  <p class="crumbs"><a href="/lessons/{{$d.L.ID}}">{{$d.L.Title}}</a> · <a href="/interview?mode={{$d.Mode}}">all questions</a></p>
+  <h1>Interview practice</h1>
+  <nav class="segmented" aria-label="Practice mode">
+    <a href="/lessons/{{$d.L.ID}}/interview?mode=no-ai"{{if eq $d.Mode "no-ai"}} aria-current="page"{{end}}>No-AI</a>
+    <a href="/lessons/{{$d.L.ID}}/interview?mode=ai-pair"{{if eq $d.Mode "ai-pair"}} aria-current="page"{{end}}>AI-pair</a>
+  </nav>
+  {{- if eq $d.Mode "no-ai"}}
+  <p class="mode-note">Like a round with no help allowed. Answer first, out loud or typed. Then open the model answer and grade yourself.</p>
+  {{- else}}
+  <p class="mode-note">Type your answer. Your own Claude Code plays the interviewer: it critiques the answer and asks a follow-up.</p>
+  {{template "agent-status" $d.AgentOnline}}
+  {{- end}}
+</header>
+
+{{- range $d.Questions}}
+<article class="iv">
+  <p class="qlabel">Question {{add .Idx 1}} of {{len $d.Questions}}{{if not .Fallback}} <span class="tag">{{modeLabel .Mode}}</span>{{end}}</p>
+  <h2 class="iv-q">{{.Question}}</h2>
+  {{- if eq $d.Mode "no-ai"}}
+  <form method="post" action="/lessons/{{$d.L.ID}}/interview/grade" hx-post="/lessons/{{$d.L.ID}}/interview/grade" hx-target="#grade-{{.Idx}}" hx-swap="innerHTML" class="stack">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="q" value="{{.Idx}}">
+    <label for="ans-{{.Idx}}">Your answer</label>
+    <textarea id="ans-{{.Idx}}" name="answer" rows="5" maxlength="4000"></textarea>
+    {{- if .Answer}}
+    <details class="reveal">
+      <summary>Show the model answer</summary>
+      <div class="prose">{{.Answer}}</div>
+      {{- with .FollowUps}}
+      <h3>Follow-ups</h3>
+      <ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+      {{- end}}
+    </details>
+    {{- end}}
+    <p class="grade-label">How did your answer compare?</p>
+    <div class="grade-buttons">
+      <button type="submit" name="grade" value="nailed">I nailed it</button>
+      <button type="submit" name="grade" value="partly">Partly</button>
+      <button type="submit" name="grade" value="no">Not yet</button>
+    </div>
+  </form>
+  <div id="grade-{{.Idx}}" aria-live="polite"></div>
+  {{- else}}
+  <form method="post" action="/lessons/{{$d.L.ID}}/ask" hx-post="/lessons/{{$d.L.ID}}/ask" hx-target="#pair-{{.Idx}}" hx-swap="innerHTML" class="stack">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="kind" value="interview">
+    <input type="hidden" name="q" value="{{.Idx}}">
+    <label for="pans-{{.Idx}}">Your answer</label>
+    <textarea id="pans-{{.Idx}}" name="text" rows="6" maxlength="4000" required></textarea>
+    <button type="submit" class="primary">Get interviewer feedback</button>
+  </form>
+  <div id="pair-{{.Idx}}" class="ai-out" aria-live="polite"></div>
+  {{- with .FollowUps}}
+  <details><summary>Follow-ups to expect</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>
+  {{- end}}
+  {{- end}}
+</article>
+{{- end}}
+{{end}}

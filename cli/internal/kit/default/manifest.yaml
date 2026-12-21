@@ -1,0 +1,17 @@
+# Built-in fallback kit for `fromscratch init` (used when no learner-kit/ is
+# found). Same scheme as learner-kit/manifest.yaml, kept deliberately small.
+version: 1
+kit_version: 0.0.0-builtin
+default_workspace: ~/from-scratch-learner
+files:
+  - {src: TUTOR.md,       dst: CLAUDE.md,   mode: copy}
+  - {src: claude/,        dst: .claude/,    mode: copy}
+  - {src: mcp.json.tmpl,  dst: .mcp.json,   mode: render, perm: "0600"}
+  - {src: gitignore,      dst: .gitignore,  mode: copy}
+  - {src: learner/,       dst: learner/,    mode: seed}
+mkdirs: [labs, mocks, learner/sessions, learner/state]
+skip: [manifest.yaml]
+after_init:
+  settings_local:
+    path: .claude/settings.local.json
+    content: {enabledMcpjsonServers: [fromscratch]}

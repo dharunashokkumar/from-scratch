@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: Ravi's city is stored on 3 order lines. A clerk updates 2 of them. What is this problem called?
+    options: ["Update anomaly", "Insert anomaly", "Delete anomaly", "Fan-out"]
+    answer: 0
+    explain: The same fact is stored many times, and a change that misses one copy leaves the data disagreeing with itself.
+  - type: mcq
+    q: In the flat table you cannot add a new product until someone orders it. Why?
+    options:
+      - Products need an index first
+      - order_id is part of the key and cannot be NULL, so a row needs an order
+      - The price column is numeric
+      - DISTINCT removes it
+    answer: 1
+    explain: That is an insert anomaly. The product fact is trapped inside order rows. A separate products table fixes it.
+  - type: mcq
+    q: "Table enrolment has a cell subjects = 'Maths, Physics, Chemistry'. Which normal form does it break first?"
+    options: ["2NF", "3NF", "1NF", "BCNF"]
+    answer: 2
+    explain: 1NF needs one value per cell. Store one row per student per subject instead.
+  - type: mcq
+    q: "orders_flat has key (order_id, product_name) and a column product_price that depends only on product_name. Which rule is broken?"
+    options:
+      - 1NF, because price is numeric
+      - 3NF only
+      - Nothing, it is fine
+      - 2NF, a partial dependency on part of the key
+    answer: 3
+    explain: 2NF says every non-key column must depend on the whole key. Price depends on part of it, so it moves to products.
+  - type: short
+    q: "orders(id, customer_id, customer_city): city depends on customer_id, which depends on id. What is this kind of dependency called?"
+    answer: transitive dependency
+    explain: id -> customer_id -> customer_city. 3NF removes it by moving city into customers.
+  - type: order
+    q: Put the migration steps from a flat table to normalized tables in order.
+    options:
+      - Find and fix conflicting copies in the flat table
+      - Create and fill the parent tables (customers, products) with SELECT DISTINCT
+      - Fill orders and order_items, looking up the new ids with joins
+      - Join everything back and compare with the flat table using EXCEPT both ways
+    answer: [0, 1, 2, 3]
+    explain: Clean first or DISTINCT creates duplicates; parents before children because of foreign keys; prove nothing was lost at the end.
+  - type: mcq
+    q: Which of these is a reasonable reason to denormalize?
+    options:
+      - To avoid creating foreign keys
+      - A dashboard reads sales per city thousands of times a day and joining millions of rows each time is too slow
+      - Because joins are always slow
+      - To save disk space
+    answer: 1
+    explain: Read-heavy reports and caches are the classic case. You accept keeping copies in sync in exchange for cheap reads. Denormalizing usually uses more space, not less.
+  - type: mcq
+    q: You store unit_price in order_items even though products has a price. Is that redundancy?
+    options:
+      - Yes, it breaks 2NF
+      - Yes, always remove it
+      - No, the price paid on that day is a different fact from today's list price
+      - No, because it is numeric
+    answer: 2
+    explain: When the list price changes, old bills must still show what was paid. It is a historical fact of the order line.
+  - type: short
+    q: Which SQL set operator returns rows that are in the first result but not in the second, used to compare a rebuilt table with the original?
+    answer: EXCEPT
+    explain: (A EXCEPT B) UNION ALL (B EXCEPT A) returning zero rows, plus equal counts, shows the two results hold the same rows.

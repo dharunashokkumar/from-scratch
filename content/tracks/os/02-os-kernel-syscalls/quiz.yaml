@@ -1,0 +1,73 @@
+questions:
+- type: mcq
+  q: "Why can a normal program not send commands to the disk controller directly?"
+  options:
+  - "Disks only accept commands from the shell"
+  - "Device I/O instructions are privileged: the CPU refuses them in user mode, so only the kernel (in kernel mode) can run them"
+  - "The program does not know the disk's name"
+  - "It can, but it is slower"
+  answer: 1
+  explain: "Privileged instructions (device I/O, disabling interrupts, halting, loading page tables) only work in kernel mode. Programs must ask the kernel through system calls."
+- type: mcq
+  q: "Which rings do Linux and Windows use on x86 CPUs?"
+  options:
+  - "Ring 0 for the kernel and ring 3 for user programs"
+  - "All four rings, one per type of program"
+  - "Ring 1 for the kernel and ring 2 for user programs"
+  - "Only ring 0 for everything"
+  answer: 0
+  explain: "x86 has rings 0 to 3, but mainstream OSes use only 0 (kernel) and 3 (user). Rings 1 and 2 are unused."
+- type: order
+  q: "Put the steps of write(1, \"hi\\n\", 3) on x86-64 Linux in order."
+  options:
+  - "The kernel looks up entry 1 in the system call table and runs sys_write"
+  - "The glibc wrapper puts 1 in rax and the arguments in rdi, rsi, rdx"
+  - "sysret returns to ring 3 with rax = 3"
+  - "The syscall instruction switches the CPU to ring 0 and jumps to the kernel entry point"
+  - "sys_write checks fd 1 and the buffer, copies 3 bytes and passes them to the terminal"
+  answer: [1, 3, 0, 4, 2]
+  explain: "Wrapper fills registers, syscall enters ring 0, the table selects sys_write, it validates and does the work, sysret returns the result in rax."
+- type: mcq
+  q: "A system call fails because the file does not exist. What does the C wrapper (for example open()) return, and where is the reason?"
+  options:
+  - "It returns 0 and prints the reason"
+  - "It returns the number 2 directly"
+  - "It crashes the program with SIGSEGV"
+  - "It returns -1 and sets errno to ENOENT (2)"
+  answer: 3
+  explain: "The kernel returns a negative code (-2) in rax; glibc stores 2 (ENOENT) in errno and returns -1. strace shows it as = -1 ENOENT (No such file or directory)."
+- type: short
+  q: "Which strace option prints a summary table counting calls per syscall instead of every call?"
+  answer: "-c"
+  explain: "strace -c cmd counts calls, errors and time per syscall. Add -f to follow child processes and -o FILE to save the output."
+- type: mcq
+  q: "Which statement about Linux is correct?"
+  options:
+  - "Linux is a microkernel because it supports modules"
+  - "Linux is a hybrid kernel like Windows NT"
+  - "Linux is a monolithic kernel; loadable modules still run in kernel mode"
+  - "Linux runs its drivers as user-mode servers"
+  answer: 2
+  explain: "Linux is monolithic: scheduler, memory, file systems, drivers and networking all run in ring 0. Modules (.ko) can be loaded at run time but run in ring 0 too."
+- type: mcq
+  q: "Why does seq 1 5 > /dev/null make fewer write calls than a bash loop of five echo commands?"
+  options:
+  - "seq prints less text"
+  - "seq uses C stdio, which buffers the lines in memory and writes them with one system call"
+  - "/dev/null ignores writes from seq"
+  - "bash cannot buffer because it runs in kernel mode"
+  answer: 1
+  explain: "Each system call costs a mode switch. stdio collects output and flushes it in one write when the output is not a terminal; the bash echo builtin writes immediately."
+- type: short
+  q: "On x86-64 Linux, which system call number is write? (a number)"
+  answer: "1"
+  explain: "read is 0, write is 1, open is 2, close is 3, openat is 257. The number goes in rax before the syscall instruction."
+- type: mcq
+  q: "Which is NOT a way for the CPU to enter kernel mode?"
+  options:
+  - "A system call"
+  - "A hardware interrupt from a device"
+  - "An exception such as a page fault or divide by zero"
+  - "A program running as root calling an ordinary function"
+  answer: 3
+  explain: "Root is just a user with more permissions; its code still runs in ring 3. Only system calls, interrupts and exceptions move the CPU into kernel mode."

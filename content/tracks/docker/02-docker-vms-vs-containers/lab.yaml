@@ -1,0 +1,93 @@
+id: docker-vms-vs-containers-lab
+kind: terminal
+env: docker:dind
+steps:
+  - prompt: >-
+      A VM boots its own kernel; a container does not. Prove it. Save the kernel
+      release of the lab machine (`uname -r`) into /lab/host-kernel.txt, and the
+      kernel release that an alpine:3.20 container reports into
+      /lab/container-kernel.txt (use a throwaway --rm container).
+    hint: "uname -r > /lab/host-kernel.txt ; docker run --rm alpine:3.20 uname -r > /lab/container-kernel.txt ; then diff the two files"
+    check: |
+      test -s /lab/host-kernel.txt || exit 1
+      test -s /lab/container-kernel.txt || exit 1
+      test "$(cat /lab/host-kernel.txt)" = "$(uname -r)" || exit 1
+      test "$(cat /lab/container-kernel.txt)" = "$(docker run --rm alpine:3.20 uname -r)" || exit 1
+      cmp -s /lab/host-kernel.txt /lab/container-kernel.txt
+    solution: |
+      uname -r > /lab/host-kernel.txt
+      docker run --rm alpine:3.20 uname -r > /lab/container-kernel.txt
+      diff /lab/host-kernel.txt /lab/container-kernel.txt && echo "same kernel"
+  - prompt: >-
+      Same kernel, different userland. Save the PRETTY_NAME line of the lab
+      machine's /etc/os-release into /lab/host-os.txt and the PRETTY_NAME line
+      from inside an alpine:3.20 container into /lab/container-os.txt.
+    hint: "grep PRETTY_NAME /etc/os-release > /lab/host-os.txt ; docker run --rm alpine:3.20 grep PRETTY_NAME /etc/os-release > /lab/container-os.txt"
+    check: |
+      grep -q '^PRETTY_NAME=.*Ubuntu' /lab/host-os.txt 2>/dev/null || exit 1
+      grep -q '^PRETTY_NAME=.*Alpine' /lab/container-os.txt 2>/dev/null || exit 1
+      test "$(wc -l < /lab/host-os.txt)" -eq 1 && test "$(wc -l < /lab/container-os.txt)" -eq 1
+    solution: |
+      grep PRETTY_NAME /etc/os-release > /lab/host-os.txt
+      docker run --rm alpine:3.20 grep PRETTY_NAME /etc/os-release > /lab/container-os.txt
+      cat /lab/host-os.txt /lab/container-os.txt
+  - prompt: >-
+      A container is just a process. Start a background container NAMED
+      ravi-sleep from alpine:3.20 that runs `sleep 3600`. Save the process list
+      seen INSIDE it (`ps` run with docker exec) into /lab/inside-ps.txt. Inside,
+      sleep should be PID 1 and almost alone. Then look at the lab machine's own
+      `ps -ef`: the same sleep is there with a big, different PID.
+    hint: "docker run -d --name ravi-sleep alpine:3.20 sleep 3600 ; docker exec ravi-sleep ps > /lab/inside-ps.txt ; ps -ef | grep 'sleep 3600'"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' ravi-sleep 2>/dev/null)" = "true alpine:3.20" || exit 1
+      grep -Eq '^ +1 +root .*sleep 3600' /lab/inside-ps.txt || exit 1
+      test "$(wc -l < /lab/inside-ps.txt)" -le 4 || exit 1
+      pid="$(docker inspect -f '{{.State.Pid}}' ravi-sleep)"
+      test "$pid" -gt 1 && tr '\0' ' ' < /proc/$pid/cmdline | grep -q '^sleep 3600'
+    solution: |
+      docker run -d --name ravi-sleep alpine:3.20 sleep 3600
+      docker exec ravi-sleep ps > /lab/inside-ps.txt
+      cat /lab/inside-ps.txt
+      ps -ef | grep 'sleep 3600' | grep -v grep
+  - prompt: >-
+      Record the host PID. Write the lab-machine PID of ravi-sleep's sleep
+      process (the number `docker inspect` reports as State.Pid) into
+      /lab/host-pid.txt. Inside the container it is PID 1; outside it is this
+      number. Same process, two names.
+    hint: "docker inspect -f '{{.State.Pid}}' ravi-sleep > /lab/host-pid.txt ; ps -p $(cat /lab/host-pid.txt) -o pid,cmd"
+    check: |
+      test -s /lab/host-pid.txt || exit 1
+      test "$(cat /lab/host-pid.txt)" = "$(docker inspect -f '{{.State.Pid}}' ravi-sleep)" || exit 1
+      ps -p "$(cat /lab/host-pid.txt)" -o cmd= | grep -q 'sleep 3600'
+    solution: |
+      docker inspect -f '{{.State.Pid}}' ravi-sleep > /lab/host-pid.txt
+      ps -p "$(cat /lab/host-pid.txt)" -o pid,cmd
+  - prompt: >-
+      Measure how fast a container starts. Time one full `docker run --rm
+      alpine:3.20 true` (create, start, run, exit, remove) in milliseconds and
+      write just the number into /lab/start-ms.txt. A VM takes tens of seconds
+      to boot; this should be well under 5000 ms.
+    hint: "s=$(date +%s%N); docker run --rm alpine:3.20 true; e=$(date +%s%N); echo $(( (e - s) / 1000000 )) > /lab/start-ms.txt"
+    check: |
+      v="$(tr -d ' \n' < /lab/start-ms.txt 2>/dev/null)"
+      echo "$v" | grep -Eq '^[0-9]+$' || exit 1
+      test "$v" -gt 0 && test "$v" -lt 5000
+    solution: |
+      s=$(date +%s%N); docker run --rm alpine:3.20 true; e=$(date +%s%N)
+      echo $(( (e - s) / 1000000 )) > /lab/start-ms.txt
+      cat /lab/start-ms.txt
+  - prompt: >-
+      A container gets its own hostname but not its own hardware. Run a
+      throwaway alpine:3.20 container with the hostname anu-box and save what
+      `hostname` prints inside it into /lab/container-hostname.txt. Also save
+      `nproc` from inside a throwaway container into /lab/container-cpus.txt and
+      compare with `nproc` on the lab machine: same CPUs, nothing virtual.
+    hint: "docker run --rm --hostname anu-box alpine:3.20 hostname > /lab/container-hostname.txt ; docker run --rm alpine:3.20 nproc > /lab/container-cpus.txt"
+    check: |
+      test "$(cat /lab/container-hostname.txt 2>/dev/null)" = "anu-box" || exit 1
+      test "$(hostname)" != "anu-box" || exit 1
+      test "$(cat /lab/container-cpus.txt 2>/dev/null)" = "$(nproc)"
+    solution: |
+      docker run --rm --hostname anu-box alpine:3.20 hostname > /lab/container-hostname.txt
+      docker run --rm alpine:3.20 nproc > /lab/container-cpus.txt
+      echo "host: $(hostname) $(nproc) cpus / container: $(cat /lab/container-hostname.txt) $(cat /lab/container-cpus.txt) cpus"

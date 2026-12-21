@@ -1,0 +1,24 @@
+direction: right
+
+repo: "Repository\narchive.ubuntu.com\n(signed package lists + .deb files)" {shape: cylinder}
+
+apt: "apt (the planner)" {
+  grid-columns: 1
+  update: "apt update\ndownload the LIST\nof packages" {style.fill: "#e7f5ff"}
+  install: "apt install jq\nresolve dependencies,\ndownload .deb files" {style.fill: "#d8f3dc"}
+}
+
+dpkg: "dpkg (the installer)\nunpacks one .deb,\nruns its scripts" {shape: hexagon}
+
+disk: "Your system" {
+  grid-columns: 1
+  bin: "/usr/bin/jq  (program)"
+  etc: "/etc/...  (config: kept on remove,\ndeleted on purge)"
+  db: "/var/lib/dpkg  (what is installed:\ndpkg -l, -L, -S)"
+}
+
+repo -> apt.update: "index"
+repo -> apt.install: ".deb files"
+apt.update -> apt.install: "then"
+apt.install -> dpkg: "hands over .debs"
+dpkg -> disk

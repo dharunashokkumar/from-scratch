@@ -1,0 +1,74 @@
+questions:
+  - type: mcq
+    q: "Salaries are 150, 150, 130, 120 and one NULL. What does SELECT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1 return in PostgreSQL?"
+    options: ["150", "130", "NULL", "120"]
+    answer: 0
+    explain: With DESC, NULLs sort first, so the order is NULL, 150, 150, 130, 120. Skipping one row gives 150, the tied top salary. Wrong twice; use DENSE_RANK on non-NULL salaries.
+  - type: mcq
+    q: "Salaries 150, 150, 130, 120 (no NULLs). Which ranking gives 130 the value 2?"
+    options: ["ROW_NUMBER()", "RANK()", "DENSE_RANK()", "NTILE(2)"]
+    answer: 2
+    explain: DENSE_RANK gives 1, 1, 2, 3. RANK gives 1, 1, 3, 4 (a gap after the tie). ROW_NUMBER gives 1, 2, 3, 4 (ties split by chance).
+  - type: mcq
+    q: "Why does this fail? SELECT name, DENSE_RANK() OVER (ORDER BY salary DESC) AS r FROM employees WHERE r <= 3"
+    options:
+      - DENSE_RANK needs PARTITION BY
+      - WHERE runs before window functions are computed, so r does not exist yet; filter in an outer query or CTE
+      - Aliases are never allowed in WHERE for any reason except windows
+      - DENSE_RANK cannot be used with ORDER BY
+    answer: 1
+    explain: Logical order is FROM, WHERE, GROUP BY, HAVING, window functions, SELECT, ORDER BY. Put the window in a subquery or CTE and filter outside.
+  - type: mcq
+    q: "orders has one guest row with customer_id NULL. What does SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders) return?"
+    options:
+      - Customers with no orders
+      - All customers
+      - An error
+      - No rows at all
+    answer: 3
+    explain: "x NOT IN (1, 2, NULL) means x <> 1 AND x <> 2 AND x <> NULL. The last part is unknown, never true, so no row passes. Use NOT EXISTS."
+  - type: short
+    q: In gaps-and-islands, what do you subtract from each date (as a number of days) so that consecutive dates get the same group key?
+    answer: ROW_NUMBER()
+    explain: In a run of consecutive dates both the date and ROW_NUMBER() OVER (PARTITION BY user ORDER BY date) go up by 1, so date - row_number is constant. Remove duplicate dates first.
+  - type: mcq
+    q: "Monthly revenue with GROUP BY date_trunc('month', ordered_on) shows Jan, Feb, Mar, May, Jun. April had no orders. What breaks in a month-over-month growth column?"
+    options:
+      - Nothing, LAG skips missing months correctly
+      - May's growth is computed against March, and April never appears
+      - The query fails with an error
+      - All growth values become NULL
+    answer: 1
+    explain: LAG takes the previous ROW, not the previous month. Generate every month with generate_series, LEFT JOIN the orders, coalesce to 0, and guard the division with NULLIF.
+  - type: mcq
+    q: "Departments LEFT JOIN employees, then count(*) FILTER (WHERE e.salary IS NULL) AS unknown. Legal has no employees. What does Legal show?"
+    options: ["0", "NULL", "An error", "1"]
+    answer: 3
+    explain: The LEFT JOIN creates one row for Legal with every employee column NULL, so e.salary IS NULL is true and count(*) counts it. Count a column of the right table, count(e.id) FILTER (WHERE e.salary IS NULL), to get 0.
+  - type: order
+    q: Put the method for a live SQL question in order.
+    options:
+      - Ask about ties, NULLs, scope and the empty case
+      - Sketch 4-6 sample rows with a tie and a NULL
+      - Name the pattern and write the query in small CTEs
+      - Run the sample through it out loud, then talk about indexes and scale
+    answer: [0, 1, 2, 3]
+    explain: Interviewers score the clarifying questions and the testing as much as the final SQL.
+  - type: mcq
+    q: "Which query deletes duplicate emails (any case) and keeps the row with the smallest id?"
+    options:
+      - "DELETE FROM signups WHERE email IN (SELECT email FROM signups GROUP BY email HAVING count(*) > 1)"
+      - "DELETE FROM signups s USING signups k WHERE lower(s.email) = lower(k.email) AND s.id > k.id"
+      - "DELETE FROM signups WHERE id > 1"
+      - "DELETE DISTINCT FROM signups"
+    answer: 1
+    explain: Each row is deleted only if another row with the same lower-cased email has a smaller id, so one row per email survives. The first option deletes every copy, including the one to keep, and ignores case.
+  - type: mcq
+    q: A URL shortener reads links 100 times more often than it creates them, and each redirect also records a click. What is the worst way to record clicks?
+    options:
+      - Insert a row into a clicks table
+      - Push the click to a queue and aggregate later
+      - UPDATE links SET clicks = clicks + 1 on every redirect
+      - Count clicks in a cache and flush them in batches
+    answer: 2
+    explain: Every redirect of a popular link updates the same row, so all requests queue on one row lock and create a new row version each time. Append-only inserts or batching avoid the hot row.

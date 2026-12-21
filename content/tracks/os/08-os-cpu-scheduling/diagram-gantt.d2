@@ -1,0 +1,65 @@
+direction: down
+title: "Same 4 processes, 6 rules: Gantt charts (1 ms = 40 px)" {shape: text; near: top-center}
+key: "P1 AT 0 BT 7 pri 3 | P2 AT 2 BT 4 pri 1 | P3 AT 4 BT 1 pri 4 | P4 AT 5 BT 4 pri 2 | lower number = higher priority" {shape: text}
+g0: "FCFS (avg WT 4.75)" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "P1\n0-7" {width: 280; style.fill: "#e8f4ff"}
+  s1: "P2\n7-11" {width: 160; style.fill: "#fff6e0"}
+  s2: "P3\n11-12" {width: 40; style.fill: "#e8ffe8"}
+  s3: "P4\n12-16" {width: 160; style.fill: "#f8e8ff"}
+}
+g1: "SJF non-preemptive (avg WT 4.00)" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "P1\n0-7" {width: 280; style.fill: "#e8f4ff"}
+  s1: "P3\n7-8" {width: 40; style.fill: "#e8ffe8"}
+  s2: "P2\n8-12" {width: 160; style.fill: "#fff6e0"}
+  s3: "P4\n12-16" {width: 160; style.fill: "#f8e8ff"}
+}
+g2: "SRTF (avg WT 3.00)" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "P1\n0-2" {width: 80; style.fill: "#e8f4ff"}
+  s1: "P2\n2-4" {width: 80; style.fill: "#fff6e0"}
+  s2: "P3\n4-5" {width: 40; style.fill: "#e8ffe8"}
+  s3: "P2\n5-7" {width: 80; style.fill: "#fff6e0"}
+  s4: "P4\n7-11" {width: 160; style.fill: "#f8e8ff"}
+  s5: "P1\n11-16" {width: 200; style.fill: "#e8f4ff"}
+}
+g3: "Priority non-preemptive (avg WT 5.50)" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "P1\n0-7" {width: 280; style.fill: "#e8f4ff"}
+  s1: "P2\n7-11" {width: 160; style.fill: "#fff6e0"}
+  s2: "P4\n11-15" {width: 160; style.fill: "#f8e8ff"}
+  s3: "P3\n15-16" {width: 40; style.fill: "#e8ffe8"}
+}
+g4: "Priority preemptive (avg WT 5.00)" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "P1\n0-2" {width: 80; style.fill: "#e8f4ff"}
+  s1: "P2\n2-6" {width: 160; style.fill: "#fff6e0"}
+  s2: "P4\n6-10" {width: 160; style.fill: "#f8e8ff"}
+  s3: "P1\n10-15" {width: 200; style.fill: "#e8f4ff"}
+  s4: "P3\n15-16" {width: 40; style.fill: "#e8ffe8"}
+}
+g5: "Round Robin q=2 (avg WT 5.00)" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "P1\n0-2" {width: 80; style.fill: "#e8f4ff"}
+  s1: "P2\n2-4" {width: 80; style.fill: "#fff6e0"}
+  s2: "P1\n4-6" {width: 80; style.fill: "#e8f4ff"}
+  s3: "P3\n6-7" {width: 40; style.fill: "#e8ffe8"}
+  s4: "P2\n7-9" {width: 80; style.fill: "#fff6e0"}
+  s5: "P4\n9-11" {width: 80; style.fill: "#f8e8ff"}
+  s6: "P1\n11-13" {width: 80; style.fill: "#e8f4ff"}
+  s7: "P4\n13-15" {width: 80; style.fill: "#f8e8ff"}
+  s8: "P1\n15-16" {width: 40; style.fill: "#e8f4ff"}
+}
+key -> g0 {style.opacity: 0}
+g0 -> g1 {style.opacity: 0}
+g1 -> g2 {style.opacity: 0}
+g2 -> g3 {style.opacity: 0}
+g3 -> g4 {style.opacity: 0}
+g4 -> g5 {style.opacity: 0}

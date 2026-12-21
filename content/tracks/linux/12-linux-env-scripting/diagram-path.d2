@@ -1,0 +1,28 @@
+direction: down
+
+typed: "You type: mytool" {shape: oval}
+slash: "Has a / in it?\n(./mytool, /usr/bin/mytool)" {shape: diamond}
+direct: "Run exactly that file"
+builtin: "Shell builtin or function?\n(cd, echo, export)" {shape: diamond}
+runb: "Run it inside the shell"
+path: "PATH=/usr/local/bin:/usr/bin:/bin:/home/dev/tools" {shape: text; style.font-size: 18}
+search: "Look in each folder\nleft to right" {
+  d1: "/usr/local/bin/mytool?"
+  d2: "/usr/bin/mytool?"
+  d3: "/bin/mytool?"
+  d4: "/home/dev/tools/mytool?"
+  d1 -> d2: no
+  d2 -> d3: no
+  d3 -> d4: no
+}
+found: "First match wins\n(command -v mytool)" {style.fill: "#d8f3dc"}
+notfound: "mytool: command not found\nexit code 127" {style.fill: "#ffe3e3"}
+
+typed -> slash
+slash -> direct: yes
+slash -> builtin: no
+builtin -> runb: yes
+builtin -> search: no
+path -> search {style.stroke-dash: 4}
+search -> found: "found in one"
+search -> notfound: "in none"

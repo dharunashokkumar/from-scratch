@@ -1,0 +1,65 @@
+questions:
+- type: mcq
+  q: How do you rename old.txt to new.txt?
+  options:
+  - rename old.txt new.txt
+  - mv old.txt new.txt
+  - cp old.txt new.txt
+  - ln old.txt new.txt
+  answer: 1
+  explain: mv moves a name, and moving within the same folder is renaming. cp would leave old.txt in place.
+- type: mcq
+  q: Which command creates a/b/c even when a and b do not exist yet?
+  options:
+  - mkdir -p a/b/c
+  - mkdir a/b/c
+  - touch a/b/c
+  - mkdir -r a/b/c
+  answer: 0
+  explain: -p creates missing parents and does not fail if the folder already exists.
+- type: mcq
+  q: A folder has report1.txt, report2.txt, report10.txt. Which files does report?.txt match?
+  options:
+  - All three
+  - Only report10.txt
+  - None
+  - report1.txt and report2.txt
+  answer: 3
+  explain: '? matches exactly one character, so report10.txt (two characters) does not match.'
+- type: mcq
+  q: You delete the target of a symbolic link. What happens to the link?
+  options:
+  - It is deleted too
+  - It still works, it kept a copy
+  - It stays but is broken (points to nothing)
+  - It becomes a hard link
+  answer: 2
+  explain: A symlink only stores a path. With the target gone it dangles. A hard link would still reach
+    the data.
+- type: mcq
+  q: Why can a hard link keep data alive after you rm the original name?
+  options:
+  - Hard links copy the data
+  - Both names point to the same inode; data is freed only when the last name is gone
+  - rm does not work on hard links
+  - Hard links live in /tmp
+  answer: 1
+  explain: A file's data belongs to its inode. Each hard link is another name for that inode; the link
+    count must reach 0 (and no process have it open) before the space is freed.
+- type: short
+  q: Write a find command that lists regular files under /var/log bigger than 100 MiB.
+  answer: find /var/log -type f -size +100M
+  explain: -type f limits to regular files and -size +100M means more than 100 MiB.
+- type: order
+  q: Put a safe cleanup of old temp files in order.
+  options:
+  - find /data -name '*.tmp' -mtime +7 -delete
+  - find /data -name '*.tmp' -mtime +7 -print  (preview)
+  - Read the list and confirm nothing important is in it
+  - Check free space again with df -h
+  answer:
+  - 1
+  - 2
+  - 0
+  - 3
+  explain: Preview, review, then delete with the exact same expression, then verify the result.

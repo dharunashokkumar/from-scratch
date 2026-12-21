@@ -1,0 +1,85 @@
+id: dsa-memory-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Pointer warm-up
+steps:
+  - prompt: "Implement swapByPointer(int* a, int* b) using a temporary and the * operator."
+    hint: "int tmp = *a; then copy *b into *a, then tmp into *b."
+  - prompt: "Implement sumWithPointer(const int* arr, int n) by walking a pointer from arr to arr + n. Do not use arr[i]."
+    hint: "for (const int* p = arr; p != arr + n; ++p) total += *p;  Keep the total in a long long."
+  - prompt: "Implement reverseInPlace(int* arr, int n) with two pointers that move towards each other."
+    hint: "left = arr, right = arr + n - 1, swap while left < right. Return early when n <= 1."
+  - prompt: "Implement makeCopyOnHeap(const int* arr, int n): allocate new int[n], copy, return it. Return nullptr when n == 0."
+    hint: "Never return arr itself: main changes the original after copying, and the copy must not change. main calls delete[]."
+io: |
+  Input: commands, one per line.
+    swap a b            prints the two values after swapping, as "a b"
+    sum n v1 .. vn      prints the sum (it can exceed the int range)
+    reverse n v1 .. vn  prints the reversed values separated by single spaces, or (empty) when n = 0
+    copy n v1 .. vn     main copies the values to the heap, sets the original first value to 999,
+                        then prints the copy, or (empty) when n = 0
+  Output: exactly one line per command.
+tests:
+  - name: sample
+    input: |
+      swap 1 2
+      sum 4 1 2 3 4
+      reverse 3 1 2 3
+      copy 3 5 6 7
+    expected: |
+      2 1
+      10
+      3 2 1
+      5 6 7
+  - name: n = 0 everywhere
+    input: |
+      sum 0
+      reverse 0
+      copy 0
+    expected: |
+      0
+      (empty)
+      (empty)
+  - name: n = 1
+    input: |
+      sum 1 -5
+      reverse 1 42
+      copy 1 9
+    expected: |
+      -5
+      42
+      9
+  - name: swap equal and negative values
+    input: |
+      swap 3 3
+      swap -1 5
+      swap 0 -2147483648
+    expected: |
+      3 3
+      5 -1
+      -2147483648 0
+  - name: reverse even and odd lengths
+    input: |
+      reverse 4 1 2 3 4
+      reverse 5 10 20 30 40 50
+      reverse 2 -7 7
+    expected: |
+      4 3 2 1
+      50 40 30 20 10
+      7 -7
+  - name: sum needs long long
+    input: |
+      sum 3 2000000000 2000000000 2000000000
+      sum 4 -2000000000 -2000000000 1 1
+    expected: |
+      6000000000
+      -3999999998
+  - name: copy is independent of the original
+    input: |
+      copy 4 1 2 3 4
+      copy 2 -8 8
+    expected: |
+      1 2 3 4
+      -8 8

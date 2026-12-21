@@ -1,0 +1,27 @@
+direction: right
+
+clients: "Clients" {
+  c1: "laptop\n192.168.1.20:51000"
+  c2: "laptop, 2nd tab\n192.168.1.20:51002"
+  c3: "other client\n198.51.100.7:40311"
+}
+
+server: "Server 10.0.0.1 (one process: web app, PID 812)" {
+  listen: "LISTEN socket\n0.0.0.0:8080\n(accepts new connections)"
+  e1: "ESTABLISHED\n10.0.0.1:8080 <-> 192.168.1.20:51000"
+  e2: "ESTABLISHED\n10.0.0.1:8080 <-> 192.168.1.20:51002"
+  e3: "ESTABLISHED\n10.0.0.1:8080 <-> 198.51.100.7:40311"
+  listen -> e1: "accept()" {style.stroke-dash: 3}
+  listen -> e2: "accept()" {style.stroke-dash: 3}
+  listen -> e3: "accept()" {style.stroke-dash: 3}
+}
+
+clients.c1 -> server.e1: "TCP"
+clients.c2 -> server.e2: "TCP"
+clients.c3 -> server.e3: "TCP"
+
+note: |md
+  Each connection is one **5-tuple**:
+  protocol, source IP, source port, destination IP, destination port.
+  Same server port 8080 every time; the client side makes each one unique.
+|

@@ -1,0 +1,50 @@
+direction: right
+
+ravi: "Ravi's phone\nlast_seq c42 = 1" {shape: person}
+anu: "Anu's phone\n(online)" {shape: person}
+kumar: "Kumar's phone\n(offline, in the metro)" {shape: person}
+
+lb: "L4 load balancer\n(keeps TCP open)"
+
+gateways: "Gateway servers\n~100,000 WebSockets each\n150 boxes at peak" {
+  gw3: "gw-3\nholds ravi"
+  gw7: "gw-7\nholds anu"
+}
+
+chat: "Chat service\n(owner of c42 by consistent hash)" {
+  s1: "1. dedupe (conv, sender, client_msg_id)"
+  s2: "2. seq = next_seq(c42)"
+  s3: "3. write, then ack 'sent'"
+  s4: "4. route to members"
+}
+
+registry: "Connection registry (Redis)\nravi -> gw-3\nanu -> gw-7" {
+  shape: cylinder
+  style.fill: "#e7f5ff"
+}
+
+store: "Message store (Cassandra / ScyllaDB)\nPRIMARY KEY ((conv_id, bucket), seq)\n~70k writes/s at peak, RF=3" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+push: "Push service\nFCM (Android) / APNs (iPhone)" {
+  style.fill: "#fff3bf"
+}
+
+ravi -> lb: "send {c42, r-1, 'Lunch at 1?'}"
+lb -> gateways.gw3
+gateways.gw3 -> chat: "forward frame"
+chat -> store: "write seq 1 (QUORUM)"
+chat -> registry: "where is anu? kumar?"
+chat -> gateways.gw7: "deliver seq 1" {style.stroke: "#2b8a3e"}
+gateways.gw7 -> anu: "msg frame, then ack 'delivered 1'" {style.stroke: "#2b8a3e"}
+chat -> push: "kumar not in registry" {style.stroke: "#c92a2a"}
+push -> kumar: "notification" {style.stroke-dash: 4}
+kumar -> store: "on reconnect: sync(c42, after_seq=0)" {style.stroke-dash: 4}
+
+note: |md
+  **ack after the write** (never before)
+  **seq per conversation** gives order
+  **client_msg_id** makes retries safe
+| {shape: text}

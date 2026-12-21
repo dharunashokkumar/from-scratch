@@ -1,0 +1,45 @@
+direction: right
+
+client: "Partner app\nX-API-Key: anu" {shape: person}
+
+lb: "Load balancer" {
+  style.fill: "#e7f5ff"
+}
+
+gw: "40 API gateway servers" {
+  rules: "rules (hot reload)\n/auth/otp/send: 5 per 15 min, fail-closed\ndefault: 100 per min, fail-open"
+  local: "local pre-check\nhot keys sync every 100 ms\n'denied until 19:01' memo"
+  call: "atomic check\nINCR rl:{anu}:1900\nEXPIRE 60 NX (one pipeline)\ntimeout 5 ms + breaker"
+  rules -> local -> call
+}
+
+redis: "Redis Cluster, 3 shards + replicas\n~120,000 commands/s at peak\n~100 MB of counters" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+api: "TiffinBox API services" {
+  style.fill: "#fff3bf"
+}
+
+reject: "429 Too Many Requests\nRetry-After: 30\nRateLimit-Remaining: 0" {
+  shape: page
+  style.fill: "#ffe3e3"
+}
+
+config: "Rule config\n(git + etcd, shadow mode first)" {
+  shape: cylinder
+}
+
+client -> lb
+lb -> gw.rules
+gw.call -> redis: "~0.5 ms round trip (estimate)"
+gw.call -> api: "allowed" {style.stroke: "#2b8a3e"}
+gw.call -> reject: "over the limit" {style.stroke: "#c92a2a"}
+config -> gw.rules: "watch + reload" {style.stroke-dash: 4}
+
+note: |md
+  **race**: GET 2 / GET 2 / SET 3 / SET 3 lets 2 in, counts 1
+  **fix**: INCR (one atomic step) or a Lua token-bucket script
+  **Redis down**: fail-open (menus), fail-closed (OTP), local limit (orders)
+| {shape: text}

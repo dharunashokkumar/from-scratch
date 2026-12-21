@@ -1,0 +1,23 @@
+direction: right
+
+lazy: "lazy: mmap 200 MiB, never touched" {
+  grid-columns: 1
+  v: "VSZ 220,076 KiB\n(200 MiB mapping + 15,276 KiB python)"
+  r: "RSS 9,484 KiB\n(only python's own pages)" {style.fill: "#d8f3dc"}
+  f: "min_flt 1,046"
+}
+
+eager: "eager: mmap 200 MiB, wrote 1 byte per 4 KiB page" {
+  grid-columns: 1
+  v: "VSZ 220,076 KiB\n(the same)"
+  r: "RSS 214,200 KiB\n(+51,200 pages x 4 KiB = +200 MiB)" {style.fill: "#ffe3e3"}
+  f: "min_flt 52,242\n(= 1,042 + 51,200 faults)"
+}
+
+ram: "RAM frames" {shape: cylinder}
+
+lazy.r -> ram: "about 9 MiB"
+eager.r -> ram: "about 209 MiB"
+
+oom: "OOM killer ranks by oom_score\n(mostly RSS + swap):\neager scores higher,\nunless oom_score_adj says otherwise" {shape: page}
+eager -> oom {style.stroke-dash: 3}

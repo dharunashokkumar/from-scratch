@@ -1,0 +1,367 @@
+id: sd-design-url-shortener-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build a working URL shortener (base62 codes, sqlite, 302 redirects) and size the real one
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/shortener.py <<'PY'
+  """Base62 codes for TiffinBox short links (tbx.in/<code>).
+  Alphabet order: the 10 digits, then a-z, then A-Z. So digit value 0 = "0", 10 = "a", 36 = "A", 61 = "Z"."""
+  ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  BASE = len(ALPHABET)  # 62
+
+
+  def encode(n):
+      """Turn a whole number n >= 0 into a base62 string, most significant digit first.
+      0 -> "0", 61 -> "Z", 62 -> "10", 125 -> "21" (2 x 62 + 1). Negative n -> raise ValueError."""
+      raise NotImplementedError
+
+
+  def decode(s):
+      """The inverse of encode: "10" -> 62, "21" -> 125.
+      Empty string, or any character not in ALPHABET -> raise ValueError."""
+      raise NotImplementedError
+  PY
+
+  cat > /lab/app.py <<'PY'
+  """TiffinBox short links: a tiny URL shortener.
+  Run it:  python3 app.py --port 18081 --db /lab/links.db
+  Step 2: fill in valid_url, shorten, resolve.  Step 3: fill in Handler.do_POST and Handler.do_GET."""
+  import argparse
+  import json
+  import sqlite3
+  import time
+  from http.server import BaseHTTPRequestHandler, HTTPServer
+  from urllib.parse import urlsplit
+
+  from shortener import decode, encode
+
+  MAX_CODE_LEN = 10   # 62**10 is about 8.4e17, still below SQLite's biggest integer (about 9.2e18)
+
+
+  def open_db(path):
+      conn = sqlite3.connect(path)
+      conn.execute("CREATE TABLE IF NOT EXISTS links ("
+                   " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                   " url TEXT NOT NULL,"
+                   " created_at REAL NOT NULL)")
+      conn.commit()
+      return conn
+
+
+  def valid_url(url):
+      """True only for a str of at most 2048 characters whose scheme is http or https and that has
+      a host. "https://tiffinbox.in/r/7" -> True. "javascript:alert(1)", "ftp://files.in/a",
+      "tiffinbox.in" (no scheme), "https://" (no host), "", None, 42 -> False.
+      Hint: urlsplit(url).scheme and urlsplit(url).netloc."""
+      raise NotImplementedError
+
+
+  def shorten(conn, url):
+      """INSERT the url (and created_at = time.time()) into links, commit, and return encode(new row id).
+      Do not validate here; the HTTP handler calls valid_url first."""
+      raise NotImplementedError
+
+
+  def resolve(conn, code):
+      """Return the long url stored for this code, or None when the code is unknown.
+      Also return None (never raise) when the code is empty, longer than MAX_CODE_LEN,
+      or has a character that is not base62."""
+      raise NotImplementedError
+
+
+  class Handler(BaseHTTPRequestHandler):
+      conn = None  # set in main()
+
+      def send_json(self, status, obj):
+          body = json.dumps(obj).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def read_json(self):
+          """The request body parsed as JSON, or None if it is missing or not valid JSON."""
+          n = int(self.headers.get("Content-Length") or 0)
+          try:
+              return json.loads(self.rfile.read(n) or b"null")
+          except ValueError:
+              return None
+
+      def do_POST(self):
+          """POST /shorten with body {"url": "https://..."}:
+             a valid http(s) url -> 201 and JSON {"code": "<code>"}
+             anything else (not JSON, not an object, no "url", bad url) -> 400 and JSON {"error": "..."}
+             any other path -> 404 {"error": "not found"}"""
+          raise NotImplementedError
+
+      def do_GET(self):
+          """GET /<code>:
+             known code   -> 302, header Location: <long url>, header Content-Length: 0, no body
+             unknown code -> 404 and JSON {"error": "not found"}"""
+          raise NotImplementedError
+
+      def log_message(self, *args):  # keep the terminal quiet
+          pass
+
+
+  def main():
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default="/lab/links.db")
+      a = ap.parse_args()
+      Handler.conn = open_db(a.db)
+      print("listening on 127.0.0.1:%d" % a.port, flush=True)
+      HTTPServer(("127.0.0.1", a.port), Handler).serve_forever()   # one request at a time is fine here
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+
+  cat > /var/lib/lab-check/test_shortener.py <<'PY'
+  import random
+  import shortener as S
+
+
+  def test_step1_known_values():
+      cases = {0: "0", 9: "9", 10: "a", 35: "z", 36: "A", 61: "Z", 62: "10", 125: "21",
+               62 ** 7 - 1: "ZZZZZZZ", 62 ** 7: "10000000"}
+      for n, s in cases.items():
+          got = S.encode(n)
+          assert got == s, "encode(%d) must be %r, got %r" % (n, s, got)
+          back = S.decode(s)
+          assert back == n, "decode(%r) must be %d, got %r" % (s, n, back)
+
+
+  def test_step1_round_trip():
+      for n in list(range(0, 5000)) + [random.Random(3).randrange(10 ** 15) for _ in range(500)]:
+          assert S.decode(S.encode(n)) == n, "decode(encode(%d)) must give %d back" % (n, n)
+      assert len(S.encode(62 ** 6)) == 7, "62**6 needs 7 base62 digits"
+
+
+  def test_step1_bad_input():
+      for bad in [lambda: S.encode(-1), lambda: S.decode(""), lambda: S.decode("ab-c"), lambda: S.decode("a b")]:
+          try:
+              bad()
+          except ValueError:
+              continue
+          assert False, "negative numbers, empty strings and non-base62 characters must raise ValueError"
+  PY
+
+  cat > /var/lib/lab-check/test_app.py <<'PY'
+  import app
+  from shortener import decode
+
+
+  def test_step2_valid_url():
+      good = ["https://tiffinbox.in/r/7", "http://localhost:8080/x?y=1", "https://tiffinbox.in"]
+      bad = ["javascript:alert(1)", "ftp://files.tiffinbox.in/a", "tiffinbox.in", "https://", "", None, 42,
+             "https://tiffinbox.in/" + "a" * 2100, "file:///etc/passwd", "data:text/html,hi"]
+      for u in good:
+          assert app.valid_url(u) is True, "valid_url(%r) must be True" % (u,)
+      for u in bad:
+          assert app.valid_url(u) is False, "valid_url(%r) must be False (only http/https with a host, max 2048 chars)" % (str(u)[:40],)
+
+
+  def test_step2_shorten_and_resolve():
+      conn = app.open_db(":memory:")
+      u1 = "https://tiffinbox.in/restaurants/7/menu"
+      u2 = "https://tiffinbox.in/offers/diwali"
+      c1 = app.shorten(conn, u1)
+      c2 = app.shorten(conn, u2)
+      assert isinstance(c1, str) and c1, "shorten must return the code as a non-empty string"
+      assert c1 != c2, "two links must get two different codes"
+      row = conn.execute("SELECT id FROM links WHERE url = ?", (u2,)).fetchone()
+      assert row is not None, "shorten must INSERT the url into the links table (and commit)"
+      assert decode(c2) == row[0], "the code must be encode(row id): row id %d, code %r" % (row[0], c2)
+      assert app.resolve(conn, c1) == u1 and app.resolve(conn, c2) == u2, "resolve(code) must return the stored long url"
+
+
+  def test_step2_resolve_unknown_and_junk():
+      conn = app.open_db(":memory:")
+      app.shorten(conn, "https://tiffinbox.in/a")
+      for code in ["zzzzzz", "", "a-b", "has space", "Z" * 11, "Z" * 30]:
+          assert app.resolve(conn, code) is None, "resolve(%r) must return None (unknown, junk or too long), not raise" % (code[:15],)
+  PY
+  cp /var/lib/lab-check/test_shortener.py /var/lib/lab-check/test_app.py /lab/tests/
+
+  cat > /var/lib/lab-check/check_http.sh <<'SH'
+  #!/bin/bash
+  # Starts /lab/app.py on a private port with a fresh database, checks the HTTP API with curl, stops it.
+  PORT=18081
+  B=http://127.0.0.1:$PORT
+  DB=/tmp/links-check-$$.db
+  rm -f "$DB"
+  python3 /lab/app.py --port $PORT --db "$DB" > /tmp/app-check.log 2>&1 &
+  pid=$!
+  trap 'kill $pid 2>/dev/null; rm -f "$DB"' EXIT
+  for i in $(seq 1 50); do
+    curl -s -o /dev/null -m 2 "$B/zzzzzz"; [ $? -ne 7 ] && break; sleep 0.1
+  done
+  fail() { echo "FAIL: $1"; echo "--- last lines of the server log:"; tail -5 /tmp/app-check.log; exit 1; }
+  LONG='https://tiffinbox.in/restaurants/7/menu?ref=diwali'
+  out=$(curl -s -m 5 -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"url\": \"$LONG\"}" "$B/shorten")
+  code=$(echo "$out" | tail -1); body=$(echo "$out" | head -n -1)
+  [ "$code" = 201 ] || fail "POST /shorten with a good URL must return 201, got '$code'"
+  short=$(echo "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])' 2>/dev/null)
+  [ -n "$short" ] || fail "POST /shorten must answer JSON like {\"code\": \"1\"}, got: $body"
+  got=$(curl -s -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$B/$short")
+  [ "$got" = "302 $LONG" ] || fail "GET /$short must return 302 with Location: $LONG, got: $got"
+  out2=$(curl -s -m 5 -X POST -d '{"url": "https://tiffinbox.in/offers/ipl"}' "$B/shorten")
+  short2=$(echo "$out2" | python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])' 2>/dev/null)
+  [ -n "$short2" ] && [ "$short2" != "$short" ] || fail "a second link must get its own new code, got: $out2"
+  got=$(curl -s -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$B/$short")
+  [ "$got" = "302 $LONG" ] || fail "the first code must still redirect to the first URL, got: $got"
+  for bad in '{"url": "javascript:alert(1)"}' '{"url": "ftp://files.tiffinbox.in/a"}' '{"url": "tiffinbox.in"}' '{"link": "https://tiffinbox.in"}' 'not json' '["https://tiffinbox.in"]'; do
+    c=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -d "$bad" "$B/shorten")
+    [ "$c" = 400 ] || fail "POST /shorten with body $bad must return 400, got '$c'"
+  done
+  c=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/zzzzzz")
+  [ "$c" = 404 ] || fail "GET /zzzzzz (unknown code) must return 404, got '$c'"
+  c=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$B/ZZZZZZZZZZZZZZZZZZZZ")
+  [ "$c" = 404 ] || fail "GET of a 20-character code must return 404 (not crash), got '$c'"
+  echo PASS
+  SH
+  chmod 755 /var/lib/lab-check/check_http.sh
+  cp /var/lib/lab-check/check_http.sh /lab/tests/check_http.sh
+steps:
+  - prompt: >-
+      Open /lab/shortener.py and implement encode(n) and decode(s) in base62 (alphabet: digits,
+      then a-z, then A-Z). encode works like writing a number in base 10, only with 62 digits:
+      take n % 62 for the last character, then n // 62, and repeat until n is 0. encode(0) must
+      be "0". Test yourself with: labcheck test tests/test_shortener.py step1
+    hint: >-
+      encode: if n == 0 return "0"; collect ALPHABET[n % 62] while n > 0 and reverse at the end.
+      decode: n = 0; for ch in s: n = n * 62 + ALPHABET.index(ch) (index() raises ValueError for
+      unknown characters; check for "" yourself).
+    check: "labcheck test /var/lib/lab-check/test_shortener.py step1"
+  - prompt: >-
+      Open /lab/app.py and implement the storage part: valid_url(url) (only http/https with a host,
+      at most 2048 characters: this is the first abuse check, it blocks javascript: and file: links),
+      shorten(conn, url) (INSERT, commit, return encode(cursor.lastrowid)) and resolve(conn, code)
+      (decode the code and SELECT the url by id; return None for unknown, junk or too-long codes).
+      Test with: labcheck test tests/test_app.py step2
+    hint: >-
+      valid_url: isinstance(url, str) and len(url) <= 2048, then p = urlsplit(url) and
+      p.scheme in ("http", "https") and bool(p.netloc). resolve: if not code or len(code) >
+      MAX_CODE_LEN: return None; wrap decode() in try/except ValueError.
+    check: "labcheck test /var/lib/lab-check/test_app.py step2"
+  - prompt: >-
+      Now the HTTP part in the same file: do_POST for POST /shorten (201 {"code": ...} for a good
+      URL, 400 for anything else, 404 for other paths) and do_GET for GET /<code> (302 with a
+      Location header, or 404). Use self.send_json() and self.read_json(). Try it by hand:
+      python3 app.py --port 18081 & then
+      curl -i -X POST -d '{"url": "https://tiffinbox.in/offers/diwali"}' localhost:18081/shorten
+      and curl -i localhost:18081/1 . The check starts your server itself on port 18081 with an
+      empty database (stop yours first: kill %1), then runs /lab/tests/check_http.sh.
+    hint: >-
+      do_GET: code = self.path.lstrip("/"); url = resolve(self.conn, code); if url is None:
+      self.send_json(404, ...); else self.send_response(302); self.send_header("Location", url);
+      self.send_header("Content-Length", "0"); self.end_headers(). do_POST: check self.path ==
+      "/shorten", then data = self.read_json(); isinstance(data, dict) and valid_url(data.get("url")).
+    check: "bash /var/lib/lab-check/check_http.sh"
+  - prompt: >-
+      Size the real TiffinBox shortener (Ravi wants every SMS and push message to carry a short link).
+      Assume: 100 million new links per month, a month is 30 days, 100 reads for every write, 500 bytes
+      per stored link, links kept 5 years, the hottest 20% of one month's links are cached. Write
+      /lab/answers/shortener.env with six KEY=value lines:
+      write_qps=<average new links per second, 1 decimal>,
+      read_qps=<average redirects per second, whole number>,
+      links_5y_billion=<links stored after 5 years, in billions>,
+      storage_tb=<storage for those links in TB, 1 TB = 10^12 bytes, no replicas>,
+      code_length=<smallest base62 code length that can give every link of the 5 years its own code>,
+      hot_cache_gb=<memory to cache the hottest 20% of ONE month's links, 1 GB = 10^9 bytes>.
+    hint: >-
+      30 days = 2,592,000 seconds. 5 years = 60 months. Code length: find the smallest L with
+      62^L >= the number of links (62^5 is about 0.92 billion, 62^6 about 56.8 billion).
+      Cache: 20% of 100 million = 20 million links x 500 bytes.
+    check: |
+      labcheck num /lab/answers/shortener.env write_qps 35 45 &&
+      labcheck num /lab/answers/shortener.env read_qps 3500 4200 &&
+      labcheck num /lab/answers/shortener.env links_5y_billion 5.9 6.1 &&
+      labcheck num /lab/answers/shortener.env storage_tb 2.8 3.2 &&
+      labcheck num /lab/answers/shortener.env code_length 6 6 &&
+      labcheck num /lab/answers/shortener.env hot_cache_gb 9.5 10.5

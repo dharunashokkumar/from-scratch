@@ -1,0 +1,135 @@
+{{define "content"}}
+{{- $l := .D.L}}
+{{- $simply := index $l.Sections "simply"}}
+<div class="lesson-grid">
+<article class="lesson">
+  <header class="lesson-head">
+    <p class="crumbs">{{with .D.Track}}<a href="/tracks/{{.ID}}">{{.Title}}</a>{{else}}{{$l.Track}}{{end}}{{if .D.N}} · lesson {{.D.N}} of {{.D.Of}}{{end}}</p>
+    <h1>{{$l.Title}}</h1>
+    <p class="meta">
+      <span class="badge st-{{.D.Status}}">{{if eq .D.Status "completed"}}completed{{else if eq .D.Status "started"}}started{{else}}not started{{end}}</span>
+      <span>Level {{$l.Level}}</span>
+      <span>{{$l.Minutes}} min</span>
+      {{- range $l.Skills}}<span class="tag">{{.}}</span>{{end}}
+    </p>
+    {{- if .D.Missing}}
+    <p class="notice warn">This builds on {{range $i, $m := .D.Missing}}{{if $i}}, {{end}}<a href="/lessons/{{$m.ID}}">{{$m.Title}}</a>{{end}}. You can read on, but it will make more sense after that.</p>
+    {{- end}}
+    <ol class="toc-inline" aria-label="Sections">
+      <li><a href="#picture">Picture</a></li>
+      {{- if $simply}}<li><a href="#simply">Understand it simply</a></li>{{end}}
+      <li><a href="#why">Why</a></li>
+      <li><a href="#learn">Learn</a></li>
+      <li><a href="#do">Do it</a></li>
+      <li><a href="#check">Check</a></li>
+      <li><a href="#interview">Interview</a></li>
+      <li><a href="#ask">Ask your tutor</a></li>
+    </ol>
+  </header>
+
+  {{- with index $l.Sections "intro"}}
+  <div class="lsec prose">{{.}}</div>
+  {{- end}}
+
+  <section id="picture" class="lsec picture" aria-labelledby="picture-h">
+    <h2 id="picture-h">Picture</h2>
+    {{- with index $l.Sections "picture"}}
+    <div class="prose">{{diagrams .}}</div>
+    {{- else}}
+    {{- range $l.Diagrams}}
+    {{- if .SVG}}<figure class="diagram">{{diagrams .SVG}}</figure>{{else}}<figure class="diagram diagram-source"><pre><code>{{.Source}}</code></pre></figure>{{end}}
+    {{- else}}
+    <p class="empty">No diagram for this lesson yet.</p>
+    {{- end}}
+    {{- end}}
+    {{- if $l.Diagrams}}
+    <details class="src">
+      <summary>Diagram source (D2)</summary>
+      {{- range $l.Diagrams}}
+      <p class="small"><code>{{.File}}</code></p>
+      <pre><code>{{.Source}}</code></pre>
+      {{- end}}
+    </details>
+    {{- end}}
+  </section>
+
+  {{- with $simply}}
+  <section id="simply" class="simply" aria-labelledby="simply-h">
+    <h2 id="simply-h"><span class="em" aria-hidden="true">💡</span>Understand it simply</h2>
+    <div class="prose">{{diagrams .}}</div>
+  </section>
+  {{- end}}
+
+  <section id="why" class="lsec" aria-labelledby="why-h">
+    <h2 id="why-h">Why it matters</h2>
+    <div class="prose">{{diagrams (index $l.Sections "why")}}</div>
+  </section>
+
+  <section id="learn" class="lsec" aria-labelledby="learn-h">
+    <h2 id="learn-h">Learn</h2>
+    <div class="prose">{{diagrams (index $l.Sections "learn")}}</div>
+  </section>
+
+  <section id="do" class="lsec" aria-labelledby="do-h">
+    <h2 id="do-h">Do it</h2>
+    <div class="prose">{{diagrams (index $l.Sections "do")}}</div>
+    {{- with $l.Lab}}
+    <div class="lab-box">
+      <h3>Lab{{with .Title}}: {{.}}{{end}}</h3>
+      <p class="meta"><span class="tag">{{.Kind}}</span>{{with .Env}}<span class="tag">{{.}}</span>{{end}}<span>{{len .Steps}} {{plural (len .Steps) "step" "steps"}}</span></p>
+      {{- with .Goal}}<p><strong>Goal:</strong> {{.}}</p>{{end}}
+      <ol class="lab-steps">
+        {{- range .Steps}}<li>{{.Prompt}}</li>{{end}}
+      </ol>
+      <p class="small">Run it in your terminal. It checks each step for you:</p>
+      {{template "copy-cmd" $.D.LabCmd}}
+      <p class="small"><a href="/lessons/{{$l.ID}}/lab">Full lab with hints</a></p>
+      <h4 class="small-h">Your recent runs</h4>
+      {{template "lab-results" $.D.LabResults}}
+    </div>
+    {{- end}}
+  </section>
+
+  <section id="check" class="lsec" aria-labelledby="check-h">
+    <h2 id="check-h">Check yourself</h2>
+    <div class="prose">{{diagrams (index $l.Sections "check")}}</div>
+    {{- with .D.Quiz}}
+    {{template "quiz-form" .}}
+    <div id="quiz-result" aria-live="polite"></div>
+    {{- else}}
+    <p class="empty">No quiz for this lesson yet.</p>
+    {{- end}}
+  </section>
+
+  <section id="interview" class="lsec" aria-labelledby="interview-h">
+    <h2 id="interview-h">Interview angle</h2>
+    <div class="prose">{{diagrams (index $l.Sections "interview")}}</div>
+    <p class="actions">
+      <a class="btn" href="/lessons/{{$l.ID}}/interview?mode=no-ai">Practice without AI</a>
+      <a class="btn" href="/lessons/{{$l.ID}}/interview?mode=ai-pair">Practice with an AI interviewer</a>
+    </p>
+  </section>
+
+  <nav class="prevnext" aria-label="Lesson navigation">
+    {{- with .D.Prev}}<a class="prev" href="/lessons/{{.ID}}"><span class="d">Previous</span><span class="t">{{.Title}}</span></a>{{end}}
+    {{- with .D.Next}}<a class="next" href="/lessons/{{.ID}}"><span class="d">Next</span><span class="t">{{.Title}}</span></a>{{end}}
+  </nav>
+</article>
+
+<aside class="rail" id="ask" aria-label="Contents and tutor">
+  <nav class="toc" aria-labelledby="toc-h">
+    <h2 id="toc-h">On this page</h2>
+    <ol>
+      <li><a href="#picture">Picture</a></li>
+      {{- if $simply}}<li><a href="#simply">Understand it simply</a></li>{{end}}
+      <li><a href="#why">Why it matters</a></li>
+      <li><a href="#learn">Learn</a></li>
+      <li><a href="#do">Do it</a></li>
+      <li><a href="#check">Check yourself</a></li>
+      <li><a href="#interview">Interview angle</a></li>
+    </ol>
+  </nav>
+  {{template "ask-panel" .D}}
+</aside>
+</div>
+{{end}}

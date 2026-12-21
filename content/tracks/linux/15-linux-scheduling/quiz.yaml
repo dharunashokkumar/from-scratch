@@ -1,0 +1,66 @@
+questions:
+- type: mcq
+  q: When does this crontab line run?  0 18 * * 1-5 /opt/report.sh
+  options:
+  - 18:00 on the 1st to 5th of each month
+  - 18:00 Monday to Friday
+  - Every 18 minutes on weekdays
+  - 00:18 Monday to Friday
+  answer: 1
+  explain: Fields are minute (0), hour (18), day of month (*), month (*), day of week (1-5 = Mon to Fri).
+- type: short
+  q: Write the 5 time fields for 'every 15 minutes'.
+  answer: '*/15 * * * *'
+  explain: '*/15 in the minute field means every 15th minute: 0, 15, 30, 45. The other fields are * (every).'
+- type: mcq
+  q: Which line is correct in /etc/cron.d/cleanup (not in a user crontab)?
+  options:
+  - 0 3 * * * root /usr/local/bin/cleanup.sh
+  - 0 3 * * * /usr/local/bin/cleanup.sh
+  - root 0 3 * * * /usr/local/bin/cleanup.sh
+  - cleanup.sh 0 3 * * *
+  answer: 0
+  explain: Files in /etc/cron.d and /etc/crontab have a user column after the 5 time fields. User crontabs
+    (crontab -e) do not.
+- type: mcq
+  q: 'A script works when you run it, but from cron it fails with ''aws: command not found''. Most likely
+    cause?'
+  options:
+  - cron is not running
+  - The script needs chmod 777
+  - Cron jobs cannot use the network
+  - cron does not load your shell profile, so the PATH entry that finds aws (~/.local/bin) is missing
+  answer: 3
+  explain: cron does not read ~/.bashrc or ~/.profile, so folders added there are not in its PATH. Use full paths or set PATH= at the
+    top of the crontab.
+- type: mcq
+  q: This crontab line produces no file. Why?  0 1 * * * tar czf /backup/etc-$(date +%F).tgz /etc
+  options:
+  - tar cannot run from cron
+  - $( ) is not allowed in cron
+  - '% is special in crontab (it means a new line), so the command is cut at the %'
+  - /backup must be a mount point
+  answer: 2
+  explain: In a crontab, an unescaped % ends the command and the rest becomes input. Write \% (date +\%F)
+    or move the logic into a script.
+- type: mcq
+  q: You created backup.service and backup.timer. What do you enable so the job runs on schedule after
+    reboots?
+  options:
+  - backup.service
+  - backup.timer
+  - both, the service first
+  - cron.service
+  answer: 1
+  explain: Enable and start the timer (WantedBy=timers.target). The timer starts the service with the
+    same name when it fires.
+- type: mcq
+  q: What does Persistent=true in a timer do?
+  options:
+  - If a scheduled run was missed because the machine was off, run it right after the next boot
+  - Keeps the service running forever
+  - Saves the job's output to disk
+  - Retries the job if it fails
+  answer: 0
+  explain: systemd stores the last run time. When the timer starts and a run was missed, it fires once
+    right away. cron simply skips missed runs (unless anacron is used).

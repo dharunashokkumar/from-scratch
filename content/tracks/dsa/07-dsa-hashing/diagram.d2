@@ -1,0 +1,48 @@
+direction: right
+title: "Hash table with chaining: key -> hash -> bucket index -> chain" {shape: text; near: top-center}
+
+keys: "Keys" {
+  direction: down
+  k1: "\"cat\""
+  k2: "\"dog\""
+  k3: "\"cow\""
+  k4: "\"ant\""
+}
+
+hf: "hash(key) % 5" {shape: hexagon}
+
+table: "bucket array (5 buckets) at 0x2000" {
+  grid-columns: 1
+  b0: "bucket 0"
+  b1: "bucket 1"
+  b2: "bucket 2"
+  b3: "bucket 3"
+  b4: "bucket 4"
+}
+
+chains: "chains (linked nodes)" {
+  direction: right
+  n1: "\"cat\": 3 | next\n0x3010" {style.fill: "#e8f4ff"}
+  n2: "\"cow\": 7 | next\n0x3040" {style.fill: "#ffe8e8"}
+  n3: "\"dog\": 1 | next\n0x3020" {style.fill: "#e8f4ff"}
+  n4: "\"ant\": 9 | next\n0x3030" {style.fill: "#e8f4ff"}
+  nul1: "nullptr" {shape: text}
+  nul2: "nullptr" {shape: text}
+  nul3: "nullptr" {shape: text}
+}
+
+keys.k1 -> hf
+keys.k2 -> hf
+keys.k3 -> hf
+keys.k4 -> hf
+hf -> table: "index"
+
+table.b1 -> chains.n1: "\"cat\" -> 1"
+chains.n1 -> chains.n2: "next (collision: \"cow\" -> 1 too)"
+chains.n2 -> chains.nul1: next
+table.b3 -> chains.n3: "\"dog\" -> 3"
+chains.n3 -> chains.nul2: next
+table.b4 -> chains.n4: "\"ant\" -> 4"
+chains.n4 -> chains.nul3: next
+
+lf: "load factor = 4 entries / 5 buckets = 0.8. Above 1.0: rehash to more buckets." {shape: text}

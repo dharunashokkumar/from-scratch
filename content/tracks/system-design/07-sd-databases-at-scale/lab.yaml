@@ -1,0 +1,360 @@
+id: sd-databases-at-scale-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Shard keys with a stable hash, build a consistent-hash ring, and route reads after writes
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/shard.py <<'PY'
+  """Sharding helpers (steps 1-3).
+
+  RULE: use a STABLE hash: hashlib.md5 (or sha1) or zlib.crc32 of key.encode().
+  NEVER Python's built-in hash() for strings: it is randomised per process
+  (PYTHONHASHSEED), so two app servers, or one server after a restart, would send
+  the same user to different shards."""
+  import bisect    # noqa: F401  (bisect.insort and bisect.bisect_left help)
+  import hashlib   # noqa: F401
+  import zlib      # noqa: F401
+
+
+  def mod_shard(key, n):
+      """Return the shard number (0 .. n-1) for key: stable_hash(key) % n.
+      mod_shard("user:42", 4) must give the same answer in every process, every day."""
+      raise NotImplementedError
+
+
+  class HashRing:
+      """Consistent hashing with virtual nodes.
+      Each node gets `vnodes` points on the ring: hash of f"{node}#{i}" for i in range(vnodes).
+      A key belongs to the first point at or after hash(key), going clockwise;
+      past the last point, wrap around to the first one."""
+
+      def __init__(self, vnodes=100):
+          self.vnodes = vnodes
+          self.points = []   # sorted list of point hashes (ints)
+          self.owner = {}    # point hash -> node name
+
+      def add_node(self, node):
+          """Put node's vnodes points on the ring (keep self.points sorted). Step 2."""
+          raise NotImplementedError
+
+      def get_node(self, key):
+          """Return the node that owns key. Raise ValueError if the ring is empty. Step 2."""
+          raise NotImplementedError
+
+      def remove_node(self, node):
+          """Take all of node's points off the ring. Its keys move to the next points clockwise. Step 3."""
+          raise NotImplementedError
+  PY
+
+  cat > /lab/measure.py <<'PY'
+  """How many keys move when TiffinBox grows from 4 to 5 database shards? Uses YOUR shard.py.
+  Run: python3 measure.py"""
+  from shard import mod_shard, HashRing
+
+  KEYS = ["user:%d" % i for i in range(10_000)]
+
+  moved_mod = sum(mod_shard(k, 4) != mod_shard(k, 5) for k in KEYS) / len(KEYS)
+
+  ring = HashRing(vnodes=100)
+  for node in ("db1", "db2", "db3", "db4"):
+      ring.add_node(node)
+  before = {k: ring.get_node(k) for k in KEYS}
+  ring.add_node("db5")
+  after = {k: ring.get_node(k) for k in KEYS}
+  moved_ring = sum(before[k] != after[k] for k in KEYS) / len(KEYS)
+
+  print("mod_shard  4 -> 5 shards: moved %.3f of keys" % moved_mod)
+  print("hash ring  4 -> 5 nodes : moved %.3f of keys" % moved_ring)
+  print("db5 now owns %.3f of keys" % (sum(v == "db5" for v in after.values()) / len(KEYS)))
+  PY
+
+  cat > /lab/routing.py <<'PY'
+  """Read-your-writes routing (step 5). Writes always go to the leader. Reads normally go to a
+  replica, which may be a few seconds behind (replication lag)."""
+
+  WINDOW = 5.0   # seconds after a write during which this user's reads go to the leader
+
+
+  def route_read(now, last_write_at, replica_lag, window=WINDOW):
+      """Return "leader" or "replica" for one read by one user.
+      now           current time in seconds
+      last_write_at time of this user's last write, or None if they never wrote
+      replica_lag   how many seconds the replica is behind the leader, or None if the replica is unreachable
+      Rules:
+        1. replica unreachable (replica_lag is None)                       -> "leader"
+        2. the user wrote less than max(window, replica_lag) seconds ago   -> "leader"
+           (the replica may not have their write yet)
+        3. otherwise                                                        -> "replica" """
+      raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/test_shard.py <<'PY'
+  import subprocess, sys
+  from collections import Counter
+  import shard
+  from shard import mod_shard, HashRing
+
+  KEYS = ["user:%d" % i for i in range(10_000)]
+  NODES = ["db1", "db2", "db3", "db4"]
+
+
+  def in_fresh_process(code, seed):
+      """Run code in a new Python with a different PYTHONHASHSEED; return its printed output."""
+      r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, '/lab'); " + code],
+                         capture_output=True, text=True, env={"PYTHONHASHSEED": str(seed), "PATH": "/usr/bin:/bin"},
+                         timeout=30)
+      assert r.returncode == 0, "shard.py failed in a new process:\n" + r.stderr[-600:]
+      return r.stdout
+
+
+  def ring4():
+      r = HashRing(vnodes=100)
+      for n in NODES:
+          r.add_node(n)
+      return r
+
+
+  def test_step1_range_and_balance():
+      got = [mod_shard(k, 4) for k in KEYS]
+      assert set(got) <= {0, 1, 2, 3}, "mod_shard(key, 4) must return 0, 1, 2 or 3"
+      c = Counter(got)
+      for s in range(4):
+          assert 2200 <= c[s] <= 2800, "10,000 keys over 4 shards should give about 2,500 each; shard %d got %d" % (s, c[s])
+
+
+  def test_step1_stable_across_processes():
+      sample = KEYS[:300]
+      mine = ",".join(str(mod_shard(k, 7)) for k in sample)
+      code = "from shard import mod_shard; print(','.join(str(mod_shard('user:%d' % i, 7)) for i in range(300)))"
+      for seed in (1, 2):
+          other = in_fresh_process(code, seed).strip()
+          assert other == mine, ("mod_shard gave different answers in another process (PYTHONHASHSEED=%d). "
+                                 "Do not use hash(); use hashlib.md5 or zlib.crc32." % seed)
+
+
+  def test_step2_ring_balance():
+      r = ring4()
+      c = Counter(r.get_node(k) for k in KEYS)
+      assert set(c) == set(NODES), "every node should own some keys, got %s" % dict(c)
+      for n in NODES:
+          assert 1500 <= c[n] <= 3500, ("with 100 vnodes each of 4 nodes should own roughly 25%% of 10,000 keys "
+                                       "(15%%-35%% allowed); %s owns %d" % (n, c[n]))
+      assert len(r.points) == 400 and r.points == sorted(r.points), "4 nodes x 100 vnodes = 400 sorted points"
+
+
+  def test_step2_ring_stable_and_wraps():
+      r = ring4()
+      mine = ",".join(r.get_node(k) for k in KEYS[:300])
+      code = ("from shard import HashRing; r = HashRing(vnodes=100)\n"
+              "for n in ['db1', 'db2', 'db3', 'db4']: r.add_node(n)\n"
+              "print(','.join(r.get_node('user:%d' % i) for i in range(300)))")
+      for seed in (3, 4):
+          assert in_fresh_process(code, seed).strip() == mine, "the ring must give the same owner in every process"
+      one = HashRing(vnodes=3)
+      one.add_node("solo")
+      assert all(one.get_node(k) == "solo" for k in KEYS[:200]), "with one node, every key (also past the last point) belongs to it"
+      try:
+          HashRing().get_node("user:1")
+      except ValueError:
+          pass
+      else:
+          raise AssertionError("get_node on an empty ring must raise ValueError")
+
+
+  def test_step3_add_moves_little():
+      r = ring4()
+      before = {k: r.get_node(k) for k in KEYS}
+      r.add_node("db5")
+      after = {k: r.get_node(k) for k in KEYS}
+      moved = [k for k in KEYS if before[k] != after[k]]
+      frac = len(moved) / len(KEYS)
+      assert 0.10 <= frac <= 0.30, "adding a 5th node should move about 20%% of keys (10-30%% allowed), moved %.1f%%" % (frac * 100)
+      assert all(after[k] == "db5" for k in moved), "with consistent hashing every key that moves must move TO the new node"
+      mod_frac = sum(mod_shard(k, 4) != mod_shard(k, 5) for k in KEYS) / len(KEYS)
+      assert 0.70 <= mod_frac <= 0.90, "mod_shard 4 -> 5 should move about 80%% of keys, moved %.1f%%" % (mod_frac * 100)
+
+
+  def test_step3_remove():
+      r = ring4()
+      before = {k: r.get_node(k) for k in KEYS}
+      r.add_node("db5")
+      r.remove_node("db5")
+      assert {k: r.get_node(k) for k in KEYS} == before, "add then remove db5 must give exactly the old mapping"
+      assert len(r.points) == 400, "remove_node must take all of the node's points off the ring"
+      r.remove_node("db2")
+      after = {k: r.get_node(k) for k in KEYS}
+      assert "db2" not in after.values(), "db2 was removed but still owns keys"
+      wrong = [k for k in KEYS if before[k] != "db2" and after[k] != before[k]]
+      assert not wrong, "removing db2 must move only db2's keys; %d other keys moved too" % len(wrong)
+  PY
+
+  cat > /var/lib/lab-check/test_routing.py <<'PY'
+  from routing import route_read
+
+
+  def test_step5_read_your_writes():
+      assert route_read(100.0, None, 0.5) == "replica", "a user who never wrote reads from the replica"
+      assert route_read(100.0, 99.0, 0.5) == "leader", "wrote 1 s ago: read from the leader (read-your-writes)"
+      assert route_read(100.0, 94.0, 0.5) == "replica", "wrote 6 s ago, window 5 s, lag 0.5 s: the replica has it"
+      assert route_read(100.0, 94.0, 8.0) == "leader", "wrote 6 s ago but the replica is 8 s behind: it may not have the write"
+      assert route_read(100.0, 91.0, 8.0) == "replica", "wrote 9 s ago and the replica is 8 s behind: it has the write"
+      assert route_read(100.0, None, None) == "leader", "replica unreachable (lag None): read from the leader"
+      assert route_read(100.0, 96.0, 0.2, window=3.0) == "replica", "use the window argument, not a fixed 5 s"
+  PY
+
+  cat > /var/lib/lab-check/check_measure.py <<'PY'
+  """Re-runs measure.py's numbers with your shard.py and compares them with /lab/answers/shard.env."""
+  import re, sys
+  sys.path.insert(0, "/lab")
+  from shard import mod_shard, HashRing
+
+  KEYS = ["user:%d" % i for i in range(10_000)]
+  mod = sum(mod_shard(k, 4) != mod_shard(k, 5) for k in KEYS) / len(KEYS)
+  r = HashRing(vnodes=100)
+  for n in ("db1", "db2", "db3", "db4"):
+      r.add_node(n)
+  b = {k: r.get_node(k) for k in KEYS}
+  r.add_node("db5")
+  ring = sum(b[k] != r.get_node(k) for k in KEYS) / len(KEYS)
+  text = open("/lab/answers/shard.env").read()
+  for key, real in (("mod_moved", mod), ("ring_moved", ring)):
+      m = re.search(r"^\s*%s\s*=\s*([0-9.]+)" % key, text, re.M)
+      if not m or abs(float(m.group(1)) - real) > 0.011:
+          print("FAIL: %s should be what measure.py prints (%.3f), found %s" % (key, real, m.group(1) if m else "nothing"))
+          sys.exit(1)
+  print("PASS: answers match measure.py")
+  PY
+  cp /var/lib/lab-check/test_shard.py /var/lib/lab-check/test_routing.py /var/lib/lab-check/check_measure.py /lab/tests/
+steps:
+  - prompt: >-
+      Open /lab/shard.py and implement mod_shard(key, n): a STABLE hash of the key, modulo n.
+      Use hashlib.md5(key.encode()) (turn the hex digest into an int) or zlib.crc32(key.encode()).
+      Never use Python's hash(): it changes from process to process, and the test runs your code in
+      new processes with different PYTHONHASHSEED values. 10,000 keys over 4 shards must split close
+      to 2,500 each. Test yourself with: labcheck test tests/test_shard.py step1
+    hint: >-
+      def stable_hash(key): return int(hashlib.md5(key.encode()).hexdigest(), 16) and then
+      mod_shard returns stable_hash(key) % n. Write stable_hash once; the ring reuses it.
+    check: "labcheck test /var/lib/lab-check/test_shard.py step1"
+  - prompt: >-
+      Implement HashRing.add_node() and get_node(). add_node puts vnodes points on the ring: the
+      stable hash of "<node>#<i>" for i in range(vnodes), remembering self.owner[point] = node and
+      keeping self.points sorted. get_node hashes the key and returns the owner of the first point at
+      or after it, wrapping to the first point past the end; raise ValueError on an empty ring.
+      With 4 nodes x 100 vnodes, each node must own roughly 25% of 10,000 keys (15-35% allowed).
+      Test yourself with: labcheck test tests/test_shard.py step2
+    hint: >-
+      bisect.insort(self.points, h) keeps the list sorted. In get_node:
+      i = bisect.bisect_left(self.points, stable_hash(key)) % len(self.points); the % wraps around.
+    check: "labcheck test /var/lib/lab-check/test_shard.py step2"
+  - prompt: >-
+      Implement HashRing.remove_node(node): remove every point that node owns from self.points and
+      self.owner. The tests then check the big promise of consistent hashing: adding a 5th node moves
+      only about 20% of keys and every moved key moves TO the new node; removing a node moves only
+      that node's keys; and mod_shard from 4 to 5 shards moves about 80%.
+      Test yourself with: labcheck test tests/test_shard.py step3
+    hint: >-
+      mine = {h for h, n in self.owner.items() if n == node}; rebuild self.points without them
+      (a list comprehension keeps the order sorted) and delete them from self.owner.
+    check: "labcheck test /var/lib/lab-check/test_shard.py step3"
+  - prompt: >-
+      Run python3 measure.py. It grows TiffinBox from 4 to 5 shards both ways with your code.
+      Create /lab/answers/shard.env with two lines, copying the fractions it prints (3 decimals):
+      mod_moved=<fraction of keys moved by mod_shard>, ring_moved=<fraction moved by the hash ring>.
+      Then think: with 2 TB per shard, how much data would each approach copy over the network?
+    hint: "Example format: mod_moved=0.796 and ring_moved=0.189 (use your own printed numbers)."
+    check: |
+      labcheck num /lab/answers/shard.env mod_moved 0.70 0.90 &&
+      labcheck num /lab/answers/shard.env ring_moved 0.10 0.30 &&
+      python3 /var/lib/lab-check/check_measure.py
+  - prompt: >-
+      Read-your-writes. Ravi changes his delivery address, the page reloads, the read goes to a replica
+      that is 2 s behind, and he sees the OLD address. Implement route_read() in /lab/routing.py with the
+      three rules in its docstring: replica unreachable -> leader; the user wrote less than
+      max(window, replica_lag) seconds ago -> leader; otherwise -> replica.
+      Test yourself with: labcheck test tests/test_routing.py step5
+    hint: >-
+      if replica_lag is None: return "leader"; if last_write_at is not None and
+      now - last_write_at < max(window, replica_lag): return "leader"; return "replica".
+    check: "labcheck test /var/lib/lab-check/test_routing.py step5"

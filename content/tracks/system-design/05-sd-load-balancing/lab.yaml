@@ -1,0 +1,500 @@
+id: sd-load-balancing-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build round robin, smooth weighted and least-connections balancers, then a failover proxy
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/balancer.py <<'PY'
+  """Load-balancing algorithms (steps 1-3). Backends are plain strings like "127.0.0.1:8001".
+  Every class keeps a set of DOWN backends. pick() never returns a down backend; when every
+  backend is down it raises NoBackend."""
+
+
+  class NoBackend(Exception):
+      """Raised by pick() / acquire() when no healthy backend is left."""
+
+
+  class RoundRobin:
+      def __init__(self, backends):
+          self.backends = list(backends)   # order matters
+          self.down = set()
+          self.next = 0                    # index to try first on the next pick
+
+      def pick(self):
+          """Walk the list in order, starting right after the last backend you returned,
+          and return the first one that is not down. Raise NoBackend if all are down.
+          Example with [a, b, c]: a, b, c, a, b, c ...  With b down: a, c, a, c ..."""
+          raise NotImplementedError
+
+      def mark_down(self, backend):
+          """Stop sending traffic to backend (a health check failed)."""
+          raise NotImplementedError
+
+      def mark_up(self, backend):
+          """Send traffic to backend again (it passed a health check)."""
+          raise NotImplementedError
+
+
+  class WeightedRoundRobin:
+      """Smooth weighted round robin, the way nginx does it (step 2).
+      weights: dict backend -> integer weight, e.g. {"a": 5, "b": 1, "c": 1}.
+      On each pick, for every healthy backend: current[b] += weight[b].
+      Choose the healthy backend with the highest current (ties: the first in dict order),
+      then subtract the total weight of all healthy backends from the chosen one's current.
+      With weights 5, 1, 1 the first 7 picks are: a a b a c a a."""
+
+      def __init__(self, weights):
+          self.weights = dict(weights)
+          self.current = {b: 0 for b in self.weights}
+          self.down = set()
+
+      def pick(self):
+          raise NotImplementedError
+
+      def mark_down(self, backend):
+          raise NotImplementedError
+
+      def mark_up(self, backend):
+          raise NotImplementedError
+
+
+  class LeastConnections:
+      """Send each new request to the healthy backend with the fewest requests in flight (step 3).
+      self.active[b] = number of requests that backend b is serving right now."""
+
+      def __init__(self, backends):
+          self.backends = list(backends)
+          self.active = {b: 0 for b in self.backends}
+          self.down = set()
+
+      def pick(self):
+          """Return the healthy backend with the smallest active count (ties: first in list order).
+          Does NOT change any count. Raise NoBackend if all are down."""
+          raise NotImplementedError
+
+      def acquire(self):
+          """pick(), then add 1 to that backend's active count, and return it.
+          Call this when a request starts."""
+          raise NotImplementedError
+
+      def release(self, backend):
+          """Subtract 1 from backend's active count (never below 0). Call this when a request ends."""
+          raise NotImplementedError
+
+      def mark_down(self, backend):
+          raise NotImplementedError
+
+      def mark_up(self, backend):
+          raise NotImplementedError
+  PY
+
+  cat > /lab/backend.py <<'PY'
+  """A tiny backend that answers every GET with its own name.
+  Run: python3 backend.py --port 8001 --name api1"""
+  import argparse
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+  NAME = "api"
+
+
+  class Handler(BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = NAME.encode()
+          self.send_response(200)
+          self.send_header("Content-Type", "text/plain")
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def log_message(self, *args):
+          pass
+
+
+  if __name__ == "__main__":
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, required=True)
+      ap.add_argument("--name", required=True)
+      a = ap.parse_args()
+      NAME = a.name
+      ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
+  PY
+
+  cat > /lab/lb_server.py <<'PY'
+  """A small HTTP load balancer (steps 4 and 5).
+  Run: python3 lb_server.py --port 8000 --backends 127.0.0.1:8001,127.0.0.1:8002,127.0.0.1:8003
+
+  Right now it sends EVERY request to the first backend. Step 4: use your RoundRobin from
+  balancer.py. Step 5: passive health check: if forwarding fails with a connection error,
+  mark that backend down and retry the request on the next backend; answer 502 only when
+  every backend has failed."""
+  import argparse
+  import urllib.request
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+  from balancer import RoundRobin, NoBackend  # noqa: F401  (use them)
+
+  OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # talk to backends directly
+  BACKENDS = []      # filled in main(), e.g. ["127.0.0.1:8001", ...]
+  POOL = None        # step 4: make this a RoundRobin(BACKENDS) in main()
+
+
+  def forward(backend, path):
+      """Send GET path to backend. Returns (status, body bytes). Raises OSError
+      (urllib.error.URLError, ConnectionRefusedError, timeout) if the backend cannot be reached."""
+      with OPENER.open("http://%s%s" % (backend, path), timeout=2) as r:
+          return r.status, r.read()
+
+
+  class Handler(BaseHTTPRequestHandler):
+      def do_GET(self):
+          backend = BACKENDS[0]          # TODO step 4: ask POOL instead
+          try:
+              status, body = forward(backend, self.path)
+          except OSError:
+              status, body = 502, b"bad gateway"   # TODO step 5: mark down and retry the next backend
+          self.send_response(status)
+          self.send_header("Content-Type", "text/plain")
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def log_message(self, *args):
+          pass
+
+
+  def main():
+      global BACKENDS, POOL
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8000)
+      ap.add_argument("--backends", required=True, help="comma-separated host:port list")
+      a = ap.parse_args()
+      BACKENDS = a.backends.split(",")
+      ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+
+  cat > /var/lib/lab-check/test_balancer.py <<'PY'
+  from collections import Counter
+  from balancer import RoundRobin, WeightedRoundRobin, LeastConnections, NoBackend
+
+
+  def picks(lb, n):
+      return [lb.pick() for _ in range(n)]
+
+
+  def test_step1_round_robin_order():
+      rr = RoundRobin(["a", "b", "c"])
+      got = picks(rr, 6)
+      assert got == ["a", "b", "c", "a", "b", "c"], "round robin over [a, b, c] must give a b c a b c, got %s" % got
+
+
+  def test_step1_round_robin_health():
+      rr = RoundRobin(["a", "b", "c"])
+      picks(rr, 3)
+      rr.mark_down("b")
+      got = picks(rr, 4)
+      assert "b" not in got, "b is down but was picked: %s" % got
+      assert Counter(got) == Counter({"a": 2, "c": 2}), "with b down, a and c must share 4 picks 2 and 2, got %s" % got
+      rr.mark_up("b")
+      got = picks(rr, 3)
+      assert sorted(got) == ["a", "b", "c"], "after mark_up(b), 3 picks must hit a, b and c once each, got %s" % got
+      for x in "abc":
+          rr.mark_down(x)
+      try:
+          rr.pick()
+      except NoBackend:
+          pass
+      else:
+          raise AssertionError("with every backend down, pick() must raise NoBackend")
+
+
+  def test_step2_smooth_sequence():
+      w = WeightedRoundRobin({"a": 5, "b": 1, "c": 1})
+      got = picks(w, 7)
+      assert got == ["a", "a", "b", "a", "c", "a", "a"], "weights 5,1,1 must give a a b a c a a (smooth, not a a a a a b c), got %s" % got
+      got = picks(w, 70)
+      assert Counter(got) == Counter({"a": 50, "b": 10, "c": 10}), "70 picks must split 50/10/10, got %s" % dict(Counter(got))
+
+
+  def test_step2_weighted_health():
+      w = WeightedRoundRobin({"a": 3, "b": 1})
+      got = picks(w, 4)
+      assert Counter(got) == Counter({"a": 3, "b": 1}), "weights 3,1: 4 picks must be 3 a and 1 b, got %s" % got
+      w.mark_down("a")
+      got = picks(w, 5)
+      assert got == ["b"] * 5, "a is down: every pick must be b, got %s" % got
+      w.mark_up("a")
+      got = picks(w, 40)
+      c = Counter(got)
+      assert 28 <= c["a"] <= 32, "after mark_up(a), weights 3:1 over 40 picks should give a about 30 times, got %d" % c["a"]
+      w.mark_down("a"); w.mark_down("b")
+      try:
+          w.pick()
+      except NoBackend:
+          pass
+      else:
+          raise AssertionError("with every backend down, pick() must raise NoBackend")
+
+
+  def test_step3_least_connections():
+      lc = LeastConnections(["a", "b", "c"])
+      got = [lc.acquire() for _ in range(3)]
+      assert got == ["a", "b", "c"], "all start at 0: ties go to list order, so a, b, c; got %s" % got
+      assert lc.acquire() == "a", "all have 1 in flight: tie, so a again"
+      assert lc.active == {"a": 2, "b": 1, "c": 1}, "active counts must be a=2 b=1 c=1, got %s" % lc.active
+      lc.release("b")
+      assert lc.pick() == "b" and lc.pick() == "b", "b has 0 in flight; pick() must not change counts"
+      assert lc.acquire() == "b"
+      lc.release("c"); lc.release("c"); lc.release("c")
+      assert lc.active["c"] == 0, "release must never go below 0"
+
+
+  def test_step3_least_connections_health():
+      lc = LeastConnections(["a", "b"])
+      lc.mark_down("a")
+      got = [lc.acquire() for _ in range(3)]
+      assert got == ["b", "b", "b"], "a is down: even with 3 in flight on b, choose b, got %s" % got
+      lc.mark_up("a")
+      assert lc.acquire() == "a", "a is back with 0 in flight"
+      lc.mark_down("a"); lc.mark_down("b")
+      try:
+          lc.acquire()
+      except NoBackend:
+          pass
+      else:
+          raise AssertionError("with every backend down, acquire() must raise NoBackend")
+  PY
+
+  cat > /var/lib/lab-check/check_proxy.py <<'PY'
+  """Starts 3 copies of backend.py and your lb_server.py on private ports, then sends requests.
+    python3 check_proxy.py rr        6 requests must reach api1, api2, api3 twice each (step 4)
+    python3 check_proxy.py failover  kill api2; every request must still succeed (step 5)"""
+  import socket, subprocess, sys, time, urllib.error, urllib.request
+  from collections import Counter
+
+  OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never use an HTTP proxy for localhost
+  PROCS = {}
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def start(name, args, port):
+      p = subprocess.Popen([sys.executable] + args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+      PROCS[name] = p
+      for _ in range(100):
+          if p.poll() is not None:
+              fail("%s exited at start:\n%s" % (name, p.stderr.read()[-800:]))
+          try:
+              socket.create_connection(("127.0.0.1", port), 0.2).close()
+              return
+          except OSError:
+              time.sleep(0.05)
+      fail("%s did not open port %d within 5 s" % (name, port))
+
+
+  def stop(p):
+      if p.poll() is None:
+          p.terminate()
+          try:
+              p.wait(3)
+          except subprocess.TimeoutExpired:
+              p.kill()
+              p.wait()
+
+
+  def get(port):
+      try:
+          with OPENER.open("http://127.0.0.1:%d/menu/7" % port, timeout=10) as r:
+              return r.status, r.read().decode()
+      except urllib.error.HTTPError as e:
+          return e.code, e.read().decode()
+      except OSError as e:
+          fail("request to the load balancer failed: %s" % e)
+
+
+  def setup(base):
+      ports = [base + 1, base + 2, base + 3]
+      for i, p in enumerate(ports, 1):
+          start("api%d" % i, ["/lab/backend.py", "--port", str(p), "--name", "api%d" % i], p)
+      backends = ",".join("127.0.0.1:%d" % p for p in ports)
+      start("lb", ["/lab/lb_server.py", "--port", str(base), "--backends", backends], base)
+
+
+  def rr():
+      setup(18200)
+      got = [get(18200) for _ in range(6)]
+      bad = [g for g in got if g[0] != 200]
+      if bad:
+          fail("some requests failed: %s" % bad)
+      c = Counter(body for _, body in got)
+      if c != Counter({"api1": 2, "api2": 2, "api3": 2}):
+          fail("6 requests should reach api1, api2 and api3 twice each (round robin), got %s" % dict(c))
+      print("PASS: 6 requests spread 2/2/2")
+
+
+  def failover():
+      setup(18210)
+      for _ in range(3):
+          get(18210)
+      stop(PROCS["api2"])
+      got = [get(18210) for _ in range(6)]
+      bad = [g for g in got if g[0] != 200]
+      if bad:
+          fail("after api2 died, %d of 6 requests failed (%s). On a connection error, mark the backend "
+               "down and retry the next one." % (len(bad), bad[0]))
+      c = Counter(body for _, body in got)
+      if "api2" in c or not (c["api1"] and c["api3"]):
+          fail("after api2 died, requests should go to api1 and api3, got %s" % dict(c))
+      print("PASS: api2 died and every request still succeeded")
+
+
+  if __name__ == "__main__":
+      try:
+          {"rr": rr, "failover": failover}[sys.argv[1]]()
+      finally:
+          for p in PROCS.values():
+              stop(p)
+  PY
+  cp /var/lib/lab-check/test_balancer.py /lab/tests/test_balancer.py
+  cp /var/lib/lab-check/check_proxy.py /lab/tests/check_proxy.py
+steps:
+  - prompt: >-
+      Open /lab/balancer.py and implement RoundRobin: pick() walks the backend list in order,
+      starting right after the last backend it returned, skips backends in self.down, and raises
+      NoBackend when all are down; mark_down() and mark_up() add and remove a backend from self.down.
+      Test yourself with: labcheck test tests/test_balancer.py step1
+    hint: >-
+      Loop k from 0 to n-1 over self.backends[(self.next + k) % n]; on the first healthy one set
+      self.next = (self.next + k + 1) % n and return it. After the loop, raise NoBackend.
+      mark_down: self.down.add(b); mark_up: self.down.discard(b).
+    check: "labcheck test /var/lib/lab-check/test_balancer.py step1"
+  - prompt: >-
+      Implement WeightedRoundRobin (smooth, nginx style) exactly as its docstring says: every pick,
+      add each healthy backend's weight to its current value, choose the highest current (ties: first
+      in dict order), and subtract the total healthy weight from the winner. Weights 5,1,1 must give
+      a a b a c a a, not a a a a a b c. Add mark_down() and mark_up(). Raise NoBackend when all are down.
+      Test yourself with: labcheck test tests/test_balancer.py step2
+    hint: >-
+      healthy = [b for b in self.weights if b not in self.down]; add weights; best = max(healthy,
+      key=lambda b: self.current[b]) keeps the first on ties; self.current[best] -= total.
+    check: "labcheck test /var/lib/lab-check/test_balancer.py step2"
+  - prompt: >-
+      Implement LeastConnections: pick() returns the healthy backend with the fewest active requests
+      (ties: list order) without changing counts; acquire() picks and adds 1; release(b) subtracts 1
+      but never below 0; mark_down() and mark_up() as before.
+      Test yourself with: labcheck test tests/test_balancer.py step3
+    hint: >-
+      min(healthy, key=lambda b: self.active[b]) returns the first backend on ties.
+      release: self.active[b] = max(0, self.active[b] - 1).
+    check: "labcheck test /var/lib/lab-check/test_balancer.py step3"
+  - prompt: >-
+      Now a real proxy. /lab/backend.py answers every GET with its name. /lab/lb_server.py forwards
+      every request to the FIRST backend only. Make it use your RoundRobin: build POOL = RoundRobin(BACKENDS)
+      in main() and call POOL.pick() for each request. Try it: start three backends
+      (python3 backend.py --port 8001 --name api1 & ... 8002 api2, 8003 api3), then
+      python3 lb_server.py --port 8000 --backends 127.0.0.1:8001,127.0.0.1:8002,127.0.0.1:8003 &
+      and run curl -s localhost:8000/ six times. Stop them with kill %1 %2 %3 %4.
+      The check starts its own copies on private ports. Test yourself with: python3 tests/check_proxy.py rr
+    hint: >-
+      In main(), after BACKENDS = a.backends.split(","), add POOL = RoundRobin(BACKENDS) (POOL is already
+      declared global there). In do_GET, replace BACKENDS[0] with POOL.pick().
+    check: "python3 /var/lib/lab-check/check_proxy.py rr"
+  - prompt: >-
+      Kill one backend and half your users see 502 Bad Gateway until someone notices. Add a passive
+      health check to do_GET in lb_server.py: when forward() raises OSError (connection refused,
+      timeout), call POOL.mark_down(backend) and retry the request on the next backend, up to
+      len(BACKENDS) tries; answer 502 only if every try failed or pick() raised NoBackend.
+      The check kills api2 and expects every later request to succeed.
+      Test yourself with: python3 tests/check_proxy.py failover
+    hint: >-
+      status, body = 502, b"bad gateway"; for _ in range(len(BACKENDS)): try backend = POOL.pick()
+      except NoBackend: break; try status, body = forward(backend, self.path); break
+      except OSError: POOL.mark_down(backend). Then send status and body as before.
+    check: "python3 /var/lib/lab-check/check_proxy.py failover"

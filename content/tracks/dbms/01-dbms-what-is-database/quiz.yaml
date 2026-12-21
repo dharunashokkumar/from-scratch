@@ -1,0 +1,69 @@
+questions:
+  - type: mcq
+    q: Which sentence uses the words correctly?
+    options:
+      - "PostgreSQL is a database, and the school's data is the DBMS"
+      - "PostgreSQL is a DBMS, and the school's students and marks are the database it manages"
+      - "A DBMS and a table are the same thing"
+      - "SQL is a DBMS made by Microsoft"
+    answer: 1
+    explain: The DBMS is the software (PostgreSQL, MySQL). The database is the organised data it stores and guards. SQL is the language you use to talk to it.
+  - type: mcq
+    q: Two cashiers open the same price list file, each changes a different line, and both press Save. What usually happens with a plain file?
+    options:
+      - Both changes are kept
+      - The file refuses the second save with an error
+      - The second save overwrites the first, and the first change is lost without any error
+      - The computer merges the two versions line by line
+    answer: 2
+    explain: A file has no clerk. The last save wins. A DBMS lets both clients write at once and keeps both changes, because the server applies each change to the rows themselves.
+  - type: mcq
+    q: How does PostgreSQL make sure a crash in the middle of a write does not leave a half-written change?
+    options:
+      - It writes every change to the write-ahead log (WAL) first and replays it after a crash
+      - It keeps all data only in memory
+      - It asks the user to save every few minutes
+      - It makes a full copy of the database before every change
+    answer: 0
+    explain: The WAL is the clerk's rough book. A change is recorded there before the data pages are touched, so after a crash the server can finish or undo it. A change is either fully there or not there at all.
+  - type: mcq
+    q: In psql, which command describes one table (its columns, types, constraints and indexes)?
+    options: ["\\l", "\\dt", "\\c students", "\\d students"]
+    answer: 3
+    explain: "\\l lists databases, \\dt lists tables, \\c connects to a database, \\d name describes one object."
+  - type: short
+    q: You typed SELECT * FROM students and pressed Enter, but nothing happened and the prompt changed from lab=# to lab-#. What single character is missing?
+    answer: ";"
+    explain: An SQL statement ends with a semicolon. Until psql sees it, psql waits for more lines and shows the continuation prompt lab-#.
+  - type: mcq
+    q: "INSERT INTO students VALUES (2,'Priya','Coimbatore',88); fails with: duplicate key value violates unique constraint \"students_pkey\". What does it mean?"
+    options:
+      - The table students does not exist
+      - A student with id 2 already exists, and id is the primary key, so it must be unique
+      - The name Priya is too long
+      - You are not allowed to insert rows as postgres
+    answer: 1
+    explain: The primary key rule says every id appears once. The DETAIL line names the value, Key (id)=(2) already exists.
+  - type: order
+    q: Put the path of a query in order, from your keyboard to the answer on screen.
+    options:
+      - You type SQL in psql (the client)
+      - psql sends the text over a socket to the PostgreSQL server
+      - The server checks the SQL, reads the table and applies the rules
+      - The server sends result rows (or an error) back and psql prints them
+    answer: [0, 1, 2, 3]
+    explain: Client and server are two programs. The client only sends text and prints answers; all the real work happens in the server.
+  - type: mcq
+    q: Your app runs on 20 phones that each need their own small offline store, with no server. Which product fits best?
+    options: ["Oracle", "PostgreSQL", "SQL Server", "SQLite"]
+    answer: 3
+    explain: SQLite keeps the whole database in one file inside the app and needs no server process. PostgreSQL, Oracle and SQL Server are servers that many clients connect to.
+  - type: mcq
+    q: What does CREATE VIEW q_toppers AS SELECT name FROM students WHERE marks >= 85 store?
+    options:
+      - A copy of today's matching rows, frozen
+      - The saved query; it runs again on the current data every time you read the view
+      - A new table with an index
+      - Nothing, views disappear when you quit psql
+    answer: 1
+    explain: A view is a named SELECT. It keeps no rows of its own, so if Kumar's marks change tomorrow, the view shows the new answer.

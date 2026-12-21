@@ -1,0 +1,24 @@
+direction: down
+
+prog: "Program = a file on disk\n/usr/sbin/nginx" {shape: page}
+
+tree: "Process tree (each box = a running process)" {
+  init: "PID 1\nsystemd (or tini in a container)" {style.fill: "#e7f5ff"}
+  sshd: "PID 812  sshd"
+  nginx: "PID 900  nginx master\nruns as root" {style.fill: "#d8f3dc"}
+  w1: "PID 901  nginx worker\nPPID 900, www-data"
+  w2: "PID 902  nginx worker\nPPID 900, www-data"
+  bash: "PID 1500  bash\nyour shell"
+  ps: "PID 1530  ps aux"
+  init -> sshd
+  init -> nginx
+  nginx -> w1
+  nginx -> w2
+  sshd -> bash: "(via sshd child)"
+  bash -> ps: "fork + exec"
+}
+
+prog -> tree.nginx: "exec: start it"
+
+proc: "/proc/900/\ncmdline  environ  cwd  fd/  status" {shape: cylinder}
+tree.nginx -> proc: "kernel shows\nits details here" {style.stroke-dash: 3}

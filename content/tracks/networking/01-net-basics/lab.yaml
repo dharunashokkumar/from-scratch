@@ -1,0 +1,82 @@
+id: net-basics-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN, SYS_ADMIN, NET_RAW]
+steps:
+  - prompt: "Install the tools for this lab: iproute2 (the ip command) and iputils-ping (ping)."
+    hint: "apt-get update first, then apt-get install -y with both package names."
+    check: "command -v ip >/dev/null && command -v ping >/dev/null"
+    solution: "apt-get update && apt-get install -y iproute2 iputils-ping"
+    internet: true
+
+  - prompt: "Run `ip -br addr` and find the IPv4 address of your main interface (not lo). Write only the address, without the /prefix, to myip.txt."
+    hint: "Look at the line that is not lo. The address is the part before the slash."
+    check: |
+      ip=$(tr -d ' \n\r' < myip.txt 2>/dev/null)
+      [ -n "$ip" ] && [ "$ip" != "127.0.0.1" ] && ip -4 -o addr show | grep -v ' lo ' | grep -qF "inet $ip/"
+    solution: |
+      ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -n1 > myip.txt
+      cat myip.txt
+
+  - prompt: "Run `ip route` and find the default gateway (the address after `default via`). Write it to gateway.txt."
+    hint: "The line that starts with `default` names the router for everything else."
+    check: |
+      gw=$(ip route show default | awk '{print $3; exit}')
+      [ -n "$gw" ] && [ "$(tr -d ' \n\r' < gateway.txt 2>/dev/null)" = "$gw" ]
+    solution: |
+      ip route show default | awk '{print $3; exit}' > gateway.txt
+      cat gateway.txt
+
+  - prompt: "Send exactly 5 pings to the loopback address and save the output: `ping -c 5 127.0.0.1 > ping-lo.txt`."
+    hint: "-c sets the count. The summary lines at the end must be in the file."
+    check: |
+      grep -q '5 packets transmitted, 5 received' ping-lo.txt && grep -q '^rtt min/avg/max' ping-lo.txt
+    solution: "ping -c 5 127.0.0.1 > ping-lo.txt; tail -2 ping-lo.txt"
+
+  - prompt: "Now ping your own IP address (the one in myip.txt) 3 times and save the output to ping-self.txt. It never leaves the machine either; the kernel answers it locally."
+    hint: "ping -c 3 \"$(cat myip.txt)\" > ping-self.txt"
+    check: |
+      ip=$(tr -d ' \n\r' < myip.txt)
+      grep -qF "from $ip:" ping-self.txt && grep -q ' 0% packet loss' ping-self.txt
+    solution: 'ping -c 3 "$(cat myip.txt)" > ping-self.txt; tail -2 ping-self.txt'
+
+  - prompt: "Build two fake hosts. Create network namespaces h1 and h2, create a veth pair (a virtual cable) with ends veth-h1 and veth-h2, and move veth-h1 into h1 and veth-h2 into h2."
+    hint: "ip netns add NAME; ip link add veth-h1 type veth peer name veth-h2; ip link set veth-h1 netns h1"
+    check: |
+      ip netns list | grep -qw h1 && ip netns list | grep -qw h2 \
+        && ip -n h1 link show veth-h1 >/dev/null 2>&1 && ip -n h2 link show veth-h2 >/dev/null 2>&1
+    solution: |
+      ip netns add h1
+      ip netns add h2
+      ip link add veth-h1 type veth peer name veth-h2
+      ip link set veth-h1 netns h1
+      ip link set veth-h2 netns h2
+      ip netns list
+
+  - prompt: "Give h1 the address 10.0.0.1/24 and h2 the address 10.0.0.2/24 on their veth ends, bring both ends (and lo) up, then prove h1 can reach h2 with ping."
+    hint: "ip -n h1 addr add 10.0.0.1/24 dev veth-h1, then ip -n h1 link set veth-h1 up. Same for h2. Test with ip netns exec h1 ping -c 2 10.0.0.2"
+    check: |
+      ip -n h1 -4 -br addr show veth-h1 | grep -q '10.0.0.1/24' \
+        && ip -n h2 -4 -br addr show veth-h2 | grep -q '10.0.0.2/24' \
+        && ip netns exec h1 ping -c1 -W1 10.0.0.2 >/dev/null
+    solution: |
+      ip -n h1 addr add 10.0.0.1/24 dev veth-h1
+      ip -n h2 addr add 10.0.0.2/24 dev veth-h2
+      ip -n h1 link set lo up
+      ip -n h2 link set lo up
+      ip -n h1 link set veth-h1 up
+      ip -n h2 link set veth-h2 up
+      ip netns exec h1 ping -c 2 10.0.0.2
+
+  - prompt: "Measure RTT across your virtual cable: `ip netns exec h1 ping -c 5 10.0.0.2 > ping-veth.txt`. Then write rtt.txt with exactly two lines, copying the avg value (in ms, number only) from each summary line: `loopback <avg from ping-lo.txt>` and `veth <avg from ping-veth.txt>`."
+    hint: "The summary line is `rtt min/avg/max/mdev = a/b/c/d ms`. You want b."
+    check: |
+      lo=$(awk -F/ '/^rtt/{print $5}' ping-lo.txt)
+      ve=$(awk -F/ '/^rtt/{print $5}' ping-veth.txt 2>/dev/null)
+      grep -q '5 received' ping-veth.txt \
+        && grep -qx "loopback $lo" rtt.txt && grep -qx "veth $ve" rtt.txt
+    solution: |
+      ip netns exec h1 ping -c 5 10.0.0.2 > ping-veth.txt
+      echo "loopback $(awk -F/ '/^rtt/{print $5}' ping-lo.txt)" > rtt.txt
+      echo "veth $(awk -F/ '/^rtt/{print $5}' ping-veth.txt)" >> rtt.txt
+      cat rtt.txt

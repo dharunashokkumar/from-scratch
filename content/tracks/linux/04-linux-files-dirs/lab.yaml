@@ -1,0 +1,64 @@
+id: linux-files-dirs-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # A messy inbox, an archive with a big and a small file.
+  rm -rf /lab/inbox /lab/archive /lab/sorted /lab/project /lab/project-backup /lab/current /lab/big-files.txt
+  mkdir -p /lab/inbox /lab/archive
+  cd /lab/inbox
+  for f in app.log db.log error.log; do echo "log line from $f" > "$f"; done
+  echo "buy milk" > todo.txt
+  echo "meeting at 10" > notes.txt
+  echo "jpeg bytes" > photo.jpg
+  echo "temp" > cache1.tmp; echo "temp" > cache2.tmp; echo "temp" > upload.tmp
+  echo "keep me" > report.tmp.bak
+  head -c 3M /dev/zero > data.bin
+  head -c 2M /dev/zero > /lab/archive/old-backup.tar
+  head -c 100K /dev/zero > /lab/archive/small.tar
+steps:
+  - prompt: "Build a project skeleton: /lab/project with folders src, docs and tests/unit inside, plus an empty file /lab/project/README.md. Try to make all folders with ONE mkdir command."
+    hint: "mkdir -p makes parent folders as needed and accepts many paths: mkdir -p /lab/project/src /lab/project/docs /lab/project/tests/unit. Then touch the README."
+    check: |
+      test -d /lab/project/src && test -d /lab/project/docs && test -d /lab/project/tests/unit && test -f /lab/project/README.md
+    solution: |
+      mkdir -p /lab/project/src /lab/project/docs /lab/project/tests/unit
+      touch /lab/project/README.md
+  - prompt: "Sort the inbox with globs: move every .log file from /lab/inbox into /lab/sorted/logs and every .txt file into /lab/sorted/text (create those folders)."
+    hint: "mkdir -p /lab/sorted/logs /lab/sorted/text, then mv /lab/inbox/*.log /lab/sorted/logs/ and the same for *.txt."
+    check: |
+      test "$(ls /lab/sorted/logs | tr '\n' ' ')" = "app.log db.log error.log " &&
+      test "$(ls /lab/sorted/text | tr '\n' ' ')" = "notes.txt todo.txt " &&
+      ! ls /lab/inbox/*.log /lab/inbox/*.txt >/dev/null 2>&1
+    solution: |
+      mkdir -p /lab/sorted/logs /lab/sorted/text
+      mv /lab/inbox/*.log /lab/sorted/logs/
+      mv /lab/inbox/*.txt /lab/sorted/text/
+  - prompt: "Delete only the files in /lab/inbox whose names END in .tmp. Everything else (including report.tmp.bak) must stay. Preview with ls first!"
+    hint: "ls /lab/inbox/*.tmp shows exactly what rm would get. Then rm /lab/inbox/*.tmp"
+    check: |
+      ! ls /lab/inbox/*.tmp >/dev/null 2>&1 &&
+      test -f /lab/inbox/report.tmp.bak && test -f /lab/inbox/data.bin &&
+      { test -f /lab/inbox/photo.jpg || test -f /lab/inbox/holiday-2026.jpg; }
+    solution: "rm /lab/inbox/*.tmp"
+  - prompt: "Rename /lab/inbox/photo.jpg to /lab/inbox/holiday-2026.jpg."
+    hint: "In Linux, renaming is moving: mv old new."
+    check: |
+      test -f /lab/inbox/holiday-2026.jpg && ! test -e /lab/inbox/photo.jpg && grep -q 'jpeg bytes' /lab/inbox/holiday-2026.jpg
+    solution: "mv /lab/inbox/photo.jpg /lab/inbox/holiday-2026.jpg"
+  - prompt: "Make a full backup copy of /lab/project (with everything inside) at /lab/project-backup. The original must stay."
+    hint: "cp needs -r for directories: cp -r /lab/project /lab/project-backup"
+    check: |
+      test -d /lab/project-backup/tests/unit && test -f /lab/project-backup/README.md && test -d /lab/project/src && ! test -L /lab/project-backup
+    solution: "cp -r /lab/project /lab/project-backup"
+  - prompt: "Create a symbolic link /lab/current that points to /lab/project, the way releases point 'current' at a version folder."
+    hint: "ln -s TARGET LINKNAME: ln -s /lab/project /lab/current. Check with ls -l /lab/current."
+    check: |
+      test -L /lab/current && test "$(readlink -f /lab/current)" = /lab/project
+    solution: "ln -s /lab/project /lab/current"
+  - prompt: "The disk is filling up. Find every regular file under /lab bigger than 1 MiB and write their absolute paths, one per line, into /lab/big-files.txt."
+    hint: "find /lab -type f -size +1M lists them with absolute paths. Redirect with >."
+    check: |
+      test -s /lab/big-files.txt &&
+      diff -q <(sort /lab/big-files.txt | sed '/^$/d') <(find /lab -type f -size +1M | sort) >/dev/null &&
+      grep -qx /lab/inbox/data.bin /lab/big-files.txt && ! grep -q small.tar /lab/big-files.txt
+    solution: "find /lab -type f -size +1M > /lab/big-files.txt"

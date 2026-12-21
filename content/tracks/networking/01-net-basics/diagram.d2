@@ -1,0 +1,30 @@
+direction: right
+
+home: "Home LAN 192.168.1.0/24" {
+  laptop: "Laptop\n192.168.1.20" {shape: rectangle}
+  phone: "Phone\n192.168.1.21" {shape: rectangle}
+  switch: "Switch / Wi-Fi\n(moves frames inside the LAN)" {shape: hexagon}
+  router: "Home router\nLAN side 192.168.1.1\nWAN side: public IP" {shape: diamond}
+
+  laptop -> switch: "Wi-Fi link"
+  phone -> switch: "Wi-Fi link"
+  switch -> router: "cable"
+}
+
+isp: "ISP network\n(your provider's routers)" {shape: cloud}
+internet: "The internet\n(thousands of networks\nlinked by routers)" {shape: cloud}
+
+dc: "Data center LAN" {
+  server: "Server for example.com\n203.0.113.10\nlistens on port 443" {shape: rectangle}
+}
+
+home.router -> isp: "WAN link (fiber / DSL / 5G)"
+isp -> internet: "peering / transit links"
+internet -> dc.server: "packets routed hop by hop"
+
+note: |md
+  Client (laptop) starts the conversation.
+  Server waits for clients.
+  Each arrow is a **link**; each box with an address is a **host**.
+|
+note.shape: text

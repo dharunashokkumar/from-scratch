@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "In the semaphore solution to the bounded buffer of size n, what are the starting values of mutex, empty and full?"
+    options:
+      - "mutex = 1, empty = n, full = 0"
+      - "mutex = 0, empty = 0, full = n"
+      - "mutex = 1, empty = 0, full = n"
+      - "mutex = n, empty = 1, full = 0"
+    answer: 0
+    explain: "mutex = 1 means the buffer is unlocked. empty counts free slots, all n at the start. full counts filled slots, none at the start."
+  - type: mcq
+    q: "Buffer of size 5, empty at the start. A producer completes 3 put operations, then a consumer completes 1 take. What are empty and full now?"
+    options:
+      - "empty = 2, full = 3"
+      - "empty = 4, full = 1"
+      - "empty = 3, full = 2"
+      - "empty = 5, full = 0"
+    answer: 2
+    explain: "Each put does wait(empty) and signal(full): after 3 puts empty = 2, full = 3. The take does wait(full) and signal(empty): full = 2, empty = 3. empty + full = 5 whenever nobody is in the middle of an operation."
+  - type: mcq
+    q: "A producer is written as wait(mutex); wait(empty); add; signal(mutex); signal(full). What happens when the buffer becomes full?"
+    options:
+      - "Nothing, the order of waits does not matter"
+      - "The producer overwrites the oldest item"
+      - "The consumer reads garbage"
+      - "Deadlock: the producer sleeps on empty while holding mutex, and the consumer blocks on mutex, so no slot is ever freed"
+    answer: 3
+    explain: "Always wait on the counting semaphore first and the mutex second. Signals can be in any order because signal never blocks."
+  - type: order
+    q: "Put the consumer's steps in order (semaphore version)."
+    options:
+      - "signal(empty)"
+      - "wait(mutex)"
+      - "remove an item from the buffer"
+      - "wait(full)"
+      - "signal(mutex)"
+    answer: [3, 1, 2, 4, 0]
+    explain: "Reserve a filled slot (wait(full)), lock the buffer, remove, unlock, then announce a free slot (signal(empty)). Consume the item after that, outside the lock."
+  - type: mcq
+    q: "In the first readers-writers solution (readers take rw_mutex only when read_count goes 0 -> 1), who can starve?"
+    options:
+      - "Readers"
+      - "Writers"
+      - "Nobody"
+      - "Both readers and writers equally"
+    answer: 1
+    explain: "If a new reader arrives before read_count drops to 0, rw_mutex is never released and a waiting writer waits forever. The second version (writer preference) starves readers instead; a FIFO turnstile makes it fair."
+  - type: short
+    q: "First readers-writers solution. R1 enters, then R2 enters, then a writer W calls wait(rw_mutex), then R1 leaves. What is read_count now?"
+    answer: "1"
+    explain: "R1: 0 -> 1 (takes rw_mutex). R2: 1 -> 2. W blocks on rw_mutex. R1 leaves: 2 -> 1. Not zero, so rw_mutex is not released and W keeps waiting until R2 leaves."
+  - type: mcq
+    q: "In the dining philosophers, 'always pick up the lower-numbered fork first' prevents deadlock by breaking which condition?"
+    options:
+      - "Mutual exclusion"
+      - "Hold and wait"
+      - "Circular wait"
+      - "No preemption"
+    answer: 2
+    explain: "Everyone acquires forks in increasing order, so a chain of waits always goes to higher numbers and cannot come back around to the start. With 5 philosophers only P4 changes: it takes fork 0 before fork 4."
+  - type: mcq
+    q: "Why can't 4 philosophers sitting at a 5-fork table deadlock, even if each takes the left fork first?"
+    options:
+      - "4 people hold at most 4 of the 5 forks at a time, so one fork is free and at least one philosopher can get both and finish"
+      - "4 is an even number"
+      - "The semaphore gives forks to the oldest philosopher"
+      - "They can deadlock; the rule only reduces the chance"
+    answer: 0
+    explain: "Pigeonhole: with n - 1 philosophers and n forks, if everyone holds one fork, one fork is still on the table next to someone who already holds the other. That person eats, releases both, and the others follow."
+  - type: mcq
+    q: "To avoid deadlock, an AI suggests: lock the left fork, then try_lock the right one; if that fails, unlock the left and immediately try again. What can still go wrong?"
+    options:
+      - "Deadlock, exactly as before"
+      - "Livelock: all philosophers keep picking up and putting down their left forks in step, and nobody eats"
+      - "Two philosophers can hold the same fork"
+      - "Nothing, it is the textbook solution"
+    answer: 1
+    explain: "No thread blocks, but no progress either. Adding a random backoff before retrying makes it work in practice; lock ordering removes the problem entirely."

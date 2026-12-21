@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "The leader uses asynchronous replication. It confirms a write, then crashes before the replica receives it. The replica is promoted. What happens to that write?"
+    options:
+      - "It is replayed from the client's cache"
+      - "The new leader asks the dead leader for it"
+      - "It is lost, even though the user was told it was saved"
+      - "Postgres refuses to promote the replica"
+    answer: 2
+    explain: "Async means 'done' once the leader has it. Anything not yet shipped dies with the leader. That window is the RPO; a synchronous standby makes it zero."
+  - type: mcq
+    q: "Ravi updates his address and the next page load shows the old one. Reads go to a replica. Which fix is aimed at exactly this?"
+    options:
+      - "Read-your-writes: for a few seconds after a user writes, send that user's reads to the leader"
+      - "Add more replicas"
+      - "Shard by user_id"
+      - "Increase max_connections"
+    answer: 0
+    explain: "The replica has not replayed his write yet (replication lag). Routing his reads to the leader for a short window, or until the replica reaches his write's LSN, fixes it."
+  - type: short
+    q: "Keys are sharded with hash(key) % 4, and you change it to % 5. A key stays only if hash % 4 equals hash % 5. About what percent of keys move? (Answer a whole number without the % sign.)"
+    answer: "80"
+    explain: "Over every 20 consecutive hash values, only 0, 1, 2 and 3 give the same result mod 4 and mod 5. 4 of 20 stay, so 16 of 20 = 80% move."
+  - type: short
+    q: "A consistent-hash ring has 4 nodes with many virtual nodes each and holds 8 TB in total, spread evenly. You add a fifth node. About how many TB move? (Answer a number with one decimal place.)"
+    answer: "1.6"
+    explain: "The new node takes about 1/5 of the data, all of it moving to the new node: 8 / 5 = 1.6 TB. With mod N about 80% would move: 6.4 TB."
+  - type: mcq
+    q: "TiffinBox shards the orders table. The most common query is 'show my orders' and writes must spread evenly. Which shard key?"
+    options:
+      - "created_at"
+      - "restaurant_id"
+      - "order status"
+      - "user_id"
+    answer: 3
+    explain: "user_id keeps 'my orders' on one shard and spreads writes over millions of users. created_at puts all of today's writes on one shard; restaurant_id makes a popular chain a hot shard; status has only a few values."
+  - type: mcq
+    q: "After a network split, the old leader keeps accepting writes while the replica has also been promoted. What is this called, and what prevents it?"
+    options:
+      - "Replication lag; prevented by a bigger replica"
+      - "Split brain; prevented by a quorum that decides the single leader and by fencing the old one"
+      - "A hot shard; prevented by virtual nodes"
+      - "A cache stampede; prevented by TTL jitter"
+    answer: 1
+    explain: "Two leaders take conflicting writes. A quorum (for example Patroni with etcd) lets only the holder of the leader lock write, and fencing makes sure the old leader cannot."
+  - type: mcq
+    q: "Why must a shard function never use Python's built-in hash() on strings?"
+    options:
+      - "It is randomised per process (PYTHONHASHSEED), so different servers or a restart map the same key to different shards"
+      - "It is too slow"
+      - "It only returns positive numbers"
+      - "It cannot hash strings longer than 64 characters"
+    answer: 0
+    explain: "String hashing in Python is salted per process for security. Use a stable hash such as MD5 or CRC32 of the key's bytes."
+  - type: order
+    q: "Put a live move of keys to a new shard in order."
+    options:
+      - "Create the new shard"
+      - "Copy a snapshot of the rows that will move"
+      - "Stream changes made since the snapshot until the copy catches up"
+      - "Verify counts and checksums, then switch reads"
+      - "Pause writes briefly, switch writes, later delete the old copies"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Snapshot plus change stream keeps the copy current while traffic runs. Reads move before writes, and old rows are deleted only after a safety period."

@@ -1,0 +1,49 @@
+id: linux-permissions-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # A normal user and a team group to test permissions against (root skips most checks).
+  groupadd -f devs
+  id alice >/dev/null 2>&1 || useradd -m -s /bin/bash -G devs alice
+  id bob >/dev/null 2>&1 || useradd -m -s /bin/bash bob
+  chmod 755 /lab
+  printf 'db_password=hunter2\n' > /lab/secrets.env
+  chmod 666 /lab/secrets.env
+  printf '#!/bin/bash\necho "deploying..."\n' > /lab/deploy.sh
+  chmod 644 /lab/deploy.sh
+  mkdir -p /lab/logs
+  printf 'shared\n' > /lab/shared-notes.txt; chmod 666 /lab/shared-notes.txt
+  printf 'log\n' > /lab/logs/app.log; chmod 646 /lab/logs/app.log
+steps:
+  - prompt: "secrets.env is world-writable (666). Make it readable and writable by its owner only, with no access for anyone else."
+    hint: "Owner rw = 6, group and other nothing = 0. Use chmod with three digits."
+    check: "test \"$(stat -c %a /lab/secrets.env)\" = 600"
+    solution: "chmod 600 /lab/secrets.env"
+  - prompt: "deploy.sh will not run. Add execute permission for the owner only, without changing any other bits, then run it once with ./deploy.sh."
+    hint: "chmod u+x adds just the owner's x bit. It should end up as 744."
+    check: "test \"$(stat -c %a /lab/deploy.sh)\" = 744 && /lab/deploy.sh | grep -q deploying"
+    solution: "chmod u+x /lab/deploy.sh && ./deploy.sh"
+  - prompt: "Create the directory /lab/team owned by user alice and group devs, with permissions rwxrwx--- (owner and group full access, others none)."
+    hint: "mkdir, then chown alice:devs, then chmod 770."
+    check: |
+      s=$(stat -c '%U:%G %a' /lab/team) && { test "$s" = "alice:devs 770" || test "$s" = "alice:devs 2770"; }
+    solution: |
+      mkdir -p /lab/team
+      chown alice:devs /lab/team
+      chmod 770 /lab/team
+  - prompt: "Make new files created inside /lab/team belong to group devs automatically (setgid on the directory). Keep rwxrwx--- for the rest."
+    hint: "The setgid digit is 2 in front of the usual three: chmod 2770."
+    check: |
+      test "$(stat -c %a /lab/team)" = 2770 && runuser -u alice -- touch /lab/team/from-alice.txt && test "$(stat -c %G /lab/team/from-alice.txt)" = devs
+    solution: "chmod 2770 /lab/team"
+  - prompt: "Prove it from the outside: as user bob (not in devs), try to list /lab/team and save the exact error line into /lab/bob-error.txt."
+    hint: "runuser -u bob -- ls /lab/team 2> /lab/bob-error.txt (the error goes to stderr, which is stream 2)."
+    check: "grep -q 'Permission denied' /lab/bob-error.txt && ! runuser -u bob -- ls /lab/team >/dev/null 2>&1"
+    solution: "runuser -u bob -- ls /lab/team 2> /lab/bob-error.txt || true"
+  - prompt: "Find every world-writable regular file under /lab (others have w) and write their paths, one per line, into /lab/world-writable.txt. Then fix them so others cannot write."
+    hint: "find /lab -type f -perm -o+w. Remove the bit with chmod o-w."
+    check: |
+      grep -qx '/lab/shared-notes.txt' /lab/world-writable.txt && grep -qx '/lab/logs/app.log' /lab/world-writable.txt && ! find /lab -type f -perm -o+w | grep -q .
+    solution: |
+      find /lab -type f -perm -o+w > /lab/world-writable.txt
+      find /lab -type f -perm -o+w -exec chmod o-w {} +

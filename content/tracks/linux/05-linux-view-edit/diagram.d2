@@ -1,0 +1,32 @@
+direction: right
+
+q: "What do you need\nfrom the file?" {shape: diamond; style.fill: "#fff3bf"}
+
+read: Read {
+  direction: down
+  small: "short file\ncat f"
+  big: "big file\nless f  (q quits)"
+  start: "the start\nhead -n 5 f"
+  end: "newest lines\ntail -n 5 f"
+  live: "follow live\ntail -f f" {style.fill: "#d8f3dc"}
+}
+
+facts: Facts {
+  direction: down
+  count: "how long?\nwc -l f"
+  kind: "what is it?\nfile f"
+  diff: "what changed?\ndiff old new\n< old line\n> new line"
+}
+
+edit: Change {
+  direction: down
+  backup: "back up first\ncp f f.bak" {style.fill: "#ffe3e3"}
+  hand: "by hand\nnano f / vim f"
+  script: "by script\necho >>, heredoc, sed -i"
+  backup -> hand
+  backup -> script
+}
+
+q -> read: "look"
+q -> facts: "measure"
+q -> edit: "modify"

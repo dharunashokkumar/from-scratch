@@ -1,0 +1,32 @@
+# Three protocol stacks side by side. Same HTTP meaning (methods, status codes, headers) on top.
+direction: right
+
+h1: "HTTP/1.1" {
+  direction: down
+  http: "HTTP/1.1\ntext, one request at a time"
+  tls: "TLS 1.2 / 1.3"
+  tcp: "TCP"
+  ip: "IP"
+  http -> tls -> tcp -> ip
+}
+
+h2: "HTTP/2" {
+  direction: down
+  http: "HTTP/2\nbinary frames, many streams,\nHPACK headers"
+  tls: "TLS 1.2 / 1.3\nALPN picks \"h2\""
+  tcp: "TCP\none lost packet stalls all streams"
+  ip: "IP"
+  http -> tls -> tcp -> ip
+}
+
+h3: "HTTP/3" {
+  direction: down
+  http: "HTTP/3\nframes, QPACK headers"
+  quic: "QUIC\nstreams, loss recovery,\nconnection IDs,\nTLS 1.3 built in"
+  udp: "UDP (port 443)"
+  ip: "IP"
+  http -> quic -> udp -> ip
+}
+
+h1 -> h2: "same semantics,\nnew wire format" {style.stroke-dash: 3}
+h2 -> h3: "move streams out of TCP\ninto QUIC" {style.stroke-dash: 3}

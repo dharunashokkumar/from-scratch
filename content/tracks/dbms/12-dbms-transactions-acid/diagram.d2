@@ -1,0 +1,25 @@
+direction: right
+
+k_begin: "BEGIN\n(take an empty tray)" {shape: oval}
+k_work: "UPDATE Ravi -100\nUPDATE Anu +100\n(slips only you can see)" {style.fill: "#fff3bf"}
+k_aborted: "ABORTED\n'current transaction is aborted'\nevery command refused" {style.fill: "#ffe3e3"}
+k_save: "SAVEPOINT s\n(paper clip)" {style.fill: "#e7f5ff"}
+k_commit: "COMMIT\nWAL flushed with fsync\nthen psql prints COMMIT" {style.fill: "#d8f3dc"}
+k_rollback: "ROLLBACK\nall slips torn up\nnothing happened" {style.fill: "#f1f3f5"}
+
+k_begin -> k_work
+k_work -> k_save: "mark a point"
+k_save -> k_work: "ROLLBACK TO s\nundo after the clip"
+k_work -> k_aborted: "any error"
+k_aborted -> k_rollback: "ROLLBACK\n(or COMMIT, which answers ROLLBACK)"
+k_work -> k_commit: "all fine"
+k_work -> k_rollback: "change of mind"
+
+disk: "On disk" {
+  grid-columns: 1
+  k_wal: "WAL (day book)\nheap update Ravi tx 765\nheap update Anu tx 765\nCOMMIT tx 765" {shape: cylinder; style.fill: "#d8f3dc"}
+  k_data: "Data files (ledger)\nwritten later by the checkpointer" {shape: cylinder}
+  k_wal -> k_data: "crash? replay the WAL\n(redo every committed change)"
+}
+
+k_commit -> disk.k_wal: "write ahead"

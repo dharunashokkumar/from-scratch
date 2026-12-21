@@ -1,0 +1,30 @@
+direction: right
+
+ctr: "container \"notes\"\nPID 1: python server.py" {
+  out: "stdout\nnotes: starting" {style.fill: "#d8f3dc"}
+  err: "stderr\nKeyError: 'DB_URL'" {style.fill: "#ffe3e3"}
+}
+
+daemon: "dockerd" {
+  driver: "log driver: json-file\nmax-size=1m, max-file=3" {style.fill: "#e7f5ff"}
+  state: "container state\nExitCode=1  Error=\"\"\nOOMKilled=false\nRestartCount=3" {style.fill: "#fff3bf"}
+  policy: "restart policy\non-failure:3" {shape: hexagon}
+}
+
+disk: "/var/lib/docker/containers/<id>/\n<id>-json.log, .log.1, .log.2" {shape: cylinder}
+
+you: "you (on-call)" {shape: person}
+
+ctr.out -> daemon.driver
+ctr.err -> daemon.driver
+daemon.driver -> disk: "one JSON line per output line"
+ctr -> daemon.state: "process exits"
+daemon.state -> daemon.policy: "non-zero exit?"
+daemon.policy -> ctr: "start again (until 3 retries)" {style.stroke-dash: 4}
+
+you -> disk: "1. docker logs --tail 50"
+you -> daemon.state: "2. docker inspect -f '{{.State.ExitCode}}'"
+you -> daemon: "3. docker events --since 30m"
+you -> img: "4. docker run --rm -it --entrypoint sh"
+
+img: "image notes:1.0\n(fresh throwaway container,\napp not started)" {style.fill: "#f3f0ff"}

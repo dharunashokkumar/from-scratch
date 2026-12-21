@@ -1,0 +1,94 @@
+id: linux-ssh-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  umask 022
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-server openssh-client procps nano >/dev/null
+  id deploy >/dev/null 2>&1 || useradd -m -s /bin/bash deploy
+  ssh-keygen -A >/dev/null
+  mkdir -p /run/sshd && chmod 755 /run/sshd
+  # A drop-in left behind by an old migration.
+  printf '# temporary: allow passwords during the 2025 migration\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/10-migration.conf
+  # Someone "fixed" an error on deploy's .ssh folder the wrong way.
+  mkdir -p /home/deploy/.ssh
+  chown deploy:deploy /home/deploy/.ssh
+  chmod 777 /home/deploy/.ssh
+  # No systemd here: run sshd directly and send its log to a file.
+  /usr/sbin/sshd -E /var/log/sshd.log
+  for i in $(seq 1 50); do test -s /run/sshd.pid && break; sleep 0.1; done
+steps:
+  - prompt: "sshd is running on this box (port 22, log in /var/log/sshd.log). As root, create an ed25519 key pair at /root/.ssh/id_ed25519 with no passphrase."
+    hint: "ssh-keygen -t ed25519 -f /root/.ssh/id_ed25519 -N '' (-N sets the passphrase, here empty). It also creates the .pub file."
+    check: |
+      k=/root/.ssh/id_ed25519
+      test -f $k && test -f $k.pub && test "$(stat -c %a $k)" = 600 &&
+      ssh-keygen -l -f $k.pub | grep -q '(ED25519)$' &&
+      ssh-keygen -y -P '' -f $k >/dev/null 2>&1 &&
+      test "$(ssh-keygen -y -P '' -f $k | cut -d' ' -f2)" = "$(cut -d' ' -f2 $k.pub)"
+    solution: "ssh-keygen -q -t ed25519 -f /root/.ssh/id_ed25519 -N '' -C root@lab"
+  - prompt: "Authorize that key for user deploy: add root's PUBLIC key to /home/deploy/.ssh/authorized_keys, owned by deploy. (ssh-copy-id would need deploy's password, and deploy has none, so do it by hand as root.)"
+    hint: "cat /root/.ssh/id_ed25519.pub >> /home/deploy/.ssh/authorized_keys, then chown deploy:deploy on the file. Never copy the private key."
+    check: |
+      k=$(cut -d' ' -f2 /root/.ssh/id_ed25519.pub)
+      test -n "$k" && grep -qF "$k" /home/deploy/.ssh/authorized_keys &&
+      test "$(stat -c %U /home/deploy/.ssh/authorized_keys)" = deploy &&
+      ! grep -q 'PRIVATE KEY' /home/deploy/.ssh/authorized_keys
+    solution: |
+      cat /root/.ssh/id_ed25519.pub >> /home/deploy/.ssh/authorized_keys
+      chown deploy:deploy /home/deploy/.ssh/authorized_keys
+  - prompt: "Try it: ssh deploy@127.0.0.1 (answer yes to the host key question). It still says Permission denied. Read the end of /var/log/sshd.log to see why, fix the permissions the right way (not 777), and log in with the key."
+    hint: "sshd ignores keys that others could change (StrictModes). ~deploy/.ssh must be 700 and authorized_keys 600, both owned by deploy. Then ssh deploy@127.0.0.1 true."
+    check: |
+      test "$(stat -c '%U %a' /home/deploy/.ssh)" = "deploy 700" &&
+      case "$(stat -c %a /home/deploy/.ssh/authorized_keys)" in 600|644) true ;; *) false ;; esac &&
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -i /root/.ssh/id_ed25519 deploy@127.0.0.1 true
+    solution: |
+      tail -n 5 /var/log/sshd.log
+      chmod 700 /home/deploy/.ssh
+      chmod 600 /home/deploy/.ssh/authorized_keys
+      ssh -o StrictHostKeyChecking=accept-new deploy@127.0.0.1 true
+  - prompt: "Add a Host alias in /root/.ssh/config so that `ssh box` logs in as deploy on 127.0.0.1 with your new key. Check the result with ssh -G box."
+    hint: "A block starting with 'Host box' and indented HostName 127.0.0.1, User deploy, IdentityFile ~/.ssh/id_ed25519. ssh refuses a config file others can write: chmod 600 it."
+    check: |
+      ssh -G box | grep -qx 'hostname 127.0.0.1' && ssh -G box | grep -qx 'user deploy' &&
+      ssh -o BatchMode=yes -o ConnectTimeout=5 box true
+    solution: |
+      cat >> /root/.ssh/config <<'CFG'
+      Host box
+          HostName 127.0.0.1
+          User deploy
+          IdentityFile ~/.ssh/id_ed25519
+      CFG
+      chmod 600 /root/.ssh/config
+      ssh box true
+  - prompt: "Harden sshd with a drop-in /etc/ssh/sshd_config.d/50-hardening.conf that sets PasswordAuthentication no and PermitRootLogin no. Test it with sshd -t, then confirm the values sshd will really use with sshd -T. If one is not what you wrote, find out why and fix that too."
+    hint: "sshd -T | grep -E 'passwordauthentication|permitrootlogin'. For each setting the FIRST value read wins, and drop-ins are read in name order: look at the other files in /etc/ssh/sshd_config.d/."
+    check: |
+      grep -rqiE '^\s*PasswordAuthentication\s+no\b' /etc/ssh/sshd_config.d/ &&
+      grep -rqiE '^\s*PermitRootLogin\s+no\b' /etc/ssh/sshd_config.d/ &&
+      sshd -t &&
+      sshd -T | grep -qx 'passwordauthentication no' &&
+      sshd -T | grep -qx 'permitrootlogin no'
+    solution: |
+      printf 'PasswordAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/50-hardening.conf
+      sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
+      # 10-migration.conf is read first and still says yes: retire it.
+      sed -i 's/^PasswordAuthentication yes/# &  (retired: keys only)/' /etc/ssh/sshd_config.d/10-migration.conf
+      sshd -t
+      sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
+  - prompt: "The running sshd still uses the old settings. Make it reload its config without dropping sessions: send SIGHUP to the main sshd process (its pid is in /run/sshd.pid). Then prove that `ssh box true` still works and that the server no longer offers password login."
+    hint: "sshd -t && kill -HUP $(cat /run/sshd.pid). To see which methods the server offers: ssh -o PubkeyAuthentication=no deploy@127.0.0.1 should end with 'Permission denied (publickey).' with no 'password' in the list."
+    check: |
+      kill -0 "$(cat /run/sshd.pid)" 2>/dev/null || { echo "sshd is not running"; exit 1; }
+      ssh -o BatchMode=yes -o ConnectTimeout=5 box true || { echo "key login via box fails"; exit 1; }
+      for i in 1 2 3; do
+        out=$(ssh -o BatchMode=yes -o ConnectTimeout=5 -o PubkeyAuthentication=no deploy@127.0.0.1 true 2>&1)
+        case "$out" in *"Permission denied (publickey)."*) exit 0 ;; esac
+        sleep 1
+      done
+      echo "server still offers: $out"; exit 1
+    solution: |
+      sshd -t && kill -HUP "$(cat /run/sshd.pid)"
+      sleep 1
+      ssh box true
+      ssh -o BatchMode=yes -o PubkeyAuthentication=no deploy@127.0.0.1 true 2>&1 || true

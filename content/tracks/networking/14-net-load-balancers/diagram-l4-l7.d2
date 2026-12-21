@@ -1,0 +1,24 @@
+# What an L4 and an L7 load balancer can see in the same request
+direction: right
+
+packet: "One HTTPS request" {
+  ip: "IP: src 198.51.100.7, dst 203.0.113.10"
+  tcp: "TCP: src port 51544, dst port 443"
+  tls: "TLS: SNI api.example.com, then encrypted bytes"
+  http: "HTTP: GET /orders/42, Host, Cookie,\nAuthorization, User-Agent"
+}
+
+l4: "L4 load balancer (AWS NLB, IPVS, HAProxy mode tcp, nginx stream)" {
+  sees4: "Sees: IPs, ports, protocol\n(TLS SNI only if it peeks)"
+  does4: "Does: pick a backend per connection,\nforward bytes untouched,\nTLS passthrough, very fast"
+}
+
+l7: "L7 load balancer (AWS ALB, nginx http, HAProxy mode http, Envoy)" {
+  sees7: "Sees: everything after decrypting:\nmethod, path, headers, cookies"
+  does7: "Does: route by host or path, retries,\nadd X-Forwarded-For, sticky cookies,\nTLS termination, per-request balancing"
+}
+
+packet.ip -> l4.sees4
+packet.tcp -> l4.sees4
+packet.tls -> l7.sees7: "decrypts with its cert"
+packet.http -> l7.sees7

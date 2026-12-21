@@ -1,0 +1,170 @@
+id: docker-build-cache-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop /lab/notes
+  cat > /lab/shop/app.py <<'EOF'
+  VERSION = "v1"
+  print(f"shop {VERSION}", flush=True)
+  EOF
+  cat > /lab/shop/deps.txt <<'EOF'
+  flask-lite==2.1
+  requests-mini==1.4
+  pricing-utils==0.9
+  EOF
+  # A pretend package installer: slow on purpose, like pip install.
+  cat > /lab/shop/install-deps.sh <<'EOF'
+  #!/bin/sh
+  mkdir -p /opt/deps
+  while read -r pkg; do
+    [ -z "$pkg" ] && continue
+    echo "installing $pkg"
+    sleep 2
+    echo "$pkg" >> /opt/deps/installed.txt
+  done < deps.txt
+  echo "deps ready: $(wc -l < /opt/deps/installed.txt) packages"
+  EOF
+  # Ravi's first Dockerfile: copies everything BEFORE the slow install.
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY . .
+  RUN sh install-deps.sh
+  CMD ["python", "app.py"]
+  EOF
+  # Things that should never reach the image.
+  mkdir -p /lab/shop/junk
+  head -c 60000000 /dev/urandom > /lab/shop/junk/old-dump.bin
+  echo "DB_PASSWORD=hunter2" > /lab/shop/.env
+  # Anu's Dockerfile: downloads 40 MB, uses 1 KB of it, deletes it in a later layer.
+  cat > /lab/notes/Dockerfile <<'EOF'
+  FROM alpine:3.20
+  RUN head -c 40000000 /dev/urandom > /tmp/notes-src.tar
+  RUN mkdir -p /opt/notes && head -c 1000 /tmp/notes-src.tar > /opt/notes/notes.bin
+  RUN rm /tmp/notes-src.tar
+  CMD ["ls", "-l", "/opt/notes"]
+  EOF
+steps:
+  - prompt: >-
+      See the miss chain. In /lab/shop build Ravi's Dockerfile as shop:1.0.
+      Then change VERSION = "v1" to VERSION = "v2" in app.py and build again as
+      shop:1.1, saving the whole output to /lab/build-miss.log. Read the log:
+      WORKDIR is CACHED, but the slow install runs again although deps.txt did
+      not change. Why?
+    hint: >-
+      cd /lab/shop; docker build -t shop:1.0 .; sed -i 's/"v1"/"v2"/' app.py;
+      docker build --progress=plain -t shop:1.1 . 2>&1 | tee /lab/build-miss.log
+      (build output goes to stderr, hence 2>&1).
+    check: |
+      test -f /lab/build-miss.log || exit 1
+      test "$(docker run --rm shop:1.1)" = "shop v2" || exit 1
+      docker image inspect shop:1.0 >/dev/null 2>&1 || exit 1
+      grep -q 'installing flask-lite' /lab/build-miss.log || exit 1
+      n=$(grep -E '^#[0-9]+ \[.*\] RUN .*install-deps' /lab/build-miss.log | head -1 | cut -d' ' -f1)
+      test -n "$n" || exit 1
+      ! grep -qx "$n CACHED" /lab/build-miss.log
+    solution: |
+      cd /lab/shop
+      docker build -t shop:1.0 .
+      sed -i 's/"v1"/"v2"/' app.py
+      docker build --progress=plain -t shop:1.1 . 2>&1 | tee /lab/build-miss.log
+  - prompt: >-
+      Reorder /lab/shop/Dockerfile so the slow install depends only on
+      deps.txt and install-deps.sh: copy those two files first, RUN the
+      installer, and only then COPY . . (keep FROM, WORKDIR and CMD). Build
+      once as shop:1.2 (this warm-up installs once). Then change "v2" to "v3"
+      in app.py and build shop:1.3, saving the output to
+      /lab/build-reorder.log. The log must show the RUN install step CACHED
+      and only COPY . . running.
+    hint: >-
+      Lines: FROM python:3.12-alpine / WORKDIR /app / COPY deps.txt
+      install-deps.sh ./ / RUN sh install-deps.sh / COPY . . / CMD ["python",
+      "app.py"]. Then build shop:1.2, sed v2 -> v3, docker build
+      --progress=plain -t shop:1.3 . 2>&1 | tee /lab/build-reorder.log
+    check: |
+      f=/lab/shop/Dockerfile
+      c1=$(grep -n '^COPY deps.txt' $f | head -1 | cut -d: -f1)
+      r=$(grep -n '^RUN .*install-deps' $f | head -1 | cut -d: -f1)
+      c2=$(grep -n '^COPY \. ' $f | head -1 | cut -d: -f1)
+      test -n "$c1" && test -n "$r" && test -n "$c2" || exit 1
+      test "$c1" -lt "$r" && test "$r" -lt "$c2" || exit 1
+      test -f /lab/build-reorder.log || exit 1
+      test "$(docker run --rm shop:1.3)" = "shop v3" || exit 1
+      n=$(grep -E '^#[0-9]+ \[.*\] RUN .*install-deps' /lab/build-reorder.log | head -1 | cut -d' ' -f1)
+      test -n "$n" && grep -qx "$n CACHED" /lab/build-reorder.log || exit 1
+      m=$(grep -E '^#[0-9]+ \[.*\] COPY \. \.' /lab/build-reorder.log | head -1 | cut -d' ' -f1)
+      test -n "$m" && ! grep -qx "$m CACHED" /lab/build-reorder.log
+    solution: |
+      cd /lab/shop
+      cat > Dockerfile <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      COPY deps.txt install-deps.sh ./
+      RUN sh install-deps.sh
+      COPY . .
+      CMD ["python", "app.py"]
+      EOF
+      docker build -t shop:1.2 .
+      sed -i 's/"v2"/"v3"/' app.py
+      docker build --progress=plain -t shop:1.3 . 2>&1 | tee /lab/build-reorder.log
+  - prompt: >-
+      COPY . . also copied a 60 MB junk/ folder and a .env file with a
+      password into the image (try: docker run --rm shop:1.3 cat /app/.env).
+      Create /lab/shop/.dockerignore that excludes junk/ and .env, then build
+      shop:1.4 and save the output to /lab/build-ignore.log. The image must
+      not contain /app/.env or /app/junk, and the deps layer should still be
+      CACHED.
+    hint: "printf 'junk/\\n.env\\n' > /lab/shop/.dockerignore, then docker build --progress=plain -t shop:1.4 . 2>&1 | tee /lab/build-ignore.log"
+    check: |
+      test -f /lab/shop/.dockerignore || exit 1
+      docker image inspect shop:1.4 >/dev/null 2>&1 || exit 1
+      docker run --rm shop:1.4 test -f /app/app.py || exit 1
+      docker run --rm shop:1.4 test -e /app/.env && exit 1
+      docker run --rm shop:1.4 test -e /app/junk && exit 1
+      test "$(docker image inspect -f '{{.Size}}' shop:1.4)" -lt 40000000 || exit 1
+      n=$(grep -E '^#[0-9]+ \[.*\] RUN .*install-deps' /lab/build-ignore.log | head -1 | cut -d' ' -f1)
+      test -n "$n" && grep -qx "$n CACHED" /lab/build-ignore.log
+    solution: |
+      cd /lab/shop
+      printf 'junk/\n.env\n.git\n*.log\n' > .dockerignore
+      docker build --progress=plain -t shop:1.4 . 2>&1 | tee /lab/build-ignore.log
+  - prompt: >-
+      Force a clean build that ignores the cache: build shop:1.5 with
+      --no-cache and save the output to /lab/build-nocache.log. The install
+      must run again (look for "installing flask-lite" in the log).
+    hint: "docker build --no-cache --progress=plain -t shop:1.5 . 2>&1 | tee /lab/build-nocache.log"
+    check: |
+      test -f /lab/build-nocache.log || exit 1
+      docker image inspect shop:1.5 >/dev/null 2>&1 || exit 1
+      grep -q 'installing flask-lite' /lab/build-nocache.log || exit 1
+      n=$(grep -E '^#[0-9]+ \[.*\] RUN .*install-deps' /lab/build-nocache.log | head -1 | cut -d' ' -f1)
+      test -n "$n" && ! grep -qx "$n CACHED" /lab/build-nocache.log
+    solution: |
+      cd /lab/shop
+      docker build --no-cache --progress=plain -t shop:1.5 . 2>&1 | tee /lab/build-nocache.log
+  - prompt: >-
+      Anu's /lab/notes/Dockerfile deletes a 40 MB file in a later RUN, but the
+      image still carries it (build it as notes:1.0 and compare with docker
+      history if you like). Rewrite it with ONE RUN line that creates the
+      file, makes /opt/notes/notes.bin from it and deletes it, joined with &&.
+      Build it as notes:1.1. Its size (docker image inspect -f '{{.Size}}')
+      must be under 15 MB and docker run --rm notes:1.1 must still list
+      notes.bin.
+    hint: "RUN head -c 40000000 /dev/urandom > /tmp/notes-src.tar && mkdir -p /opt/notes && head -c 1000 /tmp/notes-src.tar > /opt/notes/notes.bin && rm /tmp/notes-src.tar"
+    check: |
+      test "$(grep -c '^RUN' /lab/notes/Dockerfile)" -eq 1 || exit 1
+      s=$(docker image inspect -f '{{.Size}}' notes:1.1 2>/dev/null) || exit 1
+      test "$s" -lt 15000000 || exit 1
+      docker run --rm notes:1.1 | grep -q 'notes.bin'
+    solution: |
+      cd /lab/notes
+      docker build -q -t notes:1.0 .
+      cat > Dockerfile <<'EOF'
+      FROM alpine:3.20
+      RUN head -c 40000000 /dev/urandom > /tmp/notes-src.tar \
+       && mkdir -p /opt/notes \
+       && head -c 1000 /tmp/notes-src.tar > /opt/notes/notes.bin \
+       && rm /tmp/notes-src.tar
+      CMD ["ls", "-l", "/opt/notes"]
+      EOF
+      docker build -t notes:1.1 .

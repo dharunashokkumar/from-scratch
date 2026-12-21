@@ -1,0 +1,6 @@
+id: not-in-order-lab
+kind: terminal
+env: local
+steps:
+  - prompt: "p"
+    check: "true"

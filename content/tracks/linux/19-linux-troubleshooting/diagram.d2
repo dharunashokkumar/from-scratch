@@ -1,0 +1,24 @@
+direction: right
+
+symptom: "1. Symptom\n'checkout is slow'" {style.fill: "#ffe3e3"}
+scope: "2. Scope / impact\nwho? how many? since when?" {style.fill: "#fff3bf"}
+hyp: "3. Hypothesis\nCPU? memory? disk? network? the app?" {style.fill: "#fff3bf"}
+evidence: "4. Evidence\n60-second checklist\nUSE per resource" {style.fill: "#e7f5ff"}
+mitigate: "5. Mitigate\nstop the bleeding\n(restart, kill, roll back)" {style.fill: "#d8f3dc"}
+root: "6. Root cause\nwhy did it happen?" {style.fill: "#e7f5ff"}
+verify: "7. Verify\nsame test as step 1\nnow passes" {style.fill: "#d8f3dc"}
+prevent: "8. Prevent\nalert, health check,\nfix the process" {style.fill: "#d8f3dc"}
+
+symptom -> scope
+scope -> hyp
+hyp -> evidence
+evidence -> hyp: "proved wrong:\nnext idea" {style.stroke-dash: 3}
+evidence -> mitigate: "users hurting?\nmitigate first"
+mitigate -> root
+root -> verify
+verify -> prevent
+
+rule: "Rule: measure, do not guess.\nChange one thing at a time." {
+  shape: text
+  style.font-size: 18
+}

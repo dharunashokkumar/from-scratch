@@ -1,0 +1,167 @@
+id: dsa-queues-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Deque from scratch
+steps:
+  - prompt: "Implement push_back, front, back, size and print on the doubly linked list."
+    hint: "push_back: Node* n = new Node{v, tail, nullptr}; if the deque is empty head = n, else tail->next = n; then tail = n."
+  - prompt: "Implement push_front as the mirror image of push_back."
+    hint: "Node* n = new Node{v, nullptr, head}; if empty tail = n, else head->prev = n; then head = n."
+  - prompt: "Implement pop_front and pop_back, freeing the removed node."
+    hint: "After moving head (or tail), check if the deque became empty: then BOTH head and tail must be nullptr. Otherwise clear the dangling prev (or next) pointer."
+  - prompt: "Implement clear() so the destructor frees everything."
+    hint: "Walk from head, save next, delete, move on. Reset head, tail and count."
+  - prompt: "Implement windowMax(a, k) with a monotonic deque of indices."
+    hint: "The front index is always the max of the current window. Pop the front when it is out of the window, pop the back while its value is <= a[i]."
+io: |
+  Input: first line q, the number of commands. Then q lines, one command each:
+    push_front x | push_back x | pop_front | pop_back | front | back | size | print | window_max k n a1 .. an
+  Output:
+    push_front, push_back  -> nothing
+    pop_front, pop_back    -> the removed value, or "error" if the deque is empty
+    front, back            -> the value, or "error" if the deque is empty
+    size                   -> the number of values
+    print                  -> values front to back separated by single spaces (for example "1 2 3"), or "empty"
+    window_max             -> the n - k + 1 window maxima separated by single spaces (1 <= k <= n)
+  All deque commands work on one Deque that lives for the whole run.
+tests:
+  - name: sample
+    input: |
+      10
+      push_back 1
+      push_back 2
+      push_front 0
+      print
+      front
+      back
+      pop_back
+      pop_front
+      size
+      window_max 3 8 1 3 -1 -3 5 3 6 7
+    expected: |
+      0 1 2
+      0
+      2
+      2
+      0
+      1
+      3 3 5 5 6 7
+  - name: every operation on an empty deque
+    input: |
+      6
+      pop_front
+      pop_back
+      front
+      back
+      size
+      print
+    expected: |
+      error
+      error
+      error
+      error
+      0
+      empty
+  - name: alternating ends
+    input: |
+      12
+      push_front 1
+      push_back 2
+      push_front 3
+      push_back 4
+      push_front 5
+      print
+      pop_back
+      pop_front
+      pop_back
+      print
+      front
+      back
+    expected: |
+      5 3 1 2 4
+      4
+      5
+      2
+      3 1
+      3
+      1
+  - name: pop until empty, then push again (head and tail reset)
+    input: |
+      16
+      push_back 7
+      push_back 8
+      pop_front
+      pop_front
+      pop_front
+      print
+      push_back 9
+      front
+      back
+      push_front 6
+      pop_back
+      pop_back
+      pop_back
+      push_front 1
+      print
+      size
+    expected: |
+      7
+      8
+      error
+      empty
+      9
+      9
+      9
+      6
+      error
+      1
+      1
+  - name: single element, front equals back
+    input: |
+      8
+      push_front 42
+      front
+      back
+      size
+      pop_back
+      front
+      back
+      size
+    expected: |
+      42
+      42
+      1
+      42
+      error
+      error
+      0
+  - name: window max edge cases (k = 1, k = n, sorted, all equal, n = 1)
+    input: |
+      6
+      window_max 1 4 4 -2 7 0
+      window_max 4 4 4 -2 7 0
+      window_max 2 5 5 4 3 2 1
+      window_max 2 5 1 2 3 4 5
+      window_max 3 6 2 2 2 2 2 2
+      window_max 1 1 -9
+    expected: |
+      4 -2 7 0
+      7
+      5 4 3 2
+      2 3 4 5
+      2 2 2 2
+      -9
+  - name: negatives, duplicates, and deque state kept between commands
+    input: |
+      5
+      push_back -3
+      push_front -4
+      window_max 3 7 -1 -1 -5 -1 -7 -2 -2
+      print
+      back
+    expected: |
+      -1 -1 -1 -1 -2
+      -4 -3
+      -3

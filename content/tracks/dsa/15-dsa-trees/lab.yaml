@@ -1,0 +1,165 @@
+id: dsa-trees-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Build a tree and walk it
+steps:
+  - prompt: "Implement build(): turn level-order tokens (-1 = no node) into linked TreeNode objects using a queue"
+    hint: "Push the root into a queue. Pop a node, read two tokens for its left and right child, create real children with new and push them."
+  - prompt: "Implement preorder (try an explicit stack), inorder and postorder"
+    hint: "For the stack version of preorder, push the right child before the left child so the left one is popped first."
+  - prompt: "Implement levelOrder() with a queue, one inner vector per level"
+    hint: "Read q.size() at the start of a level and pop exactly that many nodes."
+  - prompt: "Implement height(), countNodes() and countLeaves() recursively"
+    hint: "height(nullptr) = 0 and height(node) = 1 + max(height(left), height(right))."
+  - prompt: "Implement destroy(): delete children before the parent, count the deletes, set the pointer to nullptr"
+    hint: "Take the pointer by reference (TreeNode*&) so you can set the caller's pointer to nullptr."
+io: |
+  Input: first line n, then n integer tokens in level order.
+    tokens[0] is the root. Then, for each real node in the order nodes were created,
+    the next two tokens are its left child and its right child.
+    -1 means "no node" and has no children of its own. Real values are never -1.
+    The list may end early: any child that is not listed is missing.
+    Empty tree: n = 0, or the first token is -1.
+  Output (fixed format, 10 lines plus one line per tree level):
+    preorder: <values separated by spaces>
+    inorder: <values>
+    postorder: <values>
+    levels:
+    <one line per level, values separated by spaces; no lines for an empty tree>
+    height: <nodes on the longest root-to-leaf path; empty = 0, single node = 1>
+    nodes: <total nodes>
+    leaves: <nodes with no children>
+    freed: <how many nodes destroy() deleted>
+    root after destroy: nullptr
+  For an empty list the line is just the label, e.g. "preorder:".
+tests:
+  - name: sample full tree
+    input: |
+      7
+      1 2 3 4 5 6 7
+    expected: |
+      preorder: 1 2 4 5 3 6 7
+      inorder: 4 2 5 1 6 3 7
+      postorder: 4 5 2 6 7 3 1
+      levels:
+      1
+      2 3
+      4 5 6 7
+      height: 3
+      nodes: 7
+      leaves: 4
+      freed: 7
+      root after destroy: nullptr
+  - name: gaps with all -1 listed
+    input: |
+      11
+      1 2 3 -1 4 -1 5 -1 -1 -1 -1
+    expected: |
+      preorder: 1 2 4 3 5
+      inorder: 2 4 1 3 5
+      postorder: 4 2 5 3 1
+      levels:
+      1
+      2 3
+      4 5
+      height: 3
+      nodes: 5
+      leaves: 2
+      freed: 5
+      root after destroy: nullptr
+  - name: empty tree (root is -1)
+    input: |
+      1
+      -1
+    expected: |
+      preorder:
+      inorder:
+      postorder:
+      levels:
+      height: 0
+      nodes: 0
+      leaves: 0
+      freed: 0
+      root after destroy: nullptr
+  - name: empty tree (n = 0)
+    input: |
+      0
+    expected: |
+      preorder:
+      inorder:
+      postorder:
+      levels:
+      height: 0
+      nodes: 0
+      leaves: 0
+      freed: 0
+      root after destroy: nullptr
+  - name: single node
+    input: |
+      1
+      42
+    expected: |
+      preorder: 42
+      inorder: 42
+      postorder: 42
+      levels:
+      42
+      height: 1
+      nodes: 1
+      leaves: 1
+      freed: 1
+      root after destroy: nullptr
+  - name: left-skewed (list ends early)
+    input: |
+      7
+      1 2 -1 3 -1 4 -1
+    expected: |
+      preorder: 1 2 3 4
+      inorder: 4 3 2 1
+      postorder: 4 3 2 1
+      levels:
+      1
+      2
+      3
+      4
+      height: 4
+      nodes: 4
+      leaves: 1
+      freed: 4
+      root after destroy: nullptr
+  - name: right-skewed
+    input: |
+      5
+      5 -1 6 -1 7
+    expected: |
+      preorder: 5 6 7
+      inorder: 5 6 7
+      postorder: 7 6 5
+      levels:
+      5
+      6
+      7
+      height: 3
+      nodes: 3
+      leaves: 1
+      freed: 3
+      root after destroy: nullptr
+  - name: negatives and duplicate values
+    input: |
+      7
+      3 -5 3 0 -1 -1 8
+    expected: |
+      preorder: 3 -5 0 3 8
+      inorder: 0 -5 3 3 8
+      postorder: 0 -5 8 3 3
+      levels:
+      3
+      -5 3
+      0 8
+      height: 3
+      nodes: 5
+      leaves: 2
+      freed: 5
+      root after destroy: nullptr

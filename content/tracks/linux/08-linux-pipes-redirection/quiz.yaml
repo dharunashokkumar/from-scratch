@@ -1,0 +1,68 @@
+questions:
+- type: mcq
+  q: Which file descriptor number is stderr?
+  options:
+  - '0'
+  - '2'
+  - '1'
+  - '3'
+  answer: 1
+  explain: 0 = stdin, 1 = stdout, 2 = stderr. That is why errors are redirected with 2>.
+- type: mcq
+  q: 'What ends up in out.txt after:  ls /etc /nope 2>&1 > out.txt'
+  options:
+  - Only the listing of /etc; the error goes to the screen
+  - Both the listing and the error
+  - Only the error
+  - Nothing
+  answer: 0
+  explain: 'Left to right: 2>&1 copies fd 1 while it still points at the screen, then > moves only fd
+    1 to the file. Write > out.txt 2>&1 to capture both.'
+- type: mcq
+  q: You run  grep error app.log | wc -l . Where do grep's own error messages (like 'No such file') go?
+  options:
+  - Into wc, and they get counted
+  - To /dev/null
+  - Into app.log
+  - To the screen, because pipes carry only stdout
+  answer: 3
+  explain: A pipe connects stdout only. Use 2>&1 | or |& to send stderr through as well.
+- type: short
+  q: Which shell option makes a pipeline fail when any command in it fails, not just the last one? (write
+    it as you would type it)
+  answer: set -o pipefail
+  explain: Without it, $? of a pipeline is the exit code of the last command, so failures earlier in the
+    pipe are hidden.
+- type: mcq
+  q: What does  mkdir /data && cp app.conf /data/  do if mkdir fails?
+  options:
+  - Runs cp anyway
+  - Retries mkdir
+  - Skips cp
+  - Deletes /data
+  answer: 2
+  explain: '&& runs the next command only when the previous one exited 0. || would run it only on failure;
+    ; always runs it.'
+- type: mcq
+  q: Inside a here-doc started with  <<'END'  (quoted), what happens to $HOME?
+  options:
+  - It is replaced with the home folder path
+  - It stays as the literal text $HOME
+  - It causes an error
+  - It becomes empty
+  answer: 1
+  explain: Quoting the delimiter turns off expansion. With <<END (unquoted), bash would expand $HOME.
+- type: order
+  q: A cron job 'backup.sh' fails silently. Put these steps in a sensible order.
+  options:
+  - 'Make the job log both streams: backup.sh >> /var/log/backup.log 2>&1'
+  - Add set -euo pipefail at the top of the script so failures stop it with a non-zero code
+  - Run it once by hand and read the log and the exit code ($?)
+  - Alert on a non-zero exit code (e.g. && touch a success marker the monitor checks)
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: First capture what is happening, then make failures loud, then reproduce, then make sure the
+    next failure is noticed.

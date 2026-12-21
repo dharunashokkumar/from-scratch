@@ -1,0 +1,69 @@
+id: linux-text-tools-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # Deterministic nginx-style access log (no randomness: a fixed formula), 400 lines.
+  mkdir -p /lab/logs
+  awk 'BEGIN {
+    n = split("203.0.113.7 198.51.100.23 203.0.113.7 192.0.2.14 198.51.100.23 203.0.113.7 10.0.0.12 192.0.2.14 203.0.113.50 203.0.113.7 198.51.100.4 198.51.100.23 203.0.113.7 192.0.2.14 10.0.0.12 203.0.113.7 198.51.100.23 203.0.113.50 203.0.113.7 192.0.2.99", ip, " ")
+    m = split("/ /api/users /api/orders /api/users /login /static/app.js /api/health /api/orders /api/users /admin /api/health /api/users /api/orders /static/app.css /api/health /api/users", path, " ")
+    k = split("200 200 200 200 200 200 200 201 200 304 301 200 404 200 500 200 403 502 200 200 503 200 404 200", st, " ")
+    split("curl/8.5.0|Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0|kube-probe/1.31|python-requests/2.31.0|Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0", ua, "|")
+    s = 42
+    for (i = 0; i < 400; i++) {
+      s = (s * 75 + 74) % 65537; a = s
+      s = (s * 75 + 74) % 65537; b = s
+      s = (s * 75 + 74) % 65537; c = s
+      t = i * 9
+      hh = 10 + int(t / 3600); mm = int((t % 3600) / 60); ss = t % 60
+      p = path[1 + b % m]; u = ua[1 + c % 5]
+      if (p == "/api/health") u = "kube-probe/1.31"
+      code = st[1 + (a + c) % k]
+      bytes = (code == "304") ? 0 : 200 + (a * 7 + b) % 4800
+      printf "%s - - [21/Dec/2026:%02d:%02d:%02d +0000] \"GET %s HTTP/1.1\" %s %d \"-\" \"%s\"\n", ip[1 + a % n], hh, mm, ss, p, code, bytes, u
+    }
+  }' > /lab/logs/access.log
+  cat > /lab/upstream.conf <<'CONF'
+  # billing API upstream
+  upstream billing {
+      server old-api.internal:8080 max_fails=3;
+      server old-api.internal:8081 backup;
+  }
+  # health URLs: http://old-api.internal:8080/health http://old-api.internal:8081/health
+  CONF
+steps:
+  - prompt: "How many requests in /lab/logs/access.log got a server error (any 5xx status: 500-599)? Write just the number into /lab/5xx.txt."
+    hint: "The status is field 9. awk '$9 ~ /^5/' prints those lines; pipe to wc -l. Or grep -cE '\" 5[0-9]{2} ' (status sits right after the quoted request)."
+    check: |
+      test "$(tr -d ' \n' < /lab/5xx.txt)" = "$(awk '$9 ~ /^5[0-9][0-9]$/ {n++} END {print n+0}' /lab/logs/access.log)"
+    solution: "awk '$9 ~ /^5/' /lab/logs/access.log | wc -l > /lab/5xx.txt"
+  - prompt: "Health probes (user agent kube-probe) are noise. Count the requests that did NOT come from kube-probe and write the number into /lab/real-requests.txt."
+    hint: "grep -v keeps lines that do not match; -c counts them. Combine: grep -vc."
+    check: |
+      test "$(tr -d ' \n' < /lab/real-requests.txt)" = "$(awk '!/kube-probe/ {n++} END {print n+0}' /lab/logs/access.log)"
+    solution: "grep -vc kube-probe /lab/logs/access.log > /lab/real-requests.txt"
+  - prompt: "List every distinct status code in the log, one per line, sorted from lowest to highest, into /lab/statuses.txt."
+    hint: "awk '{print $9}' to get the column, then sort -u (or sort -n | uniq)."
+    check: |
+      diff -q <(awk '{s[$9]=1} END {for (k in s) print k}' /lab/logs/access.log | sort -n) /lab/statuses.txt >/dev/null
+    solution: "awk '{print $9}' /lab/logs/access.log | sort -nu > /lab/statuses.txt"
+  - prompt: "Which client IP sent the most requests? Write only that IP into /lab/top-ip.txt."
+    hint: "awk '{print $1}' | sort | uniq -c | sort -nr | head -1, then keep just the IP (awk '{print $2}')."
+    check: |
+      test "$(tr -d ' \n' < /lab/top-ip.txt)" = "$(awk '{c[$1]++} END {for (k in c) print c[k], k}' /lab/logs/access.log | sort -k1,1nr | head -1 | cut -d' ' -f2)"
+    solution: "awk '{print $1}' /lab/logs/access.log | sort | uniq -c | sort -nr | head -1 | awk '{print $2}' > /lab/top-ip.txt"
+  - prompt: "Find the 3 most requested paths with their counts. Write them to /lab/top-paths.txt, most requested first, one per line as '<count> <path>' (the uniq -c format, leading spaces are fine)."
+    hint: "The path is field 7. ... | sort | uniq -c | sort -nr | head -3"
+    check: |
+      diff -q <(awk '{c[$7]++} END {for (k in c) print c[k], k}' /lab/logs/access.log | sort -k1,1nr | head -3) <(awk '{print $1, $2}' /lab/top-paths.txt) >/dev/null
+    solution: "awk '{print $7}' /lab/logs/access.log | sort | uniq -c | sort -nr | head -3 > /lab/top-paths.txt"
+  - prompt: "How many bytes did the server send in total (sum of field 10, the response size)? Write the number into /lab/total-bytes.txt."
+    hint: "awk keeps a running sum: awk '{s += $10} END {print s}'"
+    check: |
+      test "$(tr -d ' \n' < /lab/total-bytes.txt)" = "$(( $(cut -d' ' -f10 /lab/logs/access.log | paste -sd+) ))"
+    solution: "awk '{s += $10} END {print s}' /lab/logs/access.log > /lab/total-bytes.txt"
+  - prompt: "The API moved. In /lab/upstream.conf replace EVERY 'old-api.internal' with 'api.prod.internal', editing the file in place. Note one line has it twice."
+    hint: "sed -i 's/old-api\\.internal/api.prod.internal/g' /lab/upstream.conf  (without g only the first match per line changes). Preview without -i first."
+    check: |
+      diff -q /lab/upstream.conf <(printf '%s\n' '# billing API upstream' 'upstream billing {' '    server api.prod.internal:8080 max_fails=3;' '    server api.prod.internal:8081 backup;' '}' '# health URLs: http://api.prod.internal:8080/health http://api.prod.internal:8081/health') >/dev/null
+    solution: "sed -i 's/old-api\\.internal/api.prod.internal/g' /lab/upstream.conf"

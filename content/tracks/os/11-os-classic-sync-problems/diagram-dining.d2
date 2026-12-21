@@ -1,0 +1,17 @@
+direction: right
+title: "Naive rule (left fork, then right fork): every fork is held, everyone waits -> cycle" {shape: text; near: top-center}
+
+p0: "P0\nholds fork 0\nwants fork 1" {shape: circle; style.fill: "#fff6e0"}
+p1: "P1\nholds fork 1\nwants fork 2" {shape: circle; style.fill: "#fff6e0"}
+p2: "P2\nholds fork 2\nwants fork 3" {shape: circle; style.fill: "#fff6e0"}
+p3: "P3\nholds fork 3\nwants fork 4" {shape: circle; style.fill: "#fff6e0"}
+p4: "P4\nholds fork 4\nwants fork 0" {shape: circle; style.fill: "#fff6e0"}
+
+p0 -> p1: "waits for"
+p1 -> p2: "waits for"
+p2 -> p3: "waits for"
+p3 -> p4: "waits for"
+p4 -> p0: "waits for" {style.stroke: "#c0392b"}
+
+fix: "Resource ordering: take the LOWER numbered fork first.\nP4 needs forks 0 and 4, so it takes 0 first.\nIf P0 holds 0, P4 waits holding nothing: the red edge cannot exist." {shape: text}
+p4 -> fix {style.opacity: 0}

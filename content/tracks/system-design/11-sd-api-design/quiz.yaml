@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "Which of these HTTP methods is NOT idempotent by definition?"
+    options:
+      - "POST"
+      - "PUT"
+      - "DELETE"
+      - "GET"
+    answer: 0
+    explain: "Sending POST /orders twice creates two orders. GET, PUT and DELETE leave the same state whether you send them once or many times."
+  - type: mcq
+    q: "POST /orders gets the body {\"item\": \"vada\", \"qty\": 0}. The JSON parses fine but qty must be 1 to 50. Which status code fits best?"
+    options:
+      - "400 Bad Request"
+      - "500 Internal Server Error"
+      - "422 Unprocessable Content"
+      - "404 Not Found"
+    answer: 2
+    explain: "400 is for a request the server could not even read (broken JSON). The body was read fine; its values break the rules, so 422. Never 500: the client made the mistake, not the server."
+  - type: mcq
+    q: "Anu is logged in with a valid token and asks for GET /notes/88, which belongs to another user. Which code?"
+    options:
+      - "401 Unauthorized"
+      - "403 Forbidden (or 404 to hide that the note exists)"
+      - "409 Conflict"
+      - "429 Too Many Requests"
+    answer: 1
+    explain: "401 means 'who are you?' (no or bad credentials). Anu is known, she is just not allowed, so 403. Many APIs answer 404 instead so attackers cannot learn which ids exist."
+  - type: short
+    q: "Anu's notes API uses LIMIT 50 OFFSET n with pages numbered from 1. How many rows does the database read and throw away to serve page 201? Give a whole number."
+    answer: "10000"
+    explain: "Page 201 starts at OFFSET (201 - 1) x 50 = 10,000. The database walks those 10,000 rows and discards them before returning 50. A cursor (WHERE id < last_id) would seek straight there."
+  - type: mcq
+    q: "A client sends POST /orders with Idempotency-Key k7 and body {thali, qty 1}. It gets 201 for order 41. It then sends the same key with body {thali, qty 3}. What should the server do?"
+    options:
+      - "Create order 42 with qty 3"
+      - "Update order 41 to qty 3"
+      - "Replay the 201 for order 41"
+      - "Refuse with 422: the key was reused with a different body"
+    answer: 3
+    explain: "Same key with a different body is a client bug. Creating or changing an order would hide it; replaying would return an order the client did not ask for. Refuse with 422 (409 is for a retry while the first request is still running)."
+  - type: mcq
+    q: "TiffinBox shows a customer's live order: rider location every 3 seconds and chat with the rider. Which protocol fits the live part best?"
+    options:
+      - "gRPC between the phone and the server, because it is binary"
+      - "GraphQL, because the client picks its fields"
+      - "WebSockets (or Server-Sent Events for one direction)"
+      - "Plain REST polling GET /orders/41 every 100 ms"
+    answer: 2
+    explain: "Server-to-phone pushes and two-way chat need a long-lived connection. Polling every 100 ms wastes battery and server capacity; gRPC from browsers needs a proxy; GraphQL does not by itself push updates."
+  - type: short
+    q: "300,000 order POSTs a day, 1% time out after the server saved the order, and the app retries each of those once without an idempotency key. How many duplicate orders per day? Give a whole number."
+    answer: "3000"
+    explain: "300,000 x 0.01 = 3,000 retries, and each one creates a second order. With an Idempotency-Key the retry replays the first answer instead."
+  - type: order
+    q: "Put the server's handling of POST /orders with an Idempotency-Key in order."
+    options:
+      - "Check the bearer token and take the user id from it"
+      - "Parse the JSON body (400 if broken)"
+      - "Validate the fields (422 if a rule is broken)"
+      - "In one transaction, look up the key: replay or refuse if found"
+      - "Insert the order and the key in that same transaction, answer 201 with Location"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Know who is calling, make sure you can read the request, check its values, then use the key to decide between replay and create, all inside one transaction so a crash cannot leave an order without its key."

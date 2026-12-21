@@ -1,0 +1,89 @@
+id: dbms-nosql-vs-sql-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  -- A product catalogue stored as documents: one jsonb value per product.
+  CREATE TABLE products (id int PRIMARY KEY, doc jsonb NOT NULL);
+  INSERT INTO products VALUES
+    (1, '{"name":"Pen","price":10,"tags":["stationery","cheap"],"specs":{"color":"blue","ink":"gel"},"stock":{"chennai":120,"madurai":40}}'),
+    (2, '{"name":"Notebook","price":50,"tags":["stationery"],"specs":{"color":"red","pages":200},"stock":{"chennai":30}}'),
+    (3, '{"name":"Bag","price":400,"tags":["travel"],"specs":{"color":"black","litres":20},"stock":{"madurai":5}}'),
+    (4, '{"name":"Lamp","price":300,"tags":["home","electric"],"specs":{"color":"white","watts":9},"stock":{}}'),
+    (5, '{"name":"Umbrella","price":250,"tags":["travel"],"specs":{"color":"black"},"stock":{"chennai":12}}'),
+    (6, '{"name":"Marker","price":120,"tags":["stationery"],"specs":{"color":"green"},"stock":{"salem":8}}');
+  -- 20,000 more catalogue items so that indexes matter (ids 1000-20999).
+  INSERT INTO products
+  SELECT g, jsonb_build_object(
+           'name',  'Item ' || g,
+           'price', (g % 500) + 1,
+           'tags',  jsonb_build_array(CASE WHEN g % 3 = 0 THEN 'home' ELSE 'misc' END),
+           'specs', jsonb_build_object('color', (ARRAY['grey','brown','silver'])[g % 3 + 1]),
+           'stock', jsonb_build_object('chennai', g % 50))
+  FROM generate_series(1000, 20999) g;
+  ANALYZE products;
+  SQL
+steps:
+  - prompt: >-
+      Open psql and look at one document: SELECT jsonb_pretty(doc) FROM products WHERE id = 1;
+      Then, for the six named products (id below 100), show id, name (the
+      "name" key as text) and color (the "color" key inside "specs", as text).
+      Save it as view q_named: CREATE OR REPLACE VIEW q_named AS SELECT ... ;
+    hint: "-> returns jsonb, ->> returns text. Chain them for a nested key: doc->'specs'->>'color'. Name the columns with AS name, AS color."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id||':'||name||':'||color, ',' ORDER BY id) FROM q_named")" = "1:Pen:blue,2:Notebook:red,3:Bag:black,4:Lamp:white,5:Umbrella:black,6:Marker:green"
+  - prompt: >-
+      Find the stationery products that cost less than 100. A product is
+      stationery when its "tags" array contains "stationery". One column: name.
+      Save it as view q_cheap_stationery. Careful: ->> gives text, and the text
+      '50' is NOT less than the text '100'.
+    hint: "Use containment for the tag: doc @> '{\"tags\":[\"stationery\"]}'. Cast the price before comparing: (doc->>'price')::numeric < 100."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name, ',' ORDER BY name) FROM q_cheap_stationery")" = "Notebook,Pen"
+  - prompt: >-
+      List every product whose specs say the color is black, using the
+      containment operator @> (not ->>), so that an index can help later.
+      Columns: id, name. Save it as view q_black.
+    hint: "WHERE doc @> '{\"specs\":{\"color\":\"black\"}}'. The right side is a small JSON document; a row matches when its doc contains it."
+    check: |
+      psql -tAXc "SELECT pg_get_viewdef('q_black')" | grep -q '@>' || { echo "use the @> operator"; exit 1; }
+      test "$(psql -tAXc "SELECT string_agg(id||':'||name, ',' ORDER BY id) FROM q_black")" = "3:Bag,5:Umbrella"
+  - prompt: >-
+      Run EXPLAIN SELECT id FROM products WHERE doc @> '{"specs":{"color":"black"}}';
+      and see the Seq Scan over 20,006 rows. Create a GIN index on the doc
+      column (any name), then run the EXPLAIN again. The checker runs that same
+      EXPLAIN and wants to see your GIN index in the plan.
+    hint: "CREATE INDEX products_doc_gin ON products USING gin (doc); (jsonb_path_ops also works and makes a smaller index for @>). Then EXPLAIN again: look for Bitmap Index Scan on your index."
+    check: |
+      idx=$(psql -tAXc "SELECT string_agg(indexname, ' ') FROM pg_indexes WHERE tablename = 'products' AND indexdef ILIKE '%USING gin%'")
+      [ -n "$idx" ] || { echo "no GIN index on products yet"; exit 1; }
+      plan=$(psql -tAXc "EXPLAIN SELECT id FROM products WHERE doc @> '{\"specs\":{\"color\":\"black\"}}'")
+      echo "$plan" | grep -q "Seq Scan" && { echo "still a Seq Scan"; exit 1; }
+      for i in $idx; do echo "$plan" | grep -q "on $i" && exit 0; done
+      echo "the plan does not use the GIN index"; exit 1
+  - prompt: >-
+      Two edits with jsonb_set, keeping every other key of the document:
+      (a) Pen (id 1): change specs.color to "green" (keep "ink": "gel").
+      (b) Notebook (id 2): change price to the NUMBER 55 (not the string "55").
+    hint: "UPDATE products SET doc = jsonb_set(doc, '{specs,color}', '\"green\"') WHERE id = 1; The new value is JSON, so a string needs inner double quotes and a number does not: jsonb_set(doc, '{price}', '55')."
+    check: |
+      test "$(psql -tAXc "SELECT doc->'specs' = '{\"ink\":\"gel\",\"color\":\"green\"}' AND doc->>'name' = 'Pen' AND doc->'price' = '10' AND doc ? 'stock' FROM products WHERE id = 1")" = t || { echo "Pen is not right"; exit 1; }
+      test "$(psql -tAXc "SELECT jsonb_typeof(doc->'price') || ':' || (doc->>'price') || ':' || (doc->'specs'->>'pages') FROM products WHERE id = 2")" = "number:55:200"
+  - prompt: >-
+      Build a small key-value cache, the way Redis is used. Create table
+      cache (key text PRIMARY KEY, value jsonb NOT NULL, expires_at timestamptz NOT NULL).
+      Create function cache_put(k text, v jsonb, ttl interval) RETURNS void that
+      stores the value with expires_at = now() + ttl, and when the key already
+      exists REPLACES its value and expiry (an upsert, never a duplicate-key
+      error). Create view cache_live (key, value) that shows only the entries
+      that have not expired yet. The checker calls cache_put itself.
+    hint: "INSERT INTO cache VALUES (k, v, now() + ttl) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at; inside a LANGUAGE sql function. The view: WHERE expires_at > now()."
+    check: |
+      psql -qX -v ON_ERROR_STOP=1 \
+        -c "TRUNCATE cache" \
+        -c "SELECT cache_put('cart:ravi', '{\"items\":[1]}', interval '10 minutes')" \
+        -c "SELECT cache_put('cart:ravi', '{\"items\":[1,2]}', interval '10 minutes')" \
+        -c "SELECT cache_put('otp:anu', '{\"code\":4821}', interval '-1 minute')" >/dev/null || { echo "cache_put failed"; exit 1; }
+      test "$(psql -tAXc "SELECT count(*) FROM cache WHERE key = 'cart:ravi'")" = 1 || { echo "cart:ravi must be one row"; exit 1; }
+      test "$(psql -tAXc "SELECT expires_at > now() + interval '9 minutes' FROM cache WHERE key = 'cart:ravi'")" = t || { echo "expires_at should be now() + ttl"; exit 1; }
+      test "$(psql -tAXc "SELECT string_agg(key||'='||value::text, ',' ORDER BY key) FROM cache_live")" = 'cart:ravi={"items": [1, 2]}'

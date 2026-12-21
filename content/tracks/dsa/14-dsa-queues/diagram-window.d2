@@ -1,0 +1,58 @@
+direction: down
+title: "Sliding window maximum, k = 3, a = 1 3 -1 -3 5 3 6 7. Deque holds indices, values decrease front to back" {shape: text; near: top-center}
+
+arr: "a[]" {
+  grid-columns: 8
+  a0: "i0\n1"
+  a1: "i1\n3"
+  a2: "i2\n-1"
+  a3: "i3\n-3"
+  a4: "i4\n5"
+  a5: "i5\n3"
+  a6: "i6\n6"
+  a7: "i7\n7"
+}
+
+scan: "Front is always the max of the current window" {
+  grid-columns: 4
+  h0: "i, a[i]"
+  h1: "what happens"
+  h2: "deque front..back (idx:val)"
+  h3: "output"
+  r0a: "0, 1"
+  r0b: "push 0"
+  r0c: "0:1"
+  r0d: "-"
+  r1a: "1, 3"
+  r1b: "pop back 0 (1 <= 3), push 1"
+  r1c: "1:3"
+  r1d: "-"
+  r2a: "2, -1"
+  r2b: "push 2"
+  r2c: "1:3  2:-1"
+  r2d: "3"
+  r3a: "3, -3"
+  r3b: "push 3"
+  r3c: "1:3  2:-1  3:-3"
+  r3d: "3"
+  r4a: "4, 5"
+  r4b: "front 1 left window, pop it; pop back 3, 2; push 4"
+  r4c: "4:5"
+  r4d: "5"
+  r5a: "5, 3"
+  r5b: "push 5"
+  r5c: "4:5  5:3"
+  r5d: "5"
+  r6a: "6, 6"
+  r6b: "pop back 5, 4; push 6"
+  r6c: "6:6"
+  r6d: "6"
+  r7a: "7, 7"
+  r7b: "pop back 6; push 7"
+  r7c: "7:7"
+  r7d: "7"
+}
+
+why: "Each index is pushed once and popped at most once: O(n) total, O(k) space." {shape: text}
+
+arr -> scan -> why

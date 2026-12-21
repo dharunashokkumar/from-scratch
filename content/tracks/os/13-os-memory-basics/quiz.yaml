@@ -1,0 +1,73 @@
+questions:
+- type: order
+  q: Put these from fastest to slowest access.
+  options:
+  - RAM
+  - L1 cache
+  - NVMe SSD
+  - CPU register
+  - L3 cache
+  answer: [3, 1, 4, 0, 2]
+  explain: 'Register (under 1 ns), L1 (about 1 ns), L3 (10 to 20 ns), RAM (60 to 100 ns), SSD (tens of microseconds). Each level down is bigger and slower.'
+- type: mcq
+  q: A process has base = 300040 and limit = 120900. The CPU generates logical address 120900. What happens?
+  options:
+  - It goes to physical address 420940
+  - It goes to physical address 420939
+  - The MMU traps to the OS with an addressing error
+  - It goes to physical address 120900
+  answer: 2
+  explain: 'Legal logical addresses are 0 to limit - 1 = 120899. 120900 is not less than the limit, so the MMU traps. The last legal byte is physical 300040 + 120899 = 420939.'
+- type: mcq
+  q: Logical and physical addresses differ only with which kind of address binding?
+  options:
+  - Execution-time binding
+  - Compile-time binding
+  - Load-time binding
+  - They are always the same
+  answer: 0
+  explain: With compile-time and load-time binding the final address is written into the code, so logical = physical. With execution-time binding the MMU adds the base on every access, so the program can even be moved while it runs.
+- type: mcq
+  q: 'Holes in order: 100, 500, 200, 300, 600 KB. Using BEST fit, where does a request of 212 KB go?'
+  options:
+  - The 500 KB hole
+  - The 600 KB hole
+  - The 200 KB hole
+  - The 300 KB hole
+  answer: 3
+  explain: 'Best fit takes the smallest hole that is big enough. 100 and 200 are too small; of 500, 300 and 600 the smallest is 300, leaving 88 KB.'
+- type: mcq
+  q: 'After first fit, memory has 959 KB free in holes of 100, 176, 200, 300 and 183 KB. A 426 KB request fails. What is this called?'
+  options:
+  - Internal fragmentation
+  - External fragmentation
+  - Thrashing
+  - Belady's anomaly
+  answer: 1
+  explain: There is enough free memory in total, but no single hole is big enough. Free space split into pieces between blocks is external fragmentation. Compaction or paging fixes it.
+- type: mcq
+  q: A system uses fixed partitions of 100 KB. A 70 KB process is loaded into one. What is the 30 KB left over?
+  options:
+  - External fragmentation
+  - Swap space
+  - Internal fragmentation
+  - A hole that another process can use
+  answer: 2
+  explain: The 30 KB is inside the partition given to this process, so nobody else can use it. Waste inside an allocated block is internal fragmentation.
+- type: short
+  q: Which hardware unit converts every logical address to a physical address? (short name)
+  answer: MMU
+  explain: The memory management unit, inside the CPU. In the simplest form it checks the limit register and adds the base (relocation) register.
+- type: mcq
+  q: Why does compaction need execution-time address binding?
+  options:
+  - Because compaction moves running processes, so their addresses must be translated at run time by changing only the base register
+  - Because compaction needs a compiler
+  - Because compaction only works on the disk
+  - It does not; it works with any binding
+  answer: 0
+  explain: With compile-time or load-time binding the physical addresses are baked into the code, so moving the process would break it. With an MMU the OS copies the block and loads a new base value.
+- type: short
+  q: 'A process is 100 MB and the swap disk transfers 50 MB per second. How many seconds does one full swap out plus swap in take?'
+  answer: '4'
+  explain: '100 / 50 = 2 s to write it out and 2 s to read it back: 4 s. This is why modern systems page instead of swapping whole processes.'

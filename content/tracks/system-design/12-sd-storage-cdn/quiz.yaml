@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "Where should TiffinBox keep 4 TB of dish photos?"
+    options:
+      - "Object storage (S3 or similar), with only the key and metadata in Postgres"
+      - "A bytea / BLOB column in the orders database"
+      - "On the local disk of each API server"
+      - "An EBS volume attached to the Postgres server"
+    answer: 0
+    explain: "Photos in the database make backups, replicas and the buffer cache carry terabytes of bytes. Local disks are lost when a server dies and are not shared. Object storage is cheap, durable, shared, and CDNs can serve from it."
+  - type: mcq
+    q: "Which header means 'you may keep a copy, but you must check with the origin before every use'?"
+    options:
+      - "Cache-Control: no-store"
+      - "Cache-Control: private"
+      - "Cache-Control: max-age=0, immutable"
+      - "Cache-Control: no-cache"
+    answer: 3
+    explain: "no-cache = store, but revalidate every time (often a cheap 304). no-store = never store at all. private = only the user's browser may store it, not a CDN."
+  - type: mcq
+    q: "A presigned PUT URL for menus/7/dosa.jpg expires at 12:15. An attacker changes the path in it to menus/8/dosa.jpg and keeps the same signature. What happens?"
+    options:
+      - "Upload succeeds, because the signature is still valid until 12:15"
+      - "Storage rejects it: the signature was computed over the path, so it no longer matches"
+      - "Upload succeeds but to menus/7/dosa.jpg"
+      - "Storage asks the TiffinBox API whether the new path is allowed"
+    answer: 1
+    explain: "The signature covers method, path and expiry. Change any of them and the server's recomputed HMAC differs. Storage needs no call to the API: it knows the secret (or the key that signs) and checks on its own."
+  - type: short
+    q: "The browser cached app.js with ETag \"e1\". It sends If-None-Match: \"e1\" and the file has not changed. What status code does the origin answer? Give the number."
+    answer: "304"
+    explain: "304 Not Modified: headers only, no body. The browser uses its own copy, and a 200 KB file costs a few hundred bytes of headers."
+  - type: mcq
+    q: "Why can a file named app.3f9a1c7e.js be cached for a whole year?"
+    options:
+      - "JavaScript files never change"
+      - "CDNs ignore max-age for .js files"
+      - "A new build gives changed content a new name, so this name always means these exact bytes"
+      - "Browsers clear their cache every day anyway"
+    answer: 2
+    explain: "The hash in the name comes from the content. New content gets a new name, and index.html (served with no-cache) points to it. The old name can stay cached forever without ever being wrong."
+  - type: short
+    q: "100 TB of images are viewed per month. With a CDN at a 98% hit ratio, how many TB a month does the origin still send? Give a whole number."
+    answer: "2"
+    explain: "Misses are 2%: 100 TB x 0.02 = 2 TB. Every point of hit ratio removed 1 TB of origin egress here."
+  - type: mcq
+    q: "A restaurant uploads a 600 MB menu video on a weak 4G connection. What should the design use?"
+    options:
+      - "One PUT through the API server, which then copies it to storage"
+      - "Base64 the video into a JSON field of POST /menus"
+      - "Store it in Postgres and stream it from there"
+      - "Multipart upload with presigned URLs per part, so a failed part is retried alone"
+    answer: 3
+    explain: "Multipart splits the file into parts (at least 5 MB each except the last), sends them in parallel, and retries only the part that failed. Base64 also adds about 33% to the size."
+  - type: order
+    q: "Put the direct-upload flow in order."
+    options:
+      - "App asks the API for an upload URL (file type and size)"
+      - "API checks rights and limits, picks the key, returns a short-lived presigned PUT URL"
+      - "Phone PUTs the bytes straight to object storage"
+      - "Storage event goes to a queue; a worker scans the file and makes thumbnails"
+      - "Worker marks the row ready; the app shows the photo through the CDN"
+    answer: [0, 1, 2, 3, 4]
+    explain: "The API decides who may upload what, but never carries the bytes; slow checks happen off the request path, and nothing is shown before the scan."

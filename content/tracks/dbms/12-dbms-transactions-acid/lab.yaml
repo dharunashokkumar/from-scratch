@@ -1,0 +1,148 @@
+id: dbms-transactions-acid-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE accounts (
+    id      int PRIMARY KEY,
+    owner   text NOT NULL,
+    balance numeric(10,2) NOT NULL CHECK (balance >= 0)
+  );
+  INSERT INTO accounts VALUES (1,'Ravi',500),(2,'Anu',300),(3,'Kumar',200),(4,'Priya',0);
+
+  CREATE TABLE transfers (
+    id      serial PRIMARY KEY,
+    from_id int NOT NULL REFERENCES accounts(id),
+    to_id   int NOT NULL REFERENCES accounts(id),
+    amount  numeric(10,2) NOT NULL CHECK (amount > 0),
+    at      timestamptz NOT NULL DEFAULT now()
+  );
+
+  -- A transfer function written by someone in a hurry. It "handles" errors.
+  CREATE FUNCTION transfer(p_from int, p_to int, p_amount numeric) RETURNS text
+  LANGUAGE plpgsql AS $$
+  BEGIN
+    UPDATE accounts SET balance = balance - p_amount WHERE id = p_from;
+    BEGIN
+      UPDATE accounts SET balance = balance + p_amount WHERE id = p_to;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'account % does not exist', p_to;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      RETURN 'failed: ' || SQLERRM;   -- report the problem and carry on
+    END;
+    RETURN 'ok';
+  END $$;
+  SQL
+  cat > /lab/pay.sh <<'EOF'
+  #!/bin/bash
+  # usage: ./pay.sh FROM_ID TO_ID AMOUNT
+  # Moves money between two accounts and records the transfer.
+  psql -v ON_ERROR_STOP=1 -q -c "UPDATE accounts SET balance = balance - $3 WHERE id = $1"
+  psql -v ON_ERROR_STOP=1 -q -c "INSERT INTO transfers (from_id, to_id, amount) VALUES ($1, $2, $3)"
+  psql -v ON_ERROR_STOP=1 -q -c "UPDATE accounts SET balance = balance + $3 WHERE id = $2"
+  EOF
+  chmod +x /lab/pay.sh
+steps:
+  - prompt: >-
+      Open psql and look at the bank: TABLE accounts; (Ravi 500, Anu 300, Kumar 200,
+      Priya 0, total 1000). Move 100 from Ravi (id 1) to Anu (id 2) as ONE
+      transaction: BEGIN; then one UPDATE that takes 100 from Ravi, one UPDATE that
+      gives 100 to Anu, then COMMIT;. Afterwards Ravi has 400 and Anu has 400. The
+      checker also looks at the hidden column xmin (the id of the transaction that
+      wrote each row): both rows must have been written by the same transaction.
+    hint: "BEGIN; UPDATE accounts SET balance = balance - 100 WHERE id = 1; UPDATE accounts SET balance = balance + 100 WHERE id = 2; COMMIT; Then try SELECT id, balance, xmin FROM accounts;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id||':'||balance, ',' ORDER BY id) FROM accounts")" = "1:400.00,2:400.00,3:200.00,4:0.00" &&
+      test "$(psql -tAXc "SELECT count(DISTINCT xmin::text) FROM accounts WHERE id IN (1,2)")" = "1"
+  - prompt: >-
+      See what an error does inside a transaction. In psql run: BEGIN; then
+      UPDATE accounts SET balance = balance - 1000 WHERE id = 2; (Anu only has 400,
+      so the CHECK constraint refuses it). Now try another statement, for example
+      SELECT * FROM accounts; and read the error. Finally type COMMIT; and look
+      closely at the one word psql prints back. Quit psql and save that word in a
+      file: echo WORD > /lab/commit_reply.txt (replace WORD). Anu must still have 400.
+    hint: "After an error PostgreSQL ignores every command until the transaction ends ('current transaction is aborted'). A COMMIT at that point does not commit: look at the command tag it prints."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/commit_reply.txt)" = "ROLLBACK" &&
+      test "$(psql -tAXc "SELECT balance FROM accounts WHERE id = 2")" = "400.00"
+  - prompt: >-
+      Use a savepoint. In ONE transaction: take 50 from Kumar (id 3) and give 50 to
+      Priya (id 4); then SAVEPOINT before_bonus; then give Priya a bonus of 1000
+      with an UPDATE (money from nowhere: a mistake); then undo only the bonus with
+      ROLLBACK TO SAVEPOINT before_bonus; then COMMIT. Kumar ends with 150, Priya
+      with 50, and the total money in the bank is still exactly 1000.
+    hint: "BEGIN; UPDATE ... id = 3 (-50); UPDATE ... id = 4 (+50); SAVEPOINT before_bonus; UPDATE ... id = 4 (+1000); ROLLBACK TO SAVEPOINT before_bonus; COMMIT;"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id||':'||balance, ',' ORDER BY id) FROM accounts WHERE id IN (3,4)")" = "3:150.00,4:50.00" &&
+      test "$(psql -tAXc "SELECT sum(balance) FROM accounts")" = "1000.00"
+  - prompt: >-
+      The function transfer(p_from, p_to, p_amount) loses money. Try it safely
+      inside a transaction you roll back: BEGIN; SELECT transfer(1, 99, 100);
+      SELECT sum(balance) FROM accounts; ROLLBACK; (account 99 does not exist, and
+      100 rupees vanish). Read the function with \sf transfer and fix it with
+      CREATE OR REPLACE FUNCTION so a transfer is all-or-nothing: when any part fails,
+      the function must raise an error and no balance may change. A good transfer
+      such as transfer(1, 2, 50) must still work. Keep the same name and parameters.
+    hint: "The EXCEPTION block is a hidden savepoint: it undoes only the credit and then returns normally, so the debit stays. Delete the inner BEGIN ... EXCEPTION ... END block and RAISE when NOT FOUND, so the error escapes and the whole statement is rolled back."
+    check: |
+      out=$(psql -qtAX 2>/dev/null <<'SQL'
+      \set ON_ERROR_ROLLBACK on
+      BEGIN;
+      CREATE TEMP TABLE b AS SELECT id, balance FROM accounts;
+      SELECT transfer(1, 99, 100);
+      SELECT transfer(2, 1, 5000);
+      SELECT transfer(1, 2, 50);
+      SELECT 'RESULT:' || bool_and(a.balance - b.balance = CASE a.id WHEN 1 THEN -50 WHEN 2 THEN 50 ELSE 0 END)
+             || ':' || (SELECT sum(balance) FROM accounts) FROM accounts a JOIN b USING (id);
+      ROLLBACK;
+      SQL
+      )
+      test "$(echo "$out" | grep '^RESULT:')" = "RESULT:true:1000.00"
+  - prompt: >-
+      A bank keeps a record of every transfer. Change transfer() so that it ALSO
+      inserts one row into the transfers table (from_id, to_id, amount) for every
+      successful transfer, in the same transaction, so balances and records can
+      never disagree: a failed transfer leaves no row and no balance change.
+    hint: "Add INSERT INTO transfers (from_id, to_id, amount) VALUES (p_from, p_to, p_amount); inside the function. Everything a function does runs inside the caller's single transaction."
+    check: |
+      out=$(psql -qtAX 2>/dev/null <<'SQL'
+      \set ON_ERROR_ROLLBACK on
+      BEGIN;
+      CREATE TEMP TABLE b AS SELECT id, balance FROM accounts;
+      CREATE TEMP TABLE c AS SELECT count(*) AS n FROM transfers;
+      SELECT transfer(3, 4, 10);
+      SELECT transfer(3, 99, 10);
+      SELECT transfer(4, 3, 9999);
+      SELECT 'RESULT:' || bool_and(a.balance - b.balance = CASE a.id WHEN 3 THEN -10 WHEN 4 THEN 10 ELSE 0 END)
+             || ':' || ((SELECT count(*) FROM transfers) - (SELECT n FROM c))
+             || ':' || (SELECT count(*) FROM transfers WHERE from_id = 3 AND to_id = 4 AND amount = 10)
+             FROM accounts a JOIN b USING (id);
+      ROLLBACK;
+      SQL
+      )
+      r=$(echo "$out" | grep '^RESULT:')
+      test "${r%:*}" = "RESULT:true:1" && test "${r##*:}" -ge 1
+  - prompt: >-
+      Application code has the same trap. Read /lab/pay.sh (cat pay.sh): it runs
+      three separate psql commands, so each one is its own connection and its own
+      transaction. Run ./pay.sh 3 99 10 and watch Kumar lose 10 while no transfer is
+      recorded (put the 10 back by hand afterwards). Rewrite pay.sh so the three
+      statements run in ONE transaction on ONE connection and stop at the first
+      error: a failed payment changes nothing and pay.sh exits with a non-zero code, a good one (./pay.sh 3 4 10) moves
+      the money and adds one transfers row. Keep the same arguments.
+    hint: "One psql call: psql -v ON_ERROR_STOP=1 --single-transaction with the three statements in a heredoc (<<SQL ... SQL, unquoted so $1 $2 $3 expand), or put BEGIN; ... COMMIT; around them."
+    check: |
+      cd /lab
+      psql -qX -c "DROP TABLE IF EXISTS check_snap; CREATE TABLE check_snap AS SELECT id, balance FROM accounts"
+      maxid=$(psql -tAXc "SELECT coalesce(max(id),0) FROM transfers")
+      ./pay.sh 3 99 10 >/dev/null 2>&1; rc_bad=$?
+      bad=$(psql -tAXc "SELECT string_agg(id||':'||balance, ',' ORDER BY id) FROM accounts")
+      snap=$(psql -tAXc "SELECT string_agg(id||':'||balance, ',' ORDER BY id) FROM check_snap")
+      newbad=$(psql -tAXc "SELECT count(*) FROM transfers WHERE id > $maxid")
+      ./pay.sh 3 4 10 >/dev/null 2>&1; rc_good=$?
+      good=$(psql -tAXc "SELECT bool_and(a.balance - s.balance = CASE a.id WHEN 3 THEN -10 WHEN 4 THEN 10 ELSE 0 END) FROM accounts a JOIN check_snap s USING (id)")
+      newgood=$(psql -tAXc "SELECT count(*) FROM transfers WHERE id > $maxid AND from_id = 3 AND to_id = 4 AND amount = 10")
+      psql -qX -c "UPDATE accounts a SET balance = s.balance FROM check_snap s WHERE s.id = a.id" -c "DELETE FROM transfers WHERE id > $maxid" -c "DROP TABLE check_snap"
+      test "$bad" = "$snap" && test "$newbad" = 0 && test "$rc_bad" != 0 &&
+      test "$rc_good" = 0 && test "$good" = t && test "$newgood" = 1

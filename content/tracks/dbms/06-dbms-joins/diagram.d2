@@ -1,0 +1,27 @@
+direction: right
+
+customers: customers {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  name: text
+  city: text
+}
+
+orders: orders {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  customer_id: int {constraint: foreign_key}
+  total: numeric
+}
+
+orders.customer_id -> customers.id: "ON o.customer_id = c.id"
+
+kinds: "What each join keeps" {
+  grid-columns: 2
+  k_inner: "INNER JOIN\nonly matched pairs\n101 Ravi, 102 Anu, 103 Ravi, 104 Kumar" {style.fill: "#d8f3dc"}
+  k_left: "LEFT JOIN\nevery customer\n+ Priya NULL, Meena NULL" {style.fill: "#fff3bf"}
+  k_full: "FULL JOIN\neveryone from both sides\n+ NULL 105 (guest order)" {style.fill: "#e7f5ff"}
+  k_anti: "LEFT JOIN ... WHERE o.id IS NULL\nonly the unmatched\nPriya, Meena" {style.fill: "#ffe3e3"}
+}
+
+customers -> kinds: "match row by row"

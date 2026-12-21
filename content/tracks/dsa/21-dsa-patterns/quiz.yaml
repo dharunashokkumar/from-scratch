@@ -1,0 +1,42 @@
+questions:
+  - type: mcq
+    q: "n is up to 10^5. Which complexity is the judge most likely expecting?"
+    options: ["O(n^3)", "O(n^2)", "O(n log n) or O(n)", "O(2^n)"]
+    answer: 2
+    explain: "(10^5)^2 = 10^10 steps, far more than about 10^8 per second. O(n log n) is about 1.7 * 10^6 steps."
+  - type: mcq
+    q: "Given a sorted array and a target, find two numbers that add up to the target using O(1) extra space. Which pattern?"
+    options: ["Two pointers", "Monotonic stack", "BFS", "Heap"]
+    answer: 0
+    explain: "Sorted plus a pair is the classic two-pointer signal: move the left pointer right if the sum is too small, the right pointer left if it is too big."
+  - type: mcq
+    q: "Count the subarrays whose sum is exactly k. Values can be negative. Which pattern?"
+    options: ["Sliding window", "Prefix sums + hash map", "Binary search", "Backtracking"]
+    answer: 1
+    explain: "With negative values the window has no safe shrink rule. Count earlier prefix sums equal to P[j] - k with a hash map: O(n) average."
+  - type: mcq
+    q: "For each day's temperature, find how many days until a warmer day. Which pattern?"
+    options: ["Heap", "Two pointers", "Monotonic stack", "DP"]
+    answer: 2
+    explain: "'Next greater element' is the monotonic stack signal. Each index is pushed and popped at most once, O(n)."
+  - type: mcq
+    q: "Ship packages in order within D days. Find the smallest ship capacity that works. Which pattern?"
+    options: ["Binary search on the answer", "Dijkstra", "Sliding window", "Hash map"]
+    answer: 0
+    explain: "If capacity x works, every bigger capacity also works: the yes/no answer flips once. Binary search over capacities, checking each in O(n)."
+  - type: mcq
+    q: "Find the minimum number of moves for a knight to reach a target square on a chessboard. Which pattern?"
+    options: ["DFS", "BFS", "Dijkstra", "Backtracking"]
+    answer: 1
+    explain: "Every move costs the same (unweighted), and the question is 'fewest steps'. BFS visits squares in order of distance. Dijkstra works but is slower and not needed."
+  - type: mcq
+    q: "Return the k most frequent words in a log file with n lines, k much smaller than n. Which combination fits best?"
+    options: ["Sort the lines only", "Hash map for counts, then a heap of size k", "Two pointers", "Fast and slow pointers"]
+    answer: 1
+    explain: "Count with a hash map (O(n) average), then keep a min-heap of size k over the distinct words: O(m log k) for m distinct words."
+  - type: short
+    q: |
+      Longest subarray with sum k. a = [1, -1, 5, -2, 3], k = 3.
+      The prefix sums are P = [0, 1, 0, 5, 3, 6]. What length does the prefix-sum method print?
+    answer: "4"
+    explain: "At j = 4, P[4] = 3 and P[4] - k = 0 first appears at index 0, so the subarray a[0..3] = 1 - 1 + 5 - 2 = 3 has length 4. No longer one exists."

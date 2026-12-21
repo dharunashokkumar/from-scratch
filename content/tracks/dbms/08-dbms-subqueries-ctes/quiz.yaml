@@ -1,0 +1,68 @@
+questions:
+  - type: mcq
+    q: "orders.customer_id holds 1, 2, 1, 3 and one NULL. What does SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders) return for customers 4 and 5?"
+    options:
+      - Both customers 4 and 5
+      - Zero rows
+      - Only customer 4
+      - An error about NULL
+    answer: 1
+    explain: "4 NOT IN (1, 2, 1, 3, NULL) expands to 4 <> 1 AND ... AND 4 <> NULL. The last part is unknown, so the whole condition is never true. Use NOT EXISTS, or filter NULLs inside the subquery."
+  - type: mcq
+    q: "WHERE price > (SELECT price FROM products) fails. Which error do you get?"
+    options:
+      - column "price" is ambiguous
+      - subquery must have an alias
+      - more than one row returned by a subquery used as an expression
+      - aggregate functions are not allowed in WHERE
+    answer: 2
+    explain: A subquery used as a single value (scalar subquery) must return at most one row. Use an aggregate such as AVG or MAX, or ANY/ALL.
+  - type: mcq
+    q: "customers has 5 rows. SELECT c.name, (SELECT MAX(o.ordered_on) FROM orders o WHERE o.customer_id = c.id) FROM customers c. Logically, how many times is the inner query evaluated?"
+    options: ["1", "5", "Once per order", "0, it is turned into a constant"]
+    answer: 1
+    explain: It is a correlated subquery (it mentions c.id from the outer query), so it is evaluated once per outer row. The planner may optimize, but the meaning is once per customer.
+  - type: mcq
+    q: Why is EXISTS usually written as EXISTS (SELECT 1 FROM ...)?
+    options:
+      - SELECT 1 is required by the SQL standard
+      - It makes the subquery return the number 1 to the outer query
+      - It forces an index scan
+      - EXISTS only checks whether any row exists, so the selected value does not matter; 1 is a cheap convention
+    answer: 3
+    explain: EXISTS is true as soon as one row is found, whatever the columns are. SELECT 1 just says "I do not care about the values".
+  - type: order
+    q: Put the work of a recursive CTE (WITH RECURSIVE chain AS (anchor UNION ALL step)) in order.
+    options:
+      - Run the anchor query once (e.g. the employee with no manager)
+      - Run the step query using only the rows found in the previous round
+      - Add the new rows to the result and repeat the step with them
+      - Stop when a round adds no new rows
+    answer: [0, 1, 2, 3]
+    explain: Anchor first, then the step repeats on the newest rows only, until a round finds nothing new.
+  - type: short
+    q: Which keyword forces PostgreSQL 12+ to compute a CTE once and store it, instead of inlining it into the main query?
+    answer: MATERIALIZED
+    explain: WITH t AS MATERIALIZED (...) restores the old "optimization fence" behavior. NOT MATERIALIZED asks for inlining.
+  - type: mcq
+    q: You need each customer once if they have at least one order. Why prefer EXISTS (or IN) over JOIN orders?
+    options:
+      - A JOIN returns the customer once per matching order, so you would need DISTINCT
+      - JOIN cannot match on customer_id
+      - EXISTS returns the order columns too
+      - JOIN ignores NULLs and EXISTS does not
+    answer: 0
+    explain: EXISTS is a semi join, one row per customer no matter how many orders match. A join multiplies rows.
+  - type: mcq
+    q: A recursive CTE over a manager table never finishes. What is the most likely cause?
+    options:
+      - The anchor returns no rows
+      - The data has a loop (A manages B and B manages A), so every round finds new rows
+      - UNION ALL is not allowed in recursion
+      - The table has no primary key
+    answer: 1
+    explain: With a cycle the step keeps finding rows forever. Add a depth limit (WHERE depth < 20), track the path and stop on repeats, or use PostgreSQL's CYCLE clause.
+  - type: short
+    q: Which keyword lets a subquery in FROM refer to columns of a table listed before it, for "top N rows per customer"?
+    answer: LATERAL
+    explain: CROSS JOIN LATERAL (SELECT ... WHERE o.customer_id = c.id ORDER BY ... LIMIT 3) runs the subquery per outer row.

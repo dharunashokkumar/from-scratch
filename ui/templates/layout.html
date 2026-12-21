@@ -1,0 +1,56 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{if .Title}}{{.Title}} · {{end}}from-scratch</title>
+<script src="{{asset "theme.js"}}"></script>
+<link rel="stylesheet" href="{{asset "app.css"}}">
+{{- if hasAsset "htmx.min.js"}}
+<script src="{{asset "htmx.min.js"}}" defer></script>
+{{- end}}
+{{- if hasAsset "sse.js"}}
+<script src="{{asset "sse.js"}}" defer></script>
+{{- end}}
+<script src="{{asset "app.js"}}" defer></script>
+</head>
+<body hx-headers="{{csrfHeaders .CSRF}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <nav class="bar" aria-label="Main">
+    <a class="brand" href="/"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><rect width="18" height="18" rx="2"/><rect class="hole" x="3" y="3" width="6" height="6"/><rect class="hole" x="9" y="9" width="6" height="6"/></svg>from-scratch</a>
+    <ul>
+    {{- if .User}}
+      <li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Dashboard</a></li>
+      <li><a href="/interview"{{if eq .Path "/interview"}} aria-current="page"{{end}}>Interview</a></li>
+      {{- if .IsOwner}}
+      <li><a href="/review"{{if eq .Path "/review"}} aria-current="page"{{end}}>Review</a></li>
+      {{- end}}
+      <li><a href="/settings/tokens"{{if eq .Path "/settings/tokens"}} aria-current="page"{{end}}>Settings</a></li>
+      <li>
+        <form method="post" action="/logout" class="inline">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button type="submit" class="linkish">Sign out</button>
+        </form>
+      </li>
+    {{- else}}
+      <li><a href="/login"{{if eq .Path "/login"}} aria-current="page"{{end}}>Sign in</a></li>
+      <li><a class="btn" href="/register">Create account</a></li>
+    {{- end}}
+    </ul>
+  </nav>
+</header>
+<main id="main" class="{{if .Wide}}wide{{else}}narrow{{end}}">
+{{template "content" .}}
+</main>
+<footer class="site">
+  <div class="foot">
+    <p>from-scratch: Linux, networking, DSA and backend, from zero.</p>
+    {{- if .User}}<p><a href="/changelog">Changelog</a></p>{{end}}
+    <p class="theme"><button type="button" class="linkish" data-theme-toggle>Theme: system</button></p>
+  </div>
+</footer>
+</body>
+</html>
+{{end}}

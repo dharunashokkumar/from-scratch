@@ -1,0 +1,47 @@
+direction: right
+
+disk: "Disk (block device)\n/dev/sda" {
+  shape: cylinder
+  style.fill: "#e7f5ff"
+}
+
+parts: "Partitions\n(slices of the disk)" {
+  grid-columns: 1
+  p1: "/dev/sda1  1G" {style.fill: "#f3f0ff"}
+  p2: "/dev/sda2  50G" {style.fill: "#f3f0ff"}
+  p3: "/dev/sdb1  200G\n(second disk)" {style.fill: "#f3f0ff"}
+}
+
+fs: "Filesystems\n(mkfs: data blocks + inodes)" {
+  grid-columns: 1
+  f1: "vfat" {style.fill: "#fff3bf"}
+  f2: "ext4" {style.fill: "#fff3bf"}
+  f3: "xfs" {style.fill: "#fff3bf"}
+}
+
+tree: "One directory tree (mount points)" {
+  root: "/"
+  boot: "/boot/efi"
+  var: "/var"
+  root -> boot
+  root -> var
+}
+
+disk -> parts.p1
+disk -> parts.p2
+parts.p1 -> fs.f1: mkfs
+parts.p2 -> fs.f2: mkfs
+parts.p3 -> fs.f3: mkfs
+fs.f1 -> tree.boot: mount
+fs.f2 -> tree.root: mount
+fs.f3 -> tree.var: mount
+
+see: "See it" {
+  grid-columns: 2
+  l: "lsblk -f\ndisks, partitions,\nfilesystems, mount points"
+  d: "df -h  /  df -i\nfree space / free inodes\nper mounted filesystem"
+  u: "du -xh --max-depth=1 /var\nwhich folder uses the space"
+  f: "/etc/fstab\nwhat to mount at boot"
+}
+
+tree -> see: "check" {style.stroke-dash: 3}

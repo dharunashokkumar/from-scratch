@@ -1,0 +1,185 @@
+id: dsa-stacks-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Build a min stack
+steps:
+  - prompt: "Implement size, push, pop and top on the raw arrays (ignore grow for now; the first 2 pushes fit)."
+    hint: "The top lives at data[n - 1]. pop just does n-- after copying the value out; the old slot is reused later."
+  - prompt: "Implement grow() so push works past the starting capacity of 2."
+    hint: "new int[cap * 2] for both arrays, copy n values, delete[] the old arrays, then assign the new pointers and cap."
+  - prompt: "Fill mins[n] in push and implement getMin in O(1)."
+    hint: "mins[n] = (n == 0) ? x : std::min(x, mins[n - 1]). Popping needs no extra work: the min below is already stored."
+  - prompt: "Implement balanced(s) with a stack of opening brackets."
+    hint: "A closing bracket with an empty stack, or with the wrong partner on top, means NO. Leftover openers also mean NO."
+  - prompt: "Implement nextGreater(a) with a monotonic stack of indices."
+    hint: "Start the result as all -1. While the stack is not empty and a[top] < a[i], set res[top] = a[i] and pop. Then push i."
+io: |
+  Input: first line q, the number of commands. Then q lines, one command each:
+    push x | pop | top | min | size | balanced s | next_greater n a1 .. an
+  Output:
+    push          -> nothing
+    pop           -> the removed value, or "error" if the stack is empty
+    top, min      -> the value, or "error" if the stack is empty
+    size          -> the number of values on the stack
+    balanced s    -> "YES" or "NO" (s is one word made only of ( ) [ ] { })
+    next_greater  -> n numbers separated by single spaces: the next strictly greater value to the right, or -1  (n >= 1)
+  All the stack commands work on one MinStack that lives for the whole run.
+tests:
+  - name: sample
+    input: |
+      10
+      push 5
+      push 3
+      push 7
+      min
+      top
+      pop
+      min
+      pop
+      min
+      size
+    expected: |
+      3
+      7
+      7
+      3
+      3
+      5
+      1
+  - name: empty stack errors, then one value in and out
+    input: |
+      8
+      pop
+      top
+      min
+      size
+      push 4
+      pop
+      pop
+      min
+    expected: |
+      error
+      error
+      error
+      0
+      4
+      error
+      error
+  - name: duplicate minimums (pop one copy, min stays)
+    input: |
+      14
+      push 2
+      push 2
+      push 5
+      push 1
+      push 1
+      min
+      pop
+      min
+      pop
+      min
+      pop
+      pop
+      min
+      size
+    expected: |
+      1
+      1
+      1
+      1
+      2
+      5
+      2
+      2
+      1
+  - name: growth past the starting capacity, negatives
+    input: |
+      20
+      push 9
+      push 8
+      push 7
+      push 6
+      push 5
+      push 4
+      push 3
+      push 2
+      push 1
+      push 10
+      size
+      min
+      top
+      pop
+      pop
+      min
+      size
+      push -5
+      min
+      top
+    expected: |
+      10
+      1
+      10
+      10
+      1
+      2
+      8
+      -5
+      -5
+  - name: min goes up and down again
+    input: |
+      11
+      push 3
+      push 1
+      pop
+      push 2
+      min
+      push 0
+      min
+      pop
+      pop
+      min
+      top
+    expected: |
+      1
+      2
+      0
+      0
+      2
+      3
+      3
+  - name: balanced brackets
+    input: |
+      7
+      balanced {[()]}
+      balanced ([)]
+      balanced ((
+      balanced )(
+      balanced ()[]{}
+      balanced ]
+      balanced {[]}(())
+    expected: |
+      YES
+      NO
+      NO
+      NO
+      YES
+      NO
+      YES
+  - name: next greater element
+    input: |
+      6
+      next_greater 5 2 1 2 4 3
+      next_greater 1 7
+      next_greater 4 5 4 3 2
+      next_greater 4 1 2 3 4
+      next_greater 5 3 3 3 3 4
+      next_greater 6 -1 -3 0 -2 5 1
+    expected: |
+      4 2 4 -1 -1
+      -1
+      -1 -1 -1 -1
+      2 3 4 -1
+      4 4 4 4 -1
+      0 0 5 5 -1 -1

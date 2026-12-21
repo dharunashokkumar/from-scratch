@@ -1,0 +1,59 @@
+questions:
+  - type: short
+    q: "What is the smallest number of base62 characters that gives at least 6 billion different codes? (62^5 is about 0.92 billion.) Answer with a whole number."
+    answer: "6"
+    explain: "62^5 = 916 million is too small; 62^6 = 56.8 billion is enough. Many designs still use 7 (3.5 trillion) for growth and to keep codes sparse and hard to guess."
+  - type: short
+    q: "100 million new links per month, 30-day month. About how many new links per second on average? Round to the nearest whole number."
+    answer: "39"
+    explain: "30 x 86,400 = 2,592,000 seconds. 100,000,000 / 2,592,000 = 38.6, which rounds to 39. With 100 reads per write that is about 3,900 redirects per second."
+  - type: mcq
+    q: "TiffinBox needs a click count for every campaign link and the power to disable a phishing link at once. Which redirect status fits best?"
+    options:
+      - "301 Moved Permanently"
+      - "200 OK with the long URL in the body"
+      - "404 Not Found"
+      - "302 Found"
+    answer: 3
+    explain: "Browsers may cache a 301 and skip our server, so clicks are lost and disabling the link may not take effect. A 302 makes every click come to us."
+  - type: mcq
+    q: "What is the main problem with a single global counter encoded in base62 (codes 15FTGg, 15FTGh, 15FTGi...)?"
+    options:
+      - "Codes are sequential, so anyone can walk through every link; and the counter is one central dependency"
+      - "Two links can get the same code"
+      - "The codes are too long"
+      - "Base62 codes are not safe in URLs"
+    answer: 0
+    explain: "A counter never collides, but neighbours are easy to guess. Scramble the number with a reversible mix, or use random codes with a unique index."
+  - type: mcq
+    q: "Why does a Snowflake-style 64-bit id make a poor short code?"
+    options:
+      - "It collides too often"
+      - "It needs a central coordinator for every id"
+      - "A 64-bit number needs about 11 base62 characters, so the link is not short"
+      - "It cannot be stored in a database"
+    answer: 2
+    explain: "2^63 is about 9.2 x 10^18 and 62^10 is about 8.4 x 10^17, so most ids need 11 characters. Snowflake ids are great database keys, not great short codes."
+  - type: mcq
+    q: "Where should the click analytics happen on the redirect path?"
+    options:
+      - "Write a row to the analytics table before sending the 302"
+      - "Publish a click event to a queue and send the 302 without waiting; workers count later"
+      - "Count clicks in the browser and never on the server"
+      - "Skip analytics, it cannot be done at this scale"
+    answer: 1
+    explain: "The redirect is the product and must stay fast and available. Analytics is a soft dependency: async through a queue, and events may be dropped if the queue is down."
+  - type: short
+    q: "6 billion links at 500 bytes each, no replicas. How many TB is that? (1 TB = 10^12 bytes) Answer with a whole number."
+    answer: "3"
+    explain: "6 x 10^9 x 500 = 3 x 10^12 bytes = 3 TB, or about 9 TB with 3 replicas."
+  - type: order
+    q: "Put the redirect (read) path in order."
+    options:
+      - "Load balancer sends GET /15FTGg to an app server"
+      - "App server looks up 15FTGg in Redis"
+      - "On a miss, read the row from the database shard and fill the cache"
+      - "Send 302 with Location set to the long URL"
+      - "Publish a click event to the queue (without waiting)"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Cache first, database only on a miss, answer the user, and let analytics happen asynchronously."

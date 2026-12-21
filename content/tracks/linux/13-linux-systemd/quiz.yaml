@@ -1,0 +1,72 @@
+questions:
+- type: mcq
+  q: You fixed a service and ran systemctl start myapp. It works. After the next reboot it is down. What
+    did you forget?
+  options:
+  - systemctl daemon-reload
+  - systemctl reload myapp
+  - journalctl --flush
+  - systemctl enable myapp
+  answer: 3
+  explain: start only runs it now. enable links it into the target's .wants folder so it starts at boot.
+    enable --now does both.
+- type: mcq
+  q: You edited /etc/systemd/system/myapp.service and restarted it, but the old ExecStart still runs.
+    Why?
+  options:
+  - You must reboot after every change
+  - Unit files in /etc are ignored
+  - 'systemd still has the old file in memory: run systemctl daemon-reload'
+  - restart never re-reads anything, only stop + start does
+  answer: 2
+  explain: systemd caches unit files. daemon-reload makes it re-read them. systemctl status shows a warning
+    when the file on disk changed.
+- type: mcq
+  q: 'systemctl status shows: Main PID: 812 (code=exited, status=203/EXEC). What is the most likely cause?'
+  options:
+  - The program crashed with a segfault
+  - The ExecStart= program path is wrong or not executable
+  - The port is already in use
+  - The unit is not enabled
+  answer: 1
+  explain: 'Exit codes in the 200s come from systemd before your program runs. 203/EXEC means it could
+    not execute the given binary: wrong path, missing interpreter, or no x bit.'
+- type: mcq
+  q: A unit has After=postgresql.service but no Wants= or Requires=. You start only this unit. What happens
+    to postgresql?
+  options:
+  - 'Nothing: After= only orders units that are both being started'
+  - It is started first
+  - The unit fails because postgresql is not running
+  - postgresql is started after this unit
+  answer: 0
+  explain: After= only sets order. To pull the other unit in, add Wants= (soft) or Requires= (hard). Usually
+    you want both Wants= and After=.
+- type: short
+  q: Which command shows the unit file plus all its drop-in overrides, exactly as systemd sees them?
+  answer: systemctl cat
+  explain: systemctl cat NAME prints the main unit file and every drop-in (*.d/*.conf) with their paths.
+- type: mcq
+  q: Why use systemctl edit (a drop-in) instead of editing /usr/lib/systemd/system/nginx.service?
+  options:
+  - Drop-ins run faster
+  - systemd ignores files in /usr/lib
+  - Only drop-ins can change ExecStart
+  - A package upgrade overwrites the vendor file but keeps your drop-in
+  answer: 3
+  explain: Files under /usr/lib belong to the package and are replaced on upgrade. Drop-ins in /etc/systemd/system/nginx.service.d/
+    survive and hold only your changes.
+- type: order
+  q: Put the steps for fixing a broken unit file in order.
+  options:
+  - systemctl status and journalctl -u to find the error
+  - Fix the unit file or add a drop-in
+  - systemctl daemon-reload
+  - systemctl restart, then verify with is-active and a real request
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Evidence first, then the fix, then make systemd re-read it, then restart and prove it works
+    from the user's side.

@@ -1,0 +1,101 @@
+id: net-ports-sockets-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN, SYS_ADMIN]
+steps:
+  - prompt: "Install the tools for this lab: iproute2, iputils-ping, python3, curl, netcat-openbsd and procps."
+    hint: "apt-get update, then apt-get install -y with the six package names."
+    check: "command -v ss >/dev/null && command -v ping >/dev/null && command -v python3 >/dev/null && command -v curl >/dev/null && command -v nc >/dev/null && command -v ps >/dev/null"
+    solution: "apt-get update && apt-get install -y iproute2 iputils-ping python3 curl netcat-openbsd procps"
+    internet: true
+  - prompt: >-
+      Start two web servers in the background. One listens only on loopback:
+      `python3 -m http.server 8080 --bind 127.0.0.1` (log to /tmp/s8080.log). The other listens on every address:
+      `python3 -m http.server 8081 --bind 0.0.0.0` (log to /tmp/s8081.log). Then list listening TCP sockets with
+      `ss -ltn` and find both.
+    hint: "nohup python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/s8080.log 2>&1 & (and the same for 8081 with 0.0.0.0), then sleep 1 and ss -ltn"
+    check: |
+      ss -ltnH | awk '{print $4}' | grep -qx '127.0.0.1:8080' &&
+      ss -ltnH | awk '{print $4}' | grep -qx '0.0.0.0:8081'
+    solution: |
+      cd /tmp
+      nohup python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/s8080.log 2>&1 &
+      nohup python3 -m http.server 8081 --bind 0.0.0.0 > /tmp/s8081.log 2>&1 &
+      for i in $(seq 20); do ss -ltn | grep -q ':8081 ' && ss -ltn | grep -q ':8080 ' && break; sleep 0.3; done
+      ss -ltn
+  - prompt: >-
+      Make a second machine to test from. Create a network namespace called client and a veth pair: srv-veth stays in
+      the main namespace with 10.0.0.1/24, cl-eth0 goes into client with 10.0.0.2/24. Bring both ends (and lo in client)
+      up and check that client can ping 10.0.0.1.
+    hint: "ip netns add client; ip link add srv-veth type veth peer name cl-eth0; ip link set cl-eth0 netns client; then addr add and link set up on both sides."
+    check: |
+      ip -br addr show srv-veth | grep -q '10.0.0.1/24' &&
+      ip -n client -br addr show cl-eth0 | grep -q '10.0.0.2/24' &&
+      ip netns exec client ping -c1 -W1 10.0.0.1 >/dev/null
+    solution: |
+      ip netns add client
+      ip -n client link set lo up
+      ip link add srv-veth type veth peer name cl-eth0
+      ip link set cl-eth0 netns client
+      ip addr add 10.0.0.1/24 dev srv-veth
+      ip link set srv-veth up
+      ip -n client addr add 10.0.0.2/24 dev cl-eth0
+      ip -n client link set cl-eth0 up
+      sleep 1
+  - prompt: >-
+      From the client namespace, fetch both servers at the server's real address 10.0.0.1. Save the HTTP status code
+      for port 8081 to /lab/from-client-8081.txt (curl -s -o /dev/null -w '%{http_code}'). For port 8080, save curl's
+      verbose output to /lab/from-client-8080.txt (curl -v writes it to stderr) and find the line with the reason.
+      Why does one fail? Look at the Local Address column of `ss -ltn` again.
+    hint: "ip netns exec client curl -v http://10.0.0.1:8080/ 2> /lab/from-client-8080.txt"
+    check: |
+      grep -q '200' /lab/from-client-8081.txt && grep -q 'Connection refused' /lab/from-client-8080.txt
+    solution: |
+      ip netns exec client curl -s -o /dev/null -w '%{http_code}\n' http://10.0.0.1:8081/ > /lab/from-client-8081.txt
+      ip netns exec client curl -v -m 2 http://10.0.0.1:8080/ > /dev/null 2> /lab/from-client-8080.txt || true
+      cat /lab/from-client-8081.txt /lab/from-client-8080.txt
+  - prompt: >-
+      Find which process owns port 8081. Use `ss -ltnp` (the -p adds the process name and PID) and write just the PID
+      number to /lab/pid-8081.txt.
+    hint: "Look for users:((\"python3\",pid=NNN,fd=3)) on the :8081 line."
+    check: |
+      want=$(ss -ltnpH 'sport = :8081' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+      test -n "$want" && test "$(tr -d ' \n' < /lab/pid-8081.txt)" = "$want"
+    solution: |
+      ss -ltnp 'sport = :8081'
+      ss -ltnpH 'sport = :8081' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 > /lab/pid-8081.txt
+      cat /lab/pid-8081.txt
+  - prompt: >-
+      Open three connections from the client to 10.0.0.1:8081 that stay open (for example three background
+      `sleep 600 | nc 10.0.0.1 8081` run inside the client namespace). On the server side, list established TCP
+      sockets for port 8081 with `ss -tn state established '( sport = :8081 )'`, then write how many there are (just the
+      number) to /lab/established.txt. What is different between the lines?
+    hint: "nohup ip netns exec client sh -c 'sleep 600 | nc 10.0.0.1 8081' >/dev/null 2>&1 & three times. ss -H drops the header line, so wc -l counts sockets."
+    check: |
+      n=$(ss -tnH state established '( sport = :8081 )' | wc -l)
+      test "$n" -ge 3 && test "$(tr -d ' \n' < /lab/established.txt)" = "$n"
+    solution: |
+      for i in 1 2 3; do nohup ip netns exec client sh -c 'sleep 600 | nc 10.0.0.1 8081' >/dev/null 2>&1 & done
+      sleep 1
+      ss -tn state established '( sport = :8081 )'
+      ss -tnH state established '( sport = :8081 )' | wc -l > /lab/established.txt
+  - prompt: >-
+      Those client ports came from the client's ephemeral port range. Read the range from
+      /proc/sys/net/ipv4/ip_local_port_range inside the client namespace and write the two numbers, separated by a
+      space, to /lab/ephemeral.txt.
+    hint: "ip netns exec client cat /proc/sys/net/ipv4/ip_local_port_range (the two numbers are separated by a tab)."
+    check: |
+      want=$(ip netns exec client cat /proc/sys/net/ipv4/ip_local_port_range | tr -s ' \t' ' ')
+      got=$(tr -s ' \t\n' ' ' < /lab/ephemeral.txt | sed 's/ $//')
+      test "$got" = "$want"
+    solution: |
+      ip netns exec client cat /proc/sys/net/ipv4/ip_local_port_range | tr '\t' ' ' > /lab/ephemeral.txt
+      cat /lab/ephemeral.txt
+  - prompt: >-
+      Try to start a second server on port 8081 (`python3 -m http.server 8081 --bind 0.0.0.0`) in the foreground and save
+      its error output to /lab/in-use.txt. One listening socket per address and port.
+    hint: "python3 -m http.server 8081 --bind 0.0.0.0 2> /lab/in-use.txt (it exits immediately with an error)."
+    check: "grep -q 'Address already in use' /lab/in-use.txt"
+    solution: |
+      timeout 5 python3 -m http.server 8081 --bind 0.0.0.0 > /dev/null 2> /lab/in-use.txt || true
+      tail -1 /lab/in-use.txt

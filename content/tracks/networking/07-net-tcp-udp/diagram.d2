@@ -1,0 +1,26 @@
+direction: right
+
+tcp: "TCP: connection, acks, retransmit" {
+  shape: sequence_diagram
+  c: "Client"
+  s: "Server"
+  c -> s: "SYN"
+  s -> c: "SYN-ACK"
+  c -> s: "ACK (connected)"
+  c -> s: "data bytes 1-1000"
+  c -> s: "data bytes 1001-2000 (lost)" {style.stroke-dash: 4; style.stroke: red}
+  s -> c: "ACK: I have up to 1000"
+  c.note: "no ACK for 1001-2000:\ntimer fires, resend"
+  c -> s: "data bytes 1001-2000 (again)"
+  s -> c: "ACK: I have up to 2000"
+}
+
+udp: "UDP: no connection, no acks" {
+  shape: sequence_diagram
+  c: "Client"
+  s: "Server"
+  c -> s: "datagram 1"
+  c -> s: "datagram 2 (lost)" {style.stroke-dash: 4; style.stroke: red}
+  c -> s: "datagram 3"
+  s.note: "got 1 and 3.\nNobody knows 2 is gone,\nunless the app checks"
+}

@@ -1,0 +1,24 @@
+direction: right
+
+bad: "Deadlock: transfer(1,2) and transfer(2,1) at the same time" {
+  direction: right
+  t1: "Session 1\ntransfer(1, 2, 100)\nholds: row 1" {style.fill: "#fff3bf"}
+  t2: "Session 2\ntransfer(2, 1, 50)\nholds: row 2" {style.fill: "#e7f5ff"}
+  t1 -> t2: "waits for row 2\n(held by session 2)" {style.stroke: "#e03131"}
+  t2 -> t1: "waits for row 1\n(held by session 1)" {style.stroke: "#e03131"}
+}
+
+detector: "After deadlock_timeout (1 s)\nthe waiting backend checks the wait-for graph,\nfinds the cycle, aborts its own transaction:\nERROR: deadlock detected (SQLSTATE 40P01)" {
+  style.fill: "#ffe3e3"
+}
+
+bad -> detector: "cycle found"
+
+good: "Fix: everyone locks in the same order (smaller id first)" {
+  direction: right
+  g1: "Session 1\nlocks row 1, then row 2" {style.fill: "#d8f3dc"}
+  g2: "Session 2\nalso wants row 1 first\n-> simply waits" {style.fill: "#d8f3dc"}
+  g2 -> g1: "waits (no cycle)\nruns after session 1 commits"
+}
+
+detector -> good: "remove the cycle"

@@ -1,0 +1,40 @@
+direction: right
+
+phone: "Ravi's phone\nBengaluru" {shape: person}
+
+net: "Network to Mumbai\nRTT 25 ms\nnew HTTPS (TLS 1.3) = 3 RTT = 75 ms\nreused connection = 1 RTT = 25 ms" {
+  style.fill: "#ffe3e3"
+}
+
+api: "TiffinBox API, Mumbai\nserver work 27.5 ms" {
+  s1: "1. session in Redis\n0.5 ms"
+  par: "2. IN PARALLEL: wait for the slowest = 20 ms" {
+    menus: "menus (Redis)\n1 ms"
+    offers: "offers service\n20 ms\n(critical path)" {style.fill: "#fff3bf"}
+    recs: "recommendations\n15 ms"
+  }
+  s3: "3. last orders (Postgres)\n5 ms"
+  s4: "4. build JSON\n2 ms"
+  s1 -> par -> s3 -> s4
+}
+
+phone -> net: "tap Home"
+net -> api: "request"
+api -> phone: "page drawn at 112.5 ms\n(budget 300 ms)" {style.stroke-dash: 4}
+
+ladder: |md
+  **Latency ladder** (typical)
+  - L1 cache ~1 ns
+  - RAM ~100 ns
+  - NVMe read ~20-100 us
+  - same-zone round trip ~0.5 ms
+  - HDD seek ~5-10 ms
+  - Bengaluru-Mumbai ~20-30 ms
+  - India-US ~200-250 ms
+| {shape: text}
+
+tail: |md
+  **Fan-out tail**: n servers, each slow 1%\
+  P(slow) = 1 - 0.99^n\
+  n = 20: 18%; n = 100: 63%
+| {shape: text}

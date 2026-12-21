@@ -1,0 +1,33 @@
+direction: down
+
+chain: "docker run -> dockerd -> containerd -> containerd-shim-runc-v2 (6581) -> runc" {style.fill: "#f1f3f5"}
+
+proc: "process nginx master\nhost PID 6606 = PID 1 inside (NSpid: 6606 1)\n+ 4 workers (6643-6646)" {style.fill: "#ffe3e3"}
+
+ns: "NAMESPACES = what it can SEE" {
+  grid-columns: 3
+  pid: "pid\nown process list\n(PID 1 = nginx)" {style.fill: "#e7f5ff"}
+  net: "net\nown eth0\n172.18.0.2" {style.fill: "#e7f5ff"}
+  mnt: "mnt\nimage files as /" {style.fill: "#e7f5ff"}
+  uts: "uts\nhostname shop-box" {style.fill: "#e7f5ff"}
+  ipc: "ipc\nown shared memory" {style.fill: "#e7f5ff"}
+  user: "user\nSHARED with host\n(root = root)" {style.fill: "#fff3bf"}
+}
+
+cg: "CGROUP = how much it can USE" {
+  grid-columns: 3
+  mem: "memory 64 MB\nover -> OOM kill\nexit 137" {style.fill: "#d8f3dc"}
+  cpu: "cpu 0.5\nover -> throttled" {style.fill: "#d8f3dc"}
+  pids: "pids 50\nover -> fork fails" {style.fill: "#d8f3dc"}
+}
+
+kernel: "ONE host kernel: creates namespaces (clone/unshare), enforces cgroups" {style.fill: "#e9ecef"}
+
+tools: "your tools on the host\ndocker inspect -f {{.State.Pid}}\nls -l /proc/6606/ns\nnsenter -t 6606 -n ip addr\nunshare --uts --pid ..." {shape: page; style.fill: "#fff9db"}
+
+chain -> proc: "clone() with new namespaces,\nput in a new cgroup"
+proc -> ns: "sees"
+proc -> cg: "limited by"
+ns -> kernel
+cg -> kernel
+tools -> proc: "inspect / enter" {style.stroke-dash: 4}

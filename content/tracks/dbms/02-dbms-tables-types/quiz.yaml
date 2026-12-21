@@ -1,0 +1,65 @@
+questions:
+  - type: mcq
+    q: Which type should a column holding a product's price in rupees and paise have?
+    options: ["numeric(10,2)", "real", "double precision", "text"]
+    answer: 0
+    explain: numeric stores decimal digits exactly, so sums match the cash drawer. real and double precision are binary floating point (0.1 + 0.2 = 0.30000000000000004). text accepts anything and cannot be added up.
+  - type: mcq
+    q: SELECT sum(x) over ten rows where x is 0.1 stored as double precision. What does PostgreSQL print?
+    options: ["1.0", "1", "0.9999999999999999", "ERROR: float overflow"]
+    answer: 2
+    explain: 0.1 has no exact binary form, and the tiny error adds up over ten rows. The same sum on numeric gives exactly 1.0.
+  - type: mcq
+    q: "The session is in Asia/Kolkata. You insert '2026-12-21 10:00' into a timestamptz column, then run SET timezone = 'UTC' and select it. What do you see?"
+    options:
+      - "2026-12-21 10:00:00+00"
+      - "2026-12-21 04:30:00+00"
+      - "2026-12-21 15:30:00+00"
+      - "2026-12-21 10:00:00+05:30"
+    answer: 1
+    explain: timestamptz stores the real moment (10:00 in India = 04:30 UTC) and shows it in the reader's time zone. A plain timestamp would still show 10:00 with no zone.
+  - type: mcq
+    q: "Table has price numeric CHECK (price > 0) with no NOT NULL. What happens to INSERT ... (price) VALUES (NULL)?"
+    options:
+      - It fails, because NULL is not greater than 0
+      - It is stored as 0
+      - It succeeds, because a CHECK only refuses rows where the condition is false, and NULL > 0 is unknown
+      - It fails with a syntax error
+    answer: 2
+    explain: A CHECK refuses only a false result. Unknown (NULL) passes. Add NOT NULL when the value must be present.
+  - type: short
+    q: Which clause, added after the type in CREATE TABLE, gives a column a value when an INSERT leaves it out?
+    answer: DEFAULT
+    explain: For example stock int NOT NULL DEFAULT 0, or added_at timestamptz DEFAULT now().
+  - type: mcq
+    q: "id int GENERATED ALWAYS AS IDENTITY. What happens to INSERT INTO products (id, name, price) VALUES (99, 'Hack', 1)?"
+    options:
+      - It is stored with id 99
+      - It is stored with the next number from the counter and 99 is ignored
+      - It fails, cannot insert a non-DEFAULT value into column "id", unless you add OVERRIDING SYSTEM VALUE
+      - It fails because 99 is too big
+    answer: 2
+    explain: GENERATED ALWAYS means only the database writes the id. That is what protects you from the serial problem, where a hand-written id later collides with the counter.
+  - type: mcq
+    q: Three inserts into a table with an identity id. The second one fails a CHECK. What ids do the two saved rows get?
+    options: ["1 and 2", "1 and 3", "0 and 1", "1 and 1"]
+    answer: 1
+    explain: The failed insert already took number 2 from the counter, and numbers are never handed back. Ids have gaps; never rely on them being continuous.
+  - type: mcq
+    q: You run ALTER TABLE products ADD CONSTRAINT price_cap CHECK (price < 100) and a Bag at 400.00 is already in the table. What happens?
+    options:
+      - The constraint is added and only new rows are checked
+      - The Bag row is deleted
+      - The Bag price is changed to 99.99
+      - "ERROR: check constraint \"price_cap\" is violated by some row, and nothing changes"
+    answer: 3
+    explain: Adding a constraint checks every existing row first. Fix or remove the bad rows, or rethink the rule.
+  - type: order
+    q: Put the steps of safely converting a timestamp column (holding India times) to timestamptz in order.
+    options:
+      - Find out which time zone the old values were typed in (Asia/Kolkata)
+      - Run ALTER TABLE ... ALTER COLUMN happened_at TYPE timestamptz USING happened_at AT TIME ZONE 'Asia/Kolkata'
+      - SET timezone = 'Asia/Kolkata' and select the rows
+      - Confirm the shown times are the same wall clock times as before, now with +05:30
+    answer: [0, 1, 2, 3]
+    explain: Without the USING clause PostgreSQL uses the session zone (UTC on this server) and every time would shift by 5 hours 30 minutes.

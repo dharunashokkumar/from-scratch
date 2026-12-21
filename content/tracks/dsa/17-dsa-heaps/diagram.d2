@@ -1,0 +1,35 @@
+direction: down
+title: "One min-heap, two views: a complete tree, stored in a plain array" {shape: text; near: top-center}
+
+tree: "tree view (each parent <= its children)" {
+  direction: down
+  t0: "1\n(i=0)" {style.fill: "#e8ffe8"}
+  t1: "3\n(i=1)"
+  t2: "2\n(i=2)"
+  t3: "7\n(i=3)"
+  t4: "4\n(i=4)"
+  t5: "5\n(i=5)"
+  t6: "8\n(i=6)"
+  t0 -> t1: "left 2*0+1"
+  t0 -> t2: "right 2*0+2"
+  t1 -> t3: "left 2*1+1"
+  t1 -> t4: "right 2*1+2"
+  t2 -> t5: "left 2*2+1"
+  t2 -> t6: "right 2*2+2"
+}
+
+arr: "array view: std::vector<int> a  (base address 0x3000, 4 bytes per int)" {
+  grid-columns: 7
+  a0: "a[0] = 1\n0x3000" {style.fill: "#e8ffe8"}
+  a1: "a[1] = 3\n0x3004"
+  a2: "a[2] = 2\n0x3008"
+  a3: "a[3] = 7\n0x300c"
+  a4: "a[4] = 4\n0x3010"
+  a5: "a[5] = 5\n0x3014"
+  a6: "a[6] = 8\n0x3018"
+}
+
+math: "No pointers are stored. Index math replaces them:\nleft(i) = 2i + 1    right(i) = 2i + 2    parent(i) = (i - 1) / 2\nExample: parent(5) = 2, so 5's parent is a[2] = 2." {shape: text}
+
+tree -> arr: "level by level, left to right"
+arr -> math {style.opacity: 0}

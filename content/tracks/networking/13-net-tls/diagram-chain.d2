@@ -1,0 +1,18 @@
+# Chain of trust: who signs whom, and what the client already has
+direction: down
+
+server_sends: "Server sends (in the Certificate message)" {
+  leaf: "Leaf certificate\nsubject: CN=app.example.com\nSAN: app.example.com, www.app.example.com\nissuer: Example Intermediate CA\nvalid: 90 days"
+  inter: "Intermediate certificate\nsubject: Example Intermediate CA\nissuer: Example Root CA\nCA: TRUE"
+}
+
+client_has: "Client already has (trust store)" {
+  store: "/etc/ssl/certs, OS or browser store\nabout 150 roots"
+  root: "Root certificate\nsubject = issuer = Example Root CA\nself-signed, CA: TRUE"
+}
+
+server_sends.inter -> server_sends.leaf: "signs"
+client_has.root -> server_sends.inter: "signs"
+
+check: "Client verifies upward from the leaf:\nsignature valid at each link? dates valid?\nissuer has CA:TRUE? leaf SAN matches hostname?\nchain ends at a root in the trust store?" {shape: page}
+server_sends.leaf -> check: "then"

@@ -1,0 +1,55 @@
+questions:
+  - type: mcq
+    q: "A singly linked list keeps both head and tail pointers. What is the time complexity of push_back?"
+    options: ["O(1)", "O(log n)", "O(n)", "O(n^2)"]
+    answer: 0
+    explain: "With tail you link the new node with tail->next = n and move tail = n. No walking needed. Without tail it would be O(n)."
+  - type: mcq
+    q: "List 3 -> 7 -> 9. prev points at node 3 and curr points at node 7. Which code removes 7 correctly?"
+    options:
+      - "delete curr; prev->next = curr->next;"
+      - "prev->next = curr->next; delete curr;"
+      - "prev->next = curr; delete curr;"
+      - "curr = curr->next; delete prev;"
+    answer: 1
+    explain: "First make 3 skip over 7 so it points at 9, then free 7. Deleting first and then reading curr->next uses freed memory."
+  - type: mcq
+    q: "To insert new node n after node p, a student writes: p->next = n; n->next = p->next; What happens?"
+    options:
+      - "It works correctly"
+      - "n points to itself and every node after p is lost"
+      - "n is inserted before p"
+      - "It is a compile error"
+    answer: 1
+    explain: "After the first line p->next is n, so the second line sets n->next = n. The old p->next was never saved. Correct order: n->next = p->next; p->next = n;"
+  - type: short
+    q: |
+      What does this print? (Ignore any space at the end.)
+      Node* head = nullptr;
+      for (int v : {4, 8, 15}) head = new Node{v, head};
+      for (Node* c = head; c != nullptr; c = c->next) std::cout << c->val << " ";
+    answer: "15 8 4"
+    explain: "Each new node is pushed to the front, so the last value pushed (15) is the head. The list is 15 -> 8 -> 4."
+  - type: mcq
+    q: "Why can a doubly linked list remove a node you already hold in O(1), while a singly linked list needs O(n)?"
+    options:
+      - "Doubly linked nodes are stored next to each other in memory"
+      - "The singly list must walk from head to find the node before it; the doubly list has it in prev"
+      - "delete is slower on singly linked nodes"
+      - "Doubly linked lists keep a count field"
+    answer: 1
+    explain: "Unlinking needs the previous node so you can change its next. Singly lists only point forward, so you search from head. With prev it is two pointer updates and a delete."
+  - type: order
+    q: "Put the steps of clear() in order (the last three repeat while c != nullptr)."
+    options: ["Node* c = head;", "Node* nxt = c->next;", "delete c;", "c = nxt;"]
+    answer: [0, 1, 2, 3]
+    explain: "Save next before deleting, because after delete c you may not read c->next. Then move on to the saved node."
+  - type: mcq
+    q: "What does a dummy (sentinel) head node buy you?"
+    options:
+      - "Faster lookups by index"
+      - "Less memory use"
+      - "Deleting or inserting at the real first node becomes the same code as anywhere else, so no head special case"
+      - "It makes the list circular"
+    answer: 2
+    explain: "Every real node now has a node before it (the dummy at worst), so 'prev' always exists. At the end you return dummy->next."

@@ -1,0 +1,191 @@
+id: linux-incident-drill-lab
+kind: break-fix
+env: docker:ubuntu-24.04-systemd
+time_limit_minutes: 30
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-minimal curl iproute2 >/dev/null
+  id shop >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin shop
+  mkdir -p /srv/shop /etc/shop /etc/systemd/system/shop.service.d
+
+  cat > /srv/shop/app.py <<'EOF'
+  #!/usr/bin/env python3
+  # shop web app: answers "shop OK" on PORT (from the environment) or --port N
+  import os, socket, sys
+
+  port = int(os.environ.get("PORT", "8080"))
+  if len(sys.argv) == 3 and sys.argv[1] == "--port":
+      port = int(sys.argv[2])
+  s = socket.socket()
+  s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+  s.bind(("0.0.0.0", port))
+  s.listen(64)
+  print(f"shop listening on :{port}", flush=True)
+  while True:
+      c, _ = s.accept()
+      try:
+          c.settimeout(2)
+          c.recv(4096)
+          body = b"shop OK\n"
+          c.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+      except OSError:
+          pass
+      finally:
+          c.close()
+  EOF
+
+  printf 'PORT=8080\n' > /etc/shop/shop.env
+  chmod 644 /etc/shop/shop.env
+
+  cat > /etc/systemd/system/shop.service <<'EOF'
+  [Unit]
+  Description=Shop web app
+  After=network.target
+
+  [Service]
+  User=shop
+  Group=shop
+  EnvironmentFile=/etc/shop/shop.env
+  ExecStart=/usr/bin/python3 /srv/shop/app.py
+  Restart=on-failure
+  RestartSec=5
+
+  [Install]
+  WantedBy=multi-user.target
+  EOF
+
+  # --- last night's deploy ---
+  # Fault 1: the release was copied as root with umask 077, so user shop cannot read it.
+  chown -R root:root /srv/shop
+  chmod 700 /srv/shop
+  chmod 600 /srv/shop/app.py
+  # Fault 2: a canary drop-in that was never removed moves the app to another port.
+  cat > /etc/systemd/system/shop.service.d/override.conf <<'EOF'
+  # canary test during deploy 2026-12-20 -- TODO remove after
+  [Service]
+  ExecStart=
+  ExecStart=/usr/bin/python3 /srv/shop/app.py --port 8081
+  EOF
+
+  cat > /var/log/shop-deploy.log <<'EOF'
+  2026-12-20T23:40:02 deploy shop 2026.12.20-2 started by ci-bot (as root)
+  2026-12-20T23:41:15 copied release to /srv/shop
+  2026-12-20T23:41:16 systemctl daemon-reload
+  2026-12-20T23:41:17 systemctl restart shop
+  2026-12-20T23:41:18 deploy finished OK
+  EOF
+
+  systemctl daemon-reload
+  systemctl enable shop >/dev/null 2>&1
+  systemctl restart shop
+  sleep 2
+goal: |
+  Incident: since last night's deploy the shop is down. Customers get errors on
+  http://127.0.0.1:8080/. You are the on-call engineer and the incident
+  commander. Fixed means:
+  1. `shop.service` is active and enabled, still running as user `shop`
+     (not root), and `curl -s http://127.0.0.1:8080/` returns `shop OK`.
+  2. A short blameless postmortem is saved at /lab/postmortem.md with these
+     headings, each with real text under it: `## Summary`, `## Impact`,
+     `## Timeline`, `## Root cause`, `## Mitigation`, `## Follow-ups`.
+  Clue: the deploy log is /var/log/shop-deploy.log. There may be more than one fault.
+hints:
+  - "Start with the service's own view: `systemctl status shop` and `journalctl -u shop -n 20 --no-pager`. What error does the process print?"
+  - "'Permission denied' for a service user: walk the path as that user. `namei -l /srv/shop/app.py` and `runuser -u shop -- cat /srv/shop/app.py`. The code only needs to be readable by shop, not writable."
+  - "Running but still no answer on 8080? `ss -tlnp` shows where it really listens. `systemctl cat shop` prints the unit AND every drop-in file that changes it."
+  - "Remove the leftover drop-in, then `systemctl daemon-reload` and `systemctl restart shop`. Verify with curl, then write the postmortem."
+rubric:
+  - "Mitigate first: confirmed the outage with curl and status, restored service before polishing the analysis, and kept the fix small (no reboot, no running the app as root)."
+  - "Communication: gave short status updates (what is broken, who is affected, what is being done, next update time) during the drill."
+  - "Evidence: used journalctl -u, namei/runuser for the permission error, ss and systemctl cat to find the drop-in; did not guess."
+  - "Found both faults and explained how they stacked: fixing permissions alone left the app on port 8081."
+  - "Verified the fix from the user's side (curl), plus is-active, is-enabled and the process user."
+  - "Blameless postmortem with a factual timeline and follow-ups that change the system (deploy as the app user, health check after deploy, review drop-ins), not 'be more careful'."
+check: |
+  fail() { echo "$1"; exit 1; }
+  systemctl is-active --quiet shop || fail "shop.service is not active"
+  systemctl is-enabled --quiet shop || fail "shop.service is not enabled"
+  out=""
+  for i in 1 2 3; do
+    out=$(curl -s -m 3 http://127.0.0.1:8080/ || true)
+    [ "$out" = "shop OK" ] && break
+    sleep 1
+  done
+  [ "$out" = "shop OK" ] || fail "curl http://127.0.0.1:8080/ did not return 'shop OK' (got: '$out')"
+  main=$(systemctl show -p MainPID --value shop)
+  [ "$main" -gt 0 ] || fail "shop.service has no main process"
+  ss -tlnpH 'sport = :8080' | grep -q "pid=$main," || fail "port 8080 is not served by shop.service's main process"
+  [ "$(ps -o user= -p "$main" | tr -d ' ')" = shop ] || fail "the app must run as user shop, not $(ps -o user= -p "$main")"
+  if find /srv/shop -perm -o+w | grep -q .; then fail "files under /srv/shop are world-writable; give shop read access only"; fi
+  f=/lab/postmortem.md
+  [ -s "$f" ] || fail "missing /lab/postmortem.md"
+  for h in "Summary" "Impact" "Timeline" "Root cause" "Mitigation" "Follow-ups"; do
+    n=$(awk -v h="## $(echo "$h" | tr 'A-Z' 'a-z')" '
+      { line = tolower($0); sub(/[ \t\r]+$/, "", line) }
+      line == h { inside = 1; found = 1; next }
+      /^## / { inside = 0 }
+      inside { gsub(/[ \t\r]/, ""); text = text $0 }
+      END { if (!found) print -1; else print length(text) }' "$f")
+    [ "$n" -ge 0 ] || fail "postmortem is missing the heading '## $h'"
+    [ "$n" -ge 15 ] || fail "postmortem section '## $h' needs some real text"
+  done
+solution: |
+  # Mitigate: restore service with the smallest safe changes.
+  systemctl status shop --no-pager || true
+  journalctl -u shop -n 5 --no-pager || true
+  # Fault 1: code owned by root, mode 700/600. Code stays root-owned, readable by group shop.
+  namei -l /srv/shop/app.py || true
+  chown -R root:shop /srv/shop
+  chmod 750 /srv/shop
+  chmod 640 /srv/shop/app.py
+  # Fault 2: leftover canary drop-in (ExecStart with --port 8081).
+  systemctl cat shop --no-pager
+  rm -f /etc/systemd/system/shop.service.d/override.conf
+  rmdir /etc/systemd/system/shop.service.d 2>/dev/null || true
+  systemctl daemon-reload
+  systemctl enable shop
+  systemctl restart shop
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ "$(curl -s -m 2 http://127.0.0.1:8080/ || true)" = "shop OK" ] && break
+    sleep 1
+  done
+  curl -s http://127.0.0.1:8080/
+  cat > /lab/postmortem.md <<'EOF'
+  # Postmortem: shop down after the 2026-12-20 deploy
+
+  ## Summary
+  After the 23:40 deploy on 2026-12-20, shop.service could not serve traffic on
+  port 8080 until the on-call engineer fixed file permissions and removed a
+  leftover systemd drop-in the next morning.
+
+  ## Impact
+  All customers got connection errors on the shop for the whole outage (about
+  9 hours, 23:41 to the fix). No data was lost. Severity: SEV1 (one customer-facing
+  service fully down, no data loss).
+
+  ## Timeline
+  - 23:40 Deploy 2026.12.20-2 starts, run by ci-bot as root.
+  - 23:41 Release copied to /srv/shop with root ownership and mode 700/600; shop restarted.
+  - 23:41 shop.service starts failing: "can't open file '/srv/shop/app.py': Permission denied". Deploy still reports OK.
+  - Morning: on-call confirms the outage with curl, declares the incident, posts first status update.
+  - +5 min: journalctl -u shop shows Permission denied; namei -l shows /srv/shop root-only. Permissions fixed (root:shop, 750/640).
+  - +8 min: service active but curl to 8080 still fails; ss shows it listening on 8081.
+  - +10 min: systemctl cat shop reveals override.conf (canary ExecStart --port 8081). Drop-in removed, daemon-reload, restart.
+  - +11 min: curl returns "shop OK". Incident resolved, final status update sent.
+
+  ## Root cause
+  Two faults stacked. (1) The deploy copied files as root with umask 077, so the
+  service user shop could not read its own code. (2) A canary drop-in added during
+  an earlier test was never removed; it overrode ExecStart to listen on port 8081.
+  The deploy had no health check, so it reported success while the service was down.
+
+  ## Mitigation
+  Gave group shop read access to /srv/shop (root:shop, 750 and 640, no write),
+  removed /etc/systemd/system/shop.service.d/override.conf, ran daemon-reload and
+  restarted shop. Verified with curl, systemctl is-active and ss.
+
+  ## Follow-ups
+  - Deploy sets ownership and modes explicitly (install -o root -g shop -m 640). Owner: platform team.
+  - Post-deploy health check: curl http://127.0.0.1:8080/ must return 200 or the deploy rolls back. Owner: platform team.
+  - Canary overrides get an expiry and are removed by the pipeline; alert on unexpected drop-ins (systemd-delta). Owner: on-call lead.
+  - Add an external uptime check that pages when the shop is down for 5 minutes. Owner: SRE.
+  EOF

@@ -1,0 +1,30 @@
+id: linux
+title: Linux from zero
+summary: >-
+  From "what is a shell?" to fixing a broken server under a timer. Every lesson
+  starts with a picture, then you do it for real in a throwaway Ubuntu 24.04
+  container with automatic checks, then a quiz and real interview questions
+  (with and without AI). Ends with break-fix labs and an incident drill like
+  the troubleshooting rounds in DevOps and SRE interviews.
+order:
+  - linux-what-is-os
+  - linux-terminal-basics
+  - linux-filesystem-tree
+  - linux-files-dirs
+  - linux-view-edit
+  - linux-permissions
+  - linux-users-groups
+  - linux-pipes-redirection
+  - linux-text-tools
+  - linux-processes-signals
+  - linux-packages
+  - linux-env-scripting
+  - linux-systemd
+  - linux-logs
+  - linux-scheduling
+  - linux-networking-cmds
+  - linux-disks-mounts
+  - linux-ssh
+  - linux-troubleshooting
+  - linux-incident-drill
+prerequisites: []

@@ -1,0 +1,57 @@
+direction: down
+title: "What does the input look like? Follow the arrows to a pattern" {shape: text; near: top-center}
+
+start: "Read the input and the constraints" {style.fill: "#e8f4ff"}
+
+arr: "Array or string"
+list: "Linked list"
+grid: "Grid or graph"
+choices: "A set of choices (pick or skip each)"
+
+start -> arr
+start -> list
+start -> grid
+start -> choices
+
+sorted: "Sorted? pair or triple" 
+contig: "Contiguous subarray or substring?"
+count: "Count, seen before, duplicates?"
+nextg: "Next greater or smaller?"
+topk: "Top k or k-th largest?"
+mono: "'Smallest x such that' (yes/no flips once)?"
+arr -> sorted
+arr -> contig
+arr -> count
+arr -> nextg
+arr -> topk
+arr -> mono
+
+p_two: "Two pointers\nO(n)" {style.fill: "#e8ffe8"}
+p_win: "Sliding window\n(all positive) O(n)" {style.fill: "#e8ffe8"}
+p_pre: "Prefix sums + hash map\n(negatives) O(n)" {style.fill: "#e8ffe8"}
+p_hash: "Hash map / set\nO(n) average" {style.fill: "#e8ffe8"}
+p_stack: "Monotonic stack\nO(n)" {style.fill: "#e8ffe8"}
+p_heap: "Heap\nO(n log k)" {style.fill: "#e8ffe8"}
+p_bs: "Binary search on answer\nO(n log range)" {style.fill: "#e8ffe8"}
+sorted -> p_two
+contig -> p_win: "positive"
+contig -> p_pre: "negatives"
+count -> p_hash
+nextg -> p_stack
+topk -> p_heap
+mono -> p_bs
+
+p_fast: "Fast and slow pointers\nO(n), O(1) space" {style.fill: "#e8ffe8"}
+list -> p_fast: "middle or cycle"
+
+p_bfs: "BFS / DFS\nO(V + E)" {style.fill: "#e8ffe8"}
+p_dij: "Dijkstra\nO((V + E) log V)" {style.fill: "#e8ffe8"}
+grid -> p_bfs: "connected parts, fewest steps"
+grid -> p_dij: "positive weights"
+
+overlap: "Do subproblems repeat?"
+choices -> overlap
+p_dp: "DP\nstates x work" {style.fill: "#e8ffe8"}
+p_bt: "Backtracking\nO(2^n), n <= 20" {style.fill: "#e8ffe8"}
+overlap -> p_dp: "yes, want min, max or count"
+overlap -> p_bt: "no, list them all"

@@ -1,0 +1,28 @@
+# How an edge decides what to do with one request
+direction: down
+
+req: "Request arrives at edge\nGET /static/app.css" {shape: oval}
+key: "Build cache key\nscheme + host + path + query\n(+ any Vary headers)"
+cacheable: "Request cacheable?\n(GET/HEAD, no bypass rule)" {shape: diamond}
+lookup: "Key in cache?" {shape: diamond}
+fresh: "Still fresh?\nAge < max-age / s-maxage" {shape: diamond}
+hit: "HIT\nserve from edge" {shape: oval}
+reval: "Revalidate with origin\nIf-None-Match / If-Modified-Since"
+r304: "304 Not Modified:\nrefresh, serve cached copy" {shape: oval}
+miss: "Full response from origin\n(MISS, BYPASS or EXPIRED)"
+store: "Response storable?\nno private / no-store / Set-Cookie" {shape: diamond}
+save: "Store, then serve" {shape: oval}
+pass: "Serve without storing" {shape: oval}
+
+req -> key -> cacheable
+cacheable -> lookup: "yes"
+cacheable -> miss: "no"
+lookup -> fresh: "yes"
+lookup -> miss: "no"
+fresh -> hit: "yes"
+fresh -> reval: "no (stale)"
+reval -> r304: "unchanged"
+reval -> miss: "changed: new body"
+miss -> store
+store -> save: "yes"
+store -> pass: "no"

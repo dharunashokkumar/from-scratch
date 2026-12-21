@@ -1,0 +1,119 @@
+id: dsa-linked-list-patterns-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Linked list patterns
+steps:
+  - prompt: "Implement reverse(head) with prev, curr and nxt."
+    hint: "Each loop: nxt = curr->next; curr->next = prev; prev = curr; curr = nxt. Return prev."
+  - prompt: "Implement middle(head) with slow and fast pointers (second middle for even length)."
+    hint: "Loop while fast != nullptr && fast->next != nullptr. slow moves 1, fast moves 2."
+  - prompt: "Implement hasCycle(head) and cycleStart(head) with Floyd's algorithm."
+    hint: "After the meeting point, a pointer from head and the slow pointer, both moving 1 step, meet at the cycle start."
+  - prompt: "Implement removeNthFromEnd(head, n) in one pass with a dummy node and a gap of n."
+    hint: "Start fast and slow at the dummy. Move fast n times. Then move both until fast->next == nullptr. Unlink slow->next and delete it."
+  - prompt: "Implement mergeSorted(a, b) with a dummy node and a tail pointer."
+    hint: "Pick the smaller head (a on ties), attach it to tail, move on. At the end, tail->next = whichever list is not empty."
+io: |
+  Input: first line q, the number of commands. Then q lines, one command each:
+    reverse n v1 .. vn            -> prints the reversed list
+    middle n v1 .. vn             -> prints the middle value (second middle if n is even), or "empty"
+    cycle n v1 .. vn pos          -> main links the last node back to the node at index pos (pos = -1: no cycle)
+                                     prints "yes <start index>" or "no -1"  (hasCycle, then cycleStart)
+    remove_nth k n v1 .. vn       -> removes the k-th node from the end (1 <= k <= n), prints the list
+    merge n a1 .. an m b1 .. bm   -> both lists sorted; prints the merged list
+  A list prints as values joined by " -> " (for example "1 -> 2 -> 3"), or "empty" if it has no nodes.
+tests:
+  - name: sample
+    input: |
+      5
+      reverse 4 1 2 3 4
+      middle 5 1 2 3 4 5
+      cycle 5 3 2 0 -4 7 1
+      remove_nth 2 5 1 2 3 4 5
+      merge 3 1 2 4 3 1 3 4
+    expected: |
+      4 -> 3 -> 2 -> 1
+      3
+      yes 1
+      1 -> 2 -> 3 -> 5
+      1 -> 1 -> 2 -> 3 -> 4 -> 4
+  - name: empty lists (n = 0)
+    input: |
+      6
+      reverse 0
+      middle 0
+      cycle 0 -1
+      merge 0 0
+      merge 0 2 5 6
+      merge 2 -3 8 0
+    expected: |
+      empty
+      empty
+      no -1
+      empty
+      5 -> 6
+      -3 -> 8
+  - name: one node (n = 1), including a node that points to itself
+    input: |
+      5
+      reverse 1 42
+      middle 1 42
+      cycle 1 42 -1
+      cycle 1 42 0
+      remove_nth 1 1 42
+    expected: |
+      42
+      42
+      no -1
+      yes 0
+      empty
+  - name: even length middle and short reverse
+    input: |
+      4
+      middle 4 1 2 3 4
+      middle 2 10 20
+      reverse 2 10 20
+      middle 6 1 2 3 4 5 6
+    expected: |
+      3
+      20
+      20 -> 10
+      4
+  - name: cycle at head, at tail, none, duplicate values
+    input: |
+      5
+      cycle 4 1 2 3 4 0
+      cycle 4 1 2 3 4 3
+      cycle 4 1 2 3 4 -1
+      cycle 2 1 2 1
+      cycle 3 5 5 5 1
+    expected: |
+      yes 0
+      yes 3
+      no -1
+      yes 1
+      yes 1
+  - name: remove n-th from end, head and tail cases
+    input: |
+      4
+      remove_nth 3 3 1 2 3
+      remove_nth 1 3 1 2 3
+      remove_nth 2 2 7 8
+      remove_nth 1 2 7 8
+    expected: |
+      2 -> 3
+      1 -> 2
+      8
+      7
+  - name: merge with duplicates, negatives and uneven lengths
+    input: |
+      3
+      merge 3 -5 0 0 4 -5 -1 0 9
+      merge 3 1 2 3 3 4 5 6
+      merge 1 10 3 1 2 3
+    expected: |
+      -5 -> -5 -> -1 -> 0 -> 0 -> 0 -> 9
+      1 -> 2 -> 3 -> 4 -> 5 -> 6
+      1 -> 2 -> 3 -> 10

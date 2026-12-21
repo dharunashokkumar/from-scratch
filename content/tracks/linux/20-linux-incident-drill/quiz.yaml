@@ -1,0 +1,74 @@
+questions:
+- type: order
+  q: Put the incident lifecycle in order.
+  options:
+  - 'Detect: an alert fires or users report it'
+  - 'Declare: set a severity and name an incident commander'
+  - 'Mitigate: roll back, restart or shift traffic'
+  - 'Resolve: verify from the user''s side'
+  - Postmortem and follow-ups
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Detect, declare, mitigate, resolve, then learn from it. Investigation of the root cause can
+    continue after mitigation.
+- type: mcq
+  q: A deploy 20 minutes ago broke login for all users. You do not know why yet. What is the best first
+    action?
+  options:
+  - Read the diff line by line until you find the bug
+  - Reboot every server
+  - Wait for more alerts to be sure
+  - Roll back to the previous release, then investigate
+  answer: 3
+  explain: Mitigate first. A rollback is fast, well understood and restores users; the root cause can
+    be found afterwards from the diff and logs.
+- type: mcq
+  q: What is the incident commander's main job?
+  options:
+  - Type all the fixes personally
+  - Write the code fix
+  - Decide priorities, assign work and keep the big picture
+  - Talk only to customers
+  answer: 2
+  explain: The IC coordinates. If the IC is deep in a terminal, nobody is watching the whole incident.
+- type: mcq
+  q: 'systemctl status shows ''Drop-In: /etc/systemd/system/shop.service.d''. Which command shows the
+    effective unit including that file?'
+  options:
+  - cat /etc/systemd/system/shop.service
+  - systemctl cat shop
+  - journalctl -u shop
+  - systemctl list-units
+  answer: 1
+  explain: systemctl cat prints the unit file and every drop-in in order. A drop-in can override ExecStart,
+    User and more.
+- type: short
+  q: After deleting a drop-in file, which systemctl command must you run before restarting so systemd
+    notices the change?
+  answer: systemctl daemon-reload
+  explain: systemd keeps unit files parsed in memory. daemon-reload re-reads them from disk.
+- type: mcq
+  q: Which postmortem follow-up is the best one?
+  options:
+  - 'Add a post-deploy health check that rolls back automatically, owner: platform team'
+  - Engineers must be more careful during deploys
+  - Find out who ran the deploy
+  - Deploy less often
+  answer: 0
+  explain: Good follow-ups change the system and have an owner. 'Be more careful' and blame do not stop
+    the next incident.
+- type: mcq
+  q: Which status update is best during a SEV1?
+  options:
+  - Working on it.
+  - The database connection pool in svc-cart hit max_conns because of PR 4412.
+  - Fixed, probably.
+  - Checkout is failing for all users since 14:05. We rolled back the 14:00 deploy and errors are dropping.
+    Next update 14:45.
+  answer: 3
+  explain: A good update says what is broken, who is affected, what is being done and when the next update
+    comes, in words non-engineers understand.

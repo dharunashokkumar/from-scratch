@@ -1,0 +1,67 @@
+questions:
+- type: mcq
+  q: Why does  awk '{print $1}' access.log | uniq -c  give wrong counts?
+  options:
+  - uniq only merges neighbouring equal lines, so the input must be sorted first
+  - uniq cannot count
+  - awk prints the wrong column
+  - uniq -c needs -n
+  answer: 0
+  explain: Equal IPs scattered through the file are counted separately. Use sort | uniq -c.
+- type: mcq
+  q: Which command prints only the lines that do NOT contain 'DEBUG', ignoring case?
+  options:
+  - grep -c DEBUG
+  - grep -o debug
+  - grep -E DEBUG
+  - grep -vi debug
+  answer: 3
+  explain: -v inverts the match and -i ignores case.
+- type: mcq
+  q: What does  sort  (without -n) do with the lines 9, 10, 100?
+  options:
+  - 9, 10, 100
+  - 100, 10, 9
+  - 10, 100, 9
+  - It refuses to sort numbers
+  answer: 2
+  explain: Plain sort compares text character by character, and '1' comes before '9'. Use sort -n for
+    numbers.
+- type: short
+  q: Write the awk command that prints the sum of the 10th column of access.log.
+  answer: awk '{s += $10} END {print s}' access.log
+  explain: The main block runs per line and adds to s; END runs once at the end and prints the total.
+- type: mcq
+  q: A config line is  host=a.local backup=a.local . After  sed 's/a.local/b.local/' , what is it?
+  options:
+  - host=b.local backup=b.local
+  - host=b.local backup=a.local
+  - host=a.local backup=b.local
+  - unchanged
+  answer: 1
+  explain: Without the g flag sed replaces only the first match on each line. Also note the dot is a regex
+    'any character'; escape it as a\.local to be exact.
+- type: mcq
+  q: Which command prints the usernames (field 1) from /etc/passwd?
+  options:
+  - 'cut -d: -f1 /etc/passwd'
+  - cut -f1 /etc/passwd
+  - cut -d' ' -f1 /etc/passwd
+  - sort -k1 /etc/passwd
+  answer: 0
+  explain: 'Fields in /etc/passwd are separated by '':''. cut uses tab by default, so -d: is required.'
+- type: order
+  q: Build 'top 5 IPs that got a 404' in pipeline order.
+  options:
+  - awk '$9 == 404 {print $1}' access.log
+  - sort
+  - uniq -c
+  - sort -nr
+  - head -5
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Filter and pick the column, group equal lines, count them, biggest first, keep the top.

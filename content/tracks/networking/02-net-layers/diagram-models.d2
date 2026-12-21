@@ -1,0 +1,28 @@
+direction: right
+
+osi: "OSI model (7 layers, teaching model)" {
+  grid-columns: 1
+  l7: "7 Application"
+  l6: "6 Presentation"
+  l5: "5 Session"
+  l4: "4 Transport"
+  l3: "3 Network"
+  l2: "2 Data link"
+  l1: "1 Physical"
+}
+
+tcpip: "TCP/IP model (4 layers, what runs)" {
+  grid-columns: 1
+  app: "Application\nHTTP, DNS, SSH, TLS"
+  tr: "Transport\nTCP, UDP"
+  inet: "Internet\nIP, ICMP"
+  lk: "Link\nEthernet, Wi-Fi, ARP"
+}
+
+osi.l7 -> tcpip.app
+osi.l6 -> tcpip.app
+osi.l5 -> tcpip.app
+osi.l4 -> tcpip.tr
+osi.l3 -> tcpip.inet
+osi.l2 -> tcpip.lk
+osi.l1 -> tcpip.lk

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Start the inner Docker daemon, wait until it answers, then run the command.
+dockerd > /var/log/dockerd.log 2>&1 &
+for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 0.5; done
+if [ -d /lab-images ]; then for t in /lab-images/*.tar; do [ -f "$t" ] && docker load -q -i "$t" >/dev/null; done; fi
+exec "$@"

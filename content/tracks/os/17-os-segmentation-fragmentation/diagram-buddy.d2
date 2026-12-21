@@ -1,0 +1,22 @@
+direction: down
+
+b64: "0: 64 KB" {style.fill: "#f1f3f5"}
+b32a: "0: 32" {style.fill: "#f1f3f5"}
+b32b: "32: 32\nD (asked 20)" {style.fill: "#e7f5ff"}
+b16a: "0: 16" {style.fill: "#f1f3f5"}
+b16b: "16: 16\nB (asked 12)" {style.fill: "#e7f5ff"}
+b8a: "0: 8\nA (asked 5)" {style.fill: "#e7f5ff"}
+b8b: "8: 8\nC (asked 7)" {style.fill: "#e7f5ff"}
+
+b64 -> b32a: split
+b64 -> b32b: split
+b32a -> b16a: split
+b32a -> b16b: split
+b16a -> b8a: split
+b16a -> b8b: split
+
+b8a <-> b8b: "buddies: 0 XOR 8 = 8" {style.stroke-dash: 3}
+b16a <-> b16b: "buddies: 0 XOR 16 = 16" {style.stroke-dash: 3}
+b32a <-> b32b: "buddies: 0 XOR 32 = 32" {style.stroke-dash: 3}
+
+note: "Internal fragmentation: (8-5) + (16-12) + (8-7) + (32-20) = 20 KB.\nFree A, C, B, D: each freed block merges with its buddy\nwhen the buddy is free, until one 64 KB block is back." {shape: text}

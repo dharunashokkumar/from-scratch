@@ -1,0 +1,29 @@
+direction: right
+
+host: "host (the lab machine)" {
+  direction: down
+  vols: "/var/lib/docker/volumes/\nshopdata/_data/dump.rdb\n(managed by Docker)" {shape: cylinder; style.fill: "#d8f3dc"}
+  notes: "/lab/notes\n(your own folder)" {shape: cylinder; style.fill: "#e7f5ff"}
+  ram: "RAM" {shape: cylinder; style.fill: "#fff3bf"}
+  backup: "/lab/backup/shopdata.tgz" {shape: page}
+}
+
+cache: "container cache2 (redis:7-alpine)" {
+  direction: down
+  wl: "writable layer\n(thrown away on docker rm)" {style.fill: "#ffe3e3"}
+  data: "/data" {style.fill: "#d8f3dc"}
+}
+
+dev: "container (busybox)" {
+  direction: down
+  n: "/notes" {style.fill: "#e7f5ff"}
+  s: "/scratch" {style.fill: "#fff3bf"}
+}
+
+porter: "throwaway backup container\n--rm, tar czf" {shape: hexagon}
+
+host.vols -> cache.data: "named volume\n-v shopdata:/data"
+host.notes -> dev.n: "bind mount\n-v /lab/notes:/notes"
+host.ram -> dev.s: "tmpfs\n--tmpfs /scratch"
+host.vols -> porter: "-v shopdata:/data:ro"
+porter -> host.backup: "-v /lab/backup:/backup"

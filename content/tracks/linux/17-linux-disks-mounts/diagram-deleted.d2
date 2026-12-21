@@ -1,0 +1,38 @@
+direction: down
+
+title: "The deleted-but-open trap: du says 1G, df says 51G" {
+  shape: text
+  style.font-size: 20
+}
+
+before: "Before rm" {
+  name: "name: /var/log/app.log\n(directory entry = link)"
+  inode: "inode 4711\nsize 50G\nlinks: 1" {style.fill: "#fff3bf"}
+  proc: "app, pid 812\nfd 3 -> inode 4711" {style.fill: "#e6fcf5"}
+  name -> inode
+  proc -> inode: "open"
+}
+
+after: "After rm /var/log/app.log" {
+  inode: "inode 4711\nsize 50G\nlinks: 0" {style.fill: "#ffe3e3"}
+  proc: "app, pid 812\nfd 3 -> app.log (deleted)" {style.fill: "#e6fcf5"}
+  proc -> inode: "still open"
+}
+
+before -> after: "rm removes the name only"
+
+seen: "What each tool sees" {
+  grid-columns: 2
+  du: "du walks names\n-> cannot see it" {style.fill: "#ffe3e3"}
+  df: "df asks the filesystem\n-> blocks still used" {style.fill: "#d8f3dc"}
+}
+
+after -> seen
+
+fix: "Free it (pick one)" {
+  grid-columns: 1
+  a: "truncate through the fd:\n: > /proc/812/fd/3\napp keeps running" {style.fill: "#d8f3dc"}
+  b: "restart the app:\nfd closes, space freed\n(downtime, lost state)" {style.fill: "#fff3bf"}
+}
+
+seen -> fix: "find it: lsof +L1"

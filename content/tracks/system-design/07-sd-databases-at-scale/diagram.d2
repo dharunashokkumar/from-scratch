@@ -1,0 +1,43 @@
+direction: right
+
+app: "TiffinBox API servers\n(18 x 4 workers)" {shape: rectangle}
+
+pool: "PgBouncer (one per shard)\ntransaction pooling\n720 client conns -> ~40 server conns" {
+  shape: hexagon
+}
+
+router: "Shard router (library in the app)\nshard = ring.get_node(user_id)\nreads after a write (5 s) -> leader" {
+  shape: rectangle
+}
+
+s1: "Shard db1 (users on its ring arcs)" {
+  l1: "Leader\nall writes\nWAL" {shape: cylinder; style.fill: "#ffe3e3"}
+  sync1: "Sync standby\n(other zone)\nRPO 0, failover" {shape: cylinder; style.stroke-dash: 4}
+  r1: "Async read replica\nlag ~0.2-1 s" {shape: cylinder; style.fill: "#d8f3dc"}
+  l1 -> sync1: "WAL, wait for ack"
+  l1 -> r1: "WAL stream"
+}
+
+s2: "Shard db2" {
+  l2: "Leader" {shape: cylinder; style.fill: "#ffe3e3"}
+  r2: "Replica" {shape: cylinder; style.fill: "#d8f3dc"}
+  l2 -> r2: "WAL stream"
+}
+
+more: "db3, db4 ...\n(+ db5 later: only ~1/5 of keys move)" {
+  shape: page
+  style.stroke-dash: 4
+}
+
+app -> router
+router -> pool: "shard + leader or replica"
+pool -> s1.l1: "writes + fresh reads"
+pool -> s1.r1: "other reads"
+pool -> s2.l2
+pool -> more: "scatter-gather only off the hot path" {style.stroke-dash: 3}
+
+note: |md
+  **Reads**: cache -> replicas · **Connections**: PgBouncer
+  **Writes**: bigger box first, then shard by **user_id**
+  mod N 4 -> 5 moves **80%** of rows · ring moves **20%**
+| {shape: text}

@@ -1,0 +1,33 @@
+direction: down
+title: "LRU cache, capacity 3, after put(1), put(2), put(3), get(1)" {shape: text; near: top-center}
+
+map: "unordered_map<int, Node*> (key -> node address)" {
+  grid-columns: 3
+  e1: "key 1 -> 0x3000"
+  e3: "key 3 -> 0x2800"
+  e2: "key 2 -> 0x2400"
+}
+
+list: "Doubly linked list (MRU next to head, LRU next to tail)" {
+  direction: right
+  head: "head (dummy)\n0x1000" {style.fill: "#eeeeee"}
+  n1: "0x3000\nkey 1 | val 10" {style.fill: "#e8ffe8"}
+  n3: "0x2800\nkey 3 | val 30"
+  n2: "0x2400\nkey 2 | val 20" {style.fill: "#ffe0e0"}
+  tail: "tail (dummy)\n0x1100" {style.fill: "#eeeeee"}
+  head -> n1: next
+  n1 -> head: prev
+  n1 -> n3: next
+  n3 -> n1: prev
+  n3 -> n2: next
+  n2 -> n3: prev
+  n2 -> tail: next
+  tail -> n2: prev
+}
+
+map.e1 -> list.n1 {style.stroke-dash: 3}
+map.e3 -> list.n3 {style.stroke-dash: 3}
+map.e2 -> list.n2 {style.stroke-dash: 3}
+
+note: "get(1) moved node 1 next to head. Next eviction: tail->prev = key 2 (least recently used)" {shape: text}
+list -> note {style.stroke-dash: 3}

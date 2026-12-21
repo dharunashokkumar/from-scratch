@@ -1,0 +1,31 @@
+direction: right
+
+file: "/lab/shop/compose.yaml" {
+  shape: page
+  style.fill: "#fff3bf"
+  label: "/lab/shop/compose.yaml\n\nservices:\n  web:   build: .  ports: 8080:8080\n         environment: REDIS_HOST=redis\n         depends_on: [redis]\n  redis: image: redis:7-alpine\n         volumes: redis-data:/data\nvolumes:\n  redis-data:"
+}
+
+cmd: "docker compose up -d\n(project name = folder = \"shop\")" {shape: hexagon}
+
+project: "project \"shop\"" {
+  net: "network shop_default\n(DNS: web, redis)" {
+    style.fill: "#d8f3dc"
+    redis: "shop-redis-1\nredis:7-alpine\n:6379 (not published)"
+    web: "shop-web-1\nshop:1.0\n:8080"
+    web -> redis: "redis:6379 by name"
+  }
+  vol: "volume shop_redis-data\nmounted at /data" {shape: cylinder; style.fill: "#e7f5ff"}
+  net.redis -> vol: "appendonly file"
+}
+
+host: "your machine\ncurl localhost:8080" {shape: person}
+
+file -> cmd: "read"
+cmd -> project: "1. build/pull images\n2. create network + volume\n3. start redis, then web\n(depends_on order)"
+host -> project.net.web: "-p 8080:8080"
+
+down: "docker compose down\nremoves containers + network\nKEEPS volume" {style.fill: "#d8f3dc"}
+downv: "docker compose down -v\nalso deletes shop_redis-data\n(hit counter lost)" {style.fill: "#ffe3e3"}
+project -> down
+project -> downv

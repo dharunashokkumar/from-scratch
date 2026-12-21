@@ -1,0 +1,93 @@
+questions:
+- type: mcq
+  q: "What is the full reference Docker uses for the short name `nginx`?"
+  options:
+  - docker.io/library/nginx:latest
+  - localhost/nginx:stable
+  - nginx.org/nginx:latest
+  - docker.io/nginx/nginx:1.27
+  answer: 0
+  explain: With no registry Docker uses docker.io, a single-word name lives in the namespace library,
+    and with no tag Docker uses latest.
+- type: mcq
+  q: In `localhost:5000/ravi/shop:1.0`, which part tells docker push where to upload the image?
+  options:
+  - ravi
+  - shop
+  - localhost:5000
+  - "1.0"
+  answer: 2
+  explain: The first part (it has a colon or a dot, or is localhost) is the registry host. ravi is the
+    namespace, shop the repository, 1.0 the tag.
+- type: mcq
+  q: What does `docker tag shop:1.0 localhost:5000/ravi/shop:1.0` do?
+  options:
+  - Uploads the image to the registry
+  - Copies all layers into a new image
+  - Builds the image again with a new name
+  - Adds a second name pointing to the same image; nothing is copied or uploaded
+  answer: 3
+  explain: A tag is just another name for the same image ID. Uploading only happens with docker push.
+- type: mcq
+  q: Someone re-pushes a different image as `ravi/shop:1.0`. A server deploys
+    `ravi/shop@sha256:cb5ad994...` (the old digest). What does that server run?
+  options:
+  - The new image, digests follow the tag
+  - The old image, because a digest is a hash of the content and can only ever mean those exact bytes
+  - Nothing, the old digest is deleted automatically
+  - Whichever image was pulled last on that server
+  answer: 1
+  explain: A tag is a movable pointer; a digest is the SHA-256 of the manifest. Re-pushing moves the tag
+    but the old manifest is still stored and reachable by its digest.
+- type: mcq
+  q: You push `shop:1.0` as tag 1.1 to a registry that already has it as 1.0. What does docker push print
+    for the layers?
+  options:
+  - Layer already exists, nothing is uploaded again
+  - Pushed, every layer is uploaded again
+  - An error, the same image cannot have two tags
+  - Mounted from library
+  answer: 0
+  explain: Registries store each layer blob once, keyed by its digest. Same content means nothing to
+    upload, only a tiny new tag.
+- type: short
+  q: Which registry API path lists all repositories in a registry? (just the path, starting with /v2/)
+  answer: /v2/_catalog
+  explain: "`curl localhost:5000/v2/_catalog` answers {\"repositories\":[...]}. Tags of one repo are at
+    /v2/<repo>/tags/list."
+- type: mcq
+  q: Why is deploying `myapp:latest` to production a bad idea?
+  options:
+  - latest images are always larger
+  - latest cannot be pulled from private registries
+  - latest is just whatever was pushed last; different servers can run different code under one name
+    and you cannot tell what to roll back to
+  - latest images run as root
+  answer: 2
+  explain: latest is a default tag name, not a version. It moves on every push and an existing local
+    copy is not re-pulled, so fleets drift and rollbacks are guesswork.
+- type: mcq
+  q: Where does `docker login` store the credential by default when no credential helper is configured?
+  options:
+  - In the image config
+  - In /etc/passwd
+  - In the registry container
+  - In ~/.docker/config.json, base64-encoded (not encrypted)
+  answer: 3
+  explain: Without a helper the auth is base64 in config.json, which is why credential helpers (OS
+    keychain, cloud helpers) and short-lived tokens are preferred.
+- type: order
+  q: Put the steps of shipping Ravi's image to another server in order.
+  options:
+  - docker build -t shop:1.0 .
+  - docker tag shop:1.0 localhost:5000/ravi/shop:1.0
+  - docker push localhost:5000/ravi/shop:1.0
+  - on the server, docker pull localhost:5000/ravi/shop@sha256:...
+  - docker run the pulled image
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Build, name it for the registry, upload, then the server downloads by digest and runs it.

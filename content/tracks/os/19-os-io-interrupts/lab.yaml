@@ -1,0 +1,154 @@
+id: os-io-interrupts-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Disk-scheduling simulator
+steps:
+  - prompt: "Read fcfs() and main(): every algorithm returns the head's path (start cylinder first), and main adds up the distances. Run the sample test: FCFS already prints 640."
+    hint: "Total head movement = sum of |path[i] - path[i-1]|. For FCFS: 45 + 85 + 146 + 85 + 108 + 110 + 59 + 2 = 640."
+  - prompt: "Implement sstf(): always move to the closest remaining request; on a tie take the smaller cylinder. Remove only one copy of the chosen request."
+    hint: "Keep pos = current cylinder. Scan q for the index with the smallest llabs(q[i] - pos) (ties: smaller q[i]), push it, set pos, q.erase(q.begin() + best)."
+  - prompt: "Implement scan() for SCAN and LOOK: split the queue into ahead (including the head's own cylinder) and behind, serve ahead in travel order, then turn around (SCAN visits the end first) and serve behind."
+    hint: "Sort both lists. Going up: ahead ascending, behind descending. Going down: ahead descending, behind ascending. Add the end cylinder only for SCAN, only if behind is not empty, and only if path.back() is not already that end."
+  - prompt: "Implement cscan() for C-SCAN and C-LOOK: serve ahead, then (C-SCAN) go to the end and jump to the other end, or (C-LOOK) jump straight to the farthest behind request, and keep serving in the SAME direction."
+    hint: "Going up: ahead ascending, behind ascending (start from the lowest). Going down: both descending. Do not push the other end twice if a request sits exactly on it."
+io: |
+  Input: one problem per line, until end of input:
+    <ALG> <head> <maxCyl> <up|down> <n> <r1> ... <rn>
+  ALG is FCFS, SSTF, SCAN, CSCAN, LOOK or CLOOK. Cylinders are 0 .. maxCyl, 0 <= head <= maxCyl,
+  0 <= n <= 1000, requests may repeat and may equal the head. The direction is the head's current
+  direction of travel (FCFS and SSTF ignore it). Numbers fit in long long.
+  Output: two lines per problem:
+    <ALG> path: <head> <every cylinder the head stops at, in order>
+    <ALG> total: <sum of |path[i] - path[i-1]|>
+  Rules:
+    "ahead" = requests with r >= head when moving up, r <= head when moving down; "behind" = the rest.
+    SSTF     closest request each time; tie -> smaller cylinder.
+    SCAN     serve ahead in travel order; if behind is not empty, go to the end (maxCyl or 0) unless
+             already there, reverse, serve behind. If behind is empty, stop at the last request.
+    LOOK     like SCAN but reverse at the last request (never visit the end).
+    CSCAN    serve ahead; if behind is not empty, go to the end unless already there, jump to the other
+             end (0 or maxCyl) unless the first behind request is exactly there, then serve behind in the
+             same direction. The jump counts as head movement.
+    CLOOK    serve ahead; if behind is not empty, jump to the farthest behind request and serve behind in
+             the same direction. The jump counts as head movement.
+tests:
+- name: 'sample: textbook queue, head 53, cylinders 0-199'
+  input: |
+    FCFS 53 199 up 8 98 183 37 122 14 124 65 67
+    SSTF 53 199 up 8 98 183 37 122 14 124 65 67
+    SCAN 53 199 down 8 98 183 37 122 14 124 65 67
+    CSCAN 53 199 up 8 98 183 37 122 14 124 65 67
+    LOOK 53 199 up 8 98 183 37 122 14 124 65 67
+    CLOOK 53 199 up 8 98 183 37 122 14 124 65 67
+  expected: |
+    FCFS path: 53 98 183 37 122 14 124 65 67
+    FCFS total: 640
+    SSTF path: 53 65 67 37 14 98 122 124 183
+    SSTF total: 236
+    SCAN path: 53 37 14 0 65 67 98 122 124 183
+    SCAN total: 236
+    CSCAN path: 53 65 67 98 122 124 183 199 0 14 37
+    CSCAN total: 382
+    LOOK path: 53 65 67 98 122 124 183 37 14
+    LOOK total: 299
+    CLOOK path: 53 65 67 98 122 124 183 14 37
+    CLOOK total: 322
+- name: SCAN and LOOK in both directions
+  input: |
+    SCAN 53 199 up 8 98 183 37 122 14 124 65 67
+    LOOK 53 199 down 8 98 183 37 122 14 124 65 67
+  expected: |
+    SCAN path: 53 65 67 98 122 124 183 199 37 14
+    SCAN total: 331
+    LOOK path: 53 37 14 65 67 98 122 124 183
+    LOOK total: 208
+- name: C-SCAN and C-LOOK moving down
+  input: |
+    CSCAN 53 199 down 8 98 183 37 122 14 124 65 67
+    CLOOK 53 199 down 8 98 183 37 122 14 124 65 67
+  expected: |
+    CSCAN path: 53 37 14 0 199 183 124 122 98 67 65
+    CSCAN total: 386
+    CLOOK path: 53 37 14 183 124 122 98 67 65
+    CLOOK total: 326
+- name: SSTF ties go to the smaller cylinder
+  input: |
+    SSTF 50 199 up 4 40 60 70 30
+    SSTF 100 199 down 3 90 110 80
+  expected: |
+    SSTF path: 50 40 30 60 70
+    SSTF total: 60
+    SSTF path: 100 90 80 110
+    SSTF total: 50
+- name: request at the head and duplicates
+  input: |
+    SCAN 50 199 up 4 50 50 70 30
+    CSCAN 50 199 down 4 70 50 30 30
+    SSTF 50 199 up 3 50 49 51
+  expected: |
+    SCAN path: 50 50 50 70 199 30
+    SCAN total: 318
+    CSCAN path: 50 50 30 30 0 199 70
+    CSCAN total: 378
+    SSTF path: 50 50 49 51
+    SSTF total: 3
+- name: empty queue
+  input: |
+    FCFS 10 99 up 0
+    SCAN 10 99 down 0
+    CLOOK 10 99 up 0
+  expected: |
+    FCFS path: 10
+    FCFS total: 0
+    SCAN path: 10
+    SCAN total: 0
+    CLOOK path: 10
+    CLOOK total: 0
+- name: 'everything ahead: no trip to the end'
+  input: |
+    SCAN 10 199 up 2 30 20
+    CSCAN 10 199 up 2 30 20
+    SCAN 150 199 down 3 20 100 150
+  expected: |
+    SCAN path: 10 20 30
+    SCAN total: 20
+    CSCAN path: 10 20 30
+    CSCAN total: 20
+    SCAN path: 150 150 100 20
+    SCAN total: 130
+- name: head already at an end, and a request at cylinder 0
+  input: |
+    SCAN 199 199 up 2 10 199
+    CSCAN 100 199 up 3 150 0 50
+    CSCAN 0 199 down 2 0 120
+  expected: |
+    SCAN path: 199 199 10
+    SCAN total: 189
+    CSCAN path: 100 150 199 0 50
+    CSCAN total: 348
+    CSCAN path: 0 0 199 120
+    CSCAN total: 278
+- name: bigger disk, ten requests, all six algorithms
+  input: |
+    FCFS 2150 4999 up 10 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+    SSTF 2150 4999 up 10 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+    SCAN 2150 4999 up 10 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+    CSCAN 2150 4999 up 10 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+    LOOK 2150 4999 up 10 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+    CLOOK 2150 4999 up 10 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+  expected: |
+    FCFS path: 2150 2069 1212 2296 2800 544 1618 356 1523 4965 3681
+    FCFS total: 13011
+    SSTF path: 2150 2069 2296 2800 3681 4965 1618 1523 1212 544 356
+    SSTF total: 7586
+    SCAN path: 2150 2296 2800 3681 4965 4999 2069 1618 1523 1212 544 356
+    SCAN total: 7492
+    CSCAN path: 2150 2296 2800 3681 4965 4999 0 356 544 1212 1523 1618 2069
+    CSCAN total: 9917
+    LOOK path: 2150 2296 2800 3681 4965 2069 1618 1523 1212 544 356
+    LOOK total: 7424
+    CLOOK path: 2150 2296 2800 3681 4965 356 544 1212 1523 1618 2069
+    CLOOK total: 9137
+

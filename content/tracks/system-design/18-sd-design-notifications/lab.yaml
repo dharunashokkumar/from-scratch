@@ -1,0 +1,339 @@
+id: sd-design-notifications-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Build the rules engine of a notification service - opt-outs, quiet hours, dedupe, caps
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/notify.py <<'PY'
+  """TiffinBox notification dispatcher: decides WHAT to send on WHICH channel, and when to send nothing.
+
+  Other services (orders, auth, marketing) publish events. For each event the dispatcher's plan()
+  returns the list of (channel, text) pairs to hand to the channel queues. It sends nothing itself.
+
+  An event looks like:
+      {"user": "u42", "category": "order_update", "template": "order_update",
+       "params": {"order_id": "TB-1001", "status": "out for delivery"},
+       "channels": ["push", "in_app"], "dedupe_key": "order:TB-1001:out_for_delivery"}
+  category is one of: "otp" (critical), "order_update" (normal), "marketing".
+
+  User preferences look like:
+      {"lang": "hi", "utc_offset_minutes": 330, "opted_out": {"marketing": {"sms", "email"}}}
+  opted_out maps a category to the set of channels the user turned off for it.
+  utc_offset_minutes is the user's time zone (330 = IST, UTC+5:30).
+
+  now is always a timezone-aware datetime in UTC, passed in by the caller (tests use fixed times).
+  Never call datetime.now() and never sleep.
+  """
+  from datetime import datetime, timedelta, timezone
+
+  CRITICAL = {"otp"}                 # never blocked: not by opt-outs, not by quiet hours, not by caps
+  MARKETING = {"marketing"}
+  QUIET_START, QUIET_END = 22, 8     # quiet hours: 22:00 up to (not including) 08:00, user's local time
+  DEDUPE_WINDOW = timedelta(hours=24)
+  MARKETING_CAP = 3                  # at most 3 marketing events per user per rolling hour
+  CAP_WINDOW = timedelta(hours=1)
+
+  TEMPLATES = {
+      "otp": {
+          "en": "{code} is your TiffinBox OTP. It expires in 5 minutes. Do not share it.",
+          "hi": "{code} aapka TiffinBox OTP hai. Yeh 5 minute mein expire hoga. Kisi ko na batayein.",
+      },
+      "order_update": {
+          "en": "Order {order_id}: {status}",
+          "hi": "Order {order_id}: {status}",
+          "ta": "Order {order_id}: {status}",
+      },
+      "diwali_offer": {
+          "en": "Diwali special: {pct}% off on sweets till midnight",
+          "hi": "Diwali special: aaj raat tak mithai par {pct}% off",
+      },
+  }
+
+
+  def render(template, lang, params):
+      """Step 1. Return the text of template in lang, filled with params (str.format).
+      If the template has no text for lang, fall back to "en".
+      Example: render("otp", "hi", {"code": "4821"}) -> "4821 aapka TiffinBox OTP hai. ..."
+      """
+      raise NotImplementedError
+
+
+  class Dispatcher:
+      def __init__(self):
+          self.sent_keys = {}        # dedupe_key -> datetime it was sent (step 4)
+          self.marketing_log = {}    # user -> list of datetimes of marketing events sent (step 5)
+
+      def plan(self, event, prefs, now):
+          """Return the list of (channel, text) to send for this event, in the event's channel order.
+
+          Step 2: text = render(event template, the user's lang, event params). Leave out every
+                  channel the user opted out of for this event's category. A CRITICAL category
+                  ignores opt-outs (the user just asked for that OTP).
+          Step 3: marketing during quiet hours (22:00 to 08:00 in the user's local time) returns [].
+                  Critical and order updates are sent at any hour.
+          Step 4: if the same dedupe_key was sent less than 24 hours ago, return [] (a retried event).
+                  Remember the key and the time whenever plan() returns a non-empty list.
+          Step 5: a user gets at most MARKETING_CAP marketing events in any rolling hour: if 3 were
+                  sent less than 1 hour before now, return []. An event that returned [] does not count.
+          """
+          raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/test_notify.py <<'PY'
+  from datetime import datetime, timedelta, timezone
+  import notify
+  from notify import Dispatcher, render
+
+  UTC = timezone.utc
+  IST_PREFS = {"lang": "en", "utc_offset_minutes": 330, "opted_out": {}}
+
+
+  def at(h, m=0, day=1):
+      """A UTC time on 1 Nov 2026 (day=1)."""
+      return datetime(2026, 11, day, h, m, tzinfo=UTC)
+
+
+  def ev(category, template, params, channels, key):
+      return {"user": "u42", "category": category, "template": template, "params": params,
+              "channels": channels, "dedupe_key": key}
+
+
+  def test_step1_render_and_fallback():
+      assert render("order_update", "en", {"order_id": "TB-1001", "status": "picked up"}) == "Order TB-1001: picked up", \
+          "render must fill the template with str.format(**params)"
+      assert render("otp", "hi", {"code": "4821"}).startswith("4821 aapka TiffinBox OTP"), \
+          "a user with lang 'hi' must get the Hindi (hi) text"
+      assert render("diwali_offer", "ta", {"pct": 20}) == "Diwali special: 20% off on sweets till midnight", \
+          "diwali_offer has no 'ta' text, so it must fall back to English"
+
+
+  def test_step2_channels_and_opt_outs():
+      d = Dispatcher()
+      e = ev("order_update", "order_update", {"order_id": "TB-1001", "status": "out for delivery"},
+             ["push", "in_app", "email"], "order:TB-1001:ofd")
+      prefs = {"lang": "en", "utc_offset_minutes": 330, "opted_out": {"order_update": {"email"}}}
+      got = d.plan(e, prefs, at(7, 0))
+      assert got == [("push", "Order TB-1001: out for delivery"), ("in_app", "Order TB-1001: out for delivery")], \
+          "email is opted out for order updates: expected push and in_app only, in event order; got %s" % got
+      otp = ev("otp", "otp", {"code": "7731"}, ["sms"], "otp:u42:7731")
+      prefs2 = {"lang": "hi", "utc_offset_minutes": 330, "opted_out": {"otp": {"sms"}}}
+      got = d.plan(otp, prefs2, at(7, 1))
+      assert len(got) == 1 and got[0][0] == "sms" and got[0][1].startswith("7731 aapka"), \
+          "an OTP is critical: it ignores opt-outs and must go by sms in the user's language; got %s" % got
+
+
+  def test_step2_marketing_daytime():
+      d = Dispatcher()
+      e = ev("marketing", "diwali_offer", {"pct": 30}, ["push", "sms"], "camp:diwali:u42")
+      prefs = {"lang": "en", "utc_offset_minutes": 330, "opted_out": {"marketing": {"sms"}}}
+      got = d.plan(e, prefs, at(7, 30))  # 13:00 IST
+      assert got == [("push", "Diwali special: 30% off on sweets till midnight")], \
+          "marketing at 13:00 IST with sms opted out: only push; got %s" % got
+
+
+  def test_step3_quiet_hours():
+      d = Dispatcher()
+      offer = lambda k: ev("marketing", "diwali_offer", {"pct": 30}, ["push"], k)
+      # 22:00 IST = 16:30 UTC; 07:59 IST = 02:29 UTC; 08:00 IST = 02:30 UTC
+      assert d.plan(offer("m1"), IST_PREFS, at(16, 30)) == [], "22:00 IST is inside quiet hours: no marketing"
+      assert d.plan(offer("m2"), IST_PREFS, at(19, 0)) == [], "00:30 IST is inside quiet hours: no marketing"
+      assert d.plan(offer("m3"), IST_PREFS, at(2, 29, day=2)) == [], "07:59 IST is still quiet hours"
+      assert d.plan(offer("m4"), IST_PREFS, at(16, 29)) != [], "21:59 IST is before quiet hours: send it"
+      assert d.plan(offer("m5"), IST_PREFS, at(2, 30, day=2)) != [], "08:00 IST is after quiet hours: send it"
+      otp = ev("otp", "otp", {"code": "1234"}, ["sms"], "otp:u42:1234")
+      assert d.plan(otp, IST_PREFS, at(18, 0)) != [], "an OTP at 23:30 IST must still go out (critical)"
+      upd = ev("order_update", "order_update", {"order_id": "TB-9", "status": "delivered"}, ["push"], "order:TB-9:del")
+      assert d.plan(upd, IST_PREFS, at(18, 0)) != [], "an order update at 23:30 IST must still go out (the user is waiting for food)"
+
+
+  def test_step3_quiet_hours_use_user_time_zone():
+      d = Dispatcher()
+      offer = ev("marketing", "diwali_offer", {"pct": 10}, ["push"], "camp:uk")
+      london = {"lang": "en", "utc_offset_minutes": 0, "opted_out": {}}
+      assert d.plan(offer, london, at(17, 0)) != [], \
+          "17:00 UTC is 17:00 for a user at UTC+0: not quiet, even though it is 22:30 in India"
+
+
+  def test_step4_dedupe_24h():
+      d = Dispatcher()
+      upd = ev("order_update", "order_update", {"order_id": "TB-1001", "status": "delivered"}, ["push"], "order:TB-1001:del")
+      assert d.plan(upd, IST_PREFS, at(10, 0)) != [], "the first event must be sent"
+      assert d.plan(upd, IST_PREFS, at(10, 5)) == [], "the same dedupe_key 5 minutes later is a retry: send nothing"
+      assert d.plan(upd, IST_PREFS, at(9, 59, day=2)) == [], "23 h 59 min later is still inside the 24 h window"
+      assert d.plan(upd, IST_PREFS, at(10, 0, day=2)) != [], "exactly 24 h later the key has expired: send again"
+      other = ev("order_update", "order_update", {"order_id": "TB-1002", "status": "delivered"}, ["push"], "order:TB-1002:del")
+      assert d.plan(other, IST_PREFS, at(10, 1, day=2)) != [], "a different dedupe_key is a different notification"
+
+
+  def test_step4_skipped_event_is_not_remembered():
+      d = Dispatcher()
+      offer = ev("marketing", "diwali_offer", {"pct": 15}, ["push"], "camp:retry-later")
+      assert d.plan(offer, IST_PREFS, at(17, 0)) == [], "22:30 IST: quiet hours, nothing sent"
+      assert d.plan(offer, IST_PREFS, at(3, 0, day=2)) != [], \
+          "the event sent nothing at night, so its key must not block it at 08:30 IST"
+
+
+  def test_step5_marketing_cap():
+      d = Dispatcher()
+      offer = lambda k: ev("marketing", "diwali_offer", {"pct": 25}, ["push"], k)
+      t0 = at(6, 0)  # 11:30 IST
+      for i in range(3):
+          assert d.plan(offer("c%d" % i), IST_PREFS, t0 + timedelta(minutes=10 * i)) != [], "the first 3 offers in an hour go out"
+      assert d.plan(offer("c3"), IST_PREFS, t0 + timedelta(minutes=30)) == [], "a 4th marketing event within the hour must be dropped"
+      assert d.plan(offer("c4"), IST_PREFS, t0 + timedelta(minutes=59)) == [], "59 minutes after the first one: still 3 in the window"
+      otp = ev("otp", "otp", {"code": "5555"}, ["sms"], "otp:u42:5555")
+      assert d.plan(otp, IST_PREFS, t0 + timedelta(minutes=40)) != [], "the cap is for marketing only: an OTP always goes"
+      assert d.plan(offer("c5"), IST_PREFS, t0 + timedelta(minutes=60)) != [], \
+          "60 minutes after the first offer it leaves the rolling window, so one more fits"
+      assert d.plan(offer("c6"), IST_PREFS, t0 + timedelta(minutes=61)) == [], \
+          "at +61 min the window holds the offers from +10, +20 and +60: full again"
+
+
+  def test_step5_cap_is_per_user():
+      d = Dispatcher()
+      t0 = at(6, 0)
+      for i in range(3):
+          e = ev("marketing", "diwali_offer", {"pct": 5}, ["push"], "a%d" % i)
+          d.plan(e, IST_PREFS, t0)
+      e = ev("marketing", "diwali_offer", {"pct": 5}, ["push"], "b0")
+      e["user"] = "u77"
+      assert d.plan(e, IST_PREFS, t0) != [], "u42 used up the cap, but u77 has its own cap"
+  PY
+  cp /var/lib/lab-check/test_notify.py /lab/tests/test_notify.py
+steps:
+  - prompt: >-
+      Open /lab/notify.py. Implement render(template, lang, params): pick the text for lang
+      from TEMPLATES[template], fall back to "en" when that language is missing, and fill it
+      with str.format(**params). Test yourself with: labcheck test tests/test_notify.py step1
+    hint: "texts = TEMPLATES[template]; return texts.get(lang, texts[\"en\"]).format(**params)"
+    check: "labcheck test /var/lib/lab-check/test_notify.py step1"
+  - prompt: >-
+      Implement Dispatcher.plan() for step 2: render the text once in prefs["lang"], then return
+      [(channel, text), ...] for each channel in event["channels"], leaving out the channels in
+      prefs["opted_out"].get(category, set()). Critical categories (CRITICAL) ignore opt-outs.
+    hint: >-
+      off = set() if event["category"] in CRITICAL else prefs.get("opted_out", {}).get(event["category"], set());
+      return [(ch, text) for ch in event["channels"] if ch not in off]
+    check: "labcheck test /var/lib/lab-check/test_notify.py step2"
+  - prompt: >-
+      Ravi got complaints: Diwali offers arrived at 1 a.m. Add quiet hours. Convert now to the
+      user's local time with prefs["utc_offset_minutes"]. If the category is marketing and the
+      local hour is in quiet hours (22:00 up to, not including, 08:00), return []. OTPs and
+      order updates still go out at any hour.
+    hint: >-
+      local = now + timedelta(minutes=prefs.get("utc_offset_minutes", 0));
+      quiet = local.hour >= QUIET_START or local.hour < QUIET_END. Note the window wraps past midnight,
+      so it is an "or", not an "and".
+    check: "labcheck test /var/lib/lab-check/test_notify.py step3"
+  - prompt: >-
+      The order service retries events when Kafka acks are slow, and users got "Order delivered"
+      twice. Add dedupe: if event["dedupe_key"] was sent less than 24 hours before now, return [].
+      Record the key with now only when plan() is about to return a non-empty list (an event that
+      sent nothing at night must still go out in the morning).
+    hint: >-
+      At the start: t = self.sent_keys.get(key); if t is not None and now - t < DEDUPE_WINDOW: return [].
+      At the end: if result: self.sent_keys[key] = now.
+    check: "labcheck test /var/lib/lab-check/test_notify.py step4"
+  - prompt: >-
+      Cap marketing: a user may get at most MARKETING_CAP (3) marketing events in any rolling hour.
+      Before sending a marketing event, count this user's marketing sends with now - t < 1 hour;
+      if there are already 3, return []. Log the time when a marketing event is actually sent.
+      Critical events are never capped. Keep the earlier rules working.
+    hint: >-
+      log = [t for t in self.marketing_log.get(user, []) if now - t < CAP_WINDOW]; if len(log) >= MARKETING_CAP: return [].
+      After building a non-empty result for marketing: log.append(now); self.marketing_log[user] = log.
+    check: "labcheck test /var/lib/lab-check/test_notify.py step5"
+  - prompt: >-
+      Size it for Diwali. Create /lab/answers/notify.env with three KEY=value lines (plain numbers,
+      round to the nearest whole number):
+      campaign_per_sec = a push campaign to 2,000,000 users that must finish in 10 minutes;
+      worker_concurrency = how many provider calls must be in flight at once to keep that rate when
+      one call to FCM takes 200 ms (Little's law: in flight = rate x time per call);
+      sms_cost_rs = the cost in rupees if the same campaign went by SMS at an estimated
+      Rs 0.20 per SMS instead.
+    hint: "2,000,000 / 600 s = 3,333 per second. 3,333 x 0.2 s = 667 calls in flight. 2,000,000 x 0.20 = 400,000."
+    check: |
+      labcheck num /lab/answers/notify.env campaign_per_sec 3300 3400 &&
+      labcheck num /lab/answers/notify.env worker_concurrency 650 680 &&
+      labcheck num /lab/answers/notify.env sms_cost_rs 390000 410000

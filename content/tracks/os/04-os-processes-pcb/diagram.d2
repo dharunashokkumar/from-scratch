@@ -1,0 +1,20 @@
+direction: right
+
+prog: "Program (passive)\n/home/ravi/marks\nfile on disk: code + initial data" {shape: page}
+
+mem: "Process PID 4021: its virtual memory (high address at top)" {
+  grid-columns: 1
+  grid-gap: 0
+  stack: "stack (grows DOWN)\nmain() frame: int x = 10, return address" {style.fill: "#ffe3e3"}
+  gap: "free space\n(stack and heap grow toward each other)" {style.fill: "#ffffff"; style.stroke-dash: 3}
+  mmap: "mmap area\nlibc.so.6, big malloc blocks, thread stacks" {style.fill: "#f1f3f5"}
+  heap: "heap (grows UP)\np = malloc(4000)" {style.fill: "#fff3bf"}
+  bss: "bss: int total; (zeroed)" {style.fill: "#e7f5ff"}
+  data: "data: int count = 5;" {style.fill: "#e7f5ff"}
+  text: "text (r-x): machine code of main()" {style.fill: "#d8f3dc"}
+}
+
+pcb: "PCB in kernel memory\n(Linux: task_struct)\nPID 4021, PPID 1500\nstate, PC, registers,\nmemory info, open files" {shape: rectangle; style.fill: "#fff3bf"}
+
+prog -> mem: "execve:\nload code + data"
+pcb -> mem: "describes\n(mm_struct, page tables)" {style.stroke-dash: 3}

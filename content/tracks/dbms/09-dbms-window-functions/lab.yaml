@@ -1,0 +1,71 @@
+id: dbms-window-functions-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE employees (id int PRIMARY KEY, name text NOT NULL, dept text NOT NULL, salary int NOT NULL);
+  INSERT INTO employees VALUES
+    (1,'Kavya','Engineering',95000),(2,'Mohan','Engineering',85000),(3,'Nisha','Engineering',85000),
+    (4,'Rahul','Engineering',75000),(5,'Deepa','Sales',70000),(6,'Suresh','Sales',65000),
+    (7,'Asha','Sales',60000),(8,'Gopal','Support',50000),(9,'Arun','Support',50000);
+  CREATE TABLE daily_sales (day date PRIMARY KEY, amount numeric(8,2) NOT NULL);
+  INSERT INTO daily_sales VALUES ('2026-12-01',500),('2026-12-02',700),('2026-12-03',300),
+                                 ('2026-12-04',900),('2026-12-05',600),('2026-12-06',1000);
+  CREATE TABLE signups (id int PRIMARY KEY, email text NOT NULL, signed_up date NOT NULL);
+  INSERT INTO signups VALUES
+    (1,'ravi@shop.test','2026-12-01'),(2,'anu@shop.test','2026-12-01'),(3,'kumar@shop.test','2026-12-02'),
+    (4,'ravi@shop.test','2026-12-03'),(5,'priya@shop.test','2026-12-03'),(6,'anu@shop.test','2026-12-04'),
+    (7,'ravi@shop.test','2026-12-05'),(8,'meena@shop.test','2026-12-06'),(9,'kumar@shop.test','2026-12-06');
+  SQL
+steps:
+  - prompt: >-
+      Open psql and look at the data (TABLE employees;). Rank every employee
+      inside their own department by salary, highest first, so that equal
+      salaries share a rank and the next rank has NO gap (1, 2, 2, 3).
+      Columns: name, dept, salary, rnk. Save it as view q_salary_rank.
+    hint: "DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) AS rnk. RANK would give 1, 2, 2, 4."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||rnk, ',' ORDER BY name) FROM q_salary_rank")" = "Arun:1,Asha:3,Deepa:1,Gopal:1,Kavya:1,Mohan:2,Nisha:2,Rahul:3,Suresh:2"
+  - prompt: >-
+      Top 2 earners per department: exactly 2 people per department (fewer
+      if the department is smaller). When salaries tie, the lower id wins.
+      Columns: name, dept, salary. Save it as view q_top2.
+    hint: "In a subquery: ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC, id) AS rn; outside: WHERE rn <= 2. You cannot filter a window function in the same query's WHERE."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(dept||'/'||name, ',' ORDER BY dept, name) FROM q_top2")" = "Engineering/Kavya,Engineering/Mohan,Sales/Deepa,Sales/Suresh,Support/Arun,Support/Gopal"
+  - prompt: >-
+      The second highest DISTINCT salary in each department. A department
+      where everyone earns the same has no second highest and must not
+      appear. Columns: dept, salary. One row per department.
+      Save it as view q_second_highest.
+    hint: "DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) in a subquery, keep rank 2, and use DISTINCT (Mohan and Nisha share 85000)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(dept||':'||salary, ',' ORDER BY dept) FROM q_second_highest")" = "Engineering:85000,Sales:65000"
+  - prompt: >-
+      Running total of daily_sales by day. Columns: day, amount,
+      running_total. Save it as view q_running.
+    hint: "SUM(amount) OVER (ORDER BY day) AS running_total."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(to_char(day,'DD')||':'||running_total, ',' ORDER BY day) FROM q_running")" = "01:500.00,02:1200.00,03:1500.00,04:2400.00,05:3000.00,06:4000.00"
+  - prompt: >-
+      3-day moving average: for each day, the average amount of that day and
+      the 2 rows before it (fewer at the start), rounded to 2 decimals.
+      Columns: day, avg3. Save it as view q_moving_avg.
+    hint: "ROUND(AVG(amount) OVER (ORDER BY day ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 2) AS avg3."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(to_char(day,'DD')||':'||avg3, ',' ORDER BY day) FROM q_moving_avg")" = "01:500.00,02:600.00,03:500.00,04:633.33,05:600.00,06:833.33"
+  - prompt: >-
+      Day-over-day change: for each day, amount minus the previous day's
+      amount (NULL on the first day). Columns: day, amount, change.
+      Save it as view q_change.
+    hint: "amount - LAG(amount) OVER (ORDER BY day) AS change."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(to_char(day,'DD')||':'||coalesce(change::text,'-'), ',' ORDER BY day) FROM q_change")" = "01:-,02:200.00,03:-400.00,04:600.00,05:-300.00,06:400.00"
+  - prompt: >-
+      The signups table has duplicate emails. Delete the duplicates and keep,
+      for each email, only the row with the LOWEST id. Run your SELECT first
+      to see which ids would go. Afterwards add a unique constraint on
+      signups(email) so it cannot happen again.
+    hint: "DELETE FROM signups WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY email ORDER BY id) AS rn FROM signups) t WHERE rn > 1); then ALTER TABLE signups ADD UNIQUE (email);"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(id::text, ',' ORDER BY id) FROM signups")" = "1,2,3,5,8" && test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'signups'::regclass AND contype = 'u'")" = "1"

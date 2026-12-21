@@ -1,0 +1,40 @@
+{{define "content"}}
+{{- $d := .D}}
+<header class="page-head">
+  <h1>Review queue</h1>
+  <p class="lede">Changes proposed by learners' Claude Code. Approving records your decision and adds a changelog entry. The builder then applies approved changes on a branch, and you check that branch before deploy.</p>
+  <nav class="segmented" aria-label="Filter by status">
+    <a href="/review?status=open"{{if eq $d.Filter "open"}} aria-current="page"{{end}}>Open</a>
+    <a href="/review?status=approved"{{if eq $d.Filter "approved"}} aria-current="page"{{end}}>Approved</a>
+    <a href="/review?status=rejected"{{if eq $d.Filter "rejected"}} aria-current="page"{{end}}>Rejected</a>
+    <a href="/review?status=all"{{if eq $d.Filter "all"}} aria-current="page"{{end}}>All</a>
+  </nav>
+</header>
+{{- range $d.Proposals}}
+<article class="proposal st-{{.P.Status}}">
+  <header>
+    <span class="tag">{{.P.Kind}}</span> <code>{{.P.Target}}</code>
+    <span class="badge st-{{.P.Status}}">{{.P.Status}}</span>
+    <span class="who">#{{.P.ID}} by {{.Author}}, {{timeago .P.CreatedAt}}</span>
+  </header>
+  {{- with .P.Reason}}<p><strong>Reason:</strong> {{.}}</p>{{end}}
+  <pre class="diff{{if .IsDiff}} is-diff{{end}}">{{range .Lines}}<span{{with .Class}} class="{{.}}"{{end}}>{{.Text}}</span>{{end}}</pre>
+  {{- if eq .P.Status "open"}}
+  <form method="post" action="/review/{{.P.ID}}" class="stack">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="filter" value="{{$d.Filter}}">
+    <label for="note-{{.P.ID}}">Note (optional)</label>
+    <textarea id="note-{{.P.ID}}" name="note" rows="2" maxlength="2000"></textarea>
+    <div class="actions">
+      <button type="submit" name="decision" value="approve" class="primary">Approve</button>
+      <button type="submit" name="decision" value="reject" class="danger">Reject</button>
+    </div>
+  </form>
+  {{- else}}
+  <p class="small muted">Decided {{timeagop .P.DecidedAt}}{{with .P.ReviewNote}}: {{.}}{{end}}</p>
+  {{- end}}
+</article>
+{{- else}}
+<p class="empty">No proposals with this status.</p>
+{{- end}}
+{{end}}

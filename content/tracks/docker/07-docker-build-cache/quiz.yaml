@@ -1,0 +1,76 @@
+questions:
+- type: mcq
+  q: Ravi changes one line in app.py. His Dockerfile is FROM, WORKDIR, COPY . ., RUN pip install -r requirements.txt, CMD. Which lines run again on the next build?
+  options:
+  - COPY . . and the RUN pip install after it
+  - Only COPY . ., the RUN is reused because its text did not change
+  - Only the CMD line
+  - Every line including FROM
+  answer: 0
+  explain: COPY . . misses because app.py's checksum changed. The RUN line has the same text, but its layer below is now new, so it misses too (the miss chain). FROM and WORKDIR stay CACHED.
+- type: mcq
+  q: What is the cache key of a COPY line made of?
+  options:
+  - The file modification times
+  - The instruction text only
+  - The size of the build context
+  - The instruction text, a checksum of the copied files' content, and the layer below
+  answer: 3
+  explain: BuildKit hashes the content (plus names and permissions) of copied files. A new mtime with the same bytes keeps the cache; one changed byte breaks it.
+- type: mcq
+  q: "`RUN apk add curl` was CACHED for six months. A new curl version came out last week. What does the next normal build give you?"
+  options:
+  - The new curl, Docker checks the package index on every build
+  - An error, because the cache is too old
+  - The old curl, because RUN is keyed on its text and the text did not change
+  - No curl at all
+  answer: 2
+  explain: Docker does not look at the outside world for RUN lines. Use --no-cache (and --pull for the base image) or change the line to get the new version.
+- type: mcq
+  q: Which order keeps dependency installs cached when only the code changes?
+  options:
+  - COPY . . then RUN install then COPY requirements.txt .
+  - COPY requirements.txt . then RUN install then COPY . .
+  - RUN install then COPY requirements.txt . then COPY . .
+  - The order does not matter with BuildKit
+  answer: 1
+  explain: The install must come after the manifest it needs and before the code that changes often. Then a code change only misses the final COPY.
+- type: mcq
+  q: A Dockerfile has RUN wget big.tar (300 MB), then RUN tar x and build, then RUN rm big.tar. How big is the tarball's cost in the final image?
+  options:
+  - Still about 300 MB, because the first layer keeps the file and later layers only hide it
+  - Zero, the rm removed it
+  - Zero, BuildKit drops deleted files automatically
+  - Half, because layers are compressed
+  answer: 0
+  explain: Layers only add on top of each other. Download, use and delete in ONE RUN joined with && so the file never lands in any layer (or use a multi-stage build).
+- type: mcq
+  q: What does a .dockerignore entry like `.env` do?
+  options:
+  - Deletes .env from your disk after the build
+  - Encrypts .env inside the image
+  - Keeps .env out of the build context, so it is never sent to the daemon and COPY . . cannot copy it
+  - Only hides .env from docker history
+  answer: 2
+  explain: Ignored paths are not packed into the context. They cannot be copied, are not hashed, and editing them does not break the cache.
+- type: short
+  q: Which docker build flag ignores all stored layers and runs every line again? (just the flag)
+  answer: --no-cache
+  explain: "`docker build --no-cache -t shop:1.5 .` rebuilds from zero. Add --pull to also fetch a newer base image."
+- type: order
+  q: Put these Dockerfile lines for a Go service in the order that gives the best cache reuse.
+  options:
+  - FROM golang:1.23-alpine
+  - WORKDIR /src
+  - COPY go.mod go.sum ./
+  - RUN go mod download
+  - COPY . .
+  - RUN go build -o /api .
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  explain: Rarely changed things first (base, folder, module list, module download), then the code that changes all day, then the build that needs the code.

@@ -1,0 +1,32 @@
+direction: right
+
+user: "Customer app\nGET /restaurants/7/menu" {shape: person}
+
+app: "App server (TiffinBox API)" {
+  step1: "1. GET menu:7 from cache"
+  step2: "2. miss? SELECT from Postgres"
+  step3: "3. SET menu:7 EX 300"
+}
+
+cache: "Redis cache\n~0.5 ms\nallkeys-lru, ~1 GB" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+db: "Postgres\n~20 ms per menu query\n(the source of truth)" {
+  shape: cylinder
+  style.fill: "#ffe3e3"
+}
+
+writer: "Ravi updates price\n(admin app)" {shape: person}
+
+user -> app: "request"
+app -> cache: "hit (90%): return at once" {style.stroke: "#2b8a3e"}
+app -> db: "miss (10%): load, then fill cache" {style.stroke: "#c92a2a"}
+writer -> db: "1. UPDATE price"
+writer -> cache: "2. DEL menu:7 (invalidate)" {style.stroke-dash: 4}
+
+note: |md
+  **avg latency** = 0.9 x 0.5 + 0.1 x 20.5 = **2.5 ms**
+  **DB load**: 5,000 reads/s -> 500 reads/s
+| {shape: text}

@@ -1,0 +1,76 @@
+questions:
+- type: order
+  q: Put the troubleshooting loop in order.
+  options:
+  - 'Scope the impact: who is affected and since when'
+  - Form a hypothesis and collect evidence
+  - Mitigate so users stop hurting
+  - Find the root cause
+  - Verify with the same test that failed
+  - Prevent it from happening again
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  explain: Scope first (it sets the urgency), then evidence-driven hypotheses, mitigate early when users
+    hurt, then root cause, verify, prevent.
+- type: mcq
+  q: A server with 4 CPUs shows load average 18.0, 17.5, 12.0, but top shows the CPUs 90% idle. What is
+    the most likely suspect?
+  options:
+  - Tasks stuck waiting on disk or network storage (D state)
+  - A CPU-hungry process
+  - Too little swap
+  - The load numbers are broken
+  answer: 0
+  explain: Linux load counts tasks in uninterruptible sleep (D), usually waiting for disk or NFS. High
+    load with idle CPUs points at I/O, so check vmstat wa/b and iostat.
+- type: mcq
+  q: 'free -m shows: total 7900, used 7200, free 150, available 3900. Is the box out of memory?'
+  options:
+  - Yes, only 150 MB is free
+  - Yes, used is over 90%
+  - Cannot tell without a reboot
+  - No, about 3.9 GB can still be given to programs; the rest is reusable cache
+  answer: 3
+  explain: Linux uses spare RAM as page cache. 'available' estimates what programs can still get, including
+    cache that can be dropped.
+- type: mcq
+  q: curl -m 3 http://127.0.0.1:8080/ connects, then times out with no reply. What does that tell you?
+  options:
+  - Nothing is listening on 8080
+  - A firewall drops the packets
+  - Some process listens on 8080 but is not answering
+  - DNS is broken
+  answer: 2
+  explain: 'If nothing listened you would get ''connection refused'' at once. Connected-then-silent means
+    a listener exists but is stuck: find it with ss -tlnp and inspect it with ps and strace.'
+- type: short
+  q: In the USE method, what do the letters U, S and E stand for? (answer as three words separated by
+    commas)
+  answer: Utilization, Saturation, Errors
+  explain: For each resource ask how busy it is, whether work is queuing for it, and whether anything
+    is failing.
+- type: mcq
+  q: An app keeps dying with no error in its own log. Where do you look first for an OOM kill?
+  options:
+  - /etc/fstab
+  - 'dmesg -T or journalctl -k, for ''Out of memory: Killed process'''
+  - ss -tanp
+  - The app's config file
+  answer: 1
+  explain: The kernel kills the process with SIGKILL, so the app cannot log anything. The kernel log has
+    the line, and systemd marks the unit result as oom-kill.
+- type: mcq
+  q: Which command shows how full the disks are in inodes (file slots), not bytes?
+  options:
+  - df -i
+  - df -h
+  - du -sh
+  - lsblk
+  answer: 0
+  explain: A disk can have free bytes but no free inodes (millions of tiny files). Then every create fails
+    with 'No space left on device'.

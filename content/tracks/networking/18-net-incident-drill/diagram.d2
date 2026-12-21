@@ -1,0 +1,25 @@
+# Outside-in troubleshooting ladder for "the site is down"
+direction: down
+
+ticket: "Ticket: curl http://api.lab:8080/health fails" {shape: page}
+
+l1: "1. Name: does it resolve to the right IP?\ndig api.lab / getent hosts api.lab" 
+l2: "2. Path: can I reach the host?\nip route get IP / ip neigh / ping / traceroute"
+l3: "3. Port: does a SYN get an answer?\nnc -vz -w 3 IP 8080 / tcpdump / iptables -L -v -n"
+l4: "4. Listener: is the app bound where I connect?\nss -ltnp on the server"
+l5: "5. TLS (https only): does the handshake pass?\nopenssl s_client -connect host:443 -servername host"
+l6: "6. App: what does it say?\ncurl -v / app logs / journalctl -u svc"
+
+ticket -> l1
+l1 -> l2: "right IP"
+l2 -> l3: "reachable"
+l3 -> l4: "answered\n(refused = closed port)"
+l4 -> l5: "listening on\nthe right address"
+l5 -> l6: "handshake ok"
+
+l1 -> fix1: "wrong IP or NXDOMAIN"
+l2 -> fix2: "unreachable / ARP INCOMPLETE"
+l3 -> fix3: "timeout = something drops"
+fix1: "fix the record,\nflush caches" {shape: hexagon}
+fix2: "fix route or gateway" {shape: hexagon}
+fix3: "find the filter:\nfirewall, SG, NACL" {shape: hexagon}

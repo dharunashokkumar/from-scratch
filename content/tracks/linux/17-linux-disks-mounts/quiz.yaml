@@ -1,0 +1,73 @@
+questions:
+- type: order
+  q: Put these in order, from the hardware up to the folder you use.
+  options:
+  - Block device (/dev/sdb)
+  - Partition (/dev/sdb1)
+  - Filesystem created with mkfs.ext4
+  - Mounted at /data
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: A disk is sliced into partitions, a filesystem is written onto a partition, and mounting attaches
+    it to a folder in the one tree under /.
+- type: mcq
+  q: df -h shows / at 100%, but du -xsh / adds up to only 40% of the disk. What is the most likely cause?
+  options:
+  - du is broken on ext4
+  - The disk has bad blocks
+  - Files were deleted while a process still has them open
+  - df counts swap space
+  answer: 2
+  explain: du adds up files it can reach by name. A deleted file that is still open has no name but its
+    blocks stay allocated until the last fd closes, so only df sees it. Check with lsof +L1.
+- type: mcq
+  q: df -h shows 30% used, yet creating a new file fails with 'No space left on device'. What do you check
+    next?
+  options:
+  - free -h, for RAM
+  - df -i, for free inodes
+  - lsblk, for the disk size
+  - ip a, for the network
+  answer: 1
+  explain: Every file needs an inode. Millions of tiny files (cache, sessions, mail queues) can use all
+    inodes while bytes are free. df -i shows IUse%.
+- type: short
+  q: A deleted 20 GB log is held open by pid 812 on fd 4. Write the command that frees the space without
+    stopping the process.
+  answer: ': > /proc/812/fd/4'
+  explain: Opening the file through /proc/PID/fd/N and truncating it empties the inode the process still
+    holds. truncate -s 0 /proc/812/fd/4 works too.
+- type: mcq
+  q: What does the nofail option do in /etc/fstab?
+  options:
+  - Lets the system finish booting even if this filesystem cannot be mounted
+  - Retries the mount until it works
+  - Mounts the filesystem read-only on errors
+  - Skips the filesystem check at boot
+  answer: 0
+  explain: Without nofail a missing or broken data disk can stop the boot in emergency mode. With nofail
+    the boot goes on without it. (The last field, fsck order, controls checks.)
+- type: mcq
+  q: Why use UUID=... instead of /dev/sdb1 in /etc/fstab?
+  options:
+  - UUIDs are faster to mount
+  - fstab does not accept /dev paths
+  - UUIDs encrypt the disk
+  - Device names like sdb can change between boots when disks are added or reordered; the UUID belongs
+    to the filesystem
+  answer: 3
+  explain: The kernel names disks in the order it finds them, which can change. blkid shows the filesystem's
+    UUID, which stays the same.
+- type: mcq
+  q: Which command lists the biggest folders under /var without crossing into other mounted filesystems?
+  options:
+  - df -h /var
+  - ls -lS /var
+  - du -xh --max-depth=1 /var | sort -h
+  - lsblk /var
+  answer: 2
+  explain: du -x stays on one filesystem, --max-depth=1 gives one line per folder, and sort -h orders
+    human-readable sizes like 4K, 2M, 1G.

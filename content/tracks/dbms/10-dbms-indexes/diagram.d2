@@ -1,0 +1,25 @@
+direction: down
+
+query: "SELECT * FROM orders WHERE id = 4711" {shape: oval}
+
+tree: "B-tree index orders_pkey (3 levels)" {
+  k_root: "root page 412\n-inf -> p3 | 104311 -> p411 | 208621 -> p698 | ..." {style.fill: "#e7f5ff"}
+  k_inner: "inner page 3\n... | 4393 -> p14 | 4759 -> p15 | ..." {style.fill: "#fff3bf"}
+  k_leaf14: "leaf page 14\nkeys 4393 .. 4758\n4711 -> ctid (56,57)" {style.fill: "#d8f3dc"}
+  k_leaf15: "leaf page 15\nkeys 4759 .. 5124" {style.fill: "#d8f3dc"}
+  k_root -> k_inner: "4711 < 104311"
+  k_inner -> k_leaf14: "4393 <= 4711 < 4759"
+  k_leaf14 -> k_leaf15: "next leaf link\n(range scans walk this)" {style.stroke-dash: 3}
+}
+
+heap: "table orders (heap)\n12,344 pages of 8 KB, rows in arrival order" {
+  k_p55: "page 55"
+  k_p56: "page 56\nitem 57 = order 4711" {style.fill: "#ffe3e3"}
+  k_p57: "page 57"
+}
+
+query -> tree.k_root: "1. read root"
+tree.k_leaf14 -> heap.k_p56: "4. fetch the row\n(total: 4 pages)"
+
+seq: "No index: Seq Scan\nread all 12,344 pages,\nthrow away 999,999 rows" {style.fill: "#f1f3f5"}
+query -> seq: "without an index" {style.stroke-dash: 3}

@@ -1,0 +1,17 @@
+direction: right
+title: "Five-state process model (Galvin): every arrow has a cause" {shape: text; near: top-center}
+
+new: "NEW\nPCB being built\n(fork in progress)" {style.fill: "#e7f5ff"}
+ready: "READY\nin the ready queue\nwaits only for a CPU" {style.fill: "#fff6e0"}
+running: "RUNNING\non a CPU right now\n(max 1 per core)" {style.fill: "#d8f3dc"}
+waiting: "WAITING (blocked)\nwaits for disk, network,\ntimer, child, lock" {style.fill: "#ffe3e3"}
+terminated: "TERMINATED\nexited; zombie until\nthe parent calls wait()" {style.fill: "#eeeeee"}
+
+new -> ready: "admitted"
+ready -> running: "dispatch\n(scheduler picks it)"
+running -> ready: "interrupt / timeout\n(slice used up, or preempted)"
+running -> waiting: "I/O or event wait\n(read, sleep, wait)"
+waiting -> ready: "I/O or event done\n(device interrupt)"
+running -> terminated: "exit\n(or killed)"
+
+note: "No arrow from WAITING to RUNNING: a woken process queues in READY first." {shape: text}

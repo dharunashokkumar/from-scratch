@@ -1,0 +1,179 @@
+id: net-incident-drill-lab
+kind: break-fix
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN, SYS_ADMIN, NET_RAW]
+goal: >-
+  INC-2041 (SEV2). Since this morning's maintenance window, office users (192.168.1.0/24) cannot reach the
+  internal API. Expected: from the office laptop, `ip netns exec client curl -s http://api.lab:8080/health`
+  prints ok. Inventory: netns `client` = office laptop 192.168.1.20; netns `router` = office gateway and office
+  DNS at 192.168.1.1 (records in /lab/dns/lab.hosts, pid in /run/dnsmasq-office.pid, log
+  /var/log/dnsmasq-office.log); netns `server` = API host 10.0.0.5 (config /lab/app/api.env, restart with
+  /lab/app/start-api.sh, log /var/log/api.log). Several things changed in the window. Restore service, change only
+  what is broken, then write the postmortem.
+setup: |
+  set -e
+  need=""
+  for c in ip dnsmasq curl dig iptables python3 ss ping tcpdump nc; do command -v "$c" >/dev/null || need=1; done
+  if [ -n "$need" ]; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 dnsmasq-base curl dnsutils iptables python3 iputils-ping tcpdump netcat-openbsd >/dev/null
+  fi
+  # --- topology: client --- router --- server ---
+  for n in client router server; do ip netns add "$n"; ip -n "$n" link set lo up; done
+  ip link add c-eth0 type veth peer name r-lan
+  ip link add s-eth0 type veth peer name r-dc
+  ip link set c-eth0 netns client
+  ip link set r-lan netns router
+  ip link set r-dc netns router
+  ip link set s-eth0 netns server
+  ip -n client addr add 192.168.1.20/24 dev c-eth0
+  ip -n router addr add 192.168.1.1/24 dev r-lan
+  ip -n router addr add 10.0.0.1/24 dev r-dc
+  ip -n server addr add 10.0.0.5/24 dev s-eth0
+  ip -n client link set c-eth0 up
+  ip -n router link set r-lan up
+  ip -n router link set r-dc up
+  ip -n server link set s-eth0 up
+  ip netns exec router sysctl -qw net.ipv4.ip_forward=1 2>/dev/null || ip netns exec router sh -c 'mount -o remount,rw /proc/sys && sysctl -qw net.ipv4.ip_forward=1'
+  ip -n server route add default via 10.0.0.1
+  # --- office DNS on the router (dnsmasq), records in /lab/dns/lab.hosts ---
+  mkdir -p /lab/dns /etc/netns/client
+  cat > /lab/dns/lab.hosts <<'H'
+  10.0.0.1   gw.lab
+  10.0.0.50  api.lab
+  H
+  echo "nameserver 192.168.1.1" > /etc/netns/client/resolv.conf
+  ip netns exec router dnsmasq --no-resolv --no-hosts --addn-hosts=/lab/dns/lab.hosts \
+    --listen-address=192.168.1.1 --bind-interfaces --pid-file=/run/dnsmasq-office.pid \
+    --log-queries --log-facility=/var/log/dnsmasq-office.log
+  # --- the api app on the server ---
+  mkdir -p /lab/app/www
+  echo ok > /lab/app/www/health
+  cat > /lab/app/api.env <<'A'
+  # api service settings (changed in this morning's maintenance)
+  PORT=8080
+  BIND=127.0.0.1
+  A
+  cat > /lab/app/start-api.sh <<'S'
+  #!/bin/bash
+  # Start or restart the api service inside the server namespace.
+  . /lab/app/api.env
+  if [ -f /run/api.pid ]; then kill "$(cat /run/api.pid)" 2>/dev/null || true; sleep 0.5; fi
+  ip netns exec server nohup python3 -u -m http.server "$PORT" --bind "$BIND" --directory /lab/app/www >>/var/log/api.log 2>&1 &
+  echo $! > /run/api.pid
+  sleep 1
+  S
+  chmod +x /lab/app/start-api.sh
+  /lab/app/start-api.sh
+  # --- server firewall: stateful default deny ---
+  S="ip netns exec server iptables"
+  $S -A INPUT -i lo -j ACCEPT
+  $S -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  $S -A INPUT -p icmp --icmp-type echo-request -j ACCEPT
+  $S -A INPUT -p tcp --dport 22 -j ACCEPT
+  $S -A INPUT -p tcp -s 10.0.0.0/24 --dport 8080 -m comment --comment "api: internal only" -j ACCEPT
+  $S -P INPUT DROP
+  # --- client: wrong default gateway ---
+  ip -n client route add default via 192.168.1.254
+check: |
+  test "$(ip netns exec client curl -s -m 3 http://api.lab:8080/health)" = "ok"
+steps:
+  - prompt: >-
+      Symptom 1: from the client, `curl -v http://api.lab:8080/health` says it is "Trying 10.0.0.50:8080".
+      The inventory says the API host is 10.0.0.5. Start at the name layer: what does the office DNS answer for
+      api.lab, and where does that answer come from? Fix the record so the client resolves api.lab to 10.0.0.5.
+    hint: "Compare `ip netns exec client dig api.lab` with `getent hosts api.lab` run in the same namespace. dnsmasq rereads its hosts files when it gets SIGHUP."
+    check: |
+      test "$(ip netns exec client dig +short +time=1 +tries=1 api.lab)" = "10.0.0.5"
+    solution: |
+      ip netns exec client dig +short api.lab
+      grep api.lab /lab/dns/lab.hosts
+      sed -i 's/^10\.0\.0\.50\([[:space:]]\+api\.lab\)/10.0.0.5\1/' /lab/dns/lab.hosts
+      kill -HUP "$(cat /run/dnsmasq-office.pid)"
+      sleep 0.5
+      ip netns exec client dig +short api.lab
+
+  - prompt: >-
+      Symptom 2: the client cannot even ping 10.0.0.5, but it can ping its own gateway address 192.168.1.1.
+      Look at the client's routing table and its neighbour (ARP) table. Where is it sending off-subnet packets,
+      and does that next hop exist? Fix it so the client reaches 10.0.0.5 through the real gateway.
+    hint: "`ip -n client route`, then `ip -n client neigh`. An INCOMPLETE or FAILED entry means ARP got no answer."
+    check: |
+      ip -n client route show default | grep -q 'via 192.168.1.1 ' &&
+      ip netns exec client ping -c1 -W1 10.0.0.5 >/dev/null
+    solution: |
+      ip -n client route
+      ip -n client neigh
+      ip -n client route replace default via 192.168.1.1
+      ip netns exec client ping -c1 -W1 10.0.0.5
+
+  - prompt: >-
+      Symptom 3: ping to 10.0.0.5 works now, but `curl -m 3 http://10.0.0.5:8080/health` from the client hangs
+      until it times out (exit 28). Timeouts mean something is silently dropping packets. Check whether the SYN
+      reaches the server (tcpdump in the server namespace) and read the server's INPUT rules with counters.
+      Allow the office network to reach port 8080 without opening the port to everyone and without removing the
+      default-deny policy.
+    hint: "`ip netns exec server iptables -L INPUT -v -n --line-numbers`. Which source addresses does the 8080 rule accept? Insert a rule; do not flush the firewall."
+    check: |
+      ip netns exec router curl -s -m 2 -o /dev/null --interface 192.168.1.1 http://10.0.0.5:8080/health
+      rc=$?
+      { test $rc -eq 0 || test $rc -eq 7; } &&
+      ip netns exec server iptables -S INPUT | grep -q -- '-P INPUT DROP' &&
+      ! ip netns exec server iptables -S INPUT | grep -E -- '--dport 8080 .*-j ACCEPT' | grep -vq -- ' -s '
+    solution: |
+      ip netns exec server iptables -L INPUT -v -n --line-numbers
+      ip netns exec server iptables -I INPUT 5 -p tcp -s 192.168.1.0/24 --dport 8080 -m comment --comment "api: office" -j ACCEPT
+      ip netns exec server iptables -S INPUT
+
+  - prompt: >-
+      Symptom 4: the curl now fails instantly with "Connection refused" (exit 7). The packets get through and the
+      host answers with a reset, so look at the host itself: what is listening on port 8080, on which address,
+      and why? Check the app's log and config, fix the setting, and restart the app with its start script.
+    hint: "`ip netns exec server ss -ltnp`. A listener on 127.0.0.1 only accepts connections from inside that host."
+    check: |
+      ip netns exec server ss -ltn | grep -Eq '(0\.0\.0\.0|\*|10\.0\.0\.5|\[::\]):8080 ' &&
+      ! ip netns exec server ss -ltn | grep -q '127\.0\.0\.1:8080 '
+    solution: |
+      ip netns exec server ss -ltnp
+      tail -n 3 /var/log/api.log
+      sed -i 's/^BIND=.*/BIND=0.0.0.0/' /lab/app/api.env
+      /lab/app/start-api.sh
+      ip netns exec server ss -ltn
+
+  - prompt: >-
+      Service is back. Write a short blameless postmortem in /lab/postmortem.md with these four headings
+      (as markdown `##` headings): `## Timeline`, `## Impact`, `## Root cause`, `## Action items`.
+      Under Root cause, name all four faults you fixed (DNS record, default gateway, firewall source range,
+      bind address). Under Action items, give at least one preventive item (for example a check or an alert).
+    hint: "Blameless means you describe what the system and process allowed, not who made a mistake. Each action item should be concrete and have an owner and a date."
+    check: |
+      f=/lab/postmortem.md
+      grep -Eq '^## +Timeline' "$f" && grep -Eq '^## +Impact' "$f" &&
+      grep -Eq '^## +Root cause' "$f" && grep -Eq '^## +Action items' "$f" &&
+      grep -Eiq 'dns|api\.lab|10\.0\.0\.50' "$f" && grep -Eiq 'gateway|route' "$f" &&
+      grep -Eiq 'firewall|iptables' "$f" && grep -Eiq 'bind|127\.0\.0\.1|listen' "$f" &&
+      test "$(wc -w < "$f")" -ge 60
+    solution: |
+      cat > /lab/postmortem.md <<'PM'
+      # INC-2041: office users could not reach api.lab
+
+      ## Timeline
+      - 09:00 maintenance window: API moved to 10.0.0.5, firewall tightened, app config changed, office gateway changed.
+      - 09:40 first user report, ticket opened (SEV2).
+      - 10:05 DNS record fixed, 10:12 gateway fixed, 10:20 firewall fixed, 10:24 bind address fixed, service restored.
+
+      ## Impact
+      All office users (192.168.1.0/24) could not use the API for about 85 minutes. Callers inside 10.0.0.0/24 were not affected.
+
+      ## Root cause
+      Four changes in one window, none tested from the office side:
+      1. The DNS record for api.lab still pointed at the old host 10.0.0.50.
+      2. The office laptop's default gateway was set to 192.168.1.254, which does not exist (ARP INCOMPLETE).
+      3. The new firewall rule allowed port 8080 only from 10.0.0.0/24, so office packets were dropped (timeouts).
+      4. The app config set BIND=127.0.0.1, so the app listened on loopback only (connection refused).
+
+      ## Action items
+      - Add a synthetic check that curls http://api.lab:8080/health from the office network and alerts on failure (owner: SRE, due next week).
+      - Add a smoke test from a client network to the maintenance checklist (owner: infra lead).
+      - Manage DNS records, firewall rules and app config in git with review (owner: platform team).
+      PM
+      wc -w /lab/postmortem.md

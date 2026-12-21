@@ -1,0 +1,29 @@
+id: networking
+title: Networking
+summary: >-
+  From "what is a network" to debugging a broken service at 3 a.m. You learn how a
+  request really travels (IP, subnets, ARP, routing, NAT, TCP, DNS, HTTP, TLS, load
+  balancers, CDNs, firewalls) by drawing it and then poking it with dig, curl, ss, ip,
+  tcpdump, nc and openssl inside a container. Ends with the classic "what happens when
+  you type a URL" answer and a live network incident drill, the two things backend,
+  DevOps and SRE interviews ask most.
+prerequisites: [linux]
+order:
+  - net-basics
+  - net-layers
+  - net-ip-subnets
+  - net-mac-arp
+  - net-routing
+  - net-nat
+  - net-tcp-udp
+  - net-ports-sockets
+  - net-tcp-handshake
+  - net-dns
+  - net-http1
+  - net-http2-http3
+  - net-tls
+  - net-load-balancers
+  - net-cdn
+  - net-firewalls
+  - net-url-journey
+  - net-incident-drill

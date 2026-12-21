@@ -1,0 +1,186 @@
+id: docker-image-security-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop /lab/leaky /lab/tiny /root/.labcheck
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server, os
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = f"shop uid={os.getuid()} OK\n".encode()
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+  print(f"shop running as uid {os.getuid()} on :8080", flush=True)
+  http.server.HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+  EOF
+  # Ravi's current Dockerfile: works, but the app runs as root.
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 8080
+  CMD ["python", "app.py"]
+  EOF
+  cp /lab/shop/app.py /lab/leaky/app.py
+  printf 'sk-live-RAVI-4242-SECRET' > /lab/leaky/api_key.txt
+  # Anu's leaky Dockerfile: a password in ENV, and a key file "deleted" in a later layer.
+  cat > /lab/leaky/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  ENV DB_PASSWORD=hunter2-shop
+  COPY api_key.txt /app/api_key.txt
+  RUN python -c "k=open('/app/api_key.txt').read(); print('key loaded,', len(k), 'chars')" > /app/setup.log
+  RUN rm /app/api_key.txt
+  COPY app.py .
+  CMD ["python", "app.py"]
+  EOF
+  docker build -q -t leaky:1.0 /lab/leaky
+  sha256sum < /lab/leaky/api_key.txt | cut -d' ' -f1 > /root/.labcheck/key.sha256
+  printf 'hunter2-shop' | sha256sum | cut -d' ' -f1 > /root/.labcheck/pw.sha256
+  rm /lab/leaky/api_key.txt
+  cat > /lab/tiny/main.go <<'EOF'
+  package main
+
+  import (
+  	"fmt"
+  	"net/http"
+  	"os"
+  )
+
+  func main() {
+  	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+  		fmt.Fprintf(w, "tiny uid=%d OK\n", os.Getuid())
+  	})
+  	fmt.Println("tiny listening on :9090")
+  	http.ListenAndServe(":9090", nil)
+  }
+  EOF
+steps:
+  - prompt: >-
+      Ravi's shop runs as root. Edit /lab/shop/Dockerfile so the image creates a
+      user "app" with UID 10001 and runs the app as that user, using the NUMERIC
+      form USER 10001. Build it as shop:secure and run it as a container named
+      shop-secure publishing 8080:8080. curl localhost:8080 should print
+      "shop uid=10001 OK".
+    hint: "Add RUN adduser -D -H -u 10001 app (busybox adduser on Alpine) and USER 10001 before CMD. docker build -t shop:secure /lab/shop; docker run -d --name shop-secure -p 8080:8080 shop:secure"
+    check: |
+      docker image inspect -f '{{.Config.User}}' shop:secure 2>/dev/null | grep -Eq '^10001(:[0-9]+)?$' || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop-secure 2>/dev/null)" = "true shop:secure" || exit 1
+      test "$(docker exec shop-secure id -u)" = 10001 || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 | grep -qx 'shop uid=10001 OK' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cat > /lab/shop/Dockerfile <<'EOF'
+      FROM python:3.12-alpine
+      RUN adduser -D -H -u 10001 app
+      WORKDIR /app
+      COPY app.py .
+      USER 10001
+      EXPOSE 8080
+      CMD ["python", "app.py"]
+      EOF
+      docker build -t shop:secure /lab/shop
+      docker run -d --name shop-secure -p 8080:8080 shop:secure
+      sleep 2
+  - prompt: >-
+      Anu built leaky:1.0 from /lab/leaky and then deleted api_key.txt from her
+      folder. The running image has no /app/api_key.txt any more, but the image
+      still leaks two secrets. (1) Find the database password and save it alone
+      into /lab/found-password.txt. (2) Recover the deleted API key from the
+      image's layers and save it into /lab/found-key.txt.
+    hint: "(1) docker history --no-trunc leaky:1.0 or docker image inspect -f '{{json .Config.Env}}' leaky:1.0. (2) mkdir /tmp/leak && cd /tmp/leak && docker save leaky:1.0 | tar -x; then for b in blobs/sha256/*; do tar -tf $b 2>/dev/null | grep -q api_key.txt && echo $b; done; and tar -xOf <that blob> app/api_key.txt > /lab/found-key.txt"
+    check: |
+      test "$(tr -d ' \n' < /lab/found-password.txt 2>/dev/null | sha256sum | cut -d' ' -f1)" = "$(cat /root/.labcheck/pw.sha256)" || exit 1
+      test "$(tr -d ' \n' < /lab/found-key.txt 2>/dev/null | sha256sum | cut -d' ' -f1)" = "$(cat /root/.labcheck/key.sha256)"
+    solution: |
+      docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' leaky:1.0 | sed -n 's/^DB_PASSWORD=//p' > /lab/found-password.txt
+      rm -rf /tmp/leak && mkdir -p /tmp/leak && cd /tmp/leak
+      docker save leaky:1.0 | tar -x
+      for b in blobs/sha256/*; do
+        if tar -tf "$b" 2>/dev/null | grep -qx 'app/api_key.txt'; then
+          tar -xOf "$b" app/api_key.txt > /lab/found-key.txt
+        fi
+      done
+      cat /lab/found-password.txt /lab/found-key.txt
+  - prompt: >-
+      Rebuild Anu's image as leaky:2.0 with NO secret inside. Remove the ENV
+      DB_PASSWORD line (a password belongs to run time, not the image). Remove the
+      COPY of api_key.txt and the RUN rm. Instead, give the key to the one RUN
+      line that needs it with a BuildKit secret mount (id api_key, read from
+      /run/secrets/api_key), and pass your recovered /lab/found-key.txt at build
+      time. /app/setup.log must still say "key loaded, 24 chars".
+    hint: "RUN --mount=type=secret,id=api_key python -c \"k=open('/run/secrets/api_key').read(); print('key loaded,', len(k), 'chars')\" > /app/setup.log  then  docker build -t leaky:2.0 --secret id=api_key,src=/lab/found-key.txt /lab/leaky"
+    check: |
+      docker image inspect leaky:2.0 >/dev/null 2>&1 || exit 1
+      ! docker image inspect -f '{{json .Config.Env}}' leaky:2.0 | grep -q 'DB_PASSWORD' || exit 1
+      test "$(docker run --rm --entrypoint cat leaky:2.0 /app/setup.log)" = "key loaded, 24 chars" || exit 1
+      ! docker history --no-trunc leaky:2.0 | grep -Eq 'hunter2|api_key.txt' || exit 1
+      KEY=$(tr -d ' \n' < /lab/found-key.txt)
+      test -n "$KEY" || exit 1
+      ! docker save leaky:2.0 | grep -aq -e "$KEY" -e 'hunter2-shop'
+    solution: |
+      cat > /lab/leaky/Dockerfile <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      RUN --mount=type=secret,id=api_key python -c "k=open('/run/secrets/api_key').read(); print('key loaded,', len(k), 'chars')" > /app/setup.log
+      COPY app.py .
+      CMD ["python", "app.py"]
+      EOF
+      docker build -t leaky:2.0 --secret id=api_key,src=/lab/found-key.txt /lab/leaky
+  - prompt: >-
+      Lock the shop down at run time too. Start a container named shop-locked from
+      shop:secure, publishing 8081:8080, with a read-only root filesystem, a tmpfs
+      mounted at /tmp, ALL Linux capabilities dropped, and the no-new-privileges
+      security option. curl localhost:8081 must still work, writing to /app must
+      fail, and writing to /tmp must work.
+    hint: "docker run -d --name shop-locked -p 8081:8080 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges shop:secure"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.HostConfig.ReadonlyRootfs}}' shop-locked 2>/dev/null)" = "true true" || exit 1
+      docker inspect -f '{{json .HostConfig.CapDrop}}' shop-locked | grep -q '"ALL"' || exit 1
+      docker inspect -f '{{json .HostConfig.SecurityOpt}}' shop-locked | grep -q 'no-new-privileges' || exit 1
+      docker inspect -f '{{json .HostConfig.Tmpfs}}' shop-locked | grep -q '"/tmp"' || exit 1
+      ! docker exec shop-locked touch /app/hack.txt 2>/dev/null || exit 1
+      docker exec shop-locked touch /tmp/ok.txt || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8081 | grep -qx 'shop uid=10001 OK' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name shop-locked -p 8081:8080 --read-only --tmpfs /tmp \
+        --cap-drop ALL --security-opt no-new-privileges shop:secure
+      sleep 2
+  - prompt: >-
+      Smallest possible base. /lab/tiny/main.go is a Go web server on port 9090.
+      Write /lab/tiny/Dockerfile with two stages: build a static binary in
+      golang:1.23-alpine (CGO_ENABLED=0), then copy ONLY the binary into an
+      image FROM scratch that runs as USER 65534:65534 (the "nobody" user). Build
+      it as tiny:1.0 (it must be under 10 MB and contain no shell) and run it as a
+      container named tiny publishing 9090:9090. curl localhost:9090 should print
+      "tiny uid=65534 OK".
+    hint: "Stage 1: FROM golang:1.23-alpine AS build / WORKDIR /src / COPY main.go . / RUN CGO_ENABLED=0 go build -o /tiny main.go. Stage 2: FROM scratch / COPY --from=build /tiny /tiny / USER 65534:65534 / ENTRYPOINT [\"/tiny\"]"
+    check: |
+      docker image inspect -f '{{.Config.User}}' tiny:1.0 2>/dev/null | grep -Eq '^65534(:65534)?$' || exit 1
+      SIZE=$(docker image inspect -f '{{.Size}}' tiny:1.0)
+      test "$SIZE" -lt 10000000 || exit 1
+      ! docker run --rm --entrypoint /bin/sh tiny:1.0 -c true >/dev/null 2>&1 || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' tiny 2>/dev/null)" = "true tiny:1.0" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:9090 | grep -qx 'tiny uid=65534 OK' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cat > /lab/tiny/Dockerfile <<'EOF'
+      FROM golang:1.23-alpine AS build
+      WORKDIR /src
+      COPY main.go .
+      RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /tiny main.go
+
+      FROM scratch
+      COPY --from=build /tiny /tiny
+      USER 65534:65534
+      EXPOSE 9090
+      ENTRYPOINT ["/tiny"]
+      EOF
+      docker build -t tiny:1.0 /lab/tiny
+      docker run -d --name tiny -p 9090:9090 tiny:1.0
+      sleep 2

@@ -1,0 +1,25 @@
+# Netfilter packet flow (IPv4, simplified)
+direction: right
+
+in: "Packet arrives\non a NIC" {shape: oval}
+
+pre: "PREROUTING\nraw, conntrack, mangle,\nnat (DNAT)"
+route1: "Routing decision\nIs the destination\nan IP of this host?" {shape: diamond}
+input: "INPUT\nfilter\n(guards this host)"
+local: "Local process\nsshd, nginx, python" {shape: rectangle}
+output: "OUTPUT\nraw, conntrack, mangle,\nnat, filter"
+route2: "Routing decision\n(which interface?)" {shape: diamond}
+forward: "FORWARD\nfilter\n(guards traffic routed\nthrough this host)"
+post: "POSTROUTING\nnat (SNAT, MASQUERADE)"
+out: "Packet leaves\non a NIC" {shape: oval}
+
+in -> pre
+pre -> route1
+route1 -> input: "yes, for me"
+input -> local: "ACCEPT"
+local -> output: "reply or new packet"
+output -> route2
+route2 -> post
+route1 -> forward: "no, pass it on\n(ip_forward=1)"
+forward -> post: "ACCEPT"
+post -> out

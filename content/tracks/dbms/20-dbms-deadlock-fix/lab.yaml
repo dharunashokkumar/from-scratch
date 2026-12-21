@@ -1,0 +1,86 @@
+id: dbms-deadlock-fix-lab
+kind: break-fix
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE accounts (
+    id      int PRIMARY KEY,
+    owner   text NOT NULL,
+    balance numeric(12,2) NOT NULL CHECK (balance >= 0)
+  );
+  INSERT INTO accounts VALUES (1,'Ravi',1000),(2,'Anu',1000),(3,'Kumar',500),(4,'Priya',500),(5,'Meena',500);
+  CREATE TABLE transfer_log (
+    id      bigserial PRIMARY KEY,
+    from_id int NOT NULL,
+    to_id   int NOT NULL,
+    amount  numeric(12,2) NOT NULL,
+    done_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
+  CREATE FUNCTION transfer(from_id int, to_id int, amount numeric) RETURNS void
+  LANGUAGE plpgsql AS $fn$
+  BEGIN
+    -- 1. lock the payer's row and take the money out
+    UPDATE accounts SET balance = balance - amount WHERE id = from_id;
+    -- 2. slow work in the middle (in real life: a fraud-check API call)
+    PERFORM pg_sleep(0.5);
+    -- 3. lock the receiver's row and put the money in
+    UPDATE accounts SET balance = balance + amount WHERE id = to_id;
+    INSERT INTO transfer_log (from_id, to_id, amount) VALUES (from_id, to_id, amount);
+  END
+  $fn$;
+  SQL
+  cat > /lab/run-transfers.sh <<'SH'
+  #!/bin/bash
+  # Runs two opposite transfers at the same moment, like two app servers would.
+  #   Ravi (1) pays Anu (2) 100   and   Anu (2) pays Ravi (1) 50
+  psql -X -q -c "SELECT transfer(1, 2, 100)" > /tmp/t1.out 2>&1 &
+  psql -X -q -c "SELECT transfer(2, 1, 50)"  > /tmp/t2.out 2>&1 &
+  wait
+  echo "--- session 1: transfer(1, 2, 100)"; cat /tmp/t1.out
+  echo "--- session 2: transfer(2, 1, 50)";  cat /tmp/t2.out
+  echo "--- balances now"
+  psql -X -c "SELECT id, owner, balance FROM accounts ORDER BY id" -c "SELECT sum(balance) AS total FROM accounts"
+  SH
+  chmod 755 /lab/run-transfers.sh
+goal: >-
+  The bank's support team says some money transfers fail at random with
+  "deadlock detected", mostly when two people pay each other at the same
+  moment. Run /lab/run-transfers.sh to see it happen. Change the function
+  transfer(from_id, to_id, amount) (CREATE OR REPLACE FUNCTION) so that
+  transfers running at the same time never deadlock, every transfer
+  succeeds, and the money always adds up (the total in accounts stays 3500.00
+  and every transfer is written to transfer_log). Keep the
+  PERFORM pg_sleep(0.5) inside the function: it stands for the slow
+  fraud-check call that happens between the two updates in real life. The
+  checker runs many transfers in parallel, including a three-way circle
+  (3 pays 4, 4 pays 5, 5 pays 3).
+hints:
+  - "Read the evidence first: ./run-transfers.sh, then the server log: tail -40 $PGDATA/log/postgresql-*.log. Find the 'deadlock detected' block: which two processes, which statement was each one running, which lock did each wait for?"
+  - "Draw it. Session 1 runs transfer(1,2): it locks row 1, sleeps, then wants row 2. Session 2 runs transfer(2,1): it locks row 2, sleeps, then wants row 1. Each holds the key the other needs: a cycle in the wait-for graph."
+  - "A cycle needs two sessions that take the same locks in a different order. If every transfer took its row locks in ONE fixed order (say, smaller account id first), could a cycle ever form?"
+  - "At the start of the function, lock both rows at once in id order: PERFORM 1 FROM accounts WHERE id IN (from_id, to_id) ORDER BY id FOR UPDATE; then do the two UPDATEs as before. Show the function with \\sf transfer and edit it with CREATE OR REPLACE FUNCTION."
+time_limit_minutes: 25
+rubric:
+  - "Reproduces it first with run-transfers.sh and reads the deadlock report in the server log instead of guessing"
+  - "Explains the cycle in plain words and as a wait-for graph: session 1 holds row 1 and waits for row 2, session 2 holds row 2 and waits for row 1"
+  - "Knows how PostgreSQL detects it: after deadlock_timeout (1 s) a waiting backend checks the graph and aborts one transaction, which rolls back fully"
+  - "Fixes the cause, not the symptom: one global lock order (ORDER BY id FOR UPDATE) for every code path that touches two accounts"
+  - "Verifies under concurrency (several runs, three-way circle) and checks the money: total unchanged, every transfer logged"
+  - "Mentions the other layers: keep transactions short (no slow API call while holding row locks), retry on SQLSTATE 40P01 in the app, lock_timeout, and the difference between a deadlock and a plain lock wait"
+check: |
+  psql -tAXc "SELECT prosrc FROM pg_proc WHERE proname = 'transfer'" | grep -q 'pg_sleep' || { echo "keep the pg_sleep(0.5) inside transfer()"; exit 1; }
+  psql -qX -v ON_ERROR_STOP=1 -c "UPDATE accounts SET balance = CASE WHEN id IN (1,2) THEN 1000 ELSE 500 END" -c "TRUNCATE transfer_log" || exit 1
+  out=$(mktemp -d)
+  for round in 1 2 3; do
+    psql -X -q -c "SELECT transfer(1, 2, 100)" > "$out/a$round" 2>&1 &
+    psql -X -q -c "SELECT transfer(2, 1, 50)"  > "$out/b$round" 2>&1 &
+    psql -X -q -c "SELECT transfer(3, 4, 30)"  > "$out/c$round" 2>&1 &
+    psql -X -q -c "SELECT transfer(4, 5, 20)"  > "$out/d$round" 2>&1 &
+    psql -X -q -c "SELECT transfer(5, 3, 10)"  > "$out/e$round" 2>&1 &
+    wait
+  done
+  if grep -l ERROR "$out"/* >/dev/null 2>&1; then
+    echo "errors during concurrent transfers:"; grep -h -A1 ERROR "$out"/* | head -20; exit 1
+  fi
+  got=$(psql -tAXc "SELECT string_agg(id||':'||balance, ',' ORDER BY id) || '|' || sum(balance) || '|' || (SELECT count(*) FROM transfer_log) FROM accounts")
+  test "$got" = "1:850.00,2:1150.00,3:440.00,4:530.00,5:530.00|3500.00|15" || { echo "balances wrong: $got"; exit 1; }

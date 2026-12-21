@@ -1,0 +1,31 @@
+direction: down
+title: "Sliding window log: limit 2 per 10 s, user alice, request at t = 13" {shape: text; near: top-center}
+
+before: "alice's deque before the request: accepted times 1 and 9" {
+  grid-columns: 2
+  q0: "1" {style.fill: "#ffe0e0"}
+  q1: "9"
+}
+
+rule: "The window for t = 13 counts times > 13 - 10 = 3.\nPop from the front while front <= 3: 1 is popped." {shape: text}
+
+mid: "after popping: size 1 < limit 2" {
+  grid-columns: 1
+  m1: "9"
+}
+
+allow: "ALLOW, push 13" {
+  grid-columns: 2
+  a1: "9"
+  a2: "13" {style.fill: "#e8ffe8"}
+}
+
+deny: "Request at t = 15: counts times > 5, deque {9, 13} has size 2 = limit -> DENY, 15 is NOT pushed" {style.fill: "#ffe0e0"}
+
+before -> rule
+rule -> mid
+mid -> allow
+allow -> deny
+
+edge: "Edge case: a request at t = 19 counts times > 9, so 9 is popped (exactly 10 s ago is outside the window)" {shape: text}
+deny -> edge {style.stroke-dash: 3}

@@ -1,0 +1,19 @@
+direction: right
+
+va: "Virtual address 0x401abc (48 bits used)\nPML4 index 0 | PDPT index 0 | PD index 2 | PT index 1 | offset 0xabc\n9 bits      | 9 bits      | 9 bits    | 9 bits    | 12 bits" {shape: page}
+
+cr3: "CR3 register\n(set by the OS per process)" {style.fill: "#e7f5ff"}
+pml4: "PML4 table\n512 entries x 8 B = 4 KB\nentry 0 used"
+pdpt: "PDPT table\n512 entries\nentry 0 used"
+pd: "Page directory\n512 entries\nentry 2 used"
+pt: "Page table\n512 entries\nentry 1 -> frame"
+data: "Frame + offset 0xabc\n= the byte you wanted" {style.fill: "#d8f3dc"}
+
+va -> cr3: "start"
+cr3 -> pml4: "read 1"
+pml4 -> pdpt: "read 2"
+pdpt -> pd: "read 3"
+pd -> pt: "read 4"
+pt -> data: "read 5 (the data)"
+
+note: "TLB miss = 4 table reads + 1 data read\nTLB hit = 1 data read" {style.fill: "#fff3bf"}

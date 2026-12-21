@@ -1,0 +1,49 @@
+direction: down
+title: "Variable window on \"abcabcbb\": grow r, shrink l on a repeat" {shape: text; near: top-center}
+
+s1: "r = 0..2: grow" {
+  grid-columns: 8
+  c0: "a" {style.fill: "#e8f4ff"}
+  c1: "b" {style.fill: "#e8f4ff"}
+  c2: "c" {style.fill: "#e8f4ff"}
+  c3: "a"
+  c4: "b"
+  c5: "c"
+  c6: "b"
+  c7: "b"
+}
+k1: "l = 0, r = 2, seen = {a, b, c}, length 3, best = 3" {shape: text}
+
+s2: "r = 3: 'a' is already seen, shrink: l = 1" {
+  grid-columns: 8
+  c0: "a" {style.fill: "#ffe8e8"}
+  c1: "b" {style.fill: "#e8f4ff"}
+  c2: "c" {style.fill: "#e8f4ff"}
+  c3: "a" {style.fill: "#e8ffe8"}
+  c4: "b"
+  c5: "c"
+  c6: "b"
+  c7: "b"
+}
+k2: "l = 1, r = 3, seen = {b, c, a}, length 3, best = 3" {shape: text}
+
+s3: "r = 6: 'b' repeats, shrink until the old 'b' leaves: l = 5" {
+  grid-columns: 8
+  c0: "a" {style.fill: "#ffe8e8"}
+  c1: "b" {style.fill: "#ffe8e8"}
+  c2: "c" {style.fill: "#ffe8e8"}
+  c3: "a" {style.fill: "#ffe8e8"}
+  c4: "b" {style.fill: "#ffe8e8"}
+  c5: "c" {style.fill: "#e8f4ff"}
+  c6: "b" {style.fill: "#e8ffe8"}
+  c7: "b"
+}
+k3: "l = 5, r = 6, seen = {c, b}, length 2, best = 3" {shape: text}
+
+s1 -> k1
+k1 -> s2: "r++"
+s2 -> k2
+k2 -> s3: "r++ (several steps)"
+s3 -> k3
+legend: "blue = inside window, green = just entered, red = has left" {shape: text}
+k3 -> legend {style.stroke-dash: 3}

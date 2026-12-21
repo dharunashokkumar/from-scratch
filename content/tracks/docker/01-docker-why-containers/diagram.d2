@@ -1,0 +1,25 @@
+direction: right
+
+you: "You (Ravi)\ntypes: docker run ..." {shape: person}
+
+host: "Linux host (lab machine, Ubuntu 24.04)" {
+  client: "docker (client)\nturns commands into API calls" {style.fill: "#e7f5ff"}
+  sock: "/var/run/docker.sock\n(the order window)" {shape: cylinder; style.fill: "#f1f3f5"}
+  daemon: "dockerd (daemon)\ndoes the real work" {style.fill: "#fff3bf"}
+  rt: "containerd + runc\nask the kernel to start\nthe container process" {style.fill: "#fff3bf"}
+  images: "local images\nalpine:3.20 busybox:1.36\nnginx:1.27-alpine ..." {shape: stored_data; style.fill: "#d8f3dc"}
+  ctrs: "containers\nhello (Exited 0)\nwhoami (Exited 0)" {style.fill: "#ffe3e3"}
+  kernel: "ONE Linux kernel, shared by every container" {style.fill: "#e9ecef"}
+
+  client -> sock: "request"
+  sock -> daemon
+  daemon -> images: "find image"
+  daemon -> rt: "create + start"
+  rt -> ctrs
+  ctrs -> kernel: "plain processes"
+}
+
+registry: "Registry\n(Docker Hub / private)\nstores images" {shape: cloud; style.fill: "#e7f5ff"}
+
+you -> host.client
+host.daemon -> registry: "docker pull / push\n(no internet in the lab:\nimages are preloaded)" {style.stroke-dash: 4}

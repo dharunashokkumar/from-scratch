@@ -1,0 +1,35 @@
+direction: right
+
+stop: "docker stop\n1. SIGTERM to PID 1\n2. wait 10 s\n3. SIGKILL" {shape: hexagon}
+
+shell: "shell form\nCMD python app.py || echo crashed" {
+  direction: down
+  sh: "PID 1: /bin/sh -c ...\nno handler, does not forward" {style.fill: "#ffe3e3"}
+  app1: "PID 7: python app.py\nnever hears SIGTERM" {style.fill: "#ffe3e3"}
+  sh -> app1: "parent of"
+}
+
+exec: "exec form\nCMD [\"python\", \"app.py\"]" {
+  app2: "PID 1: python app.py\nhandler: close orders file" {style.fill: "#d8f3dc"}
+}
+
+init: "docker run --init" {
+  direction: down
+  tini: "PID 1: docker-init (tini)\nforwards + reaps zombies" {style.fill: "#e7f5ff"}
+  app3: "PID 7: python worker.py\ndefault action: die" {style.fill: "#e7f5ff"}
+  tini -> app3: "forwards SIGTERM"
+}
+
+r1: "after 10 s SIGKILL\nExitCode 137" {shape: page; style.fill: "#ffe3e3"}
+r2: "0.15 s, clean\nExitCode 0" {shape: page; style.fill: "#d8f3dc"}
+r3: "0.1 s, no clean-up code\nExitCode 143" {shape: page; style.fill: "#fff3bf"}
+
+stop -> shell.sh: SIGTERM
+stop -> exec.app2: SIGTERM
+stop -> init.tini: SIGTERM
+shell -> r1
+exec -> r2
+init -> r3
+
+wrap: "ENTRYPOINT [\"/app/entrypoint.sh\"]\nCMD [\"python\", \"app.py\"]\nscript: prepare... then exec \"\$@\"\n-> python replaces the shell, becomes PID 1" {shape: page; style.fill: "#fff3bf"}
+wrap -> exec: "same result as exec form"

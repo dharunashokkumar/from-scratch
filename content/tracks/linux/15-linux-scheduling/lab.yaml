@@ -1,0 +1,99 @@
+id: linux-scheduling-lab
+kind: terminal
+env: docker:ubuntu-24.04-systemd
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends cron >/dev/null
+  systemctl enable --now cron
+  id report >/dev/null 2>&1 || useradd -m -s /bin/bash report
+  # The job we want to schedule.
+  cat > /lab/backup.sh <<'SCRIPT'
+  #!/bin/bash
+  set -euo pipefail
+  mkdir -p /var/backups/lab
+  tar -czf "/var/backups/lab/etc-$(date +%F-%H%M%S).tar.gz" -C /etc hostname hosts
+  echo "backup ok $(date -Is)" >> /var/backups/lab/last-run.txt
+  SCRIPT
+  chmod 755 /lab/backup.sh
+  # A weekly report script for the report user.
+  cat > /usr/local/bin/report.sh <<'SCRIPT'
+  #!/bin/bash
+  echo "report generated $(date -Is)" >> "$HOME/report.log"
+  SCRIPT
+  chmod 755 /usr/local/bin/report.sh
+steps:
+  - prompt: "Add a line to root's crontab that runs /lab/backup.sh every day at 02:30, with its output appended to /var/log/backup-cron.log. Check with crontab -l."
+    hint: "Fields are minute hour day-of-month month day-of-week: 30 2 * * * /lab/backup.sh >> /var/log/backup-cron.log 2>&1. Use crontab -e, or without an editor: (crontab -l 2>/dev/null; echo '...') | crontab -"
+    check: |
+      systemctl is-active --quiet cron || exit 1
+      crontab -l -u root 2>/dev/null | grep -Eq '^[[:space:]]*30[[:space:]]+0?2[[:space:]]+\*[[:space:]]+\*[[:space:]]+\*[[:space:]]+/lab/backup\.sh[[:space:]]+>>[[:space:]]*/var/log/backup-cron\.log'
+    solution: |
+      ( crontab -l 2>/dev/null || true; echo '30 2 * * * /lab/backup.sh >> /var/log/backup-cron.log 2>&1' ) | crontab -
+  - prompt: "Create the system cron file /etc/cron.d/weekly-report that runs /usr/local/bin/report.sh as user report every Monday at 08:00. Start the file with a PATH= line (cron does not read your shell's PATH, so be explicit). The file must be owned by root, not writable by group or others, and end with a newline."
+    hint: "/etc/cron.d lines have a user column after the 5 time fields: 0 8 * * 1 report /usr/local/bin/report.sh. First line: PATH=/usr/local/bin:/usr/bin:/bin. Then chmod 644. printf '...\\n' or a heredoc gives the final newline."
+    check: |
+      f=/etc/cron.d/weekly-report
+      test -f "$f" && [ "$(stat -c %U "$f")" = root ] || exit 1
+      [ $(( 0$(stat -c %a "$f") & 022 )) -eq 0 ] || exit 1
+      [ -z "$(tail -c 1 "$f")" ] || exit 1
+      grep -Eq '^PATH=.*/usr/bin' "$f" || exit 1
+      grep -Eq '^[[:space:]]*0[[:space:]]+0?8[[:space:]]+\*[[:space:]]+\*[[:space:]]+(1|[Mm][Oo][Nn])[[:space:]]+report[[:space:]]+/usr/local/bin/report\.sh([[:space:]]|$)' "$f"
+    solution: |
+      printf 'PATH=/usr/local/bin:/usr/bin:/bin\n0 8 * * 1 report /usr/local/bin/report.sh\n' > /etc/cron.d/weekly-report
+      chmod 644 /etc/cron.d/weekly-report
+  - prompt: "Now the systemd way. Create /etc/systemd/system/backup.service (Type=oneshot, ExecStart=/lab/backup.sh), reload systemd, and run it once by hand. It must finish with result success and add a 'backup ok' line to /var/backups/lab/last-run.txt."
+    hint: "Two sections are enough: [Unit] Description=Lab backup, and [Service] Type=oneshot plus ExecStart=/lab/backup.sh. Then systemctl daemon-reload, systemctl start backup.service, and look at systemctl status backup.service and journalctl -u backup.service."
+    check: |
+      test -f /etc/systemd/system/backup.service || exit 1
+      [ "$(systemctl show -p Type --value backup.service)" = oneshot ] || exit 1
+      systemctl show -p ExecStart --value backup.service | grep -q 'path=/lab/backup.sh' || exit 1
+      # The last run must have finished (a oneshot that ran logs 'Finished backup.service').
+      journalctl -u backup.service -o cat --no-pager | grep -E '^(Finished|Failed to start) backup\.service' | tail -n 1 | grep -q '^Finished' || exit 1
+      grep -q 'backup ok' /var/backups/lab/last-run.txt && ls /var/backups/lab/etc-*.tar.gz >/dev/null 2>&1
+    solution: |
+      cat > /etc/systemd/system/backup.service <<'UNIT'
+      [Unit]
+      Description=Lab backup
+
+      [Service]
+      Type=oneshot
+      ExecStart=/lab/backup.sh
+      UNIT
+      chmod 644 /etc/systemd/system/backup.service
+      systemctl daemon-reload
+      systemctl start backup.service
+  - prompt: "Create /etc/systemd/system/backup.timer that starts backup.service every 15 minutes (at :00, :15, :30, :45) and catches up a missed run after downtime (Persistent=true). Enable and start the timer, then find it in systemctl list-timers."
+    hint: "[Timer] OnCalendar=*:0/15 and Persistent=true, [Install] WantedBy=timers.target. The timer starts the service with the same name. systemctl daemon-reload, then systemctl enable --now backup.timer (the timer, not the service)."
+    check: |
+      systemctl is-enabled --quiet backup.timer && systemctl is-active --quiet backup.timer || exit 1
+      [ "$(systemctl show -p Unit --value backup.timer)" = backup.service ] || exit 1
+      [ "$(systemctl show -p Persistent --value backup.timer)" = yes ] || exit 1
+      systemctl list-timers --all --no-pager | grep -q 'backup.timer' || exit 1
+      expr=$(systemctl show -p TimersCalendar --value backup.timer | sed -n 's/.*OnCalendar=\(.*\) ; next_elapse.*/\1/p')
+      [ "$(printf '%s\n' "$expr" | grep -c .)" -eq 1 ] || exit 1
+      got=$(systemd-analyze calendar --iterations=4 --base-time='2027-01-02 10:07:00 UTC' "$expr" | grep -E 'Next elapse|Iteration' | sed 's/.*: //' | tr '\n' '|')
+      [ "$got" = "Sat 2027-01-02 10:15:00 UTC|Sat 2027-01-02 10:30:00 UTC|Sat 2027-01-02 10:45:00 UTC|Sat 2027-01-02 11:00:00 UTC|" ]
+    solution: |
+      cat > /etc/systemd/system/backup.timer <<'UNIT'
+      [Unit]
+      Description=Run lab backup every 15 minutes
+
+      [Timer]
+      OnCalendar=*:0/15
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+      UNIT
+      chmod 644 /etc/systemd/system/backup.timer
+      systemctl daemon-reload
+      systemctl enable --now backup.timer
+      systemctl list-timers --all --no-pager
+  - prompt: "A team wants a job at 'Mon..Fri 09:00'. Ask systemd when that fires next if the clock were Saturday 2027-01-02 00:00 UTC: run systemd-analyze calendar with --base-time='2027-01-02 00:00:00 UTC'. Save only the Next elapse value (in the form 'Tue 2027-03-02 07:00:00 UTC') to /lab/next-elapse.txt."
+    hint: "systemd-analyze calendar --base-time='2027-01-02 00:00:00 UTC' 'Mon..Fri 09:00' prints Normalized form and Next elapse. Copy the part after 'Next elapse: ' into the file, for example with awk -F': ' '/Next elapse/ {print $2}'."
+    check: |
+      truth=$(systemd-analyze calendar --base-time='2027-01-02 00:00:00 UTC' 'Mon..Fri 09:00' | awk -F': ' '/Next elapse/ {print $2}')
+      [ "$truth" = "Mon 2027-01-04 09:00:00 UTC" ] || exit 1
+      got=$(head -n 1 /lab/next-elapse.txt | sed -e 's/^[[:space:]]*Next elapse:[[:space:]]*//' -e 's/[[:space:]]*$//')
+      [ "$got" = "$truth" ]
+    solution: |
+      systemd-analyze calendar --base-time='2027-01-02 00:00:00 UTC' 'Mon..Fri 09:00' | awk -F': ' '/Next elapse/ {print $2}' > /lab/next-elapse.txt

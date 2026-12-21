@@ -1,0 +1,41 @@
+direction: right
+
+writer: "Ravi pays for an order\nwrite wallet:ravi = 380" {shape: person}
+reader: "Ravi opens the wallet page\nread wallet:ravi" {shape: person}
+
+coord: "Coordinator node\nN=3, W=2, R=2\nW + R = 4 > 3" {
+  style.fill: "#e7f5ff"
+}
+
+replicas: "Three replicas of wallet:ravi" {
+  r0: "Replica 0\n(v1, 500)\nmissed the write\n-> repaired to (v2, 380)" {
+    shape: cylinder
+    style.fill: "#ffe3e3"
+  }
+  r1: "Replica 1\n(v2, 380)\nin BOTH groups" {
+    shape: cylinder
+    style.fill: "#d8f3dc"
+  }
+  r2: "Replica 2\n(v2, 380)" {
+    shape: cylinder
+    style.fill: "#d8f3dc"
+  }
+}
+
+writer -> coord: "write"
+coord -> replicas.r1: "write v2 (ack 1)" {style.stroke: "#c92a2a"}
+coord -> replicas.r2: "write v2 (ack 2: done)" {style.stroke: "#c92a2a"}
+coord -> replicas.r0: "never arrived" {style.stroke-dash: 4}
+
+reader -> coord: "read"
+coord -> replicas.r0: "read: v1" {style.stroke: "#1971c2"}
+coord -> replicas.r1: "read: v2 (newest wins)" {style.stroke: "#1971c2"}
+
+note: |md
+  **Write group** {1, 2} and **read group** {0, 1} share replica 1,
+  so the read always sees the newest version.
+
+  **Partition** (replica 0 cut off): with W=2 the system refuses
+  writes that reach only 1 replica = it picks **consistency** over
+  **availability**.
+| {shape: text}

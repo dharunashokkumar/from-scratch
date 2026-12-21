@@ -1,0 +1,39 @@
+direction: right
+
+internet: "internet\n(the outside world)" {shape: cloud}
+
+host: "Docker host (one Linux machine)" {
+  eth0: "host eth0\n(real network card)" {shape: rectangle; style.fill: "#e7f5ff"}
+  nat: "iptables NAT\nMASQUERADE out (172.x -> host IP)\nDNAT in (:8080 -> 172.19.0.3:8080)" {shape: hexagon; style.fill: "#fff3bf"}
+
+  docker0: "default bridge \"bridge\" (docker0)\n172.18.0.0/16\nNO name lookup, IP only" {
+    style.fill: "#ffe3e3"
+    oldbox: "oldbox\n172.18.0.3"
+    redisold: "redis-old\n172.18.0.2"
+    oldbox -> redisold: "ping redis-old: bad address\nping 172.18.0.2: works" {style.stroke-dash: 4}
+  }
+
+  shopnet: "user-defined bridge \"shopnet\"\n172.19.0.0/16\nDNS at 127.0.0.11" {
+    style.fill: "#d8f3dc"
+    shop: "shop\n172.19.0.3\n-p 8080:8080"
+    redis: "redis\n172.19.0.2:6379"
+    shop -> redis: "connect to \"redis\":6379\n(name -> 172.19.0.2)"
+  }
+
+  vault: "user-defined bridge \"vault\"\n172.20.0.0/16" {
+    style.fill: "#f3d9fa"
+    secret: "secret-db\n172.20.0.2"
+  }
+
+  hostnet: "--network host\nhostweb (nginx)\nuses host's own ports, no -p" {style.fill: "#e7f5ff"}
+  none: "--network none\nonly lo (127.0.0.1)" {style.fill: "#eeeeee"}
+
+  shopnet.shop -> vault.secret: "blocked: different network\n(no DNS, packets dropped)" {style.stroke: "#c92a2a"; style.stroke-dash: 4}
+  docker0 -> nat
+  shopnet -> nat
+  nat -> eth0
+}
+
+host.docker0.oldbox -> host.shopnet: "docker network connect shopnet oldbox\n(2nd card eth1 = 172.19.0.4)"
+host.eth0 -> internet
+internet -> host.eth0: "curl host:8080"

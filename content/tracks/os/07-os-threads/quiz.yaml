@@ -1,0 +1,48 @@
+questions:
+  - type: mcq
+    q: "Which of these is PRIVATE to each thread of a process?"
+    options: ["Global variables", "The heap", "The stack and the registers (including the program counter)", "Open file descriptors"]
+    answer: 2
+    explain: "Threads share code, globals, heap, open files and signal handlers. Each thread has its own stack, registers, program counter, thread ID and thread-local storage."
+  - type: mcq
+    q: "One thread of a 20-thread process dereferences a null pointer (SIGSEGV, not handled). What happens?"
+    options: ["The whole process dies, all 20 threads", "Only that thread dies", "The thread restarts", "The kernel moves the thread to another process"]
+    answer: 0
+    explain: "A fatal signal acts on the whole process. That is a key reason to use separate processes when isolation matters (Chrome tabs)."
+  - type: mcq
+    q: "In the many-to-one model, one user thread calls a blocking read() on a slow disk. What happens to the other user threads?"
+    options: ["They keep running on other cores", "They are moved to new kernel threads", "Nothing, read() never blocks", "They all stop, because the single kernel thread is blocked"]
+    answer: 3
+    explain: "Many-to-one maps all user threads onto one kernel thread. If it blocks, the kernel has nothing else of this process to run. It also cannot use more than one core."
+  - type: mcq
+    q: "Which threading model does Linux (glibc NPTL) use for pthreads and std::thread?"
+    options: ["Many-to-one", "One-to-one", "Many-to-many", "No kernel threads at all"]
+    answer: 1
+    explain: "Each pthread is its own kernel task, created with clone() using CLONE_VM, CLONE_THREAD and related flags. Go and Java virtual threads add an M:N layer in their runtime on top of that."
+  - type: short
+    q: "In a process with PID 7000 and 3 extra threads, what does getpid() return inside the third thread?"
+    answer: "7000"
+    explain: "getpid() returns the thread group ID (TGID), the same for every thread. gettid() returns each thread's own ID."
+  - type: mcq
+    q: "Which command shows one row per thread for process 7000?"
+    options: ["ps -o pid,ppid -p 7000", "ps -T -p 7000", "kill -l 7000", "pstree -s 7000"]
+    answer: 1
+    explain: "ps -T (or ps -L) lists threads; the SPID or LWP column is the thread ID. /proc/7000/task/ also has one folder per thread, and top -H shows them live."
+  - type: mcq
+    q: |
+      What is wrong with this code?
+      for (int i = 0; i < 4; i++) ts.emplace_back([&] { results[i] = work(i); });
+      for (auto& t : ts) t.join();
+    options: ["Nothing", "join must be called inside the loop", "i is captured by reference, so threads may read i after the loop changed it (even 4, out of range)", "emplace_back cannot take a lambda"]
+    answer: 2
+    explain: "With [&] every thread reads the one loop variable i, which keeps changing and ends at 4. Capture it by value: [&, i]."
+  - type: order
+    q: "Put the life of a std::thread in order."
+    options: ["join() returns in the creating thread", "The thread function runs on its own stack", "std::thread is constructed (clone3 creates a task)", "The thread function returns and the task exits"]
+    answer: [2, 1, 3, 0]
+    explain: "Construction starts the thread at once, its function runs on its private stack, it returns, and join() in the creator returns after that."
+  - type: mcq
+    q: "Two threads each run counter++ one million times on a shared long long without a lock. What is printed?"
+    options: ["Always 2000000", "Always 1000000", "The program does not compile", "Usually less than 2000000, different on each run"]
+    answer: 3
+    explain: "counter++ is read, add, write. Two threads can read the same value and both write back value + 1, losing an update. Real runs printed 1151398, 1058553 and 1864245. Use std::atomic or a mutex."

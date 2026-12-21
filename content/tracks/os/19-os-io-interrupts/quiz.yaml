@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: "Why is DMA better than interrupt-driven I/O for reading a 1 MB file block by block from a disk?"
+  options:
+  - "DMA makes the disk spin faster"
+  - "The device copies the data straight into RAM and raises one interrupt per transfer, so the CPU does not move every byte"
+  - "DMA needs no device driver"
+  - "DMA turns off all interrupts"
+  answer: 1
+  explain: "With DMA the CPU only sets up source, destination and count, then gets one completion interrupt. Without it, the CPU would copy each word and take far more interrupts."
+- type: mcq
+  q: "Which of these is a trap or exception, not a device interrupt?"
+  options:
+  - "A network packet arrived"
+  - "The disk finished a DMA transfer"
+  - "A page fault caused by the instruction now running"
+  - "The local timer tick"
+  answer: 2
+  explain: "Traps and exceptions are synchronous: caused by the current instruction (page fault, divide by zero, the syscall instruction). Interrupts come from outside the CPU at any moment."
+- type: mcq
+  q: "What does a Linux interrupt top half (hard IRQ handler) typically do?"
+  options:
+  - "Acknowledge the device and record what happened, then schedule a bottom half (softirq, tasklet or workqueue) for the slower work"
+  - "Copy all the data to user space and sleep until the process reads it"
+  - "Run the scheduler and switch to the init process"
+  - "Write the data to the page cache on disk"
+  answer: 0
+  explain: "The top half runs with that interrupt blocked and cannot sleep, so it stays tiny. Slow processing moves to a bottom half, which runs with interrupts enabled."
+- type: short
+  q: "Head at 53, cylinders 0-199, queue 98, 183, 37, 122, 14, 124, 65, 67. What is the total head movement with FCFS?"
+  answer: "640"
+  explain: "45 + 85 + 146 + 85 + 108 + 110 + 59 + 2 = 640 cylinders."
+- type: short
+  q: "Same queue, head at 53. What is the total head movement with SSTF?"
+  answer: "236"
+  explain: "Path 53, 65, 67, 37, 14, 98, 122, 124, 183: 12 + 2 + 30 + 23 + 84 + 24 + 2 + 59 = 236."
+- type: mcq
+  q: "Same queue, head at 53 moving toward 0. Which path is SCAN?"
+  options:
+  - "53, 37, 14, 65, 67, 98, 122, 124, 183"
+  - "53, 65, 67, 98, 122, 124, 183, 199, 37, 14"
+  - "53, 37, 14, 0, 199, 183, 124, 122, 98, 67, 65"
+  - "53, 37, 14, 0, 65, 67, 98, 122, 124, 183"
+  answer: 3
+  explain: "SCAN serves 37 and 14, travels to the end (0), turns and serves upward: total 16 + 23 + 14 + 183 = 236. Option 0 is LOOK (no trip to 0); option 2 is C-SCAN moving down."
+- type: mcq
+  q: "Which disk-scheduling algorithm can starve a request at the far end of the disk?"
+  options:
+  - "FCFS"
+  - "SCAN"
+  - "SSTF"
+  - "C-LOOK"
+  answer: 2
+  explain: "SSTF always picks the nearest request; if new nearby requests keep arriving, a far request waits forever. SCAN and its variants bound the wait; FCFS serves in order."
+- type: mcq
+  q: "A web server must handle 10,000 mostly idle TCP connections with one thread. Which Linux interface fits best?"
+  options:
+  - "Blocking read() on each socket in turn"
+  - "epoll: register the sockets once, epoll_wait returns only the ready ones"
+  - "select() with all 10,000 descriptors every call"
+  - "Polling each socket in a busy loop"
+  answer: 1
+  explain: "epoll keeps the interest list in the kernel and returns ready descriptors only. select and poll pass and scan the whole list every call; blocking reads stall on the first idle socket."
+- type: order
+  q: "Put the steps of a DMA disk read in order."
+  options:
+  - "The process calls read(); the block is not in the page cache, so the process blocks"
+  - "The driver programs the controller: source block, destination frame, byte count"
+  - "The device copies the data into RAM while the CPU runs other processes"
+  - "The device raises an interrupt; the top half acknowledges it"
+  - "The bottom half completes the request and marks the process ready"
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: "Request, set up DMA, transfer without the CPU, one interrupt, then completion and wake-up. Then read() copies the data to the user buffer and returns."

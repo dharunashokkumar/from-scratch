@@ -1,0 +1,39 @@
+direction: down
+title: "Merge sort on [5,2,4,7,1,3,2,6]: split down, merge up" {shape: text; near: top-center}
+
+s0: "[5 2 4 7 1 3 2 6]"
+s1a: "[5 2 4 7]"
+s1b: "[1 3 2 6]"
+s2a: "[5 2]"
+s2b: "[4 7]"
+s2c: "[1 3]"
+s2d: "[2 6]"
+
+m2a: "[2 5]" {style.fill: "#e8ffe8"}
+m2b: "[4 7]" {style.fill: "#e8ffe8"}
+m2c: "[1 3]" {style.fill: "#e8ffe8"}
+m2d: "[2 6]" {style.fill: "#e8ffe8"}
+m1a: "[2 4 5 7]" {style.fill: "#e8ffe8"}
+m1b: "[1 2 3 6]" {style.fill: "#e8ffe8"}
+m0: "[1 2 2 3 4 5 6 7]" {style.fill: "#e8f4ff"}
+
+s0 -> s1a: split
+s0 -> s1b: split
+s1a -> s2a: split
+s1a -> s2b: split
+s1b -> s2c: split
+s1b -> s2d: split
+
+s2a -> m2a: "merge 5 | 2"
+s2b -> m2b: "merge 4 | 7"
+s2c -> m2c: "merge 1 | 3"
+s2d -> m2d: "merge 2 | 6"
+m2a -> m1a: merge
+m2b -> m1a: merge
+m2c -> m1b: merge
+m2d -> m1b: merge
+m1a -> m0: merge
+m1b -> m0: merge
+
+note: "log2(8) = 3 merge levels, each level touches all 8 elements: O(n log n)" {shape: text}
+m0 -> note {style.stroke-dash: 3}

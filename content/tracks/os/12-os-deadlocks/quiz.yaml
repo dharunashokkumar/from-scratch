@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: "Which of these is NOT one of the four Coffman conditions for deadlock?"
+    options:
+      - "Hold and wait"
+      - "Circular wait"
+      - "Starvation"
+      - "No preemption"
+    answer: 2
+    explain: "The four are mutual exclusion, hold and wait, no preemption and circular wait. All four must hold at once for a deadlock. Starvation is a different problem: one process waits forever while others make progress."
+  - type: short
+    q: "In the textbook example, P2 has Max = (9, 0, 2) and Allocation = (3, 0, 2). What is its Need? Write three numbers separated by spaces."
+    answer: "6 0 0"
+    explain: "Need = Max - Allocation, column by column: 9-3 = 6, 0-0 = 0, 2-2 = 0."
+  - type: short
+    q: "Textbook state, Available = (3, 3, 2). The safety algorithm picks P1 first (Need (1, 2, 2), Allocation (2, 0, 0)). What is Work after P1 finishes? Write three numbers separated by spaces."
+    answer: "5 3 2"
+    explain: "A finished process returns what it holds: Work = (3, 3, 2) + Allocation[P1] (2, 0, 0) = (5, 3, 2). Adding Need instead of Allocation is the most common mistake."
+  - type: mcq
+    q: "The safety algorithm says a state is UNSAFE. What does that mean?"
+    options:
+      - "The processes are deadlocked right now"
+      - "Deadlock is possible: if processes request their maximum, there may be no way for all of them to finish"
+      - "The system will certainly crash"
+      - "At least one process has exceeded its maximum claim"
+    answer: 1
+    explain: "Deadlocked states are a subset of unsafe states. In the 12 tape drives example with P2 holding 3, the state is unsafe, but nobody is blocked yet; it becomes a deadlock only if P0 and P2 ask for their remaining maximum."
+  - type: mcq
+    q: "A resource allocation graph has a cycle. Some resource types in the cycle have 2 instances. What can you conclude?"
+    options:
+      - "There is definitely a deadlock"
+      - "There is definitely no deadlock"
+      - "There may or may not be a deadlock; you must check whether some process outside the cycle can release an instance"
+      - "The graph is invalid"
+    answer: 2
+    explain: "With one instance per resource type, a cycle means deadlock. With several instances, a cycle is necessary but not sufficient: in Galvin's example P4 releases its instance of R2 and the cycle dissolves."
+  - type: mcq
+    q: "After the textbook grant of P1's request (1, 0, 2), Available is (2, 3, 0). Now P4 requests (3, 3, 0). What happens?"
+    options:
+      - "Granted, the state stays safe"
+      - "Error: P4 exceeded its maximum claim"
+      - "Denied because the result would be unsafe"
+      - "P4 must wait: the request is within its Need (4, 3, 1) but 3 > 2 instances of A are available"
+    answer: 3
+    explain: "Step 1: (3,3,0) <= Need (4,3,1), fine. Step 2: (3,3,0) <= Available (2,3,0)? No, A needs 3 but only 2 are free. The safety check is never reached; P4 waits."
+  - type: order
+    q: "Put the steps of the resource-request algorithm in order."
+    options:
+      - "Run the safety algorithm on the pretend state"
+      - "Check Request <= Need[i] (else error: over the declared maximum)"
+      - "Keep the new state if safe, otherwise restore the old state and make Pi wait"
+      - "Pretend to allocate: Available -= Request, Allocation[i] += Request, Need[i] -= Request"
+      - "Check Request <= Available (else Pi waits)"
+    answer: [1, 4, 3, 0, 2]
+    explain: "Two cheap checks first, then the pretend allocation, then the safety algorithm decides whether the pretend becomes real."
+  - type: mcq
+    q: "Your team agrees: 'whenever code needs two account locks, always lock the account with the smaller id first'. Which Coffman condition does this break?"
+    options:
+      - "Circular wait"
+      - "Mutual exclusion"
+      - "Hold and wait"
+      - "No preemption"
+    answer: 0
+    explain: "If every thread acquires locks in increasing id order, a chain of waits only goes from smaller to larger ids and can never loop back. This lock ordering is the most used prevention technique in real code."
+  - type: short
+    q: "A system has 3 processes, and each needs at most 2 units of a single resource type. What is the MINIMUM number of units that guarantees deadlock can never happen?"
+    answer: "4"
+    explain: "Worst case: each process holds 1 unit and waits for its second: 3 units, all stuck. With one more unit (4), at least one process gets its second unit, finishes and releases 2. Formula: sum of (max_i - 1) + 1 = 3 * (2 - 1) + 1 = 4."
+  - type: mcq
+    q: "How does Linux handle deadlocks between threads of a user program?"
+    options:
+      - "It runs Banker's algorithm on every mutex lock"
+      - "It detects cycles every second and kills a victim thread"
+      - "It ignores them (the ostrich approach): avoiding them is the programmer's job. The kernel uses lockdep during development for its own locks, and the hung-task detector warns about tasks stuck for 120 seconds"
+      - "It preempts the mutex from the thread that holds it longest"
+    answer: 2
+    explain: "General-purpose OSes do not pay the cost of avoidance or detection for application locks. Databases are different: PostgreSQL and MySQL detect deadlocks with a wait-for graph and abort one transaction."

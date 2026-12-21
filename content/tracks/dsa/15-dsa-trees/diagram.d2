@@ -1,0 +1,56 @@
+direction: down
+title: "A binary tree in memory: every node is a box with val, left, right" {shape: text; near: top-center}
+
+root: "root (TreeNode*) = 0x1000" {shape: text}
+
+n1: "node @0x1000 (depth 0, root)" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  v: "val 1"
+  l: "left 0x1020"
+  r: "right 0x1040"
+}
+n2: "node @0x1020 (depth 1)" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  v: "val 2"
+  l: "left 0x1060"
+  r: "right 0x1080"
+}
+n3: "node @0x1040 (depth 1)" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  v: "val 3"
+  l: "left nullptr"
+  r: "right 0x10a0"
+}
+n4: "node @0x1060 (leaf)" {
+  grid-columns: 3
+  style.fill: "#e8ffe8"
+  v: "val 4"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+n5: "node @0x1080 (leaf)" {
+  grid-columns: 3
+  style.fill: "#e8ffe8"
+  v: "val 5"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+n6: "node @0x10a0 (leaf)" {
+  grid-columns: 3
+  style.fill: "#e8ffe8"
+  v: "val 6"
+  l: "left nullptr"
+  r: "right nullptr"
+}
+
+root -> n1
+n1.l -> n2: left
+n1.r -> n3: right
+n2.l -> n4: left
+n2.r -> n5: right
+n3.r -> n6: right
+
+notes: "Blue = has at least one child. Green = leaf (both pointers are nullptr).\nHeight = 3 (nodes on the longest root-to-leaf path: 1, 2, 4).\nSubtree of 2 = {2, 4, 5}." {shape: text}

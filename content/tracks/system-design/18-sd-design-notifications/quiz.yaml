@@ -1,0 +1,60 @@
+questions:
+  - type: short
+    q: "A push campaign must reach 3,000,000 users in 15 minutes. How many sends per second is that? Answer a whole number."
+    answer: "3333"
+    explain: "15 minutes = 900 s. 3,000,000 / 900 = 3,333.3, which is 3333 per second."
+  - type: short
+    q: "Workers must keep 2,000 SMS per second flowing and each provider call takes 250 ms. By Little's law, how many calls must be in flight at once? Answer a whole number."
+    answer: "500"
+    explain: "In flight = rate x time per call = 2,000 x 0.25 s = 500."
+  - type: mcq
+    q: "Why does TiffinBox put OTPs and the Diwali campaign on separate queues?"
+    options:
+      - "SMS providers require one queue per template"
+      - "So an OTP never waits behind millions of queued offers and arrives before it expires"
+      - "Kafka cannot hold more than one message type per topic"
+      - "Separate queues make each message cheaper"
+    answer: 1
+    explain: "With one shared FIFO queue, an OTP enqueued after 2 million offers waits for all of them. Separate lanes (and workers) per priority isolate the critical traffic."
+  - type: mcq
+    q: "Which provider error should the worker NOT retry?"
+    options:
+      - "HTTP 503 Service Unavailable"
+      - "A timeout after 2 seconds"
+      - "HTTP 429 Too Many Requests"
+      - "FCM says the device token is UNREGISTERED"
+    answer: 3
+    explain: "An unregistered token will never work again: delete it. 5xx, 429 and timeouts are temporary, so retry them with backoff and jitter."
+  - type: mcq
+    q: "The order service retries an 'order delivered' event after a slow ack. What makes the second copy harmless?"
+    options:
+      - "A dedupe key built from the facts (order:TB-1001:delivered) that the rules engine remembers for 24 hours"
+      - "A random UUID generated on each attempt"
+      - "Sending everything by email instead of push"
+      - "A longer Kafka retention period"
+    answer: 0
+    explain: "Only a key built from the event's own facts is the same on every retry. A fresh random id per attempt would make every retry look new."
+  - type: mcq
+    q: "Quiet hours are 22:00 to 08:00 local time. Which test on the local hour h is correct?"
+    options:
+      - "h >= 22 and h < 8"
+      - "h > 8 and h < 22"
+      - "h >= 22 or h < 8"
+      - "h == 22"
+    answer: 2
+    explain: "The window wraps past midnight, so no hour is both >= 22 and < 8. It must be OR."
+  - type: short
+    q: "One SMS costs about Rs 0.20 (an estimate). What does a campaign to 2,000,000 users cost in rupees if it goes by SMS? Answer a whole number with no commas."
+    answer: "400000"
+    explain: "2,000,000 x 0.20 = 400,000 rupees (four lakh). By push it would be free, which is why offers go by push."
+  - type: order
+    q: "Put the path of one notification in order."
+    options:
+      - "Producer calls POST /v1/notifications and gets 202"
+      - "Event is written to Kafka"
+      - "Rules engine checks dedupe, opt-outs, quiet hours and caps, then renders the template"
+      - "Job goes to the queue for its channel and priority"
+      - "Worker calls the provider and records SENT"
+      - "Delivery report webhook marks it DELIVERED"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "Accept fast, decide in the rules engine, isolate by queue, send through an adapter, then track the delivery report."

@@ -1,0 +1,25 @@
+# Recursive resolution of www.example.com, cold cache, then a cached repeat.
+shape: sequence_diagram
+
+app: "App on laptop\n(stub resolver)\n192.168.1.20"
+rec: "Recursive resolver\n198.51.100.53"
+root: "Root server\n(a-m.root-servers.net)"
+tld: ".com TLD server"
+auth: "Authoritative for\nexample.com"
+
+cold: "First lookup: cache empty" {
+  app -> rec: "1. A www.example.com? (recursion desired)"
+  rec -> root: "2. A www.example.com?"
+  root -> rec: "3. Referral: ask .com, NS a.gtld-servers.net"
+  rec -> tld: "4. A www.example.com?"
+  tld -> rec: "5. Referral: NS for example.com"
+  rec -> auth: "6. A www.example.com?"
+  auth -> rec: "7. Answer (aa): A 203.0.113.10, TTL 300"
+  rec."cache it for 300 s"
+  rec -> app: "8. A 203.0.113.10 (TTL 300)"
+}
+
+warm: "Same lookup 60 s later" {
+  app -> rec: "A www.example.com?"
+  rec -> app: "from cache: A 203.0.113.10 (TTL 240)"
+}

@@ -1,0 +1,75 @@
+questions:
+- type: mcq
+  q: '/etc/nsswitch.conf has ''hosts: files dns''. /etc/hosts maps db.internal to 10.0.0.9 and DNS says
+    10.0.0.20. What does curl http://db.internal use?'
+  options:
+  - 10.0.0.20, DNS always wins
+  - Both, chosen at random
+  - Neither, curl fails on a conflict
+  - 10.0.0.9, files are checked first
+  answer: 3
+  explain: Name lookups follow nsswitch.conf in order. files means /etc/hosts, which is checked before
+    DNS, and the first answer wins.
+- type: mcq
+  q: getent hosts db.internal prints 10.0.0.9 but dig +short db.internal prints 10.0.0.20. What is the
+    most likely reason?
+  options:
+  - The DNS server is broken
+  - getent has a cache that is out of date
+  - There is an entry in /etc/hosts; dig only asks DNS
+  - dig uses IPv6
+  answer: 2
+  explain: getent follows the same path as programs (files, then DNS). dig talks to the DNS server directly
+    and never reads /etc/hosts.
+- type: mcq
+  q: 'curl says ''Failed to connect to 10.0.0.5 port 5432: Connection refused''. What does that tell you?'
+  options:
+  - A firewall is silently dropping packets
+  - The host is reachable, but nothing is listening on that port (or it is rejected on purpose)
+  - The name did not resolve
+  - The app returned an HTTP error
+  answer: 1
+  explain: 'Refused means something answered with a reset: the host is up and reachable, but no process
+    listens on that IP and port. A silent drop shows up as a timeout instead.'
+- type: mcq
+  q: 'ss -tlnp shows: LISTEN 0 128 127.0.0.1:6379 ... users:(("redis-server",pid=812,fd=6)). Another machine
+    cannot connect to port 6379. Why?'
+  options:
+  - Redis listens only on loopback (127.0.0.1), so only this machine can connect
+  - Redis is not running
+  - Port 6379 is reserved for root
+  - The fd number is wrong
+  answer: 0
+  explain: '127.0.0.1 is the loopback address: connections from other hosts never reach it. To accept
+    remote clients it must listen on 0.0.0.0 or a real interface address (and you should then think about
+    firewalls and auth).'
+- type: short
+  q: Write the curl command that prints only the HTTP status code of http://localhost:8080/health (no
+    body).
+  answer: curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health
+  explain: -s hides the progress bar, -o /dev/null throws the body away and -w prints a variable after
+    the transfer. Handy in scripts and health checks.
+- type: mcq
+  q: Which command shows which interface and gateway the kernel would use to reach 8.8.8.8?
+  options:
+  - ip -br a
+  - ss -tanp
+  - getent hosts 8.8.8.8
+  - ip route get 8.8.8.8
+  answer: 3
+  explain: ip route get asks the routing table for one destination and prints the chosen interface, source
+    address and gateway (via).
+- type: order
+  q: curl http://api.internal:8080/health fails. Put the checks in a sensible order.
+  options:
+  - 'Resolve the name: getent hosts api.internal'
+  - 'Check the route to that IP: ip route get <ip>'
+  - 'Test the port: ss -tlnp on the server, or nc -zv <ip> 8080'
+  - 'Test the app: curl -v and read the status and body'
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: 'Follow the request: name, then route, then TCP port, then HTTP. Each step rules out a layer
+    before you move up.'

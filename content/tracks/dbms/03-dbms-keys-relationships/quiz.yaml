@@ -1,0 +1,73 @@
+questions:
+  - type: mcq
+    q: Which pair of rules does a PRIMARY KEY enforce on its column(s)?
+    options:
+      - Unique and NOT NULL
+      - Unique only; NULL is allowed once
+      - NOT NULL only
+      - It must point to another table
+    answer: 0
+    explain: A primary key identifies exactly one row, so it must be present and unique. PostgreSQL also builds a unique index for it (table_pkey).
+  - type: mcq
+    q: Why do most teams use a surrogate id as the primary key and only a UNIQUE constraint on the email?
+    options:
+      - Emails are too long to index
+      - PostgreSQL does not allow text primary keys
+      - Real values like emails change, and every row pointing at the customer would have to change too
+      - UNIQUE is faster than PRIMARY KEY
+    answer: 2
+    explain: A meaningless id never needs to change, so foreign keys stay stable. UNIQUE (email) still keeps the business rule.
+  - type: mcq
+    q: "orders.customer_id int REFERENCES customers(id), with no NOT NULL. What happens to INSERT INTO orders (id, customer_id) VALUES (105, NULL)?"
+    options:
+      - ERROR violates foreign key constraint
+      - It is accepted; a NULL foreign key is not checked
+      - It is stored with customer_id 0
+      - ERROR null value in column customer_id
+    answer: 1
+    explain: Foreign keys only check non-NULL values. If every order must have a customer, also declare the column NOT NULL.
+  - type: mcq
+    q: order_items.order_id has ON DELETE CASCADE. You run DELETE FROM orders WHERE id = 101 and order 101 had 2 items. What does psql print, and what is left?
+    options:
+      - DELETE 3, and the 2 items are gone
+      - ERROR still referenced, nothing deleted
+      - DELETE 1, items stay with order_id 101
+      - DELETE 1, and the 2 items are deleted too
+    answer: 3
+    explain: The count covers only the table you deleted from, but CASCADE silently deletes the child rows. Powerful, and the reason to use CASCADE only for true parts of the parent.
+  - type: short
+    q: What is the extra table called that links two tables in a many-to-many relationship (for example products and categories)?
+    answer: junction table
+    explain: Also called a link, bridge or join table. It has two foreign keys, one to each side, and usually a composite primary key on the pair.
+  - type: mcq
+    q: How do you make sure a customer can have at most one profile in customer_profiles?
+    options:
+      - Add ON DELETE CASCADE
+      - Make customer_profiles.customer_id both the primary key (or UNIQUE) and a foreign key to customers
+      - Give customer_profiles its own identity id
+      - Add a CHECK (customer_id > 0)
+    answer: 1
+    explain: The foreign key makes it point to a real customer; the primary key makes a second profile for the same customer a duplicate key error.
+  - type: mcq
+    q: Customers can be deleted, but their old orders must be kept for tax records. Which delete rule fits orders.customer_id?
+    options: ["ON DELETE CASCADE", "ON DELETE SET NULL", "no foreign key at all", "ON DELETE NO ACTION with NOT NULL"]
+    answer: 1
+    explain: SET NULL keeps the orders and blanks the pointer (the column must allow NULL). CASCADE would delete the history, NO ACTION would block the delete, and no FK allows garbage ids.
+  - type: order
+    q: Put these CREATE TABLE statements in an order that works.
+    options:
+      - CREATE TABLE customers (...)
+      - CREATE TABLE products (...)
+      - CREATE TABLE orders (... customer_id REFERENCES customers ...)
+      - CREATE TABLE order_items (... REFERENCES orders ... REFERENCES products ...)
+    answer: [0, 1, 2, 3]
+    explain: A foreign key can only point to a table that already exists, so parents come before children. customers and products could swap places; this order is the usual one.
+  - type: mcq
+    q: "In an ER diagram you see customers 1 ----< orders. Which table holds the foreign key column?"
+    options:
+      - customers
+      - both
+      - orders, the many side (the crow's foot)
+      - neither; a separate table is needed
+    answer: 2
+    explain: In one-to-many the many side carries the pointer, orders.customer_id. A separate table is only needed for many-to-many.

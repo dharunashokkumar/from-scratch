@@ -1,0 +1,32 @@
+direction: down
+title: "Why a pointer into a vector dangles after push_back" {shape: text; near: top-center}
+
+before: "Before: v has size 2, capacity 2, buffer at 0x1000" {
+  grid-columns: 2
+  c0: "0x1000\nv[0] = 10"
+  c1: "0x1004\nv[1] = 20" {style.fill: "#e8f4ff"}
+}
+p1: "int* p = &v[1]\np = 0x1004" {shape: text}
+p1 -> before.c1: "points to"
+
+after: "After v.push_back(30): no room, so the vector moves" {
+  old: "Old buffer 0x1000 (freed)" {
+    grid-columns: 2
+    o0: "0x1000\nfreed" {style.fill: "#ffe0e0"}
+    o1: "0x1004\nfreed" {style.fill: "#ffe0e0"}
+  }
+  new: "New buffer 0x2000, capacity 4" {
+    grid-columns: 4
+    n0: "0x2000\nv[0] = 10" {style.fill: "#e8ffe8"}
+    n1: "0x2004\nv[1] = 20" {style.fill: "#e8ffe8"}
+    n2: "0x2008\nv[2] = 30" {style.fill: "#e8ffe8"}
+    n3: "0x200c\n(spare)"
+  }
+}
+p2: "p is still 0x1004\nreading *p is use-after-free" {shape: text}
+p2 -> after.old.o1: "dangling" {style.stroke-dash: 3}
+
+before -> after: "push_back(30): allocate, copy, free old"
+
+fix: "Fix: keep the index 1 (v[1] is always right), or reserve() enough capacity first.\nIterators and references break the same way. ASan reports it as heap-use-after-free." {shape: text}
+after -> fix {style.stroke-dash: 3}

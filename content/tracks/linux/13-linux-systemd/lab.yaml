@@ -1,0 +1,90 @@
+id: linux-systemd-lab
+kind: break-fix
+env: docker:ubuntu-24.04-systemd
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 curl nano procps >/dev/null
+  # The site content (the real folder is /srv/hello).
+  mkdir -p /srv/hello
+  echo '<h1>hello from hello-web</h1>' > /srv/hello/index.html
+  chmod 755 /srv/hello; chmod 644 /srv/hello/index.html
+  # A teammate's unit file: two mistakes, and it was never enabled.
+  cat > /etc/systemd/system/hello-web.service <<'UNIT'
+  [Unit]
+  Description=Hello web demo (static site on port 8080)
+  After=network.target
+
+  [Service]
+  User=www-data
+  WorkingDirectory=/srv/hello-web
+  ExecStart=/usr/bin/python -m http.server 8080 --bind 127.0.0.1
+  Restart=on-failure
+  RestartSec=5
+
+  [Install]
+  WantedBy=multi-user.target
+  UNIT
+  chmod 644 /etc/systemd/system/hello-web.service
+  systemctl daemon-reload
+  systemctl start hello-web || true
+goal: >-
+  hello-web.service is running as user www-data, is enabled so it starts at
+  boot, keeps working after `systemctl restart hello-web`, and
+  `curl http://127.0.0.1:8080/` returns the page that says "hello from
+  hello-web". Do not run it as root and do not move the site folder.
+hints:
+  - "Start with the evidence: systemctl status hello-web. Look at the Active line and the status=NNN/NAME code of the last run."
+  - "journalctl -u hello-web -n 30 --no-pager tells the story in order, and systemctl cat hello-web shows exactly what systemd runs. Codes in the 200s are systemd failing before the program starts."
+  - "203/EXEC means the program in ExecStart= does not exist (is there a /usr/bin/python on Ubuntu 24.04? try command -v python3). 200/CHDIR means WorkingDirectory= points to a folder that does not exist (ls /srv)."
+  - "After editing the unit: systemctl daemon-reload, then systemctl enable --now hello-web and systemctl restart hello-web. If it says 'start request repeated too quickly', run systemctl reset-failed hello-web first."
+time_limit_minutes: 15
+rubric:
+  - "Scopes first: one service affected, checks state with systemctl status before changing anything"
+  - "Uses evidence (status exit codes, journalctl -u, systemctl cat) instead of guessing, and finds both faults"
+  - "Makes the smallest safe fix: corrects the paths, keeps User=www-data, does not run it as root"
+  - "Remembers daemon-reload and enable, and verifies with is-active, is-enabled and a real curl after a restart"
+  - "Explains the root cause (unit written for a machine with a python binary and another folder name, never tested)"
+  - "Suggests prevention: systemd-analyze verify in CI, a health check after deploy, Restart= policy and alerting"
+check: |
+  systemctl is-enabled --quiet hello-web || exit 1
+  systemctl restart hello-web || exit 1
+  curl -fs --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:8080/ | grep -q 'hello from hello-web' || exit 1
+  systemctl is-active --quiet hello-web || exit 1
+  pid=$(systemctl show -p MainPID --value hello-web)
+  [ "$pid" -gt 0 ] && [ "$(ps -o user= -p "$pid" | tr -d ' ')" = www-data ]
+solution: |
+  # Evidence: status shows 203/EXEC (no /usr/bin/python), then 200/CHDIR (no /srv/hello-web).
+  sed -i -e 's#^ExecStart=/usr/bin/python #ExecStart=/usr/bin/python3 #' \
+         -e 's#^WorkingDirectory=.*#WorkingDirectory=/srv/hello#' /etc/systemd/system/hello-web.service
+  systemctl daemon-reload
+  systemctl reset-failed hello-web || true
+  systemctl enable --now hello-web
+  systemctl restart hello-web
+steps:
+  - prompt: "Harden it without touching the main unit file: add a drop-in so hello-web restarts even after a clean exit (Restart=always) and waits only 2 seconds before restarting (RestartSec=2). Keep Restart=on-failure in /etc/systemd/system/hello-web.service itself."
+    hint: "systemctl edit hello-web opens an empty override.conf (it reloads for you when you save). Without an editor: mkdir -p /etc/systemd/system/hello-web.service.d, write a [Service] section with the two lines into override.conf there, then systemctl daemon-reload. Check with systemctl cat hello-web and systemctl show -p Restart,RestartUSec hello-web."
+    check: |
+      ls /etc/systemd/system/hello-web.service.d/*.conf >/dev/null 2>&1 || exit 1
+      grep -q '^Restart=on-failure' /etc/systemd/system/hello-web.service || exit 1
+      test "$(systemctl show -p Restart --value hello-web)" = always || exit 1
+      test "$(systemctl show -p RestartUSec --value hello-web)" = 2s
+    solution: |
+      mkdir -p /etc/systemd/system/hello-web.service.d
+      printf '[Service]\nRestart=always\nRestartSec=2\n' > /etc/systemd/system/hello-web.service.d/override.conf
+      chmod 644 /etc/systemd/system/hello-web.service.d/override.conf
+      systemctl daemon-reload
+  - prompt: "Prove it. Save hello-web's current main PID to /lab/old-pid.txt, kill that process with SIGKILL, wait a few seconds, and save the new main PID to /lab/new-pid.txt. The service must be active again by itself."
+    hint: "systemctl show -p MainPID --value hello-web > /lab/old-pid.txt, then kill -9 \"$(cat /lab/old-pid.txt)\", sleep 4, and the same show command into /lab/new-pid.txt. journalctl -u hello-web -n 5 shows the 'Scheduled restart job' line. If it says 'Start request repeated too quickly', you restarted it more than 5 times in 10 seconds: systemctl reset-failed hello-web, start it, wait a bit and try again."
+    check: |
+      old=$(tr -d ' \n' < /lab/old-pid.txt); new=$(tr -d ' \n' < /lab/new-pid.txt)
+      [[ "$old" =~ ^[0-9]+$ ]] && [[ "$new" =~ ^[0-9]+$ ]] && [ "$old" != "$new" ] && [ "$old" -gt 0 ] || exit 1
+      [ "$new" = "$(systemctl show -p MainPID --value hello-web)" ] || exit 1
+      ! kill -0 "$old" 2>/dev/null || [ "$(ps -o comm= -p "$old")" != python3 ] || exit 1
+      [ "$(systemctl show -p NRestarts --value hello-web)" -ge 1 ] || exit 1
+      systemctl is-active --quiet hello-web && curl -fs --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/ | grep -q 'hello from hello-web'
+    solution: |
+      # Wait out the start rate limit (5 starts in 10 s) left by the fast steps above.
+      sleep 11
+      systemctl show -p MainPID --value hello-web > /lab/old-pid.txt
+      kill -9 "$(cat /lab/old-pid.txt)"
+      sleep 4
+      systemctl show -p MainPID --value hello-web > /lab/new-pid.txt

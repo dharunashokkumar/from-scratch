@@ -1,0 +1,15 @@
+direction: right
+
+normal: "NORMAL mode\n(move, dd, u, /search)" {style.fill: "#e7f5ff"}
+insert: "INSERT mode\n(type text)" {style.fill: "#d8f3dc"}
+cmd: "COMMAND line\n:" {style.fill: "#fff3bf"}
+out: "back in the shell" {shape: oval}
+
+start: "vim file" {shape: oval}
+start -> normal: "opens in"
+normal -> insert: "i"
+insert -> normal: "Esc"
+normal -> cmd: ":"
+cmd -> normal: "Esc"
+cmd -> out: ":wq  save + quit"
+cmd -> out: ":q!  quit, discard"

@@ -1,0 +1,119 @@
+id: os-process-states-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps psmisc >/dev/null
+  # Copies of the sleep program with different names, so each one is easy to find in ps.
+  for n in napper pauser deadkid lazy-parent orphan; do cp /usr/bin/sleep /usr/local/bin/$n; done
+  # mom starts a child called orphan, then leaves after 2 seconds without waiting for it.
+  cat > /usr/local/bin/mom <<'S'
+  #!/bin/bash
+  orphan 900 &
+  echo $$ > /tmp/mom.pid
+  echo "mom (PID $$) started orphan (PID $!). Right now the PPID of orphan is $$."
+  sleep 2
+  echo "mom exits now. Look at the PPID of orphan again."
+  S
+  chmod 755 /usr/local/bin/mom
+  # Checker support (not part of the exercise): the final --check runs after the clean-up step,
+  # when pauser and the zombie are gone. lab-recorder notes the states it sees, so the earlier
+  # checks can still confirm what you did.
+  mkdir -p /var/lib/lab-check /usr/local/lib/lab-check
+  cat > /usr/local/lib/lab-check/lab-recorder <<'S'
+  #!/bin/bash
+  d=/var/lib/lab-check
+  while :; do
+    ps -eo pid=,ppid=,stat=,comm= | awk '$4 ~ /^(pauser|deadkid|lazy-parent)$/ {print $1, $2, substr($3,1,1), $4}' >> $d/ps.log
+    for p in $(pgrep -x pauser); do
+      m=$(awk '/^ShdPnd:/{print $2}' /proc/$p/status 2>/dev/null)
+      [ -n "$m" ] && [ $(( 0x$m & 0x4000 )) -ne 0 ] && echo "$p" >> $d/pauser-term-pending
+    done
+    sort -u -o $d/ps.log $d/ps.log
+    sleep 0.5
+  done
+  S
+  chmod 755 /usr/local/lib/lab-check/lab-recorder
+  setsid nohup /usr/local/lib/lab-check/lab-recorder >/dev/null 2>&1 </dev/null &
+steps:
+  - prompt: "Start the program napper in the background with: napper 600 &   It just sleeps for 600 seconds. Look at it with ps -o pid,ppid,stat,comm and write only the FIRST letter of its STAT into /lab/napper-state.txt."
+    hint: "pgrep -x napper gives its PID. ps -o stat= -p <PID> prints only the STAT column. A process that waits for a timer is sleeping."
+    check: |
+      p=$(pgrep -x napper) && s=$(ps -o stat= -p "$p" | cut -c1) && test "$s" = S && test "$(tr -d ' \n' < /lab/napper-state.txt)" = S
+    solution: |
+      nohup napper 600 >/dev/null 2>&1 &
+      sleep 0.5
+      ps -o stat= -p "$(pgrep -x napper)" | cut -c1 > /lab/napper-state.txt
+  - prompt: "Start pauser 600 in the background, then freeze it with kill -STOP <PID>. Write the first letter of its new STAT into /lab/pauser-state.txt."
+    hint: "pauser 600 &  then  kill -STOP $(pgrep -x pauser). Pressing Ctrl+Z on a foreground program does the same with SIGTSTP."
+    check: |
+      # live: pauser is stopped now; final state: it was cleaned up later, but it was seen stopped
+      test "$(tr -d ' \n' < /lab/pauser-state.txt)" = T && {
+        { p=$(pgrep -x pauser) && test "$(ps -o stat= -p "$p" | cut -c1)" = T; } ||
+        { ! pgrep -x pauser >/dev/null && awk '$4=="pauser" && $3=="T" {ok=1} END {exit !ok}' /var/lib/lab-check/ps.log; }
+      }
+    solution: |
+      nohup pauser 600 >/dev/null 2>&1 &
+      sleep 0.5
+      kill -STOP "$(pgrep -x pauser)"
+      sleep 0.3
+      ps -o stat= -p "$(pgrep -x pauser)" | cut -c1 > /lab/pauser-state.txt
+  - prompt: "Send SIGTERM (plain kill <PID>) to the frozen pauser. Is it gone? Check with ps, then look at the ShdPnd line in /proc/<PID>/status (pending signals). Write yes or no into /lab/pauser-gone.txt."
+    hint: "kill $(pgrep -x pauser); ps -o pid,stat,comm -p $(pgrep -x pauser); grep Pnd /proc/$(pgrep -x pauser)/status. ShdPnd 0000000000004000 means the bit for signal 15 (0x4000 = 1 << 14) is set: SIGTERM is waiting for the process to wake up."
+    check: |
+      test "$(tr -d ' \n' < /lab/pauser-gone.txt | tr 'A-Z' 'a-z')" = no && {
+        { p=$(pgrep -x pauser) && test "$(ps -o stat= -p "$p" | cut -c1)" = T \
+          && m=$(awk '/^ShdPnd:/{print $2}' /proc/"$p"/status) && test $(( 0x$m & 0x4000 )) -ne 0; } ||
+        { ! pgrep -x pauser >/dev/null && test -s /var/lib/lab-check/pauser-term-pending; }
+      }
+    solution: |
+      kill -TERM "$(pgrep -x pauser)"
+      sleep 0.3
+      echo no > /lab/pauser-gone.txt
+  - prompt: "Make a zombie. Run:  bash -c 'deadkid 1 & exec lazy-parent 900' &   bash starts a child deadkid (it ends after 1 second), then turns itself into lazy-parent, a program that never calls wait(). After 2 seconds find the zombie. Write its PID into /lab/zombie.pid and its parent's PID into /lab/zombie-parent.pid."
+    hint: "ps -eo pid,ppid,stat,comm | awk '$3 ~ /^Z/' lists zombies. The second column is the parent. Try kill -9 on the zombie: nothing changes, it is already dead."
+    check: |
+      z=$(tr -d ' \n' < /lab/zombie.pid) && test -n "$z" && f=$(tr -d ' \n' < /lab/zombie-parent.pid) && test -n "$f" && {
+        { test "$(ps -o stat= -p "$z" | cut -c1)" = Z && test "$(ps -o comm= -p "$z")" = deadkid \
+          && pp=$(ps -o ppid= -p "$z" | tr -d ' ') && test "$f" = "$pp" && test "$(ps -o comm= -p "$pp")" = lazy-parent; } ||
+        { ! pgrep -x lazy-parent >/dev/null \
+          && awk -v z="$z" -v f="$f" '$1==z && $2==f && $3=="Z" && $4=="deadkid" {ok=1} END {exit !ok}' /var/lib/lab-check/ps.log \
+          && awk -v f="$f" '$1==f && $4=="lazy-parent" {ok=1} END {exit !ok}' /var/lib/lab-check/ps.log; }
+      }
+    solution: |
+      nohup bash -c 'deadkid 1 & exec lazy-parent 900' >/dev/null 2>&1 &
+      sleep 2
+      z=$(ps -eo pid=,stat=,comm= | awk '$2 ~ /^Z/ && $3 == "deadkid" {print $1}' | head -1)
+      echo "$z" > /lab/zombie.pid
+      ps -o ppid= -p "$z" | tr -d ' ' > /lab/zombie-parent.pid
+  - prompt: "Make an orphan. Run mom (no &). It starts a child called orphan, prints orphan's PPID, waits 2 seconds and exits. When mom has finished, write orphan's NEW parent PID into /lab/orphan-ppid.txt and that parent's name (comm) into /lab/adopter.txt."
+    hint: "ps -o ppid= -p $(pgrep -x orphan) gives the new parent. ps -o comm= -p <that PID> gives its name. In this container PID 1 is docker-init (tini)."
+    check: |
+      ! pgrep -x mom >/dev/null && o=$(pgrep -x orphan) && pp=$(ps -o ppid= -p "$o" | tr -d ' ') \
+        && test "$pp" != "$(cat /tmp/mom.pid 2>/dev/null)" \
+        && test "$(tr -d ' \n' < /lab/orphan-ppid.txt)" = "$pp" \
+        && test "$(tr -d ' \n' < /lab/adopter.txt)" = "$(ps -o comm= -p "$pp" | tr -d ' ')"
+    solution: |
+      mom > /lab/mom.log 2>&1
+      o=$(pgrep -x orphan)
+      pp=$(ps -o ppid= -p "$o" | tr -d ' ')
+      echo "$pp" > /lab/orphan-ppid.txt
+      ps -o comm= -p "$pp" > /lab/adopter.txt
+  - prompt: "Map Linux letters to the textbook. Write /lab/map.txt with five lines, one per letter R, S, D, T, Z: the letter, a space, then the textbook state. Use these words: running-or-ready, waiting, suspended, terminated (a word may be used twice)."
+    hint: "R covers both ready and running. S and D are both kinds of waiting. T is stopped by a signal. Z has exited but is not reaped."
+    check: |
+      f=/lab/map.txt; test -f $f \
+        && grep -Eiq '^R +.*(run|ready)' $f \
+        && grep -Eiq '^S +.*(wait|block)' $f \
+        && grep -Eiq '^D +.*(wait|block)' $f \
+        && grep -Eiq '^T +.*(suspend|stop)' $f \
+        && grep -Eiq '^Z +.*terminat' $f
+    solution: |
+      printf 'R running-or-ready\nS waiting\nD waiting\nT suspended\nZ terminated\n' > /lab/map.txt
+  - prompt: "Clean up the right way. Remove the zombie by killing its PARENT (lazy-parent), so PID 1 adopts and reaps it. Then end pauser by resuming it with kill -CONT: the SIGTERM that was pending ends it at once."
+    hint: "kill $(pgrep -x lazy-parent); kill -CONT $(pgrep -x pauser); then ps -eo pid,ppid,stat,comm: no Z rows, no pauser."
+    check: |
+      ! pgrep -x lazy-parent >/dev/null && ! pgrep -x deadkid >/dev/null && ! pgrep -x pauser >/dev/null
+    solution: |
+      kill "$(pgrep -x lazy-parent)"
+      kill -CONT "$(pgrep -x pauser)"
+      sleep 1

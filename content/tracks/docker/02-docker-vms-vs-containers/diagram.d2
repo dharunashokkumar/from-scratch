@@ -1,0 +1,30 @@
+direction: right
+
+vmside: "Virtual machines" {
+  direction: down
+  apps: "" {
+    grid-columns: 3
+    vm1: "VM: shop\nshop app\nlibraries\nUbuntu userland\nGUEST KERNEL" {style.fill: "#e7f5ff"}
+    vm2: "VM: notes\nnotes API\nlibraries\nDebian userland\nGUEST KERNEL" {style.fill: "#e7f5ff"}
+    vm3: "VM: win\nreport tool\nWindows\nGUEST KERNEL" {style.fill: "#e7f5ff"}
+  }
+  hyp: "Hypervisor (KVM / ESXi / Hyper-V)\nfakes CPUs, RAM, disks, NICs" {style.fill: "#fff3bf"}
+  hw1: "Physical server: CPU, RAM, disk" {style.fill: "#e9ecef"}
+  apps -> hyp -> hw1
+}
+
+ctside: "Containers" {
+  direction: down
+  ctrs: "" {
+    grid-columns: 3
+    c1: "container: shop\nshop app\nAlpine files\n(no kernel)" {style.fill: "#d8f3dc"}
+    c2: "container: notes\nnotes API\nPython files\n(no kernel)" {style.fill: "#d8f3dc"}
+    c3: "container: cache\nredis\nAlpine files\n(no kernel)" {style.fill: "#d8f3dc"}
+  }
+  rt: "Docker: dockerd + containerd + runc\nasks the kernel for namespaces + cgroups" {style.fill: "#fff3bf"}
+  kern: "ONE host kernel (6.18.44 in the lab)\nshared by every container" {style.fill: "#ffe3e3"}
+  hw2: "Physical server (or a VM): CPU, RAM, disk" {style.fill: "#e9ecef"}
+  ctrs -> rt -> kern -> hw2
+}
+
+vmside -> ctside: "same app, less weight:\nno guest kernel, no boot" {style.stroke-dash: 4}

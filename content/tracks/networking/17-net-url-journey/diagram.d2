@@ -1,0 +1,30 @@
+# The path of one HTTPS request for https://www.example.com/
+direction: right
+
+home: "Home LAN 192.168.1.0/24" {
+  laptop: "Laptop 192.168.1.20\nbrowser + OS resolver"
+  router: "Home router 192.168.1.1\nNAT: 192.168.1.20:51514\n-> 203.0.113.7:40001"
+  laptop -> router: "1. ARP for 192.168.1.1,\nthen frame to router MAC"
+}
+
+isp: "ISP\nrecursive DNS resolver,\nmaybe CGNAT 100.64.0.0/10" {shape: cloud}
+internet: "Internet\nmany networks glued by BGP" {shape: cloud}
+dns: "Root -> .com TLD ->\nexample.com authoritative" {shape: cylinder}
+
+edge: "CDN edge 198.51.100.10\n(anycast or DNS steered)\nTLS ends here, cache check"
+
+origin: "Origin data centre" {
+  lb: "Load balancer /\nreverse proxy"
+  app: "App servers 10.0.0.0/24"
+  cache: "Cache (Redis)" {shape: cylinder}
+  db: "Database" {shape: cylinder}
+  lb -> app: "HTTP, X-Forwarded-For"
+  app -> cache: "hit?"
+  app -> db: "miss: query"
+}
+
+home.router -> isp: "2. DNS query + later\nall packets"
+isp -> dns: "3. iterative lookups\n(if not cached)"
+isp -> internet: "4. routed hop by hop"
+internet -> edge: "5. TCP + TLS + HTTP\nto nearest edge"
+edge -> origin.lb: "6. cache miss:\nforward to origin"

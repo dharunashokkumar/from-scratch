@@ -1,0 +1,65 @@
+questions:
+  - type: mcq
+    q: A table has 1,000,000 rows on 12,344 pages and a 3-level B-tree primary key. About how many pages does SELECT * FROM orders WHERE id = 4711 read?
+    options: ["4", "81", "12,344", "1,000,000"]
+    answer: 0
+    explain: Root, one inner page, one leaf page (3 index pages), then the one table page that holds the row. Without the index it would read all 12,344 pages.
+  - type: mcq
+    q: "There is an index on (customer_id, created_at). Which query can NOT use it efficiently?"
+    options:
+      - "WHERE customer_id = 7"
+      - "WHERE customer_id = 7 AND created_at >= '2026-01-01'"
+      - "WHERE created_at >= '2026-01-01'"
+      - "WHERE customer_id = 7 ORDER BY created_at"
+    answer: 2
+    explain: Leftmost-prefix rule. The index is sorted by customer_id first, so created_at alone is scattered all over it, like looking up a first name in a phone book sorted by surname.
+  - type: mcq
+    q: "There is an index on created_at. Why is WHERE created_at::date = '2026-11-15' still a Seq Scan?"
+    options:
+      - The table is too small
+      - Dates cannot be indexed
+      - The cast on the column means the index (sorted by created_at) does not match the expression
+      - The statistics are missing
+    answer: 2
+    explain: The index is sorted by created_at, not by created_at::date. Rewrite as created_at >= '2026-11-15' AND created_at < '2026-11-16' (sargable), or build an expression index.
+  - type: mcq
+    q: 98% of orders have status 'delivered' and there is an index on status. What does WHERE status = 'delivered' most likely use?
+    options: ["Index Scan", "Index Only Scan", "Bitmap Index Scan", "Seq Scan"]
+    answer: 3
+    explain: Low selectivity. Reading the whole table in page order is cheaper than almost a million jumps from index entries to table pages.
+  - type: short
+    q: Which keyword adds a non-key column to a B-tree index so a query can be answered by an Index Only Scan?
+    answer: INCLUDE
+    explain: CREATE INDEX ... ON orders (customer_id) INCLUDE (total). The included column is stored in the leaf entries but is not part of the sort order.
+  - type: mcq
+    q: An Index Only Scan shows "Heap Fetches 9500". What is the most likely reason?
+    options:
+      - Many table pages are not marked all-visible in the visibility map (VACUUM has not run recently)
+      - The index is corrupted
+      - The query uses a function on the column
+      - work_mem is too small
+    answer: 0
+    explain: The index does not know if a row version is visible to you. Only pages marked all-visible (set by VACUUM) can be skipped. Others must be checked in the heap.
+  - type: order
+    q: Put the steps of an index range scan for WHERE id BETWEEN 4750 AND 4765 in order.
+    options:
+      - Read the root page and pick the child whose key range holds 4750
+      - Read the inner page and go down to the leaf that holds 4750
+      - Emit keys left to right, following the next-leaf link at the end of a page
+      - Stop at the first key greater than 4765
+    answer: [0, 1, 2, 3]
+    explain: The tree walk finds the start; the linked leaves give the rest in order; the scan stops at the first key past the range.
+  - type: mcq
+    q: You add 6 indexes to a busy orders table. What gets slower?
+    options: ["SELECT by id", "INSERT, UPDATE and DELETE", "Nothing, indexes are free", "Only VACUUM"]
+    answer: 1
+    explain: Every insert must add an entry to every index (in the lab, 200,000 inserts went from 123 ms with no index to 1,396 ms with 6). Updates of indexed columns and deletes cost too.
+  - type: mcq
+    q: Which index type stores only the min and max value per range of table blocks and suits a huge append-only log table queried by time?
+    options: ["GIN", "Hash", "BRIN", "GiST"]
+    answer: 2
+    explain: BRIN is tiny and works when values follow the physical order of the table, like timestamps in an append-only log.
+  - type: short
+    q: You created an expression index on lower(email), but EXPLAIN guesses 500 matching rows instead of 1. Which command fixes the estimate?
+    answer: ANALYZE
+    explain: ANALYZE customers gathers statistics on the indexed expression. Until then the planner uses a default guess.

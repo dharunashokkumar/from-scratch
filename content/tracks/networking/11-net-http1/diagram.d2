@@ -1,0 +1,37 @@
+# Left: anatomy of one HTTP/1.1 exchange. Right: keep-alive, two requests on one TCP connection.
+direction: right
+
+anatomy: "One exchange, as bytes on the wire" {
+  direction: down
+  req: "Request" {
+    direction: down
+    line: "Request line\nGET /index.html HTTP/1.1"
+    headers: "Headers\nHost: www.example.com\nAccept: */*"
+    blank: "Empty line (CRLF)\nend of headers"
+    body: "Body (optional)\nfor POST/PUT"
+    line -> headers -> blank -> body
+  }
+  resp: "Response" {
+    direction: down
+    line: "Status line\nHTTP/1.1 200 OK"
+    headers: "Headers\nContent-Type: text/html\nContent-Length: 16\nETag: \"6b2930e5-10\""
+    blank: "Empty line (CRLF)"
+    body: "Body\nexactly 16 bytes"
+    line -> headers -> blank -> body
+  }
+  req -> resp: "server reads up to the\nempty line, then replies"
+}
+
+keepalive: "Keep-alive: one TCP connection, two requests" {
+  shape: sequence_diagram
+  client: "curl\n192.168.1.20"
+  server: "nginx\n203.0.113.10:80"
+  client -> server: "TCP handshake (1 RTT)"
+  client -> server: "GET / HTTP/1.1"
+  server -> client: "200 OK, Content-Length: 16"
+  client -> server: "GET /missing HTTP/1.1 (same connection)"
+  server -> client: "404 Not Found"
+  client -> server: "FIN when done (or idle timeout)"
+}
+
+anatomy -> keepalive: "in practice" {style.stroke-dash: 3}

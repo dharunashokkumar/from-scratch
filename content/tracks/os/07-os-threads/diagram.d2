@@ -1,0 +1,23 @@
+direction: right
+title: "One process (PID 5100), four threads: what is shared, what is private" {shape: text; near: top-center}
+
+proc: "Process PID 5100 (thread group)" {
+  shared: "SHARED by all threads" {
+    grid-columns: 1
+    code: "code (text): sumRange, countPrimes, main" {style.fill: "#e7f5ff"}
+    glob: "globals: shared_counter" {style.fill: "#e7f5ff"}
+    heap: "heap: chunks, results [10, 18, 27]" {style.fill: "#e7f5ff"}
+    files: "open files: fd 0, 1, 2; cwd; signal handlers" {style.fill: "#e7f5ff"}
+  }
+  t0: "main thread\nTID 5100\nown stack, PC, registers" {style.fill: "#fff6e0"}
+  t1: "thread 0\nTID 5101\nstack: s = 10" {style.fill: "#d8f3dc"}
+  t2: "thread 1\nTID 5102\nstack: s = 18" {style.fill: "#d8f3dc"}
+  t3: "thread 2\nTID 5103\nstack: s = 27" {style.fill: "#d8f3dc"}
+  t1 -> shared.heap: "writes results[0]"
+  t2 -> shared.heap: "writes results[1]"
+  t3 -> shared.heap: "writes results[2]"
+  t0 -> shared.heap: "reads after join()"
+}
+
+k: "Linux: each thread is a task\nmade by clone3(CLONE_VM | CLONE_FILES\n| CLONE_SIGHAND | CLONE_THREAD ...)\ngetpid() = 5100 in all four" {shape: page}
+k -> proc {style.stroke-dash: 3}

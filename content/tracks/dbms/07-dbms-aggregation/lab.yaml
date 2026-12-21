@@ -1,0 +1,81 @@
+id: dbms-aggregation-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL);
+  CREATE TABLE orders (id int PRIMARY KEY, customer_id int REFERENCES customers(id), ordered_on date NOT NULL,
+                       status text NOT NULL, total numeric(8,2) NOT NULL);
+  CREATE TABLE order_items (order_id int REFERENCES orders(id), product_id int REFERENCES products(id),
+                            qty int NOT NULL, price numeric(8,2) NOT NULL, PRIMARY KEY (order_id, product_id));
+  INSERT INTO customers VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                               (4,'Priya','Coimbatore'),(5,'Meena','Madurai');
+  INSERT INTO products VALUES (1,'Pen',10),(2,'Notebook',50),(3,'Bag',400),(4,'Lamp',300);
+  INSERT INTO orders VALUES
+    (201,1,'2026-12-01','delivered',450),(202,2,'2026-12-01','delivered',100),
+    (203,1,'2026-12-02','cancelled',300),(204,3,'2026-12-03','delivered',150),
+    (205,1,'2026-12-04','new',50),(206,5,'2026-12-04','delivered',300),
+    (207,2,'2026-12-05','cancelled',20),(208,NULL,'2026-12-05','delivered',10),
+    (209,5,'2026-12-06','delivered',430);
+  INSERT INTO order_items VALUES
+    (201,1,5,10),(201,3,1,400),(202,2,2,50),(203,4,1,300),(204,1,10,10),(204,2,1,50),
+    (205,2,1,50),(206,4,1,300),(207,1,2,10),(208,1,1,10),(209,1,3,10),(209,3,1,400);
+  -- a teammate's report, used in the last step
+  CREATE VIEW q_customer_summary AS
+  SELECT c.name AS customer, COUNT(*) AS orders, SUM(o.total) AS spent
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY c.id, c.name;
+  SQL
+steps:
+  - prompt: >-
+      Open psql and look at the data (TABLE orders; TABLE order_items;).
+      Write one query over orders that returns ONE row with three columns:
+      all_orders (every order), with_customer (orders that have a
+      customer_id) and customers (how many different customers ordered).
+      Save it as view q_order_counts.
+    hint: "COUNT(*), COUNT(customer_id) and COUNT(DISTINCT customer_id). Guest order 208 has no customer."
+    check: |
+      test "$(psql -tAXc "SELECT all_orders||':'||with_customer||':'||customers FROM q_order_counts")" = "9:8:4"
+  - prompt: >-
+      Revenue per customer: for each customer, the sum of qty * price over the
+      order_items of their orders that are NOT cancelled. Only customers with
+      such orders appear. Columns: customer (name), revenue.
+      Save it as view q_revenue.
+    hint: "customers JOIN orders JOIN order_items, WHERE o.status <> 'cancelled', GROUP BY c.id, c.name, SUM(oi.qty * oi.price)."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||revenue, ',' ORDER BY customer) FROM q_revenue")" = "Anu:100.00,Kumar:150.00,Meena:730.00,Ravi:500.00"
+  - prompt: >-
+      Which customers have MORE THAN ONE order that was not cancelled?
+      Columns: customer, orders (the number of their non-cancelled orders).
+      Save it as view q_frequent.
+    hint: "Drop cancelled rows with WHERE, group by customer, then keep groups with HAVING COUNT(*) > 1. Anu has 2 orders but one was cancelled."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||orders, ',' ORDER BY customer) FROM q_frequent")" = "Meena:2,Ravi:2"
+  - prompt: >-
+      Number of orders (any status) per city, for EVERY city that appears in
+      customers, including cities whose customers never ordered (they must
+      show 0). Columns: city, orders. Save it as view q_city_orders.
+    hint: "FROM customers c LEFT JOIN orders o ON o.customer_id = c.id GROUP BY c.city, and count o.id, not *. COUNT(*) would give Coimbatore 1."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(city||':'||orders, ',' ORDER BY city) FROM q_city_orders")" = "Chennai:4,Coimbatore:0,Madurai:4"
+  - prompt: >-
+      A status report with one row per customer, ALL five customers (0 when
+      they have nothing): columns customer, delivered (number of their
+      delivered orders) and cancelled (number of their cancelled orders).
+      Use the FILTER clause. Save it as view q_status_report.
+    hint: "LEFT JOIN orders, GROUP BY c.id, c.name, COUNT(*) FILTER (WHERE o.status = 'delivered') AS delivered, and the same for 'cancelled'."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||delivered||':'||cancelled, ',' ORDER BY customer) FROM q_status_report")" = "Anu:1:1,Kumar:1:0,Meena:2:0,Priya:0:0,Ravi:1:1"
+  - prompt: >-
+      A teammate's view q_customer_summary (customer, orders, spent) reports
+      Ravi with 4 orders and 1250.00 spent, but Ravi has 3 orders worth 800.00
+      in total. Find out why (SELECT * FROM q_customer_summary; and read it with
+      \d+ q_customer_summary), then replace it with CREATE OR REPLACE VIEW
+      q_customer_summary so that orders = number of orders (any status) and
+      spent = sum of orders.total, for every customer who has orders.
+    hint: "Fan-out: the join to order_items repeats each order once per item. Remove the order_items join (it is not needed), or use COUNT(DISTINCT o.id) and sum totals per order in a subquery."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(customer||':'||orders||':'||spent, ',' ORDER BY customer) FROM q_customer_summary")" = "Anu:2:120.00,Kumar:1:150.00,Meena:2:730.00,Ravi:3:800.00"

@@ -1,0 +1,86 @@
+questions:
+- type: mcq
+  q: Which sentence describes an IMAGE (not a container)?
+  options:
+  - A read-only package of files plus settings that containers are started from
+  - A running process with its own writable layer
+  - The background service that creates containers
+  - The socket file the docker command talks through
+  answer: 0
+  explain: An image is the sealed tiffin box on disk. A container is one running (or stopped) instance
+    made from it, with its own writable layer. The daemon and the socket are parts of Docker itself.
+- type: mcq
+  q: You run `docker run --name hello busybox:1.36 echo hi`. It prints "hi". Right after, `docker ps`
+    shows nothing. Why?
+  options:
+  - The container failed to start
+  - docker ps only shows images, not containers
+  - Docker deletes every container after it runs
+  - The main process (echo) finished, so the container stopped; docker ps lists only running containers
+  answer: 3
+  explain: A container lives only as long as its main process. echo finished at once, so the container
+    is Exited (0). docker ps -a still lists it.
+- type: mcq
+  q: Who actually pulls images and creates containers?
+  options:
+  - The docker command (client)
+  - The registry
+  - The daemon, dockerd, which the client talks to over /var/run/docker.sock
+  - The container itself
+  answer: 2
+  explain: The client only sends API requests. dockerd (with containerd and runc under it) does the
+    real work on the host.
+- type: mcq
+  q: Ravi's app works on his laptop (Python 3.12.16) but fails on the server (Python 3.12.3). How do
+    containers fix this?
+  options:
+  - They upgrade the server's Python automatically
+  - The image carries its own Python 3.12.16 and libraries, so the same image runs the same way on both
+    machines
+  - They convert Python code to machine code
+  - They run a full copy of Ravi's laptop OS including its kernel
+  answer: 1
+  explain: The image packs the app with its userland (runtime, libraries, files). The host only provides
+    the kernel. It is not a full VM.
+- type: mcq
+  q: Which of these does a container NOT bring with it?
+  options:
+  - Its own Linux kernel
+  - Its own /etc/os-release
+  - Its own Python and libraries
+  - Its own filesystem view
+  answer: 0
+  explain: Every container shares the host's kernel. It brings its own files (userland), not a kernel.
+    That is why a Linux image needs a Linux kernel underneath.
+- type: short
+  q: "Which flag makes docker run delete the container automatically when it exits? (just the flag)"
+  answer: --rm
+  explain: "`docker run --rm image cmd` is ideal for one-off commands, so stopped containers do not
+    pile up in docker ps -a."
+- type: mcq
+  q: "`docker ps` fails with 'failed to connect to the docker API at unix:///var/run/docker.sock'.
+    What is the most likely cause?"
+  options:
+  - The image is missing
+  - There is no internet connection
+  - The container crashed
+  - The daemon is not running, or your user cannot access the socket
+  answer: 3
+  explain: The client could not reach dockerd at all. Check that the daemon runs (systemctl status
+    docker) and that your user may use the socket (root or the docker group).
+- type: order
+  q: Put the steps of `docker run --name hello busybox:1.36 echo hi` in the order they happen.
+  options:
+  - The client sends a create-and-start request through /var/run/docker.sock
+  - The daemon finds busybox:1.36 locally (or pulls it from the registry)
+  - The daemon creates container hello with a writable layer
+  - echo runs and prints hi
+  - echo exits, the container becomes Exited (0)
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Client request, image lookup or pull, create, start the process, and the container stops
+    when its main process ends.

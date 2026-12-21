@@ -1,0 +1,20 @@
+title: "count++ is three steps: the lost update (count starts at 5)" {shape: text; near: top-center}
+
+race: {
+  shape: sequence_diagram
+  A: "Thread A\n(register A.eax)"
+  mem: "Memory\ncount"
+  B: "Thread B\n(register B.eax)"
+
+  A -> mem: "1. load: A.eax = 5"
+  A -> A: "2. add: A.eax = 6"
+  A -> B: "timer interrupt: switch to B (A.eax = 6 saved)" {style.stroke-dash: 3}
+  B -> mem: "3. load: B.eax = 5 (count is still 5)"
+  B -> B: "4. add: B.eax = 6"
+  B -> mem: "5. store: count = 6"
+  B -> A: "switch back to A (A.eax = 6 restored)" {style.stroke-dash: 3}
+  A -> mem: "6. store: count = 6   (should be 7: B's +1 is lost)" {style.stroke: "#c0392b"}
+}
+
+fix: "Fix: wrap load-add-store in lock(m) ... unlock(m), or use one atomic fetch_add. Then the answer is always 7." {shape: text}
+race -> fix {style.opacity: 0}

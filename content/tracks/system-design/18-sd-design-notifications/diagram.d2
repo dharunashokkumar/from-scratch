@@ -1,0 +1,76 @@
+direction: right
+
+producers: "Producers" {
+  orders: "Order service"
+  auth: "Auth service (OTP)"
+  mkt: "Marketing (Diwali campaign)"
+}
+
+api: "Notification API\nPOST /v1/notifications\n-> 202 Accepted"
+
+kafka: "Kafka topic\nnotification-events" {
+  shape: queue
+}
+
+rules: "Rules engine" {
+  r1: "1. dedupe key (24 h)"
+  r2: "2. opt-outs per category + channel"
+  r3: "3. quiet hours 22:00-08:00 local"
+  r4: "4. marketing cap 3 / hour"
+  r5: "5. render template in user's language"
+}
+
+prefs: "User prefs + templates\n(Postgres, cached)" {
+  shape: cylinder
+}
+
+dedupe: "Redis\ndedupe keys, cap counters" {
+  shape: cylinder
+  style.fill: "#e7f5ff"
+}
+
+queues: "Queues per channel + priority" {
+  otp: "otp_sms (critical)" {style.fill: "#ffe3e3"}
+  normal: "normal_push / in_app"
+  bulk: "bulk_push / email (rate-limited)" {style.fill: "#f1f3f5"}
+}
+
+workers: "Channel workers\nretry 1 s, 2 s, 4 s + jitter"
+
+providers: "Providers" {
+  smsA: "SMS provider A"
+  smsB: "SMS provider B (failover)"
+  fcm: "FCM / APNs"
+  mail: "Email service"
+}
+
+dlq: "Dead-letter queue" {
+  shape: queue
+  style.fill: "#fff3bf"
+}
+
+log: "Delivery log\nQUEUED -> SENT -> DELIVERED / FAILED" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+producers.orders -> api
+producers.auth -> api
+producers.mkt -> api
+api -> kafka
+kafka -> rules
+rules -> prefs: "read"
+rules -> dedupe: "SET NX / count"
+rules -> queues.otp
+rules -> queues.normal
+rules -> queues.bulk
+queues.otp -> workers
+queues.normal -> workers
+queues.bulk -> workers
+workers -> providers.smsA: "OTP" {style.stroke: "#c92a2a"}
+workers -> providers.smsB: "circuit open on A" {style.stroke-dash: 4}
+workers -> providers.fcm
+workers -> providers.mail
+workers -> dlq: "after 4 attempts"
+providers.smsB -> log: "DLR webhook" {style.stroke-dash: 4}
+workers -> log: "SENT + provider id"

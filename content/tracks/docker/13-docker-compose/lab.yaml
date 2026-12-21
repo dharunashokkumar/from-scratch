@@ -1,0 +1,215 @@
+id: docker-compose-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop /lab/notes
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server, os, socket
+
+  NAME = os.environ.get("APP_NAME", "shop")
+  PORT = int(os.environ.get("PORT", "8080"))
+  REDIS_HOST = os.environ.get("REDIS_HOST", "redis")
+
+
+  def incr_hits():
+      # Talk to Redis with its plain-text protocol (RESP): INCR hits
+      with socket.create_connection((REDIS_HOST, 6379), timeout=2) as s:
+          s.sendall(b"*2\r\n$4\r\nINCR\r\n$4\r\nhits\r\n")
+          reply = s.recv(64)  # looks like b":7\r\n"
+      return int(reply[1:].strip())
+
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          try:
+              body, code = f"{NAME} hits: {incr_hits()}\n", 200
+          except OSError as exc:
+              body, code = f"{NAME} error: cannot reach {REDIS_HOST}:6379 ({exc})\n", 503
+          data = body.encode()
+          self.send_response(code)
+          self.send_header("Content-Length", str(len(data)))
+          self.end_headers()
+          self.wfile.write(data)
+
+
+  print(f"{NAME} listening on :{PORT}, redis at {REDIS_HOST}:6379", flush=True)
+  http.server.HTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+  EOF
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 8080
+  CMD ["python", "app.py"]
+  EOF
+  cp /lab/shop/app.py /lab/notes/app.py
+  cat > /lab/notes/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 5000
+  CMD ["python", "app.py"]
+  EOF
+  # Anu's broken stack: wrong container port, and REDIS_HOST=localhost.
+  cat > /lab/notes/compose.yaml <<'EOF'
+  services:
+    api:
+      build: .
+      image: notes:1.0
+      ports:
+        - "5000:8000"
+      env_file:
+        - notes.env
+      depends_on:
+        - cache
+    cache:
+      image: redis:7-alpine
+  EOF
+  cat > /lab/notes/notes.env <<'EOF'
+  APP_NAME=notes
+  PORT=5000
+  REDIS_HOST=localhost
+  EOF
+  cd /lab/notes && docker compose up -d --quiet-pull >/dev/null 2>&1
+steps:
+  - prompt: >-
+      In /lab/shop (Ravi's app.py and Dockerfile are there) write compose.yaml
+      with two services. "web": build from the current folder, tag the image
+      shop:1.0, publish 8080:8080, set environment REDIS_HOST to redis, and
+      depend on redis. "redis": image redis:7-alpine. Start the stack in the
+      background from /lab/shop. curl localhost:8080 should print "shop hits: N".
+    hint: "services: web: (build: ., image: shop:1.0, ports: [\"8080:8080\"], environment: {REDIS_HOST: redis}, depends_on: [redis]) and redis: (image: redis:7-alpine). Then cd /lab/shop && docker compose up -d"
+    check: |
+      test -f /lab/shop/compose.yaml || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop-web-1 2>/dev/null)" = "true shop:1.0" || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop-redis-1 2>/dev/null)" = "true redis:7-alpine" || exit 1
+      test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' shop-web-1)" = shop || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 | grep -Eq '^shop hits: [0-9]+$' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cd /lab/shop
+      cat > compose.yaml <<'EOF'
+      services:
+        web:
+          build: .
+          image: shop:1.0
+          ports:
+            - "8080:8080"
+          environment:
+            REDIS_HOST: redis
+          depends_on:
+            - redis
+        redis:
+          image: redis:7-alpine
+      EOF
+      docker compose up -d
+      sleep 2
+  - prompt: >-
+      Give Redis a named volume so the hit counter is kept. In compose.yaml add
+      a top-level volume named redis-data, mount it at /data in the redis
+      service, and start Redis with command ["redis-server", "--appendonly",
+      "yes"] so it writes every change to disk. Apply it with docker compose up -d.
+    hint: "Under redis: command: [\"redis-server\", \"--appendonly\", \"yes\"] and volumes: [\"redis-data:/data\"]. At the bottom: volumes: then redis-data: on its own line. The real volume is called shop_redis-data."
+    check: |
+      docker volume inspect shop_redis-data >/dev/null 2>&1 || exit 1
+      docker inspect -f '{{range .Mounts}}{{.Name}}={{.Destination}} {{end}}' shop-redis-1 2>/dev/null | grep -q 'shop_redis-data=/data' || exit 1
+      docker inspect -f '{{json .Config.Cmd}}' shop-redis-1 | grep -q 'appendonly' || exit 1
+      test "$(docker inspect -f '{{.State.Running}}' shop-redis-1)" = true
+    solution: |
+      cd /lab/shop
+      cat > compose.yaml <<'EOF'
+      services:
+        web:
+          build: .
+          image: shop:1.0
+          ports:
+            - "8080:8080"
+          environment:
+            REDIS_HOST: redis
+          depends_on:
+            - redis
+        redis:
+          image: redis:7-alpine
+          command: ["redis-server", "--appendonly", "yes"]
+          volumes:
+            - redis-data:/data
+
+      volumes:
+        redis-data:
+      EOF
+      docker compose up -d
+      sleep 2
+  - prompt: >-
+      Prove the data survives. curl localhost:8080 a few times until the count is
+      at least 2, and save the LAST answer into /lab/before.txt. Then run docker
+      compose down, then docker compose up -d, curl once more and save that
+      answer into /lab/after.txt. after.txt must show a bigger number than
+      before.txt (the counter continued instead of starting again at 1).
+    hint: "for i in 1 2 3; do curl -s localhost:8080; done; curl -s localhost:8080 > /lab/before.txt; docker compose down; docker compose up -d; sleep 2; curl -s localhost:8080 > /lab/after.txt"
+    check: |
+      B=$(grep -Eo '^shop hits: [0-9]+$' /lab/before.txt 2>/dev/null | grep -Eo '[0-9]+$') || exit 1
+      A=$(grep -Eo '^shop hits: [0-9]+$' /lab/after.txt 2>/dev/null | grep -Eo '[0-9]+$') || exit 1
+      test "$B" -ge 2 && test "$A" -gt "$B" || exit 1
+      CREATED=$(date -d "$(docker inspect -f '{{.Created}}' shop-redis-1)" +%s) || exit 1
+      test "$CREATED" -ge "$(stat -c %Y /lab/before.txt)" || exit 1
+      docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' shop-redis-1 | grep -q shop_redis-data
+    solution: |
+      cd /lab/shop
+      for i in 1 2 3; do curl -s localhost:8080; done
+      curl -s localhost:8080 > /lab/before.txt
+      sleep 1
+      docker compose down
+      docker compose up -d
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 > /lab/after.txt && break; sleep 1; done
+      cat /lab/before.txt /lab/after.txt
+  - prompt: >-
+      Anu's stack in /lab/notes is already running but curl localhost:5000 fails.
+      Her app listens on port 5000 inside the container and reads its settings
+      from notes.env. Find and fix the two mistakes (one in compose.yaml, one in
+      notes.env), apply with docker compose up -d, and make curl localhost:5000
+      print "notes hits: N".
+    hint: "docker compose ps shows 5000->8000 (wrong container port). The app then says it cannot reach localhost:6379: inside a container localhost is itself; the Redis service is called cache."
+    check: |
+      grep -q '"5000:5000"' /lab/notes/compose.yaml || grep -q '5000:5000' /lab/notes/compose.yaml || exit 1
+      grep -q '^REDIS_HOST=cache' /lab/notes/notes.env || exit 1
+      test "$(docker inspect -f '{{.State.Running}}' notes-api-1 2>/dev/null)" = true || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:5000 | grep -Eq '^notes hits: [0-9]+$' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cd /lab/notes
+      sed -i 's/"5000:8000"/"5000:5000"/' compose.yaml
+      sed -i 's/^REDIS_HOST=localhost/REDIS_HOST=cache/' notes.env
+      docker compose up -d
+      sleep 2
+  - prompt: >-
+      Back in /lab/shop: run THREE copies of the web service. A fixed 8080:8080
+      can only be used once, so change web's port mapping to the host range
+      8080-8082 (still 8080 in the container) and scale web to 3. curl on 8080,
+      8081 and 8082 must all answer "shop hits: N" from the same Redis.
+    hint: "ports: - \"8080-8082:8080\" then docker compose up -d --scale web=3"
+    check: |
+      N=$(docker ps --filter label=com.docker.compose.project=shop --filter label=com.docker.compose.service=web -q | wc -l)
+      test "$N" -eq 3 || exit 1
+      for p in 8080 8081 8082; do
+        ok=0
+        for i in 1 2 3 4 5 6 7 8; do curl -fs localhost:$p | grep -Eq '^shop hits: [0-9]+$' && { ok=1; break; }; sleep 1; done
+        test $ok = 1 || exit 1
+      done
+    solution: |
+      cd /lab/shop
+      sed -i 's/"8080:8080"/"8080-8082:8080"/' compose.yaml
+      docker compose up -d --scale web=3
+      sleep 3
+  - prompt: >-
+      Tear the shop stack down completely: containers, the project network AND
+      the named volume (the hit counter is meant to be thrown away now). Leave
+      the shop:1.0 image in place.
+    hint: "cd /lab/shop && docker compose down -v  (down alone keeps volumes)"
+    check: |
+      test -z "$(docker ps -aq --filter label=com.docker.compose.project=shop)" || exit 1
+      ! docker network inspect shop_default >/dev/null 2>&1 || exit 1
+      ! docker volume inspect shop_redis-data >/dev/null 2>&1 || exit 1
+      docker image inspect shop:1.0 >/dev/null 2>&1
+    solution: |
+      cd /lab/shop
+      docker compose down -v

@@ -1,0 +1,26 @@
+direction: right
+title: "Call stack for fact(3): frames pushed going down, values returned going up" {shape: text; near: top-center}
+
+push: "1. Calls go down (push)" {
+  direction: down
+  f3: "frame fact(3)\nn = 3\nwaits for fact(2)\nat 0x7ff0" {style.fill: "#e8f4ff"}
+  f2: "frame fact(2)\nn = 2\nwaits for fact(1)\nat 0x7fd0" {style.fill: "#e8f4ff"}
+  f1: "frame fact(1)\nn = 1\nBASE CASE: return 1\nat 0x7fb0" {style.fill: "#e8ffe8"}
+  f3 -> f2: "calls fact(2)"
+  f2 -> f1: "calls fact(1)"
+}
+
+pop: "2. Returns go up (pop)" {
+  direction: up
+  r1: "fact(1) returns 1\n(frame popped)" {style.fill: "#e8ffe8"}
+  r2: "fact(2) returns 2 * 1 = 2\n(frame popped)" {style.fill: "#fff6e0"}
+  r3: "fact(3) returns 3 * 2 = 6\n(frame popped)" {style.fill: "#fff6e0"}
+  r1 -> r2: "value 1"
+  r2 -> r3: "value 2"
+}
+
+push.f1 -> pop.r1: "base case reached"
+res: "caller gets 6. Max depth 3 frames: O(n) stack space" {shape: text}
+pop.r3 -> res
+sp: "stack pointer moves to lower addresses as frames are pushed" {shape: text}
+sp -> push.f1 {style.stroke-dash: 3}

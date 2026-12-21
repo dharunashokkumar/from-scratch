@@ -1,0 +1,55 @@
+id: linux-users-groups-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends sudo >/dev/null
+  # sam is the on-call engineer, already in the ops group.
+  groupadd -f ops
+  id sam >/dev/null 2>&1 || useradd -m -s /bin/bash -G ops sam
+  # olduser left the team but the account still works.
+  id olduser >/dev/null 2>&1 || useradd -m -s /bin/bash olduser
+  echo 'olduser:Lab-Only-Pass-2019' | chpasswd
+steps:
+  - prompt: "Find sam's UID and the GID of group ops. Write them into /lab/ids.txt on one line: the UID, a space, then the GID."
+    hint: "id sam shows uid= and the groups. getent group ops shows name:x:GID:members."
+    check: |
+      read -r a b < /lab/ids.txt && test "$a" = "$(id -u sam)" && test "$b" = "$(getent group ops | cut -d: -f3)"
+    solution: |
+      echo "$(id -u sam) $(getent group ops | cut -d: -f3)" > /lab/ids.txt
+  - prompt: "Create a human user maya with a home folder /home/maya and /bin/bash as her login shell."
+    hint: "useradd needs -m to create the home folder and -s to set the shell. Check the result with getent passwd maya."
+    check: |
+      test "$(getent passwd maya | cut -d: -f6,7)" = "/home/maya:/bin/bash" && test "$(stat -c %U /home/maya)" = maya && test "$(id -u maya)" -ge 1000
+    solution: "useradd -m -s /bin/bash maya"
+  - prompt: "Create a group deploy and add sam to it. sam must stay in ops too (careful: one missing letter in usermod removes him from ops)."
+    hint: "groupadd deploy, then usermod -aG deploy sam. -G alone replaces the list; -a appends. Check with id sam."
+    check: |
+      g=$(id -nG sam | tr ' ' '\n') && printf '%s\n' "$g" | grep -qx deploy && printf '%s\n' "$g" | grep -qx ops
+    solution: |
+      groupadd -f deploy
+      usermod -aG deploy sam
+  - prompt: "Create a system account appsvc for a background service: a system UID (below 1000) and the shell /usr/sbin/nologin so nobody can log in as it."
+    hint: "useradd -r makes a system account. Add -s /usr/sbin/nologin. Test it: su appsvc should say the account is not available."
+    check: |
+      test "$(id -u appsvc)" -lt 1000 && case "$(getent passwd appsvc | cut -d: -f7)" in /usr/sbin/nologin|/sbin/nologin) true;; *) false;; esac && ! su appsvc -c true >/dev/null 2>&1
+    solution: "useradd -r -s /usr/sbin/nologin appsvc"
+  - prompt: "On-call needs to restart nginx, nothing else. Create /etc/sudoers.d/sam-nginx that lets sam run exactly '/usr/bin/systemctl restart nginx' as root without a password. It must pass visudo and have mode 0440. Do not add sam to the sudo group."
+    hint: "Line: sam ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx. Write it with visudo -f /etc/sudoers.d/sam-nginx, or write a temp file, check it with visudo -cf, then install -m 0440. Verify with sudo -l -U sam."
+    check: |
+      f=/etc/sudoers.d/sam-nginx
+      test -f "$f" && test "$(stat -c '%a %U' "$f")" = "440 root" || exit 1
+      visudo -cf "$f" >/dev/null && visudo -c >/dev/null || exit 1
+      rules=$(sudo -l -U sam | sed -n '/may run the following/,$p' | tail -n +2)
+      test "$(printf '%s\n' "$rules" | grep -c .)" = 1 || exit 1
+      printf '%s\n' "$rules" | grep -Eq '^[[:space:]]+\((root|ALL|ALL : ALL|root : root)\) (NOPASSWD: )?/usr/bin/systemctl restart nginx$'
+    solution: |
+      echo 'sam ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx' > /tmp/sam-nginx
+      visudo -cf /tmp/sam-nginx
+      install -m 0440 -o root -g root /tmp/sam-nginx /etc/sudoers.d/sam-nginx
+      rm /tmp/sam-nginx
+      sudo -l -U sam
+  - prompt: "olduser left the team. Lock the account's password (do not delete it, the files are still needed)."
+    hint: "passwd -l olduser (or usermod -L). passwd -S olduser shows L when locked."
+    check: |
+      test "$(passwd -S olduser | awk '{print $2}')" = L
+    solution: "passwd -l olduser"

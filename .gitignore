@@ -1,0 +1,8 @@
+.claude/.state/
+.claude/settings.local.json
+learner/
+__pycache__/
+*.pyc
+/bin/
+/dist/
+.env

@@ -1,0 +1,73 @@
+questions:
+  - type: order
+    q: "A recursive resolver with an empty cache looks up www.example.com. Put the servers it asks in order."
+    options: ["The authoritative servers for example.com", "A root server", "A .com TLD server"]
+    answer: [1, 2, 0]
+    explain: "The root refers the resolver to the .com servers, .com refers it to example.com's authoritative servers, and those give the final answer. The stub resolver on your laptop asks only the recursive resolver."
+
+  - type: mcq
+    q: "Which record type maps a name to an IPv6 address?"
+    options: ["A", "AAAA", "PTR", "A6"]
+    answer: 1
+    explain: "AAAA holds an IPv6 address; A holds IPv4. PTR maps an address back to a name. A6 was an experimental type that is no longer used."
+
+  - type: mcq
+    q: "A teammate says: 'dig shows the new IP 203.0.113.20, but the app on this server still connects to the old 203.0.113.10.' What do you check first?"
+    options:
+      - "The TTL on the authoritative server"
+      - "/etc/hosts (and nsswitch), for example with getent hosts <name>"
+      - "Whether the server's firewall blocks UDP 53"
+      - "The MX record"
+    answer: 1
+    explain: "dig talks DNS directly and ignores /etc/hosts. The app uses getaddrinfo, which follows /etc/nsswitch.conf, usually 'files dns', so a stale /etc/hosts entry wins. getent hosts shows what the app sees. (An app-level DNS cache, such as the JVM's, is the next suspect.)"
+
+  - type: mcq
+    q: "`dig api.example.com AAAA` returns status NOERROR with ANSWER: 0. What does this mean?"
+    options:
+      - "The name does not exist"
+      - "The resolver failed to reach the authoritative server"
+      - "The name exists, but it has no AAAA record (NODATA)"
+      - "The answer was truncated and must be retried over TCP"
+    answer: 2
+    explain: "NOERROR with an empty answer is NODATA: the name exists (it may have an A record) but not this type. A missing name gives NXDOMAIN; a failed lookup gives SERVFAIL; truncation sets the tc flag."
+
+  - type: mcq
+    q: "You will move www.example.com to a new load balancer IP next Tuesday. The record's TTL is 86400. What is the best plan?"
+    options:
+      - "Change the IP on Tuesday; resolvers notice changes immediately"
+      - "Lower the TTL to 60 at least a day before Tuesday, switch the IP on Tuesday, raise the TTL later"
+      - "Set the TTL to 0 forever"
+      - "Delete the record first so caches are cleared, then add the new one"
+    answer: 1
+    explain: "Resolvers may keep the old answer for up to the old TTL, so the low TTL must be in place for at least one old TTL (here one day) before the switch. Deleting the record would make resolvers cache NXDOMAIN, which is worse."
+
+  - type: mcq
+    q: "Why can you not put a CNAME at the zone apex (example.com itself)?"
+    options:
+      - "CNAMEs only work for names with www"
+      - "A CNAME may not coexist with other records at the same name, and the apex must have SOA and NS records"
+      - "The apex can only hold MX records"
+      - "Browsers do not follow CNAMEs"
+    answer: 1
+    explain: "A name with a CNAME may not hold any other data, and every zone apex holds SOA and NS. DNS providers work around this with proprietary ALIAS, ANAME or CNAME flattening features."
+
+  - type: short
+    q: "What dig status word means 'this domain name does not exist'?"
+    answer: "NXDOMAIN"
+    explain: "NXDOMAIN (non-existent domain). It is cached too, for a time derived from the zone's SOA record (negative caching)."
+
+  - type: mcq
+    q: "DNS mostly uses UDP port 53. When does a client switch to TCP port 53?"
+    options:
+      - "Never; DNS is UDP-only"
+      - "When the response has the tc (truncated) flag set because it does not fit, and for zone transfers"
+      - "For every AAAA query"
+      - "Only when DNSSEC is disabled"
+    answer: 1
+    explain: "A server that cannot fit the answer in the UDP response sets tc, and the client retries over TCP. Zone transfers use TCP. Blocking TCP 53 breaks large answers in confusing ways."
+
+  - type: short
+    q: "An authoritative server answers NXDOMAIN and includes the zone's SOA record with TTL 3600; the SOA's last field (minimum) is 300. For how many seconds may a resolver cache this negative answer? (number only)"
+    answer: "300"
+    accept: ["300 s", "300 seconds"]
+    explain: "Negative answers are cached for the smaller of the SOA record's TTL and the SOA minimum field: min(3600, 300) = 300. A record created during that time stays invisible to that resolver until the negative entry expires."

@@ -1,0 +1,11 @@
+# Dev override: mount the repo's content/ and ui/ read-only and reload them.
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up --build
+services:
+  server:
+    environment:
+      FS_DEV: "1"
+      FS_UI_DIR: /app/ui
+      FS_LOG_LEVEL: debug
+    volumes:
+      - ../content:/app/content:ro
+      - ../ui:/app/ui:ro

@@ -1,0 +1,78 @@
+id: os-processes-pcb-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps >/dev/null
+  mkdir -p /opt/demo
+  # ravi-worker: opens two files, keeps a 3 MB string in memory, then sleeps in a loop.
+  cat > /opt/demo/ravi-worker <<'S'
+  #!/bin/bash
+  exec 3>>/lab/ravi.log
+  exec 4</etc/hostname
+  marks=$(head -c 3000000 /dev/zero | tr '\0' x)
+  echo "started $$" >&3
+  while :; do sleep 1; done
+  S
+  chmod 755 /opt/demo/ravi-worker
+  setsid nohup /opt/demo/ravi-worker >/dev/null 2>&1 </dev/null &
+  sleep 2
+steps:
+  - prompt: "A process called ravi-worker is running in the background. Find its PID and write only the number into /lab/pid.txt. Then look at its folder: ls /proc/<PID>/"
+    hint: "pgrep -x ravi-worker prints the PID. Every running process has a folder /proc/<PID>/ made live by the kernel."
+    check: |
+      p=$(pgrep -x ravi-worker) && test "$(tr -d ' \n' < /lab/pid.txt)" = "$p"
+    solution: "pgrep -x ravi-worker > /lab/pid.txt"
+  - prompt: "Who is its parent? Read the PPid line from /proc/<PID>/status and write the number into /lab/ppid.txt. Then check which program that parent is (cat /proc/<PPID>/comm). Why is it that one?"
+    hint: "grep PPid /proc/$(cat /lab/pid.txt)/status. The shell that started ravi-worker has already exited, so the orphan was adopted by PID 1."
+    check: |
+      p=$(pgrep -x ravi-worker) && test "$(tr -d ' \n' < /lab/ppid.txt)" = "$(awk '/^PPid:/ {print $2}' /proc/$p/status)"
+    solution: "awk '/^PPid:/ {print $2}' /proc/$(pgrep -x ravi-worker)/status > /lab/ppid.txt"
+  - prompt: "What state is it in? Write the one-letter state from the State line of /proc/<PID>/status into /lab/state.txt (for example R or S). And how many threads does it have? Write that number into /lab/threads.txt."
+    hint: "grep -E '^(State|Threads)' /proc/<PID>/status. It spends nearly all its time waiting for its child 'sleep 1', so it is sleeping (S). awk '/^State:/ {print $2}' gives just the letter."
+    check: |
+      p=$(pgrep -x ravi-worker) || exit 1
+      s=$(tr -d ' \n' < /lab/state.txt); now=$(awk '/^State:/ {print $2}' /proc/$p/status)
+      { [ "$s" = "$now" ] || [ "$s" = S ]; } && test "$(tr -d ' \n' < /lab/threads.txt)" = "$(awk '/^Threads:/ {print $2}' /proc/$p/status)"
+    solution: |
+      p=$(pgrep -x ravi-worker)
+      awk '/^State:/ {print $2}' /proc/$p/status > /lab/state.txt
+      awk '/^Threads:/ {print $2}' /proc/$p/status > /lab/threads.txt
+  - prompt: "How much RAM is it really using? Write the VmRSS number (in kB, digits only) from /proc/<PID>/status into /lab/vmrss-kb.txt. Compare it with VmSize: why is VmSize bigger?"
+    hint: "awk '/^VmRSS:/ {print $2}' /proc/<PID>/status. VmRSS (resident set size) = pages really in RAM. VmSize = all address space mapped, used or not."
+    check: |
+      p=$(pgrep -x ravi-worker) || exit 1
+      got=$(tr -d ' \n' < /lab/vmrss-kb.txt); now=$(awk '/^VmRSS:/ {print $2}' /proc/$p/status)
+      [[ "$got" =~ ^[0-9]+$ ]] && [ $((got * 10)) -ge $((now * 9)) ] && [ $((got * 10)) -le $((now * 11)) ]
+    solution: "awk '/^VmRSS:/ {print $2}' /proc/$(pgrep -x ravi-worker)/status > /lab/vmrss-kb.txt"
+  - prompt: "The PCB keeps a list of open files. List /proc/<PID>/fd/. Write the file that fd 3 points to into /lab/fd3.txt, and the number of open file descriptors into /lab/fd-count.txt."
+    hint: "ls -l /proc/<PID>/fd shows links like 3 -> /lab/ravi.log. readlink /proc/<PID>/fd/3 prints the target. ls /proc/<PID>/fd | wc -l counts them (bash also keeps fd 255 open on its own script)."
+    check: |
+      p=$(pgrep -x ravi-worker) || exit 1
+      test "$(tr -d ' \n' < /lab/fd3.txt)" = "$(readlink /proc/$p/fd/3)" && test "$(tr -d ' \n' < /lab/fd-count.txt)" = "$(ls /proc/$p/fd | wc -l)"
+    solution: |
+      p=$(pgrep -x ravi-worker)
+      readlink /proc/$p/fd/3 > /lab/fd3.txt
+      ls /proc/$p/fd | wc -l > /lab/fd-count.txt
+  - prompt: "Now its memory layout. /proc/<PID>/maps lists every memory area. Copy the line marked [heap] and the line marked [stack] (whole lines, as they are) into /lab/heap-stack.txt."
+    hint: "grep -E '\\[(heap|stack)\\]' /proc/<PID>/maps > /lab/heap-stack.txt. The heap sits at low addresses and grows up; the stack sits near the top of user space (0x7ff...) and grows down."
+    check: |
+      p=$(pgrep -x ravi-worker) || exit 1
+      h=$(grep -m1 '\[heap\]' /lab/heap-stack.txt) && s=$(grep -m1 '\[stack\]' /lab/heap-stack.txt) || exit 1
+      grep -qxF "$h" /proc/$p/maps && grep -qxF "$s" /proc/$p/maps
+    solution: "grep -E '\\[(heap|stack)\\]' /proc/$(pgrep -x ravi-worker)/maps > /lab/heap-stack.txt"
+  - prompt: "Find the text segment: the line in maps where the program's machine code from /usr/bin/bash is mapped with permissions r-xp (read + execute, no write). Copy that whole line into /lab/text.txt."
+    hint: "grep 'r-xp.*/usr/bin/bash' /proc/<PID>/maps. Code is executable but not writable, so a bug cannot overwrite it. ravi-worker is a bash script, so the code that runs is bash's."
+    check: |
+      p=$(pgrep -x ravi-worker) || exit 1
+      l=$(head -1 /lab/text.txt)
+      echo "$l" | grep -q ' r-xp .*/usr/bin/bash$' && grep -qxF "$l" /proc/$p/maps
+    solution: "grep -m1 ' r-xp .*/usr/bin/bash$' /proc/$(pgrep -x ravi-worker)/maps > /lab/text.txt"
+  - prompt: "Last, the heap size. The [heap] line starts with START-END in hex. Work out END minus START in bytes and write the decimal number into /lab/heap-bytes.txt."
+    hint: "Bash can do hex math: r=$(grep '\\[heap\\]' /proc/<PID>/maps | cut -d' ' -f1); echo $(( 0x${r#*-} - 0x${r%-*} )). It is a few MB here, because the script holds a 3 MB string."
+    check: |
+      p=$(pgrep -x ravi-worker) || exit 1
+      r=$(grep -m1 '\[heap\]' /proc/$p/maps | cut -d' ' -f1)
+      test "$(tr -d ' \n' < /lab/heap-bytes.txt)" = "$(( 0x${r#*-} - 0x${r%-*} ))"
+    solution: |
+      r=$(grep -m1 '\[heap\]' /proc/$(pgrep -x ravi-worker)/maps | cut -d' ' -f1)
+      echo $(( 0x${r#*-} - 0x${r%-*} )) > /lab/heap-bytes.txt

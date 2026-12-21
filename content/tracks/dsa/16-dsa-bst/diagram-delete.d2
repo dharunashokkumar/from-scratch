@@ -1,0 +1,79 @@
+direction: down
+title: "Delete: three cases, before and after" {shape: text; near: top-center}
+
+c1: "Case 1: delete 20 (a leaf). Set the parent's pointer to nullptr, delete the node." {
+  direction: right
+  before: "before" {
+    a50: "50"
+    a30: "30"
+    a70: "70"
+    a20: "20" {style.fill: "#ffe0e0"}
+    a50 -> a30: left
+    a50 -> a70: right
+    a30 -> a20: left
+  }
+  after: "after" {
+    b50: "50"
+    b30: "30\nleft = nullptr"
+    b70: "70"
+    b50 -> b30: left
+    b50 -> b70: right
+  }
+  before -> after
+}
+
+c2: "Case 2: delete 70 (one child). The parent's pointer skips to the child." {
+  direction: right
+  before: "before" {
+    a50: "50"
+    a30: "30"
+    a70: "70" {style.fill: "#ffe0e0"}
+    a80: "80"
+    a50 -> a30: left
+    a50 -> a70: right
+    a70 -> a80: right
+  }
+  after: "after" {
+    b50: "50"
+    b30: "30"
+    b80: "80"
+    b50 -> b30: left
+    b50 -> b80: "right (was 70)"
+  }
+  before -> after
+}
+
+c3: "Case 3: delete 50 (two children). Copy the inorder successor (min of right subtree = 60) into it, then delete 60 below." {
+  direction: right
+  before: "before" {
+    a50: "50" {style.fill: "#ffe0e0"}
+    a30: "30"
+    a70: "70"
+    a20: "20"
+    a40: "40"
+    a60: "60 = successor" {style.fill: "#e8ffe8"}
+    a80: "80"
+    a50 -> a30: left
+    a50 -> a70: right
+    a30 -> a20: left
+    a30 -> a40: right
+    a70 -> a60: left
+    a70 -> a80: right
+  }
+  after: "after" {
+    b60: "60 (copied)" {style.fill: "#e8ffe8"}
+    b30: "30"
+    b70: "70\nleft = nullptr"
+    b20: "20"
+    b40: "40"
+    b80: "80"
+    b60 -> b30: left
+    b60 -> b70: right
+    b30 -> b20: left
+    b30 -> b40: right
+    b70 -> b80: right
+  }
+  before -> after
+}
+
+c1 -> c2 -> c3 {style.opacity: 0}

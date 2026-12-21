@@ -1,0 +1,29 @@
+direction: right
+
+image: "image shop:1.0 (ID bd0e3c65...)\nread-only, shared" {
+  direction: up
+  l1: "L1 sha256:08bc4e53...\nAlpine userland 8.47 MB\n(FROM alpine:3.20, SHARED)" {style.fill: "#e7f5ff"}
+  l2: "L2 sha256:347f40c1...\n/greeting.txt 8.19 kB\n(RUN echo ...)" {style.fill: "#d8f3dc"}
+  l3: "L3 sha256:20d3fe5d...\n/shop/menu.txt 12.3 kB\n(COPY menu.txt)" {style.fill: "#d8f3dc"}
+  cfg: "config (no files)\nCmd [/bin/sh], Env PATH" {style.fill: "#fff3bf"}
+  l1 -> l2 -> l3 -> cfg
+}
+
+alpine: "alpine:3.20\n= just L1" {style.fill: "#e7f5ff"}
+alpine -> image.l1: "same layer,\nstored once" {style.stroke-dash: 4}
+
+ctr: "container shopbox" {
+  direction: up
+  low: "lowerdirs = init layer + L3 + L2 + L1\n(read-only)" {style.fill: "#e9ecef"}
+  up: "upperdir (writable container layer)\nC /shop/menu.txt (copied up, edited)\nD /greeting.txt (whiteout 0,0)\nA /tmp/cart/order1" {style.fill: "#ffe3e3"}
+  view: "what the process sees as /\n(overlayfs merges all)" {style.fill: "#fff9db"}
+  low -> up -> view
+}
+
+image -> ctr: "docker run\n(+ empty upper layer)"
+
+names: "names for the same image\nshop:1.0  shop:latest  ravi/shop:stable  (tags: movable)\nalpine@sha256:d9e853e8... (digest: never moves)" {shape: page; style.fill: "#f1f3f5"}
+names -> image: "point to" {style.stroke-dash: 4}
+
+commit: "docker commit shopbox shop:1.1-commit\n= L1 L2 L3 + L4 (upper laminated)\nCmd copied: [sleep 3600]" {style.fill: "#fff3bf"}
+ctr -> commit: "freeze upper\n(avoid in real work)"

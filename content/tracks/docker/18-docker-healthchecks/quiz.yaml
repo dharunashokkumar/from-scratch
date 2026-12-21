@@ -1,0 +1,89 @@
+questions:
+- type: mcq
+  q: "docker ps shows a container as 'Up 2 hours (unhealthy)' with --restart always. What does Docker
+    do about it?"
+  options:
+  - Restarts it at once, because of --restart always
+  - Stops it and leaves it stopped
+  - Nothing; it only shows the label, the process keeps running
+  - Removes it and creates a new one
+  answer: 2
+  explain: Restart policies react to the process exiting. Unhealthy is only a status. An orchestrator
+    (Kubernetes, Swarm) or an autoheal helper has to act on it.
+- type: mcq
+  q: A HEALTHCHECK has --interval=2s --retries=3. When does a healthy container become unhealthy?
+  options:
+  - After 3 probes fail in a row
+  - After the first failed probe
+  - After 3 failed probes in total, even with passes in between
+  - Only after the container restarts
+  answer: 0
+  explain: FailingStreak counts consecutive failures; any pass resets it to 0. When it reaches
+    retries, the status becomes unhealthy.
+- type: mcq
+  q: What does --start-period=10s do?
+  options:
+  - The first probe waits 10 seconds
+  - The container is killed if it is not healthy after 10 seconds
+  - Probes run every 10 seconds
+  - Failed probes in the first 10 seconds do not count toward retries, but a pass already makes it healthy
+  answer: 3
+  explain: The start period is a grace time for slow starts. Failures are ignored, success counts.
+- type: mcq
+  q: "Anu's compose file has `depends_on: [redis]`. notes still dies with 'Connection refused'. Why?"
+  options:
+  - depends_on does not work in Compose v2
+  - The short form only waits for the redis container to start, not for redis to be ready
+  - Redis must be listed after notes
+  - Health checks are not allowed for redis
+  answer: 1
+  explain: "The short form only orders the starts. Use the long form with `condition: service_healthy`
+    and give redis a healthcheck such as redis-cli ping."
+- type: mcq
+  q: Your app image is based on python:3.12-alpine. Which probe works without installing anything?
+  options:
+  - curl -f http://localhost:8080/health
+  - systemctl status app
+  - wget -q -O /dev/null http://localhost:8080/health || exit 1
+  - ping localhost
+  answer: 2
+  explain: Alpine has busybox wget but no curl. wget returns non-zero on HTTP errors; `|| exit 1`
+    makes sure the code is exactly 1. ping only proves the network stack, not the app.
+- type: mcq
+  q: In Kubernetes terms, which probe failure removes a pod from load balancing WITHOUT restarting it?
+  options:
+  - liveness
+  - readiness
+  - startup
+  - all of them restart it
+  answer: 1
+  explain: Readiness answers "can it take traffic now?". Liveness answers "is it broken beyond repair?"
+    and a failure restarts the container.
+- type: mcq
+  q: Why should a liveness check NOT depend on the database being reachable?
+  options:
+  - A database blip would restart every app container at once and make the outage worse
+  - Databases cannot be reached from containers
+  - Liveness checks cannot open network connections
+  - It is slower to write
+  answer: 0
+  explain: Liveness should detect a stuck process. Dependencies belong in readiness, which stops
+    traffic instead of restarting.
+- type: short
+  q: "Which exit code from a health check command means 'healthy'? (a number)"
+  answer: "0"
+  explain: 0 = healthy, 1 = unhealthy, 2 is reserved and should not be used.
+- type: order
+  q: Order the health states of a new container whose app is broken from the start (with a start period).
+  options:
+  - starting (no result yet, inside the grace period)
+  - probes fail, but the failures are not counted yet
+  - start period ends, failures count up to retries
+  - unhealthy
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: The container begins in starting; failures inside the start period are ignored; after it,
+    retries consecutive failures make it unhealthy.

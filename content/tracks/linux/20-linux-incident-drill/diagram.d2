@@ -1,0 +1,27 @@
+direction: right
+
+detect: "1. Detect\nalert or user report" {style.fill: "#ffe3e3"}
+declare: "2. Declare\nseverity + incident\ncommander (IC)" {style.fill: "#fff3bf"}
+mitigate: "3. Mitigate\nroll back, restart,\nshift traffic" {style.fill: "#d8f3dc"}
+resolve: "4. Resolve\nverify from the\nuser's side" {style.fill: "#d8f3dc"}
+pm: "5. Postmortem\nblameless, timeline,\nroot cause" {style.fill: "#e7f5ff"}
+fu: "6. Follow-ups\nowners + dates" {style.fill: "#e7f5ff"}
+
+detect -> declare -> mitigate -> resolve -> pm -> fu
+fu -> detect: "fewer and shorter\nnext time" {style.stroke-dash: 3}
+
+roles: "Roles during the incident" {
+  ic: "IC: decides,\nkeeps the big picture"
+  ops: "Ops / experts:\nhands on keyboard"
+  comms: "Comms: status updates\nevery 15-30 min"
+  scribe: "Scribe: timeline\nwith timestamps"
+  ic -> ops: "asks for"
+  ic -> comms: "briefs"
+}
+
+mitigate -> roles: "while working" {style.stroke-dash: 3}
+
+update: "Status update:\nwhat is broken, who is hit,\nwhat we are doing,\nnext update at HH:MM" {
+  shape: page
+}
+roles.comms -> update

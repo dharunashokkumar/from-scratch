@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "A receipt worker receives a message, sends the SMS, and crashes before it acks. With an SQS standard queue, what happens next?"
+    options:
+      - "The message is lost"
+      - "SQS notices the crash at once and deletes the message"
+      - "The message stays hidden forever"
+      - "After the visibility timeout the message becomes visible again and another worker gets it"
+    answer: 3
+    explain: "SQS cannot tell a crash from slow work. When the visibility timeout (30 s by default) runs out without a delete, the message is delivered again. That is at-least-once delivery, so the consumer must be idempotent."
+  - type: mcq
+    q: "Which idempotency key should TiffinBox's receipt consumer use?"
+    options:
+      - "The order id"
+      - "The message id"
+      - "The time the message was received"
+      - "The worker's hostname"
+    answer: 0
+    explain: "A producer that retries a timed-out send creates a second message with a NEW message id for the SAME order. Only a business key such as the order id catches both redeliveries and producer retries."
+  - type: short
+    q: "Receipts arrive at 300 per second and each takes 200 ms to process. How many workers are busy on average? Answer with a whole number."
+    answer: "60"
+    explain: "Little's law: busy workers = arrival rate x time per job = 300 x 0.2 = 60. Plan more (about 86 for 70% busy) so small blips do not build a backlog."
+  - type: short
+    q: "A queue has 6,000 messages waiting and workers take them at 300 per second. About how many seconds does a new message wait before a worker picks it up? Answer with a whole number."
+    answer: "20"
+    explain: "Little's law used the other way round: wait = items waiting / rate = 6,000 / 300 = 20 s."
+  - type: mcq
+    q: "A Kafka topic has 12 partitions. The receipts consumer group runs 16 consumers. What happens?"
+    options:
+      - "All 16 share the load equally"
+      - "Kafka adds 4 partitions automatically"
+      - "12 consumers each read one partition and 4 sit idle"
+      - "Messages are delivered to all 16 consumers"
+    answer: 2
+    explain: "Inside one consumer group each partition is read by exactly one consumer, which keeps order per partition. More consumers than partitions means idle consumers; plan partitions for peak parallelism."
+  - type: mcq
+    q: "Checkout commits the order to Postgres, then publishes order-paid to the queue. The process dies between the two. What pattern prevents the lost event?"
+    options:
+      - "Publish to the queue first, then commit"
+      - "The outbox pattern: write the event to an outbox table in the same transaction, and a relay publishes it"
+      - "Use at-most-once delivery"
+      - "Increase the visibility timeout"
+    answer: 1
+    explain: "The outbox row commits together with the order, so the event cannot be lost. The relay may publish it twice after a crash, so consumers stay idempotent."
+  - type: mcq
+    q: "What should happen to a message that fails every time it is processed (for example, an amount of -1 caused by a bug)?"
+    options:
+      - "After a few receives it moves to a dead-letter queue, an alert fires, and someone fixes the bug and redrives it"
+      - "Retry it forever with no delay"
+      - "Ack it so it goes away"
+      - "Stop all workers until it is fixed"
+    answer: 0
+    explain: "A poison message must not burn workers forever or be silently dropped. SQS moves it after maxReceiveCount receives; you alert on DLQ depth above 0."
+  - type: order
+    q: "Put an effectively-once receipt consumer in order."
+    options:
+      - "Receive the message (it becomes hidden)"
+      - "Look up the order id in the processed table"
+      - "If not processed: send the SMS"
+      - "Insert the order id into the processed table"
+      - "Ack (delete) the message"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Check first, do the work, record it, and ack last. Recording before sending would lose the receipt if the send fails; acking before the work is at-most-once."

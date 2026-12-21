@@ -1,0 +1,84 @@
+id: dbms-tables-types-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  -- a payments table someone designed with the wrong type for money
+  CREATE TABLE payments_float (id int PRIMARY KEY, customer text NOT NULL, amount double precision NOT NULL);
+  INSERT INTO payments_float VALUES
+    (1,'Ravi',0.10),(2,'Anu',0.10),(3,'Kumar',0.10),(4,'Priya',0.10),(5,'Meena',0.10),
+    (6,'Ravi',0.10),(7,'Anu',0.10),(8,'Kumar',0.10),(9,'Priya',0.10),(10,'Meena',0.10);
+  -- shop events typed in by the Chennai shop, in India time, but stored without a time zone
+  CREATE TABLE events (id int PRIMARY KEY, name text NOT NULL, happened_at timestamp NOT NULL);
+  INSERT INTO events VALUES
+    (1,'shop opened','2026-12-21 09:00'),
+    (2,'first sale','2026-12-21 10:15'),
+    (3,'shop closed','2026-12-21 21:30');
+  SQL
+steps:
+  - prompt: >-
+      Create table products with these columns, in this order:
+      id (int, GENERATED ALWAYS AS IDENTITY, primary key),
+      name (text, NOT NULL),
+      price (numeric(8,2), NOT NULL),
+      stock (int, NOT NULL, DEFAULT 0),
+      active (boolean, NOT NULL, DEFAULT true),
+      added_at (timestamptz, NOT NULL, DEFAULT now()).
+      No CHECK constraints yet. Look at it with \d products.
+    hint: "One CREATE TABLE products (...) with a line per column, e.g. stock int NOT NULL DEFAULT 0. The identity column is id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY."
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(column_name||':'||data_type||':'||is_nullable, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products'")" = "id:integer:NO,name:text:NO,price:numeric:NO,stock:integer:NO,active:boolean:NO,added_at:timestamp with time zone:NO" &&
+      test "$(psql -tAXc "SELECT numeric_precision||','||numeric_scale FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'price'")" = "8,2" &&
+      test "$(psql -tAXc "SELECT identity_generation FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'id'")" = "ALWAYS" &&
+      test "$(psql -tAXc "SELECT string_agg(column_name||'='||column_default, ',' ORDER BY column_name) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_default IS NOT NULL")" = "active=true,added_at=now(),stock=0" &&
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.products'::regclass AND contype = 'p'")" = "1"
+  - prompt: >-
+      Add two CHECK constraints to products with ALTER TABLE: the price must be
+      greater than 0, and the stock must be 0 or more. Then prove it: an insert
+      with price 0 or with stock -2 must fail. (The checker tries both, and a
+      good row, inside a transaction it rolls back.)
+    hint: "ALTER TABLE products ADD CHECK (price > 0); and ALTER TABLE products ADD CHECK (stock >= 0); You may also name them: ADD CONSTRAINT price_positive CHECK (price > 0)."
+    check: |
+      ! psql -qXc "BEGIN; INSERT INTO products (name, price) VALUES ('Free gift', 0); ROLLBACK;" 2>/dev/null &&
+      ! psql -qXc "BEGIN; INSERT INTO products (name, price, stock) VALUES ('Lamp', 300, -2); ROLLBACK;" 2>/dev/null &&
+      psql -qXc "BEGIN; INSERT INTO products (name, price, stock) VALUES ('Test', 1, 0); ROLLBACK;" >/dev/null 2>&1
+  - prompt: >-
+      Add four products. Let the database fill id, active and added_at itself.
+      Pen 10.00 with stock 100, Notebook 50.00 with stock 40, Bag 400.00 with
+      stock 5, and Lamp 300.00 where you leave stock out so the DEFAULT gives 0.
+      Bonus: try INSERT INTO products (id, name, price) VALUES (99, 'Hack', 1);
+      and read why it fails.
+    hint: "List the columns: INSERT INTO products (name, price, stock) VALUES ('Pen', 10, 100), ...; and a second INSERT INTO products (name, price) VALUES ('Lamp', 300);"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name||':'||price||':'||stock||':'||active, ',' ORDER BY name) FROM products")" = "Bag:400.00:5:true,Lamp:300.00:0:true,Notebook:50.00:40:true,Pen:10.00:100:true" &&
+      test "$(psql -tAXc "SELECT count(DISTINCT id)||':'||count(added_at) FROM products")" = "4:4"
+  - prompt: >-
+      The shop now groups products. Add a column category (text, NOT NULL,
+      DEFAULT 'general') so the four existing rows get 'general'. Also add a
+      constraint named exactly name_not_blank that refuses names that are
+      empty or only spaces (length(trim(name)) > 0).
+    hint: "ALTER TABLE products ADD COLUMN category text NOT NULL DEFAULT 'general'; ALTER TABLE products ADD CONSTRAINT name_not_blank CHECK (length(trim(name)) > 0);"
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(DISTINCT category, ',') || ':' || count(*) FROM products")" = "general:4" &&
+      test "$(psql -tAXc "SELECT is_nullable FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'category'")" = "NO" &&
+      test "$(psql -tAXc "SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.products'::regclass AND conname = 'name_not_blank' AND contype = 'c'")" = "1" &&
+      ! psql -qXc "BEGIN; INSERT INTO products (name, price) VALUES ('   ', 5); ROLLBACK;" 2>/dev/null
+  - prompt: >-
+      Table payments_float stores money as double precision. Run
+      SELECT sum(amount) FROM payments_float; ten payments of 0.10 add up to
+      0.9999999999999999. Change the type of column amount to numeric(10,2)
+      so the same sum is exactly 1.00.
+    hint: "ALTER TABLE payments_float ALTER COLUMN amount TYPE numeric(10,2); PostgreSQL converts every stored value; 0.1 becomes 0.10."
+    check: |
+      test "$(psql -tAXc "SELECT data_type||':'||numeric_precision||','||numeric_scale FROM information_schema.columns WHERE table_name = 'payments_float' AND column_name = 'amount'")" = "numeric:10,2" &&
+      test "$(psql -tAXc "SELECT sum(amount) FROM payments_float")" = "1.00"
+  - prompt: >-
+      Table events has happened_at as timestamp (no time zone). The shop typed
+      these times in India time (Asia/Kolkata). Change the column to
+      timestamptz so each row keeps its real moment: shop opened at 09:00 India
+      time must become 03:30 UTC. Careful: this server's session time zone is
+      UTC, so a plain type change would treat 09:00 as 09:00 UTC.
+    hint: "ALTER TABLE events ALTER COLUMN happened_at TYPE timestamptz USING happened_at AT TIME ZONE 'Asia/Kolkata'; Check with SET timezone = 'Asia/Kolkata'; SELECT * FROM events; (you should see 09:00+05:30 again)."
+    check: |
+      test "$(psql -tAXc "SELECT data_type FROM information_schema.columns WHERE table_name = 'events' AND column_name = 'happened_at'")" = "timestamp with time zone" &&
+      test "$(psql -tAXc "SELECT string_agg(id||'@'||to_char(happened_at AT TIME ZONE 'UTC', 'HH24:MI'), ',' ORDER BY id) FROM events")" = "1@03:30,2@04:45,3@16:00"

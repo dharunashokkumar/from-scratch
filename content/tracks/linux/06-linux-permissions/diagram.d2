@@ -1,0 +1,32 @@
+direction: right
+
+string: "ls -l shows: -rwxr-x---  alice  devs  deploy.sh" {
+  shape: text
+  style.font-size: 20
+}
+
+bits: Permission bits {
+  grid-columns: 3
+  owner: "owner (u)\nr w x\n4+2+1 = 7" {style.fill: "#d8f3dc"}
+  group: "group (g)\nr - x\n4+0+1 = 5" {style.fill: "#fff3bf"}
+  other: "other (o)\n- - -\n0 = 0" {style.fill: "#ffe3e3"}
+}
+
+string -> bits: "split into 3 sets"
+
+octal: "chmod 750 deploy.sh" {shape: hexagon}
+bits -> octal: "one digit per set"
+
+check: Who are you? {
+  q1: "Are you the owner?" {shape: diamond}
+  q2: "In the file's group?" {shape: diamond}
+  u: use owner bits
+  g: use group bits
+  o: use other bits
+  q1 -> u: yes
+  q1 -> q2: no
+  q2 -> g: yes
+  q2 -> o: no
+}
+
+octal -> check: "Linux checks access"

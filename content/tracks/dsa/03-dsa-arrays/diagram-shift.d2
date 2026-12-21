@@ -1,0 +1,30 @@
+direction: down
+title: "v.insert(v.begin() + 2, 9): every element from index 2 moves one cell right" {shape: text; near: top-center}
+
+before: {
+  label: "before (size 5)"
+  grid-columns: 6
+  b0: "[0] 10"
+  b1: "[1] 20"
+  b2: "[2] 30" {style.fill: "#fff3e0"}
+  b3: "[3] 40" {style.fill: "#fff3e0"}
+  b4: "[4] 50" {style.fill: "#fff3e0"}
+  b5: "[5] free"
+}
+
+after: {
+  label: "after (size 6)"
+  grid-columns: 6
+  a0: "[0] 10"
+  a1: "[1] 20"
+  a2: "[2] 9" {style.fill: "#e8ffe8"}
+  a3: "[3] 30" {style.fill: "#fff3e0"}
+  a4: "[4] 40" {style.fill: "#fff3e0"}
+  a5: "[5] 50" {style.fill: "#fff3e0"}
+}
+
+before.b4 -> after.a5: "move 1st (from the back)"
+before.b3 -> after.a4: "move 2nd"
+before.b2 -> after.a3: "move 3rd"
+cost: "Moves = size - index = 5 - 2 = 3, so insert at p is O(n - p); at the front it is O(n)" {shape: text}
+after -> cost {style.stroke-dash: 3}

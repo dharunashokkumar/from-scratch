@@ -1,0 +1,29 @@
+direction: right
+
+p1: "fd table of process A (PID 4021)" {
+  shape: sql_table
+  "0": "stdin"
+  "1": "stdout"
+  "2": "stderr"
+  "3": "entry X"
+}
+p2: "fd table of process B (PID 4100)" {
+  shape: sql_table
+  "3": "entry X (after fork)"
+  "4": "entry Y (own open)"
+}
+
+oft: "System-wide open file table" {
+  x: "entry X\noffset 120, read-only\nref count 2" {style.fill: "#fff3bf"}
+  y: "entry Y\noffset 0, read-write\nref count 1" {style.fill: "#fff3bf"}
+}
+
+ino: "In-memory inode 19\n(v-node)\nopen count 2" {style.fill: "#e7f5ff"}
+disk: "inode 19 + data blocks\non disk" {shape: cylinder}
+
+p1."3" -> oft.x
+p2."3" -> oft.x: "fork shares\nthe offset"
+p2."4" -> oft.y
+oft.x -> ino
+oft.y -> ino
+ino -> disk

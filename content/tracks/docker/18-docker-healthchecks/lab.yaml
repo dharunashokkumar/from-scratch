@@ -1,0 +1,230 @@
+id: docker-healthchecks-lab
+kind: terminal
+env: docker:dind
+setup: |
+  # /lab/shop: Ravi's shop. GET /health = 503 for the first 3 s, 503 if /tmp/broken exists, else 200.
+  # /lab/stack: Anu's notes API + redis in Compose. notes dies if redis is not ready when it starts.
+  mkdir -p /lab/shop /lab/stack /lab/findings
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server, os, time
+
+  STARTED = time.time()
+  WARMUP = 3   # seconds the app needs before it can serve (loads its product list)
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def reply(self, code, text):
+          body = text.encode()
+          self.send_response(code)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def do_GET(self):
+          if self.path == "/health":
+              if time.time() - STARTED < WARMUP:
+                  return self.reply(503, "warming up\n")
+              if os.path.exists("/tmp/broken"):
+                  return self.reply(503, "product list lost\n")
+              return self.reply(200, "ok\n")
+          return self.reply(200, "shop 2.0 OK\n")
+
+      def log_message(self, fmt, *args):
+          pass   # keep logs quiet: the health probe calls us every few seconds
+
+  print("shop listening on :8080", flush=True)
+  http.server.ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+  EOF
+  cat > /lab/shop/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 8080
+  # TODO: add a HEALTHCHECK that calls http://localhost:8080/health
+  CMD ["python", "app.py"]
+  EOF
+  cat > /lab/stack/notes.py <<'EOF'
+  import http.server, os, socket, sys
+
+  REDIS_HOST = os.environ.get("REDIS_HOST", "redis")
+
+  def redis_ping():
+      with socket.create_connection((REDIS_HOST, 6379), timeout=2) as s:
+          s.sendall(b"PING\r\n")
+          return s.recv(64).decode().strip().lstrip("+")
+
+  # Anu's notes API checks redis ONCE at startup and gives up if it is not there.
+  try:
+      print("notes: redis says", redis_ping(), flush=True)
+  except OSError as e:
+      print(f"notes: cannot reach redis at {REDIS_HOST}:6379: {e}", file=sys.stderr, flush=True)
+      sys.exit(1)
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          try:
+              code, text = 200, f"notes OK (redis {redis_ping()})\n"
+          except OSError:
+              code, text = 503, "notes: redis down\n"
+          body = text.encode()
+          self.send_response(code)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def log_message(self, fmt, *args):
+          pass
+
+  print("notes listening on :5000", flush=True)
+  http.server.ThreadingHTTPServer(("0.0.0.0", 5000), Handler).serve_forever()
+  EOF
+  cat > /lab/stack/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY notes.py .
+  CMD ["python", "notes.py"]
+  EOF
+  cat > /lab/stack/compose.yaml <<'EOF'
+  # Anu's stack. Problem: notes often starts before redis is ready and dies.
+  services:
+    redis:
+      image: redis:7-alpine
+      # redis loads a big dump file first: it is NOT ready for about 4 seconds
+      command: ["sh", "-c", "echo redis: loading 2 GB dump...; sleep 4; exec redis-server"]
+      # TODO: healthcheck
+
+    notes:
+      build: .
+      image: notes:1.0
+      ports:
+        - "5000:5000"
+      environment:
+        REDIS_HOST: redis
+      depends_on:
+        - redis          # only waits for the redis container to START, not to be ready
+      # TODO: healthcheck
+  EOF
+  cd /lab/stack && docker build -q -t notes:1.0 . >/dev/null
+steps:
+  - prompt: >-
+      Add a HEALTHCHECK to /lab/shop/Dockerfile that requests
+      http://localhost:8080/health every 2 seconds, with a 2 second timeout,
+      3 retries and a 10 second start period. The image has busybox wget and
+      Python but no curl. Build it as shop:2.0 and run a container named shop
+      with port 8080 published. Wait until docker ps shows it (healthy).
+    hint: "HEALTHCHECK --interval=2s --timeout=2s --start-period=10s --retries=3 CMD wget -q -O /dev/null http://localhost:8080/health || exit 1  (put it before CMD), then docker build -t shop:2.0 . and docker run -d --name shop -p 8080:8080 shop:2.0"
+    check: |
+      docker image inspect -f '{{json .Config.Healthcheck.Test}}' shop:2.0 2>/dev/null | grep -q '/health' || { echo "shop:2.0 has no HEALTHCHECK calling /health"; exit 1; }
+      test "$(docker image inspect -f '{{.Config.Healthcheck.Interval}} {{.Config.Healthcheck.Timeout}} {{.Config.Healthcheck.StartPeriod}} {{.Config.Healthcheck.Retries}}' shop:2.0)" = "2s 2s 10s 3" || { echo "interval/timeout/start-period/retries must be 2s 2s 10s 3"; exit 1; }
+      test "$(docker inspect -f '{{.Config.Image}}' shop 2>/dev/null)" = shop:2.0 || { echo "no container shop from shop:2.0"; exit 1; }
+      for i in $(seq 1 30); do
+        test "$(docker inspect -f '{{.State.Health.Status}}' shop)" = healthy && exit 0
+        sleep 1
+      done
+      echo "shop did not become healthy"; exit 1
+    solution: |
+      cd /lab/shop
+      cat > Dockerfile <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      COPY app.py .
+      EXPOSE 8080
+      HEALTHCHECK --interval=2s --timeout=2s --start-period=10s --retries=3 \
+        CMD wget -q -O /dev/null http://localhost:8080/health || exit 1
+      CMD ["python", "app.py"]
+      EOF
+      docker build -t shop:2.0 .
+      docker run -d --name shop -p 8080:8080 shop:2.0
+      for i in $(seq 1 20); do docker ps --filter name=shop --format '{{.Status}}' | grep -q '(healthy)' && break; sleep 1; done
+      docker ps --filter name=shop
+  - prompt: >-
+      Simulate a sick app: run "touch /tmp/broken" inside the shop container.
+      Wait until its health turns unhealthy, then save the full health record
+      (docker inspect, the .State.Health part, as JSON) into
+      /lab/findings/shop-health.json. Notice what Docker does NOT do.
+    hint: "docker exec shop touch /tmp/broken; watch docker ps; then docker inspect -f '{{json .State.Health}}' shop > /lab/findings/shop-health.json"
+    check: |
+      f=/lab/findings/shop-health.json
+      test -s "$f" || { echo "missing $f"; exit 1; }
+      grep -q '"Status":"unhealthy"' "$f" || { echo "$f does not show Status unhealthy"; exit 1; }
+      grep -q '503' "$f" || { echo "$f does not show the 503 from the probe"; exit 1; }
+      test "$(docker inspect -f '{{.State.Health.Status}} {{.State.Running}} {{.RestartCount}}' shop)" = "unhealthy true 0" || { echo "shop should be unhealthy, still running, never restarted"; exit 1; }
+    solution: |
+      docker exec shop touch /tmp/broken
+      for i in $(seq 1 20); do [ "$(docker inspect -f '{{.State.Health.Status}}' shop)" = unhealthy ] && break; sleep 1; done
+      docker inspect -f '{{json .State.Health}}' shop > /lab/findings/shop-health.json
+      docker ps --filter name=shop --format '{{.Names}} {{.Status}}'
+  - prompt: >-
+      Two things. (1) Heal shop by removing /tmp/broken inside it (no restart)
+      and wait until it is healthy again. (2) Start a redis:7-alpine container
+      named cache with a health check given only as docker run flags (the
+      redis image has none): command "redis-cli ping", every 2 s, 5 retries.
+      Both must show (healthy).
+    hint: "docker exec shop rm /tmp/broken; docker run -d --name cache --health-cmd 'redis-cli ping' --health-interval 2s --health-retries 5 redis:7-alpine"
+    check: |
+      docker inspect -f '{{json .Config.Healthcheck.Test}}' cache 2>/dev/null | grep -q 'redis-cli ping' || { echo "cache has no health check running redis-cli ping"; exit 1; }
+      test "$(docker inspect -f '{{.RestartCount}}' shop)" = 0 || { echo "shop was restarted; just remove the file"; exit 1; }
+      for i in $(seq 1 30); do
+        test "$(docker inspect -f '{{.State.Health.Status}}' shop) $(docker inspect -f '{{.State.Health.Status}}' cache)" = "healthy healthy" && exit 0
+        sleep 1
+      done
+      echo "shop and cache are not both healthy"; exit 1
+    solution: |
+      docker exec shop rm -f /tmp/broken
+      docker run -d --name cache --health-cmd 'redis-cli ping' --health-interval 2s --health-retries 5 redis:7-alpine
+      sleep 6
+      docker ps --format '{{.Names}} {{.Status}}'
+  - prompt: >-
+      Anu's stack in /lab/stack: with plain "depends_on: [redis]", notes starts
+      while redis is still loading its dump and dies with "Connection refused".
+      Fix compose.yaml: give redis a healthcheck (redis-cli ping, interval 1s,
+      retries 10), make notes wait with condition service_healthy, and give
+      notes its own healthcheck on http://localhost:5000/. Run docker compose
+      up -d. Both containers must be healthy and curl localhost:5000 must
+      print "notes OK (redis PONG)".
+    hint: "Long form: depends_on: {redis: {condition: service_healthy}}. Healthcheck keys: test, interval, timeout, retries, start_period. For notes: test: [\"CMD-SHELL\", \"wget -q -O /dev/null http://localhost:5000/ || exit 1\"]"
+    check: |
+      cd /lab/stack
+      docker compose config 2>/dev/null | grep -q 'condition: service_healthy' || { echo "notes does not wait with condition: service_healthy"; exit 1; }
+      r=$(docker compose ps -q redis 2>/dev/null); n=$(docker compose ps -q notes 2>/dev/null)
+      [ -n "$r" ] && [ -n "$n" ] || { echo "run docker compose up -d in /lab/stack"; exit 1; }
+      docker inspect -f '{{json .Config.Healthcheck.Test}}' "$r" | grep -q 'redis-cli' || { echo "redis has no redis-cli healthcheck"; exit 1; }
+      docker inspect -f '{{json .Config.Healthcheck.Test}}' "$n" | grep -q '5000' || { echo "notes has no healthcheck on port 5000"; exit 1; }
+      for i in $(seq 1 30); do
+        if [ "$(docker inspect -f '{{.State.Health.Status}}' "$r") $(docker inspect -f '{{.State.Health.Status}}' "$n")" = "healthy healthy" ] \
+           && curl -fs localhost:5000 | grep -qx 'notes OK (redis PONG)'; then exit 0; fi
+        sleep 1
+      done
+      echo "stack is not healthy or curl localhost:5000 is wrong"; exit 1
+    solution: |
+      cd /lab/stack
+      cat > compose.yaml <<'EOF'
+      services:
+        redis:
+          image: redis:7-alpine
+          command: ["sh", "-c", "echo redis: loading 2 GB dump...; sleep 4; exec redis-server"]
+          healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 1s
+            timeout: 2s
+            retries: 10
+            start_period: 10s
+
+        notes:
+          build: .
+          image: notes:1.0
+          ports:
+            - "5000:5000"
+          environment:
+            REDIS_HOST: redis
+          depends_on:
+            redis:
+              condition: service_healthy
+          healthcheck:
+            test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:5000/ || exit 1"]
+            interval: 2s
+            timeout: 2s
+            retries: 3
+      EOF
+      docker compose up -d --wait
+      docker compose ps
+      curl -s localhost:5000

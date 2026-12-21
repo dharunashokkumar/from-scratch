@@ -1,0 +1,67 @@
+questions:
+- type: mcq
+  q: What octal number matches rwxr-x--- ?
+  options:
+  - '755'
+  - '640'
+  - '570'
+  - '750'
+  answer: 3
+  explain: Owner rwx = 4+2+1 = 7, group r-x = 4+1 = 5, others --- = 0.
+- type: mcq
+  q: A directory has permissions r-- for you (no x). What can you do?
+  options:
+  - Nothing at all
+  - cd into it and read every file
+  - See the names inside, but not cd into it or open the files
+  - Create new files inside
+  answer: 2
+  explain: On a directory, r lets you list names and x lets you enter it and reach the files. Without
+    x, ls shows names (with errors for details) but you cannot open anything inside.
+- type: mcq
+  q: File is -rw----r-- owner alice, group devs. Alice runs cat on it. Can she read it? (Ignore root.)
+  options:
+  - No, because group has no read
+  - Yes, the owner bits allow read
+  - Yes, because others can read
+  - No, the file has no x bit
+  answer: 1
+  explain: Linux checks the owner bits first because alice is the owner. rw- includes read.
+- type: mcq
+  q: File is ----r--r-- owned by alice. Alice runs cat on it. What happens?
+  options:
+  - Permission denied
+  - It works, others can read
+  - It works because she is the owner
+  - It asks for a password
+  answer: 0
+  explain: Alice is the owner, so only the owner bits (---) count. Linux does not fall through to the
+    group or other bits.
+- type: short
+  q: With umask 027, what are the permissions (octal) of a new regular file?
+  answer: '640'
+  explain: 'Files start at 666. Removing 027 clears group w and all of other: 666 -> 640.'
+- type: mcq
+  q: Why can't you delete another user's file in /tmp even though /tmp is drwxrwxrwt?
+  options:
+  - The setuid bit
+  - Because of the umask
+  - /tmp is read-only
+  - The sticky bit (the t)
+  answer: 3
+  explain: The sticky bit on a shared directory lets only the file's owner (or root, or the directory
+    owner) delete or rename it.
+- type: order
+  q: Nginx returns 403 for /srv/site/index.html. Put the checks in a sensible order.
+  options:
+  - Find which user the nginx worker runs as (ps -o user= -C nginx)
+  - 'Check x on every parent directory: namei -l /srv/site/index.html'
+  - Check read permission on the file itself
+  - Only then change the smallest permission needed (never chmod 777)
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: First know who is asking, then walk the path (a missing x on any parent breaks it), then the
+    file, then make the smallest fix.

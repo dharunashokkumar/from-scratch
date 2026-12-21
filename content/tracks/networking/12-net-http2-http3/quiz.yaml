@@ -1,0 +1,82 @@
+questions:
+  - type: mcq
+    q: "How do a browser and a server agree to use HTTP/2 on an HTTPS connection?"
+    options:
+      - "The browser sends an Upgrade: h2 header after the first HTTP/1.1 response"
+      - "During the TLS handshake, using ALPN: the client offers h2 and http/1.1 and the server picks one"
+      - "DNS returns the protocol in the A record"
+      - "HTTP/2 always runs on port 8443"
+    answer: 1
+    explain: "ALPN is a TLS extension, so the choice costs no extra round trip. The Upgrade header mechanism (h2c) is for cleartext HTTP/2, which browsers do not support and RFC 9113 deprecates."
+
+  - type: mcq
+    q: "HTTP/2 multiplexes many streams on one TCP connection. One TCP packet carrying data for stream 5 is lost. What happens?"
+    options:
+      - "Only stream 5 waits; other streams continue"
+      - "TCP holds back all later bytes on the connection until the retransmission arrives, so every stream waits"
+      - "The connection is reset"
+      - "HTTP/2 switches that stream to UDP"
+    answer: 1
+    explain: "TCP delivers one ordered byte stream and knows nothing about HTTP/2 streams, so a gap blocks everything behind it: head-of-line blocking at the transport layer. QUIC keeps streams separate, so in HTTP/3 only the affected stream waits."
+
+  - type: mcq
+    q: "Your company enabled HTTP/3 on its edge. Users in one office never get h3 (curl and browser dev tools always show h2), yet the site works fine for them. Most likely cause?"
+    options:
+      - "Their browsers do not support HTTP/2"
+      - "The office firewall blocks outbound UDP 443, so QUIC fails and browsers fall back to HTTP/2 over TCP"
+      - "The TLS certificate is invalid for that office"
+      - "Alt-Svc only works on port 80"
+    answer: 1
+    explain: "HTTP/3 runs over QUIC on UDP. Many corporate firewalls allow only TCP 443. Clients learn about h3 from Alt-Svc, try QUIC, fail, and keep using TCP, so nothing breaks but h3 is never used."
+
+  - type: mcq
+    q: "Before the first HTTP request byte can be sent on a brand-new connection, how many round trips do TCP + TLS 1.3 and QUIC need?"
+    options: ["1 and 1", "2 and 1", "3 and 2", "2 and 0"]
+    answer: 1
+    explain: "TCP's handshake takes 1 RTT and TLS 1.3 another 1 RTT, so 2. QUIC does transport and TLS 1.3 setup together in 1 RTT. 0-RTT is only possible when resuming a previous session (and with TLS 1.2 over TCP it would be 3)."
+
+  - type: mcq
+    q: "Why should a server accept QUIC/TLS 1.3 0-RTT early data only for requests like GET?"
+    options:
+      - "Early data is not encrypted"
+      - "An attacker can capture and replay early data, so the request may be processed twice"
+      - "0-RTT does not support headers"
+      - "Early data is limited to 10 bytes"
+    answer: 1
+    explain: "Early data is encrypted but has no protection against replay. A replayed GET is harmless; a replayed POST could create a duplicate order. Servers either reject 0-RTT for unsafe methods or answer 425 Too Early."
+
+  - type: short
+    q: "Which response header does a server use to tell clients that HTTP/3 is available on another port or protocol? (header name)"
+    answer: "Alt-Svc"
+    accept: ["alt-svc"]
+    explain: "Alt-Svc, for example alt-svc: h3=\":443\"; ma=86400. The client first connects over TCP, sees this, then tries QUIC. DNS HTTPS records can advertise h3 too."
+
+  - type: mcq
+    q: "In `curl -v` output for an HTTP/2 connection you see `[HTTP/2] [1] OPENED stream` and `[HTTP/2] [3] OPENED stream`. Why 1 and 3 and not 1 and 2?"
+    options:
+      - "Stream 2 failed"
+      - "Client-initiated streams use odd numbers; even numbers are reserved for server-initiated streams"
+      - "curl skips every other stream for padding"
+      - "Stream numbers count TCP connections"
+    answer: 1
+    explain: "In HTTP/2 (RFC 9113) clients open odd-numbered streams and servers even-numbered ones (only used by server push). Stream 0 is the connection itself, used for SETTINGS and PING."
+
+  - type: mcq
+    q: "A gRPC service works when clients call it directly but fails through a new reverse proxy. The proxy's docs say it forwards requests to backends as HTTP/1.1. Why does gRPC break?"
+    options:
+      - "gRPC uses UDP"
+      - "gRPC is built on HTTP/2 features (streams, trailers) and cannot be carried as plain HTTP/1.1"
+      - "The proxy strips the Host header"
+      - "gRPC needs HTTP/3"
+    answer: 1
+    explain: "gRPC runs over HTTP/2 and relies on its streams and on trailers for the status. A proxy hop must speak HTTP/2 to the backend or understand gRPC explicitly (for example nginx grpc_pass, or a load balancer target type for gRPC)."
+
+  - type: mcq
+    q: "Over HTTP/2 on TCP, the server sends five packets: three carry all of app.js (stream 1) and two carry logo.png (stream 3). Only the first logo.png packet is lost, and it is retransmitted one RTT later. When can the browser use app.js?"
+    options:
+      - "As soon as its three packets arrive, because it is on a different stream"
+      - "Only after the lost packet is retransmitted, because TCP holds back all bytes behind the gap"
+      - "Never; the whole connection is reset"
+      - "Only after logo.png is requested again on a new connection"
+    answer: 1
+    explain: "TCP delivers one ordered byte stream and knows nothing about HTTP/2 streams. Bytes after the gap wait in the kernel until the retransmission fills it, so app.js is stuck too. Over QUIC (HTTP/3) the app.js stream would be delivered immediately and only the logo.png stream would wait."

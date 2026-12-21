@@ -1,0 +1,20 @@
+direction: right
+
+mono: "Monolithic (Linux)" {
+  u: "user mode: apps" {style.fill: "#d8f3dc"}
+  k: "kernel mode: scheduler, memory,\nfile systems, drivers, network,\nloadable modules (.ko)" {style.fill: "#e7f5ff"}
+  u -> k: "syscall"
+}
+
+micro: "Microkernel (MINIX 3, QNX, seL4)" {
+  u: "user mode: apps + servers\nfile system server, driver server,\nnetwork server" {style.fill: "#d8f3dc"}
+  k: "kernel mode: messages (IPC),\nscheduling, basic memory" {style.fill: "#e7f5ff"}
+  u -> k: "message"
+  k -> u: "message"
+}
+
+hybrid: "Hybrid (Windows NT, macOS XNU)" {
+  u: "user mode: apps, some services" {style.fill: "#d8f3dc"}
+  k: "kernel mode: microkernel-style core\n+ most services moved in for speed" {style.fill: "#e7f5ff"}
+  u -> k: "syscall"
+}

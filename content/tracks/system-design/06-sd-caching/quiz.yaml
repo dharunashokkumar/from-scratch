@@ -1,0 +1,64 @@
+questions:
+  - type: short
+    q: "Cache reads take 1 ms, database reads take 21 ms, and the hit ratio is 80%. What is the average read latency in ms, rounded to the nearest whole number? (On a miss you pay the cache check plus the database.)"
+    answer: "5"
+    explain: "0.8 x 1 + 0.2 x (1 + 21) = 0.8 + 4.4 = 5.2, which rounds to 5 ms."
+  - type: mcq
+    q: "LRU cache with capacity 3. Sequence: put A, put B, put C, get A, put D. Which key is evicted?"
+    options:
+      - "A"
+      - "C"
+      - "B"
+      - "D"
+    answer: 2
+    explain: "After get A the order from least to most recent is B, C, A. Adding D pushes out the least recent: B."
+  - type: mcq
+    q: "TiffinBox stores order payments. Which write pattern must you NOT use for them?"
+    options:
+      - "Write-back: write the cache now, the database later"
+      - "Cache-aside with delete on write"
+      - "Write-through"
+      - "No cache at all"
+    answer: 0
+    explain: "Write-back loses every write still waiting in the cache if the cache crashes. Fine for like counters, never for money."
+  - type: mcq
+    q: "On a write, why do we DELETE the cache key instead of SETting the new value?"
+    options:
+      - "Delete is faster than set in Redis"
+      - "Two racing writers can leave the older value cached; a delete makes the next reader load the current row"
+      - "Set does not support TTL"
+      - "Delete frees memory, which is the main goal"
+    answer: 1
+    explain: "With set, writer 1 (old value) can reach the cache after writer 2 (new value). After a delete, readers always reload from the database."
+  - type: mcq
+    q: "The IPL final starts. The key score:final expires and 30,000 requests miss at the same moment and all query the database. What is this called?"
+    options:
+      - "Cache penetration"
+      - "Cache avalanche"
+      - "Big key"
+      - "Cache stampede (thundering herd)"
+    answer: 3
+    explain: "One hot key expiring and many concurrent misses is a stampede. Fix: single-flight reload (one request refreshes, others wait or use the old value) or refresh before expiry."
+  - type: mcq
+    q: "Attackers request menu:99999999 (a restaurant that does not exist) 10,000 times a second. Every request misses. Best first fix?"
+    options:
+      - "Make the TTL longer"
+      - "Switch from LRU to LFU"
+      - "Cache the 'not found' result for a short TTL and validate ids (negative caching)"
+      - "Add more Redis memory"
+    answer: 2
+    explain: "This is cache penetration. Nothing gets cached because nothing exists, so cache the miss itself, and reject impossible ids early (a Bloom filter helps)."
+  - type: short
+    q: "50,000 menus of 20 KB each. How many GB to cache all of them? (1 GB = 1,000,000 KB)"
+    answer: "1"
+    explain: "50,000 x 20 KB = 1,000,000 KB = 1 GB. Then add Redis overhead and growth before picking a node size."
+  - type: order
+    q: "Put the cache-aside read in order."
+    options:
+      - "Build the key, e.g. menu:7"
+      - "GET the key from the cache"
+      - "On a miss, read the row from the database"
+      - "SET the key with a TTL"
+      - "Return the menu to the user"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Check the cache first, go to the database only on a miss, fill the cache with a TTL, then return."

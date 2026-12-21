@@ -1,0 +1,77 @@
+questions:
+- type: short
+  q: 'Reference string 7 0 1 2 0 3 0 4 2 3 0 3 2, 3 frames, all empty at the start. How many page faults does FIFO give?'
+  answer: '10'
+  explain: 'Only the second 0 (t 5) and the last 3 and 2 are hits. FIFO evicts 7, 0, 1, 2, 3, 0, 4 in that order: 3 compulsory faults + 7 replacements = 10.'
+- type: mcq
+  q: 'Same string, 3 frames, OPT. How many faults?'
+  options:
+  - '9'
+  - '10'
+  - '6'
+  - '7'
+  answer: 3
+  explain: 'OPT evicts 7 (never used again), then 1 (never), then 0 (next use at t 11, the farthest), then 4 (never). 3 + 4 = 7 faults. No algorithm can do better on this string.'
+- type: mcq
+  q: 'LRU, 3 frames. Frames hold 2, 0, 3, last used at times 4, 7 and 6. Page 4 is needed. Which page is evicted?'
+  options:
+  - '2'
+  - '0'
+  - '3'
+  - '4'
+  answer: 0
+  explain: Page 2 was used longest ago (time 4), so LRU evicts it. FIFO would look at load times instead, and OPT at future uses.
+- type: mcq
+  q: 'String 1 2 3 1 4 1 5 2 with 3 frames. Which line gives the fault counts for FIFO, LRU and OPT?'
+  options:
+  - FIFO 6, LRU 7, OPT 5
+  - FIFO 7, LRU 6, OPT 5
+  - FIFO 7, LRU 7, OPT 6
+  - FIFO 5, LRU 6, OPT 7
+  answer: 1
+  explain: 'FIFO throws out page 1 at the 4 even though it was just used, then needs it again: 7. LRU keeps 1: 6. OPT: 5. OPT is always the smallest.'
+- type: mcq
+  q: What is Belady's anomaly?
+  options:
+  - LRU needs more memory than FIFO
+  - The page table grows when pages are added
+  - With FIFO, giving a process more frames can increase the number of page faults
+  - OPT cannot be implemented
+  answer: 2
+  explain: 'Classic case: 1 2 3 4 1 2 5 1 2 3 4 5 gives 9 faults with 3 frames and 10 with 4 frames under FIFO.'
+- type: mcq
+  q: Why can LRU never show Belady's anomaly?
+  options:
+  - 'It is a stack algorithm: the pages kept with n frames are always a subset of those kept with n + 1 frames'
+  - It uses the dirty bit
+  - It looks at the future
+  - Because it is implemented in hardware
+  answer: 0
+  explain: If every page in memory with n frames is also in memory with n + 1 frames, every hit stays a hit, so faults cannot go up. OPT is a stack algorithm too.
+- type: mcq
+  q: 'In the clock (second chance) algorithm, all reference bits are 1 when a fault happens. What does it do?'
+  options:
+  - It evicts the page with the highest page number
+  - It clears every bit while going round once and evicts the page where the hand started, the same choice as FIFO
+  - It refuses to evict and waits
+  - It evicts the most recently used page
+  answer: 1
+  explain: Each 1 is cleared and skipped (second chance). After a full circle the hand is back where it started and finds a 0 there. With all bits set, clock degenerates to FIFO.
+- type: order
+  q: 'Enhanced second chance uses (reference bit, dirty bit). Order the classes from the best victim to the worst.'
+  options:
+  - (1, 1) used recently and modified
+  - (0, 0) not used recently, clean
+  - (1, 0) used recently, clean
+  - (0, 1) not used recently, modified
+  answer: [1, 3, 2, 0]
+  explain: 'Not used recently comes first (likely not needed soon), and among those a clean page is cheaper because it needs no disk write. (1,1) is the worst victim.'
+- type: mcq
+  q: How does Linux choose pages to reclaim?
+  options:
+  - Exact LRU with a time stamp on every memory access
+  - OPT, using a prediction of future accesses
+  - FIFO by load time only
+  - An LRU approximation with active and inactive lists driven by the accessed bit (and MGLRU in newer kernels)
+  answer: 3
+  explain: Exact LRU is too costly on every access. Linux moves pages between active and inactive lists using the hardware accessed bit and reclaims from the inactive tail; since 6.1 MGLRU is available.

@@ -1,0 +1,165 @@
+id: net-url-journey-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_ADMIN, NET_RAW]
+steps:
+  - prompt: "Install the tools for this lab: dnsmasq-base, nginx-light, openssl, curl, dnsutils, tcpdump, tshark, python3 and iproute2."
+    hint: "Use DEBIAN_FRONTEND=noninteractive so the tshark installer does not stop to ask a question."
+    internet: true
+    check: "command -v dnsmasq >/dev/null && command -v nginx >/dev/null && command -v openssl >/dev/null && command -v curl >/dev/null && command -v dig >/dev/null && command -v tcpdump >/dev/null && command -v tshark >/dev/null && command -v python3 >/dev/null && command -v ip >/dev/null"
+    solution: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y dnsmasq-base nginx-light openssl curl dnsutils tcpdump tshark python3 iproute2"
+
+  - prompt: >-
+      Phase 1, DNS. The shop's "public" IP will be 10.0.0.5: add it to the loopback interface
+      (`ip addr add 10.0.0.5/32 dev lo`). Start dnsmasq in the background as your recursive resolver on 127.0.0.1:53,
+      answering shop.lab with 10.0.0.5 and nothing else: `--no-resolv --no-hosts --listen-address=127.0.0.1
+      --bind-interfaces --address=/shop.lab/10.0.0.5 --log-queries --log-facility=/tmp/dnsmasq.log`.
+      Back up /etc/resolv.conf to /lab/resolv.conf.orig, then make the system use your resolver by writing
+      `nameserver 127.0.0.1` into /etc/resolv.conf (overwrite it with `>`; do not use sed -i, Docker mounts that file).
+      Prove it with `dig @127.0.0.1 shop.lab` and `getent hosts shop.lab`.
+    hint: "Run dnsmasq with --keep-in-foreground under nohup ... & so it stays up after your shell. getent uses the same path as curl: /etc/nsswitch.conf, then /etc/hosts, then /etc/resolv.conf."
+    check: |
+      ip -br addr show lo | grep -q '10.0.0.5' &&
+      test "$(dig +short +time=1 +tries=1 @127.0.0.1 shop.lab)" = "10.0.0.5" &&
+      grep -Eq '^nameserver 127\.0\.0\.1' /etc/resolv.conf &&
+      getent hosts shop.lab | grep -q '^10\.0\.0\.5 ' &&
+      test -s /lab/resolv.conf.orig
+    solution: |
+      ip addr add 10.0.0.5/32 dev lo 2>/dev/null || true
+      nohup dnsmasq --keep-in-foreground --no-resolv --no-hosts --listen-address=127.0.0.1 --bind-interfaces --address=/shop.lab/10.0.0.5 --log-queries --log-facility=/tmp/dnsmasq.log >/dev/null 2>&1 &
+      sleep 1
+      test -e /lab/resolv.conf.orig || cp /etc/resolv.conf /lab/resolv.conf.orig
+      echo "nameserver 127.0.0.1" > /etc/resolv.conf
+      dig @127.0.0.1 shop.lab
+      getent hosts shop.lab
+
+  - prompt: >-
+      Phase 2, trust. Be your own certificate authority. In /lab create a CA (ca.key, ca.crt, CN "Lab Root CA"),
+      then a key and certificate for the server (shop.key, shop.crt) signed by that CA, with
+      subjectAltName DNS:shop.lab. Browsers and curl match the name against the SAN, not the CN.
+    hint: "openssl req -x509 -newkey rsa:2048 -nodes ... for the CA; openssl req -newkey ... -out shop.csr for the server; then openssl x509 -req -in shop.csr -CA ca.crt -CAkey ca.key -CAcreateserial -extfile san.ext where san.ext holds subjectAltName=DNS:shop.lab"
+    check: |
+      cd /lab &&
+      openssl verify -CAfile ca.crt shop.crt 2>/dev/null | grep -q ': OK' &&
+      openssl x509 -in shop.crt -noout -ext subjectAltName 2>/dev/null | grep -q 'DNS:shop.lab' &&
+      test "$(openssl x509 -in shop.crt -noout -issuer)" != "issuer=$(openssl x509 -in shop.crt -noout -subject | sed 's/^subject=//')" &&
+      test -s shop.key
+    solution: |
+      cd /lab
+      openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj "/CN=Lab Root CA"
+      openssl req -newkey rsa:2048 -nodes -keyout shop.key -out shop.csr -subj "/CN=shop.lab"
+      printf 'subjectAltName=DNS:shop.lab\n' > san.ext
+      openssl x509 -req -in shop.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out shop.crt -days 30 -extfile san.ext
+      openssl x509 -in shop.crt -noout -subject -issuer -ext subjectAltName
+
+  - prompt: >-
+      Phase 3, the app server. Put an index.html containing the text `shop.lab app` in /lab/site and serve it with
+      `python3 -m http.server 9000 --bind 127.0.0.1 --directory /lab/site` in the background. It listens only on
+      127.0.0.1, like an app behind a proxy that must not be reachable directly.
+    hint: "nohup python3 -m http.server ... >/tmp/app.log 2>&1 & then curl http://127.0.0.1:9000/"
+    check: |
+      ss -ltn | grep -q '127.0.0.1:9000 ' &&
+      curl -s -m 2 http://127.0.0.1:9000/ | grep -q 'shop.lab app'
+    solution: |
+      mkdir -p /lab/site
+      echo '<h1>shop.lab app</h1>' > /lab/site/index.html
+      nohup python3 -m http.server 9000 --bind 127.0.0.1 --directory /lab/site >/tmp/app.log 2>&1 &
+      sleep 1
+
+  - prompt: >-
+      Phase 4, the reverse proxy. Write a complete nginx config at /lab/nginx.conf (an `events {}` block and an
+      `http {}` block) with one server that does `listen 10.0.0.5:8443 ssl http2;`, uses /lab/shop.crt and
+      /lab/shop.key, and proxies `/` to http://127.0.0.1:9000 with the Host and X-Forwarded-For headers set.
+      Start it with `nginx -c /lab/nginx.conf`. Then `curl --cacert /lab/ca.crt https://shop.lab:8443/` must
+      return the app page, with full certificate checking (no -k).
+    hint: "nginx 1.24 takes http2 as a flag on the listen line. Inside the http block, put access_log and error_log in /tmp. Test the file first with nginx -t -c /lab/nginx.conf."
+    check: |
+      ss -ltn | grep -q '10.0.0.5:8443 ' &&
+      curl -s -m 3 --cacert /lab/ca.crt https://shop.lab:8443/ | grep -q 'shop.lab app' &&
+      ! curl -s -m 2 -o /dev/null http://10.0.0.5:9000/
+    solution: |
+      cat > /lab/nginx.conf <<'CONF'
+      events {}
+      http {
+          access_log /tmp/nginx-access.log;
+          error_log  /tmp/nginx-error.log;
+          server {
+              listen 10.0.0.5:8443 ssl http2;
+              server_name shop.lab;
+              ssl_certificate     /lab/shop.crt;
+              ssl_certificate_key /lab/shop.key;
+              location / {
+                  proxy_pass http://127.0.0.1:9000;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Forwarded-For $remote_addr;
+              }
+          }
+      }
+      CONF
+      nginx -t -c /lab/nginx.conf
+      nginx -c /lab/nginx.conf
+      sleep 1
+      curl -s --cacert /lab/ca.crt https://shop.lab:8443/
+
+  - prompt: >-
+      Phase 5, where does the time go? Run ONE curl command that fetches https://shop.lab:8443/ TWICE (give the URL
+      two times, with `-o /dev/null` once per URL) and prints, for each transfer,
+      `%{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}`
+      followed by a newline. Save the two lines to /lab/timing.txt. Every number is seconds since that transfer
+      started, so they only grow. Look at line 2: curl reused the open connection, so there was no new TCP or TLS
+      handshake and connect and appconnect are 0.
+    hint: "curl -s --cacert /lab/ca.crt -o /dev/null -o /dev/null -w '...\\n' URL URL > /lab/timing.txt"
+    check: |
+      test "$(wc -l < /lab/timing.txt)" -eq 2 &&
+      awk 'NF!=5 {exit 1} {for(i=1;i<=5;i++) if ($i !~ /^[0-9]+\.[0-9]+$/) exit 1}' /lab/timing.txt &&
+      awk 'NR==1 { if (!($3 > 0 && $3 >= $2 && $2 >= $1 && $4 >= $3 && $5 >= $4)) exit 1 }
+           NR==2 { if (!($2 == 0 && $3 == 0)) exit 1 }' /lab/timing.txt
+    solution: |
+      curl -s --cacert /lab/ca.crt -o /dev/null -o /dev/null \
+        -w '%{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}\n' \
+        https://shop.lab:8443/ https://shop.lab:8443/ > /lab/timing.txt
+      cat /lab/timing.txt
+
+  - prompt: >-
+      Phase 6, watch the whole journey on the wire. Start a capture on the loopback interface in the background that
+      writes /lab/journey.pcap and stops by itself (`timeout 5 tcpdump -i lo -U -w /lab/journey.pcap 'udp port 53 or tcp port 8443' &`).
+      While it runs, fetch the page once with curl, and set the environment variable SSLKEYLOGFILE=/lab/keys.log for
+      that curl so it writes the TLS session keys to a file (this is how you decrypt your own traffic for debugging;
+      never do it with real secrets). The capture must contain the DNS query, the TCP SYN and the TLS ClientHello.
+    hint: "Order: start tcpdump, sleep 1, SSLKEYLOGFILE=/lab/keys.log curl -s --cacert /lab/ca.crt -o /dev/null https://shop.lab:8443/, then wait."
+    check: |
+      test -s /lab/keys.log &&
+      tcpdump -nr /lab/journey.pcap 2>/dev/null | grep -q 'A? shop.lab' &&
+      tcpdump -nr /lab/journey.pcap 2>/dev/null | grep -Eq '> 10\.0\.0\.5\.8443: Flags \[S\]' &&
+      tshark -r /lab/journey.pcap -Y 'tls.handshake.type==1' -T fields -e tls.handshake.extensions_server_name 2>/dev/null | grep -q 'shop.lab'
+    solution: |
+      rm -f /lab/journey.pcap /lab/keys.log
+      timeout 5 tcpdump -i lo -U -w /lab/journey.pcap 'udp port 53 or tcp port 8443' 2>/dev/null &
+      sleep 1
+      SSLKEYLOGFILE=/lab/keys.log curl -s --cacert /lab/ca.crt -o /dev/null https://shop.lab:8443/
+      wait
+      tcpdump -nr /lab/journey.pcap 2>/dev/null | head -12
+
+  - prompt: >-
+      Phase 7, read the capture like an interviewer would ask you to. Use tcpdump, `curl -v` and tshark
+      (`tshark -r /lab/journey.pcap -Y 'tls.handshake.type==1' -T fields -e tls.handshake.extensions_server_name -e tls.handshake.extensions_alpn_str`;
+      add `-o tls.keylog_file:/lab/keys.log -Y http2.headers.status` to decrypt and see the HTTP/2 response) and write
+      /lab/answers.txt with these five lines:
+      `dns_answer=` the IP the resolver returned for shop.lab;
+      `sni=` the server name the client sent in the ClientHello;
+      `alpn=` the protocol the server picked (curl -v prints "ALPN: server accepted ...");
+      `tls_version=` the TLS version negotiated (as curl -v prints it, for example TLSv1.2);
+      `status=` the HTTP status code of the decrypted response.
+      When you are done with the lab, restore DNS with `cat /lab/resolv.conf.orig > /etc/resolv.conf`.
+    hint: "curl -sv --cacert /lab/ca.crt -o /dev/null https://shop.lab:8443/ 2>&1 | grep -E 'SSL connection|ALPN'"
+    check: |
+      grep -Eq '^dns_answer=10\.0\.0\.5$' /lab/answers.txt &&
+      grep -Eq '^sni=shop\.lab$' /lab/answers.txt &&
+      grep -Eq '^alpn=h2$' /lab/answers.txt &&
+      grep -Eiq '^tls_version=(TLSv1\.3|TLS ?1\.3)$' /lab/answers.txt &&
+      grep -Eq '^status=200$' /lab/answers.txt
+    solution: |
+      curl -sv --cacert /lab/ca.crt -o /dev/null https://shop.lab:8443/ 2>&1 | grep -E 'SSL connection|ALPN'
+      tshark -r /lab/journey.pcap -Y 'tls.handshake.type==1' -T fields -e tls.handshake.extensions_server_name -e tls.handshake.extensions_alpn_str 2>/dev/null
+      tshark -r /lab/journey.pcap -o tls.keylog_file:/lab/keys.log -Y http2.headers.status -T fields -e http2.headers.status 2>/dev/null
+      printf 'dns_answer=10.0.0.5\nsni=shop.lab\nalpn=h2\ntls_version=TLSv1.3\nstatus=200\n' > /lab/answers.txt

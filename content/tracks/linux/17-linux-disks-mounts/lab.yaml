@@ -1,0 +1,77 @@
+id: linux-disks-mounts-lab
+kind: break-fix
+env: docker:ubuntu-24.04
+time_limit_minutes: 15
+goal: >-
+  Monitoring says the root filesystem jumped by about 300 MB overnight. The
+  previous on-call wrote "deleted the huge orders.log, should be fine", but
+  df still shows the space as used and du cannot find it. Give the space
+  back. The order service (/usr/local/bin/order-writer, pid in
+  /run/order-writer.pid) is taking orders right now: do not stop or restart
+  it, and do not delete the backups, archives or caches, they are real data.
+setup: |
+  # lsof and ps for the learner. No mounts: this container is unprivileged.
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends lsof procps >/dev/null
+  mkdir -p /var/lib/lab-check /var/log/orders/archive /var/backups /var/cache/reports
+  cat > /usr/local/bin/order-writer <<'APP'
+  #!/bin/bash
+  # Fake order service: appends one line per order to its log, forever.
+  exec 3>>/var/log/orders/orders.log
+  echo $$ > /run/order-writer.pid
+  while :; do
+    echo "$(date -u +%FT%TZ) order accepted" >&3
+    sleep 5 3>&-
+  done
+  APP
+  chmod 755 /usr/local/bin/order-writer
+  : > /var/log/orders/orders.log
+  setsid nohup /usr/local/bin/order-writer >/dev/null 2>&1 < /dev/null &
+  for i in $(seq 1 50); do test -s /run/order-writer.pid && break; sleep 0.1; done
+  # Remember the original pid so the check can tell a restart from a fix.
+  cp /run/order-writer.pid /var/lib/lab-check/order-writer.pid
+  # Last night the log grew huge (debug logging was left on)...
+  fallocate -l 300M /var/log/orders/orders.log
+  # ...and the previous on-call "cleaned it up" with rm while the app still had it open.
+  rm /var/log/orders/orders.log
+  # Decoys: big files that are real data, not the problem.
+  fallocate -l 40M /var/backups/orders-db-2026-12-20.dump
+  fallocate -l 25M /var/log/orders/archive/orders-2026-12-19.log.gz
+  fallocate -l 15M /var/cache/reports/daily-summary.csv
+hints:
+  - "Compare df -h / with du -xsh / . If df counts much more than du can find, the space is held by something du cannot see."
+  - "du walks file names. A file that was deleted while a process still has it open has no name any more. lsof +L1 lists open files with zero links."
+  - "Look at the process's open files: ls -l /proc/$(cat /run/order-writer.pid)/fd. Which fd points to a (deleted) file?"
+  - "Empty the file through that fd, without stopping the process: : > /proc/PID/fd/N (or truncate -s 0 /proc/PID/fd/N). Then compare df again."
+rubric:
+  - "Scopes impact first: which filesystem is filling (df -h), how fast, and what breaks when it hits 100% (the order service cannot write)"
+  - "Uses evidence: df vs du mismatch, then lsof +L1 or /proc/PID/fd to find the deleted file and the process that holds it, before touching anything"
+  - "Chooses the smallest safe mitigation: truncate through /proc/PID/fd/N keeps the app running; does not delete backups or archives to make room"
+  - "Can explain the alternative: restarting the app also frees the space, but it drops in-flight orders and causes downtime, so it is the fallback, not the first move"
+  - "Verifies: df shows the space back, lsof +L1 shows nothing large, and the app is still running and still writing"
+  - "Explains root cause and prevention: rm removes only the name; use truncate -s 0 on live logs, logrotate (copytruncate or a reopen signal), and alerts on disk growth"
+check: |
+  orig=$(cat /var/lib/lab-check/order-writer.pid)
+  if ! kill -0 "$orig" 2>/dev/null || ! grep -q order-writer "/proc/$orig/cmdline"; then
+    echo "order-writer (pid $orig) is no longer running: it was stopped or restarted"; exit 1
+  fi
+  # Any file that is deleted but still open and bigger than 10 MB still holds the space.
+  held=0
+  for fd in /proc/[0-9]*/fd/*; do
+    t=$(readlink "$fd" 2>/dev/null) || continue
+    case "$t" in
+      *" (deleted)")
+        s=$(stat -L -c %s "$fd" 2>/dev/null) || continue
+        if [ "$s" -gt 10485760 ]; then echo "still held: $fd -> $t ($s bytes)"; held=1; fi ;;
+    esac
+  done
+  [ "$held" = 0 ] || exit 1
+  for f in /var/backups/orders-db-2026-12-20.dump /var/log/orders/archive/orders-2026-12-19.log.gz /var/cache/reports/daily-summary.csv; do
+    test -f "$f" || { echo "real data was deleted: $f"; exit 1; }
+  done
+solution: |
+  pid=$(cat /run/order-writer.pid)
+  ls -l /proc/$pid/fd | grep deleted
+  for fd in /proc/$pid/fd/*; do
+    case "$(readlink "$fd")" in *" (deleted)") : > "$fd" ;; esac
+  done
+  df -h /

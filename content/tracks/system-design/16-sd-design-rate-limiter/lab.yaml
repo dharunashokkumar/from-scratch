@@ -1,0 +1,349 @@
+id: sd-design-rate-limiter-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Watch a shared-counter limiter break under concurrency, make it atomic, choose fail-open or fail-closed
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/naive_limiter.py <<'PY'
+  """The first limiter TiffinBox shipped: a fixed-window counter in a SHARED store.
+  Here an sqlite file plays the part of Redis, and each process plays one API gateway server.
+
+  It READS the count, thinks, then WRITES count + 1. Two servers can read the same count at the
+  same moment, both decide "allowed", and both write the same new value: one increment is lost,
+  and more requests get through than the limit. Do not fix this file; step 2 writes a new one."""
+  import time
+
+  GAP = 0.002  # seconds between the read and the write (in real life: a Redis round trip, a GC pause...)
+
+
+  def allow(conn, key, win, limit):
+      """Return True if this request may go through. conn: sqlite3 connection, key: e.g. "apikey:ravi",
+      win: the window number (all requests here share window 0), limit: max requests per window."""
+      row = conn.execute("SELECT count FROM counters WHERE key = ? AND win = ?", (key, win)).fetchone()
+      count = row[0] if row else 0
+      if count >= limit:
+          return False
+      time.sleep(GAP)
+      conn.execute("INSERT INTO counters (key, win, count) VALUES (?, ?, ?) "
+                   "ON CONFLICT (key, win) DO UPDATE SET count = excluded.count", (key, win, count + 1))
+      conn.commit()
+      return True
+  PY
+
+  cat > /lab/atomic_limiter.py <<'PY'
+  """Step 2: the same limiter, but the check and the increment happen as ONE atomic action,
+  so no two servers can both take the last free slot. Same table:
+      counters (key TEXT, win INTEGER, count INTEGER, PRIMARY KEY (key, win))"""
+
+
+  def allow(conn, key, win, limit):
+      """Return True (and count the request) if fewer than `limit` requests were allowed for
+      (key, win) so far; otherwise return False. Must be correct when 4 processes call it at once
+      on the same database file. Commit before returning."""
+      raise NotImplementedError
+  PY
+
+  cat > /lab/run_load.py <<'PY'
+  """Load test: 4 worker processes x 50 requests = 200 requests for ONE api key, all in the same
+  window, against a limit of 100. A correct limiter lets exactly 100 through.
+  Usage: python3 run_load.py [--limiter naive|atomic] [--db /tmp/limiter.db]"""
+  import argparse
+  import importlib
+  import multiprocessing as mp
+  import os
+  import sqlite3
+  import sys
+
+  WORKERS, PER_WORKER, LIMIT, KEY, WIN = 4, 50, 100, "apikey:ravi", 0
+
+
+  def fresh_db(path):
+      for p in (path, path + "-journal", path + "-wal", path + "-shm"):
+          if os.path.exists(p):
+              os.remove(p)
+      conn = sqlite3.connect(path)
+      conn.execute("CREATE TABLE counters (key TEXT NOT NULL, win INTEGER NOT NULL,"
+                   " count INTEGER NOT NULL, PRIMARY KEY (key, win))")
+      conn.commit()
+      conn.close()
+
+
+  def worker(module_name, path, barrier, results):
+      sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+      mod = importlib.import_module(module_name)
+      conn = sqlite3.connect(path, timeout=30)
+      barrier.wait()                      # all 4 "servers" start at the same moment
+      allowed = sum(1 for _ in range(PER_WORKER) if mod.allow(conn, KEY, WIN, LIMIT))
+      results.put(allowed)
+
+
+  def main():
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--limiter", choices=["naive", "atomic"], default="naive")
+      ap.add_argument("--db", default="/tmp/limiter.db")
+      a = ap.parse_args()
+      fresh_db(a.db)
+      ctx = mp.get_context("fork")
+      barrier, results = ctx.Barrier(WORKERS), ctx.Queue()
+      procs = [ctx.Process(target=worker, args=(a.limiter + "_limiter", a.db, barrier, results))
+               for _ in range(WORKERS)]
+      for p in procs:
+          p.start()
+      for p in procs:
+          p.join(120)
+      if any(p.exitcode != 0 for p in procs):
+          print("a worker crashed (see the error above); nothing counted")
+          sys.exit(1)
+      allowed = sum(results.get() for _ in procs)
+      row = sqlite3.connect(a.db).execute("SELECT count FROM counters WHERE key = ? AND win = ?", (KEY, WIN)).fetchone()
+      print("allowed=%d" % allowed)
+      print("limit=%d sent=%d over_admitted=%d" % (LIMIT, WORKERS * PER_WORKER, max(0, allowed - LIMIT)))
+      print("counter_in_store=%s" % (row[0] if row else 0))
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+
+  cat > /lab/policy.py <<'PY'
+  """Step 3: what the limiter does when the shared store (Redis) is DOWN or too slow to answer."""
+
+
+  class StoreDown(Exception):
+      """Raised by the shared check when Redis refused the connection or did not answer within its timeout."""
+
+
+  def policy_for(path):
+      """The failure policy for a route of TiffinBox's public API:
+        paths starting with "/auth/"  -> "closed"  (login and OTP: abuse risk, and every OTP SMS costs money)
+        paths starting with "/orders" -> "local"   (keep taking orders, but with a per-server limit)
+        every other path              -> "open"    (menus, search: better to serve than to block)
+      Note: "/authors" does NOT start with "/auth/"."""
+      raise NotImplementedError
+
+
+  def guarded_allow(shared_allow, policy, local_allow):
+      """shared_allow(): the normal Redis check. Returns True/False, or raises StoreDown.
+      If it answers, return its answer, whatever the policy.
+      If it raises StoreDown:
+        policy "open"   -> return True
+        policy "closed" -> return False
+        policy "local"  -> return local_allow()   (a smaller in-memory limiter on this one server)
+      Call local_allow ONLY in that last case. Any other exception is a bug in our own code:
+      let it propagate (never hide a bug as "allowed")."""
+      raise NotImplementedError
+  PY
+
+  cat > /var/lib/lab-check/test_limiter.py <<'PY'
+  import sqlite3
+
+
+  def fresh():
+      conn = sqlite3.connect(":memory:")
+      conn.execute("CREATE TABLE counters (key TEXT NOT NULL, win INTEGER NOT NULL,"
+                   " count INTEGER NOT NULL, PRIMARY KEY (key, win))")
+      conn.commit()
+      return conn
+
+
+  def test_step2_counts_up_to_limit():
+      import atomic_limiter as A
+      conn = fresh()
+      got = [A.allow(conn, "apikey:ravi", 7, 3) for _ in range(5)]
+      assert got == [True, True, True, False, False], "limit 3: the first 3 calls are allowed, then rejected; got %s" % got
+
+
+  def test_step2_keys_and_windows_are_separate():
+      import atomic_limiter as A
+      conn = fresh()
+      for _ in range(2):
+          A.allow(conn, "apikey:ravi", 7, 2)
+      assert A.allow(conn, "apikey:ravi", 7, 2) is False, "ravi used his 2 requests in window 7"
+      assert A.allow(conn, "apikey:anu", 7, 2) is True, "anu's key has its own counter"
+      assert A.allow(conn, "apikey:ravi", 8, 2) is True, "window 8 is a new window: the count starts at 0"
+      assert not conn.in_transaction, "commit before returning (an open transaction blocks the other servers)"
+
+
+  def test_step3_policy_for():
+      import policy as P
+      want = {"/auth/login": "closed", "/auth/otp/send": "closed", "/orders": "local",
+              "/orders/991/cancel": "local", "/restaurants/7/menu": "open", "/search": "open",
+              "/": "open", "/authors": "open"}
+      for path, pol in want.items():
+          got = P.policy_for(path)
+          assert got == pol, "policy_for(%r) must be %r, got %r" % (path, pol, got)
+
+
+  def test_step3_guarded_allow():
+      import policy as P
+      local_calls = []
+
+      def local(answer):
+          def f():
+              local_calls.append(1)
+              return answer
+          return f
+
+      def down():
+          raise P.StoreDown("redis timeout after 5 ms")
+
+      assert P.guarded_allow(lambda: False, "open", local(True)) is False, "Redis answered False: reject, even with policy open"
+      assert P.guarded_allow(lambda: True, "closed", local(False)) is True, "Redis answered True: allow, even with policy closed"
+      assert local_calls == [], "do not call local_allow when Redis answered"
+      assert P.guarded_allow(down, "open", local(False)) is True, "Redis down + open: allow"
+      assert P.guarded_allow(down, "closed", local(True)) is False, "Redis down + closed: reject"
+      assert local_calls == [], "local_allow is only for the 'local' policy"
+      assert P.guarded_allow(down, "local", local(True)) is True and P.guarded_allow(down, "local", local(False)) is False, \
+          "Redis down + local: return what local_allow() says"
+      assert len(local_calls) == 2
+
+
+  def test_step3_bugs_are_not_hidden():
+      import policy as P
+
+      def buggy():
+          raise KeyError("rule 'orders' not found")
+      try:
+          P.guarded_allow(buggy, "open", lambda: True)
+      except KeyError:
+          return
+      assert False, "only StoreDown means 'Redis is down'; any other exception must propagate"
+  PY
+  cp /var/lib/lab-check/test_limiter.py /lab/tests/test_limiter.py
+steps:
+  - prompt: >-
+      See the bug first. Read /lab/naive_limiter.py, then run: python3 run_load.py --limiter naive
+      (4 processes, 200 requests, limit 100). You will most likely see allowed=200 and
+      counter_in_store=50 or a little more: in each round all 4 processes read the same count, all 4
+      decide "allowed", and all 4 write the same count + 1, so three of every four increments are
+      lost. Write /lab/answers/limiter.env with two lines from ONE run:
+      naive_allowed=<the allowed= number> and over_admitted=<allowed minus 100>.
+    hint: >-
+      python3 run_load.py --limiter naive, then for example:
+      printf 'naive_allowed=163\nover_admitted=63\n' > /lab/answers/limiter.env (with YOUR numbers).
+    check: |
+      labcheck num /lab/answers/limiter.env naive_allowed 101 200 &&
+      labcheck num /lab/answers/limiter.env over_admitted 1 100
+  - prompt: >-
+      Fix it in /lab/atomic_limiter.py: allow(conn, key, win, limit) must check and count in ONE
+      atomic action. Two good ways: (a) a single conditional statement,
+      UPDATE counters SET count = count + 1 WHERE key = ? AND win = ? AND count < ?, and look at
+      cursor.rowcount (1 = allowed, 0 = rejected), after making sure the row exists with
+      INSERT OR IGNORE; or (b) conn.execute("BEGIN IMMEDIATE") (takes the write lock first), then
+      read, decide and write, then commit. The check runs the unit tests and then
+      python3 run_load.py --limiter atomic, which must print allowed=100 exactly.
+    hint: >-
+      Way (a): conn.execute("INSERT OR IGNORE INTO counters (key, win, count) VALUES (?, ?, 0)", (key, win));
+      cur = conn.execute("UPDATE counters SET count = count + 1 WHERE key = ? AND win = ? AND count < ?",
+      (key, win, limit)); conn.commit(); return cur.rowcount == 1.
+      This is the same idea as a Redis Lua script: the database does the check and the write with nobody in between.
+    check: |
+      labcheck test /var/lib/lab-check/test_limiter.py step2 || exit 1
+      python3 /lab/run_load.py --limiter atomic --db /tmp/check-atomic.db > /tmp/atomic-run.txt 2>&1
+      if grep -qx 'allowed=100' /tmp/atomic-run.txt; then echo PASS; else cat /tmp/atomic-run.txt; echo "FAIL: the atomic limiter must allow exactly 100 of 200 requests"; exit 1; fi
+  - prompt: >-
+      Redis can go down. Open /lab/policy.py and implement policy_for(path) (which routes fail
+      closed, which fall back to a local per-server limit, which fail open) and guarded_allow()
+      (use the shared answer when there is one; on StoreDown apply the policy). Test with:
+      labcheck test tests/test_limiter.py step3
+    hint: >-
+      policy_for: if path.startswith("/auth/"): return "closed"; if path.startswith("/orders"):
+      return "local"; return "open". guarded_allow: try: return shared_allow() / except StoreDown:
+      then choose by policy. Catch only StoreDown.
+    check: "labcheck test /var/lib/lab-check/test_limiter.py step3"
+  - prompt: >-
+      Size the Redis for the limiter. Estimates for TiffinBox's public API on an IPL final evening:
+      peak 60,000 requests per second; each request runs INCR and EXPIRE (2 Redis commands); one Redis
+      shard should run at no more than 50,000 commands per second (that leaves headroom); 500,000 clients
+      are active and each has 2 counter keys alive at a time (this window and the one expiring); one
+      key costs about 100 bytes in Redis with its overhead. Write /lab/answers/redis.env with:
+      redis_commands_per_sec=<commands per second at peak>,
+      shards=<shards needed, rounded UP to a whole number>,
+      memory_mb=<memory for all counter keys in MB, 1 MB = 10^6 bytes>.
+    hint: >-
+      60,000 x 2 = 120,000 commands/s. 120,000 / 50,000 = 2.4, rounded up. Keys: 500,000 x 2 x 100 bytes.
+    check: |
+      labcheck num /lab/answers/redis.env redis_commands_per_sec 119000 121000 &&
+      labcheck num /lab/answers/redis.env shards 3 3 &&
+      labcheck num /lab/answers/redis.env memory_mb 95 105

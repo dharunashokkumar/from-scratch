@@ -1,0 +1,29 @@
+direction: right
+
+dockerd: "dockerd\nruns the probe every --interval" {shape: hexagon}
+
+shop: "container shop (shop:2.0)" {
+  app: "python app.py\nGET /health -> 200 or 503" {style.fill: "#d8f3dc"}
+  probe: "probe (inside the container)\nwget -q -O /dev/null\nhttp://localhost:8080/health" {style.fill: "#e7f5ff"}
+  probe -> app: "HTTP"
+}
+
+states: "Health status" {
+  starting: "starting\n(grace: start-period)" {style.fill: "#fff3bf"}
+  healthy: "healthy\nexit 0" {style.fill: "#d8f3dc"}
+  unhealthy: "unhealthy\nretries fails in a row\nprocess STILL running" {style.fill: "#ffe3e3"}
+  starting -> healthy: "first pass"
+  healthy -> unhealthy: "3 fails in a row"
+  unhealthy -> healthy: "one pass"
+}
+
+dockerd -> shop.probe: "docker exec-like run"
+shop.probe -> states: "exit code"
+
+compose: "Compose: notes\ndepends_on:\n  redis:\n    condition: service_healthy" {shape: page}
+k8s: "Orchestrator (Kubernetes)\nliveness fail -> restart\nreadiness fail -> no traffic" {shape: page}
+plain: "plain Docker\nonly sets the label\n(no restart)" {shape: page}
+
+states -> compose: "waits for healthy"
+states -> k8s: "acts on it"
+states -> plain: "shown in docker ps"

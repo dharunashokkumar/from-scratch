@@ -1,0 +1,12 @@
+# Incident flow: mitigate first, then fix, then learn
+direction: right
+
+detect: "Detect\nalert or user report"
+scope: "Confirm and scope\nwho, what, since when,\nwhat changed?"
+mitigate: "Mitigate\nrollback, fail over,\nshift traffic, flag off"
+fix: "Diagnose and fix\nlayer by layer"
+verify: "Verify\nsame check as the\nuser, plus metrics"
+pm: "Postmortem\ntimeline, impact,\nroot cause, actions\n(blameless)" {shape: page}
+
+detect -> scope -> mitigate -> fix -> verify -> pm
+pm -> detect: "action items add\nchecks and alerts" {style.stroke-dash: 4}

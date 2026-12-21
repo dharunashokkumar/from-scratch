@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [
+      "mcp__fromscratch__my_state",
+      "mcp__fromscratch__my_history",
+      "mcp__fromscratch__get_lesson",
+      "mcp__fromscratch__search_lessons",
+      "mcp__fromscratch__record_result",
+      "Edit(/learner/**)",
+      "Edit(/labs/**)",
+      "Edit(/mocks/**)"
+    ],
+    "ask": [
+      "mcp__fromscratch__propose_change",
+      "WebFetch"
+    ],
+    "deny": [
+      "Edit(/CLAUDE.md)",
+      "Edit(/.mcp.json)",
+      "Edit(/.claude/**)",
+      "Read(/.mcp.json)",
+      "Read(~/.config/fromscratch/**)",
+      "Bash(sudo *)",
+      "Bash(git push *)"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+direction: down
+title: "for (i = 0; i < 2; i++) fork();  printf(\"hello\\n\");" {shape: text; near: top-center}
+
+a: "4021 (original)\nround i=0: fork" {style.fill: "#e7f5ff"}
+b: "4021\nround i=1: fork" {style.fill: "#e7f5ff"}
+c: "4022 (child of 4021)\nround i=1: fork" {style.fill: "#fff6e0"}
+d1: "4021\ni=2: loop ends\nprints hello" {style.fill: "#d8f3dc"}
+d2: "4023 (child of 4021)\ni=2: loop ends\nprints hello" {style.fill: "#d8f3dc"}
+d3: "4022\ni=2: loop ends\nprints hello" {style.fill: "#d8f3dc"}
+d4: "4024 (child of 4022)\ni=2: loop ends\nprints hello" {style.fill: "#d8f3dc"}
+
+a -> b: "parent continues"
+a -> c: "child (copy)"
+b -> d1: "parent"
+b -> d2: "child"
+c -> d3: "parent"
+c -> d4: "child"
+
+note: "2 rounds -> 2^2 = 4 processes (3 new) -> 4 hellos. n rounds -> 2^n." {shape: text}

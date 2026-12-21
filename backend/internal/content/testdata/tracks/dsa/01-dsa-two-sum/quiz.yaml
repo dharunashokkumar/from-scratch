@@ -1,0 +1,6 @@
+questions:
+  - type: mcq
+    q: "Time complexity of hash-map two sum?"
+    options: ["O(n^2)", "O(n log n)", "O(n)"]
+    answer: 2
+    explain: "One pass with O(1) average lookups."

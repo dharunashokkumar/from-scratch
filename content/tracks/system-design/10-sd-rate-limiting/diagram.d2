@@ -1,0 +1,37 @@
+direction: right
+
+client: "Anu's notes app\nor a scraper bot" {shape: person}
+
+edge: "CDN / WAF\nper IP: 1,000 req/min\n(stops floods early)" {
+  style.fill: "#e7f5ff"
+}
+
+gw: "API gateway\nper API key: token bucket\ncapacity 5, refill 0.5/s" {
+  style.fill: "#fff3bf"
+}
+
+svc: "Notes service\nper user + route:\nPOST /login 5 per 10 min" {
+  style.fill: "#d8f3dc"
+}
+
+redis: "Redis\nshared counters\n(lesson 16)" {
+  shape: cylinder
+}
+
+db: "Postgres\n(what we protect)" {
+  shape: cylinder
+  style.fill: "#ffe3e3"
+}
+
+client -> edge: "GET /notes\nX-API-Key: anu"
+edge -> gw: "allowed"
+gw -> svc: "allowed\nX-RateLimit-Remaining: 3"
+svc -> db: "steady load"
+gw -> redis: "take 1 token" {style.stroke-dash: 4}
+gw -> client: "429 Too Many Requests\nRetry-After: 2" {style.stroke: "#c92a2a"}
+
+note: |md
+  **token bucket**: most requests in T seconds = capacity + rate x T
+  capacity 5, rate 0.5/s: burst of 5, then 30 per minute
+  **fixed window flaw**: limit 100/min lets 200 through across 12:00:59 - 12:01:00
+| {shape: text}

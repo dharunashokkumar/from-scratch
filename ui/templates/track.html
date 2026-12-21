@@ -1,0 +1,43 @@
+{{define "content"}}
+<div class="track-head">
+  <header class="page-head">
+    <p class="crumbs"><a href="/#tracks">Tracks</a></p>
+    <h1>{{.D.Track.Title}}</h1>
+    <p class="lede">{{.D.Track.Summary}}</p>
+  </header>
+  {{- if .D.Signed}}
+  <div class="track-progress">
+    <span class="big num">{{.D.Done}} / {{len .D.Rows}}</span>
+    <div class="bar-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.D.Pct}}" aria-label="Track progress"><span style="width: {{.D.Pct}}%"></span></div>
+    <span class="muted">{{.D.Done}} of {{len .D.Rows}} lessons completed</span>
+  </div>
+  {{- else}}
+  <p class="notice info"><a href="/login?next=/tracks/{{.D.Track.ID}}">Sign in</a> to open lessons and keep your progress.</p>
+  {{- end}}
+</div>
+
+<ol class="path">
+  {{- range .D.Rows}}
+  <li class="stop st-{{.Status}}">
+    <span class="node" aria-hidden="true">{{if eq .Status "completed"}}{{template "icon-check"}}{{else}}{{.N}}{{end}}</span>
+    <div class="stop-body">
+      <h2><a href="/lessons/{{.L.ID}}">{{.L.Title}}</a></h2>
+      <p class="meta">
+        <span class="badge st-{{.Status}}">{{if eq .Status "completed"}}completed{{else if eq .Status "started"}}started{{else}}not started{{end}}</span>
+        <span>Level {{.L.Level}}</span>
+        <span>{{.L.Minutes}} min</span>
+        {{- if .HasLab}}<span>lab</span>{{end}}
+        {{- if .HasQuiz}}<span>quiz</span>{{end}}
+      </p>
+      {{- if .Missing}}
+      <p class="pre warn-text">Before this: {{range $i, $m := .Missing}}{{if $i}}, {{end}}<a href="/lessons/{{$m.ID}}">{{$m.Title}}</a>{{end}}</p>
+      {{- else if and $.D.Signed .L.Prerequisites}}
+      <p class="pre ok-text">Prerequisites met</p>
+      {{- end}}
+    </div>
+  </li>
+  {{- else}}
+  <li class="empty">This track has no lessons yet.</li>
+  {{- end}}
+</ol>
+{{end}}

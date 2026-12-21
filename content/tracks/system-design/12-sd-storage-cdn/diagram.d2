@@ -1,0 +1,38 @@
+direction: right
+
+phone: "Restaurant app\n(uploads dosa.jpg, 2 MB)" {shape: person}
+users: "Customers in Bengaluru" {shape: person}
+
+api: "TiffinBox API" {
+  sign: "1. check rights, size, type\npick key menus/7/dosa.jpg\nsign PUT URL (15 min)"
+}
+
+bucket: "Object storage (Mumbai)\nbucket tiffinbox-media\n11 nines design, versioning on" {
+  shape: cylinder
+  style.fill: "#e7f5ff"
+}
+
+queue: "Queue\n(object created events)" {shape: queue}
+worker: "Worker\nvirus scan, strip EXIF,\nthumbnail dosa.a41c.jpg"
+db: "Postgres\nphoto_key, bytes, status" {shape: cylinder}
+
+edge: "CDN edge (Bengaluru)\nhit ~95%\nkeeps hashed files 1 year" {
+  style.fill: "#d8f3dc"
+}
+shield: "Origin shield\n(one cache layer\nin front of origin)"
+
+phone -> api: "POST /v1/uploads"
+api -> phone: "presigned URL" {style.stroke-dash: 4}
+phone -> bucket: "2. PUT bytes directly\n(API carries 0 bytes)" {style.stroke: "#1971c2"}
+bucket -> queue: "3. event"
+queue -> worker: "4. job"
+worker -> bucket: "write thumbnail"
+worker -> db: "status = ready"
+users -> edge: "GET thumbs/7/dosa.a41c.jpg"
+edge -> shield: "miss (5%)" {style.stroke: "#c92a2a"}
+shield -> bucket: "miss of the shield"
+
+note: |md
+  **180 TB/month** served; at 95% hits the origin sends **9 TB**
+  HTML: `no-cache` + ETag -> 304 with no body
+| {shape: text}

@@ -1,0 +1,37 @@
+direction: right
+
+lost: "Lost update (READ COMMITTED, no lock)" {
+  shape: sequence_diagram
+  atm_a: "ATM A"
+  db: "accounts\nRavi"
+  atm_b: "ATM B"
+
+  atm_a -> db: "SELECT balance -> 500"
+  atm_b -> db: "SELECT balance -> 500"
+  atm_a -> db: "UPDATE balance = 400; COMMIT"
+  atm_b -> db: "UPDATE balance = 400; COMMIT"
+  db -> db: "Ravi = 400\n(should be 300: 100 lost)"
+}
+
+fixed: "Fixed with SELECT ... FOR UPDATE" {
+  shape: sequence_diagram
+  atm_a: "ATM A"
+  db: "accounts\nRavi"
+  atm_b: "ATM B"
+
+  atm_a -> db: "SELECT ... FOR UPDATE -> 500 (row locked)"
+  atm_b -> db: "SELECT ... FOR UPDATE (waits)"
+  atm_a -> db: "UPDATE balance = 400; COMMIT (lock released)"
+  db -> atm_b: "lock granted, reads 400"
+  atm_b -> db: "UPDATE balance = 300; COMMIT"
+}
+
+levels: "What PostgreSQL prevents" {
+  grid-columns: 1
+  k_rc: "READ COMMITTED (default)\nnew snapshot per statement\nno dirty reads" {style.fill: "#fff3bf"}
+  k_rr: "REPEATABLE READ\none snapshot per transaction\nconcurrent update -> 40001" {style.fill: "#e7f5ff"}
+  k_ser: "SERIALIZABLE (SSI)\nsnapshot + read/write tracking\nwrite skew -> 40001, retry" {style.fill: "#d8f3dc"}
+}
+
+lost -> fixed: "lock the row you read"
+fixed -> levels: "or raise the level\nand retry on 40001"

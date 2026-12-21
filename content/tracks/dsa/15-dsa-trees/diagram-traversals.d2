@@ -1,0 +1,38 @@
+direction: right
+title: "Same tree, three DFS orders. Each node shows when it is printed." {shape: text; near: top-center}
+
+tree: "tree" {
+  direction: down
+  n1: "1\npre #1 | in #4 | post #6" {style.fill: "#e8f4ff"}
+  n2: "2\npre #2 | in #2 | post #3" {style.fill: "#e8f4ff"}
+  n3: "3\npre #5 | in #5 | post #5" {style.fill: "#e8f4ff"}
+  n4: "4\npre #3 | in #1 | post #1" {style.fill: "#e8ffe8"}
+  n5: "5\npre #4 | in #3 | post #2" {style.fill: "#e8ffe8"}
+  n6: "6\npre #6 | in #6 | post #4" {style.fill: "#e8ffe8"}
+  n1 -> n2: left
+  n1 -> n3: right
+  n2 -> n4: left
+  n2 -> n5: right
+  n3 -> n6: right
+}
+
+orders: "results" {
+  direction: down
+  pre: "preorder  (node, left, right): 1 2 4 5 3 6"
+  in: "inorder   (left, node, right): 4 2 5 1 3 6"
+  post: "postorder (left, right, node): 4 5 2 6 3 1"
+}
+
+stack: "call stack when preorder prints 4 (top is newest)" {
+  direction: down
+  f4: "pre(0x1060)  val 4  <- printing now" {style.fill: "#fff3e0"}
+  f2: "pre(0x1020)  val 2  (waiting: left call)"
+  f1: "pre(0x1000)  val 1  (waiting: left call)"
+  fm: "main()"
+  f4 -> f2: returns to {style.stroke-dash: 3}
+  f2 -> f1: returns to {style.stroke-dash: 3}
+  f1 -> fm: returns to {style.stroke-dash: 3}
+}
+
+tree -> orders
+orders -> stack

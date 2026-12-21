@@ -1,0 +1,89 @@
+id: linux-processes-signals-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps psmisc >/dev/null
+  mkdir -p /opt/demo /srv/jobs
+  # A pretend web app. On SIGTERM it finishes cleanly and writes a note.
+  cat > /opt/demo/fake-api <<'S'
+  #!/bin/bash
+  trap 'echo "graceful shutdown" > /lab/api-shutdown.log; kill "$child" 2>/dev/null; exit 0' TERM
+  while :; do sleep 1 & child=$!; wait "$child"; done
+  S
+  # A runaway loop that ignores SIGTERM.
+  cat > /opt/demo/cpu-burner <<'S'
+  #!/bin/bash
+  trap '' TERM
+  while :; do :; done
+  S
+  # A supervisor that starts one worker child.
+  cat > /opt/demo/supervisor <<'S'
+  #!/bin/bash
+  cd /srv/jobs
+  JOB_QUEUE=emails-high /opt/demo/worker &
+  wait
+  S
+  cat > /opt/demo/worker <<'S'
+  #!/bin/bash
+  while :; do sleep 5; done
+  S
+  chmod 755 /opt/demo/*
+  for p in fake-api cpu-burner supervisor; do
+    setsid nohup /opt/demo/$p >/dev/null 2>&1 </dev/null &
+  done
+  sleep 2
+  # Checker bookkeeping (not part of the exercise): remember fake-api's PID and
+  # keep a note of cpu-burner's nice value, so early steps can still be checked
+  # after later steps stop these processes.
+  mkdir -p /var/lib/lab-check
+  pgrep -x fake-api > /var/lib/lab-check/fake-api.pid
+  cat > /var/lib/lab-check/lab-watch <<'S'
+  #!/bin/bash
+  while sleep 0.5; do
+    p=$(pgrep -x cpu-burner) && ps -o ni= -p "$p" | tr -d ' ' > /var/lib/lab-check/cpu-burner.ni
+  done
+  S
+  chmod 755 /var/lib/lab-check/lab-watch
+  setsid nohup /var/lib/lab-check/lab-watch >/dev/null 2>&1 </dev/null &
+steps:
+  - prompt: "A program called fake-api is running. Find its PID (process ID) and write only the number into /lab/api.pid."
+    hint: "pgrep -x fake-api prints the PID. Or ps aux | grep fake-api and read the second column (ignore the grep line itself)."
+    check: |
+      test "$(tr -d ' \n' < /lab/api.pid)" = "$(cat /var/lib/lab-check/fake-api.pid)"
+    solution: "pgrep -x fake-api > /lab/api.pid"
+  - prompt: "A process called worker was started by something else. Find the PID of its parent (the PPID) and write it into /lab/worker-ppid.txt. Look at the tree too: which program is the parent?"
+    hint: "ps -o ppid= -p $(pgrep -x worker) prints the parent PID. pstree -p shows the whole family tree."
+    check: |
+      w=$(pgrep -x worker) && pp=$(ps -o ppid= -p "$w" | tr -d ' ') && test "$(tr -d ' \n' < /lab/worker-ppid.txt)" = "$pp" && test "$(ps -o comm= -p "$pp")" = supervisor
+    solution: "ps -o ppid= -p \"$(pgrep -x worker)\" | tr -d ' ' > /lab/worker-ppid.txt"
+  - prompt: "The worker reads a setting from its environment. Using /proc, find the value of JOB_QUEUE in the worker's environment and write just the value into /lab/job-queue.txt."
+    hint: "/proc/<PID>/environ holds the variables separated by NUL bytes: tr '\\0' '\\n' < /proc/$(pgrep -x worker)/environ | grep JOB_QUEUE"
+    check: |
+      w=$(pgrep -x worker) && v=$(tr '\0' '\n' < /proc/"$w"/environ | sed -n 's/^JOB_QUEUE=//p') && test -n "$v" && test "$(tr -d ' \n' < /lab/job-queue.txt)" = "$v"
+    solution: "tr '\\0' '\\n' < /proc/$(pgrep -x worker)/environ | sed -n 's/^JOB_QUEUE=//p' > /lab/job-queue.txt"
+  - prompt: "Something is eating the CPU. Find the name of the process using the most CPU and write the name into /lab/top-cpu.txt."
+    hint: "ps -eo pid,comm,pcpu,time --sort=-pcpu | head -4, or run top and press P to sort by CPU (q to quit). TIME (total CPU seconds used) is another clue."
+    check: |
+      test "$(tr -d ' \n' < /lab/top-cpu.txt)" = cpu-burner
+    solution: "ps -eo comm= --sort=-time | head -1 > /lab/top-cpu.txt"
+  - prompt: "Before you deal with it, lower cpu-burner's priority: set its nice value to 15 without restarting it."
+    hint: "renice -n 15 -p $(pgrep -x cpu-burner). Check the NI column with ps -o pid,ni,comm -p <PID>. (Only root can lower a nice value again.)"
+    check: |
+      if p=$(pgrep -x cpu-burner); then n=$(ps -o ni= -p "$p" | tr -d ' '); else n=$(cat /var/lib/lab-check/cpu-burner.ni 2>/dev/null); fi; test "$n" = 15
+    solution: "renice -n 15 -p \"$(pgrep -x cpu-burner)\""
+  - prompt: "Stop fake-api the polite way, with SIGTERM, so it can shut down cleanly (it writes /lab/api-shutdown.log when it does)."
+    hint: "kill <PID> sends SIGTERM (15) by default. Same as kill -TERM <PID> or pkill -x fake-api. Do not use -9: that skips the cleanup."
+    check: |
+      ! pgrep -x fake-api >/dev/null && grep -q 'graceful shutdown' /lab/api-shutdown.log
+    solution: |
+      kill -TERM "$(pgrep -x fake-api)"
+      sleep 2
+  - prompt: "cpu-burner ignores SIGTERM. Try kill on it and see that it survives, then end it for good with the signal that cannot be caught."
+    hint: "kill -9 <PID> (SIGKILL) or pkill -KILL -x cpu-burner. The kernel removes the process; it gets no chance to clean up."
+    check: |
+      ! pgrep -x cpu-burner >/dev/null
+    solution: |
+      p=$(pgrep -x cpu-burner)
+      kill -TERM "$p"; sleep 1
+      ps -p "$p" -o pid=,comm=
+      kill -KILL "$p"; sleep 1

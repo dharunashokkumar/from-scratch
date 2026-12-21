@@ -1,0 +1,47 @@
+direction: right
+
+users: "TiffinBox users\npeak 6,000 rps" {shape: person}
+
+lb: "Load balancer\n(health checks, no stickiness)" {
+  shape: hexagon
+}
+
+asg: "Autoscaling group: 18 stateless API servers (3 zones x 6)" {
+  za: "Zone A" {
+    a1: "api 1..6\n500 rps each\nat 60% CPU"
+  }
+  zb: "Zone B" {
+    b1: "api 7..12"
+  }
+  zc: "Zone C" {
+    c1: "api 13..18"
+  }
+}
+
+scaler: "Autoscaler\ndesired = ceil(rps / 500)\nmin 3, max 30\nwarm-up 3 min\nscale-down window 10 min" {
+  shape: rectangle
+  style.stroke-dash: 4
+}
+
+redis: "Redis\nsessions + carts\n(the shared whiteboard)" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+db: "Postgres primary\n(scaled last: bigger box,\npooler, replicas, shards)" {
+  shape: cylinder
+  style.fill: "#ffe3e3"
+}
+
+users -> lb: "HTTPS"
+lb -> asg.za: "any request"
+lb -> asg.zb: "any request"
+lb -> asg.zc: "any request"
+asg -> redis: "cart:ravi, session:abc"
+asg -> db: "orders, menus"
+scaler -> asg: "add / remove servers" {style.stroke-dash: 4}
+
+note: |md
+  **Peak** 6,000 / 500 = **12** servers
+  **N+2** = 14 · **one zone down**: 12 left in 2 zones -> 6 per zone -> **18**
+| {shape: text}

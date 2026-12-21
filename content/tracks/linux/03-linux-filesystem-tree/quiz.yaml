@@ -1,0 +1,61 @@
+questions:
+- type: mcq
+  q: Which of these is an absolute path?
+  options:
+  - var/log
+  - ./var/log
+  - ../var/log
+  - /var/log
+  answer: 3
+  explain: Absolute paths start with /, the root of the tree. The others are relative to the current directory.
+- type: short
+  q: You are in /home/alice/projects. What absolute path is .. ?
+  answer: /home/alice
+  explain: '.. is the parent directory: one level up from /home/alice/projects.'
+- type: mcq
+  q: Where would you look first for the SSH server's config file?
+  options:
+  - /var/ssh
+  - /usr/ssh
+  - /etc/ssh
+  - /home/ssh
+  answer: 2
+  explain: System-wide config lives in /etc. The SSH server reads /etc/ssh/sshd_config.
+- type: mcq
+  q: An app is filling the disk with logs. Which directory is the usual suspect?
+  options:
+  - /etc
+  - /var/log
+  - /usr/bin
+  - /proc
+  answer: 1
+  explain: /var holds data that changes and grows; logs go in /var/log. /proc takes no disk space at all.
+- type: mcq
+  q: Why does plain ls not show .bashrc?
+  options:
+  - Names starting with a dot are hidden from ls unless you use -a
+  - It is a system file only root can see
+  - It is stored in /proc
+  - It is a directory
+  answer: 0
+  explain: A leading dot just hides the name from default listings. ls -a shows it.
+- type: mcq
+  q: For the root user, what does ~ expand to?
+  options:
+  - /
+  - /home/root
+  - /home
+  - /root
+  answer: 3
+  explain: root's home directory is /root. / is the root of the filesystem, a different thing with a confusingly
+    similar name.
+- type: mcq
+  q: A script does  echo ok > status.txt . It runs from cron. Where does status.txt end up?
+  options:
+  - Always next to the script
+  - In /tmp
+  - In the cron job's current directory, usually the user's home
+  - In /var/log
+  answer: 2
+  explain: Relative paths are resolved from the current directory, which for cron is the home directory,
+    not the script's folder. Use absolute paths in scripts.

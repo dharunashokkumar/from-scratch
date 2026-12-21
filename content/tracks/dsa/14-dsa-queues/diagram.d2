@@ -1,0 +1,35 @@
+direction: down
+title: "Circular buffer queue, capacity 5: head = front index, tail = next free index, both wrap with % 5" {shape: text; near: top-center}
+
+s1: "A. enqueue 10, 20, 30   (head = 0, tail = 3, count = 3)" {
+  grid-columns: 5
+  c0: "[0] 0x100\n10  <- head" {style.fill: "#e8f4ff"}
+  c1: "[1] 0x104\n20" {style.fill: "#e8f4ff"}
+  c2: "[2] 0x108\n30" {style.fill: "#e8f4ff"}
+  c3: "[3] 0x10C\n-  <- tail"
+  c4: "[4] 0x110\n-"
+}
+
+s2: "B. dequeue twice (returns 10, then 20)   (head = 2, tail = 3, count = 1)" {
+  grid-columns: 5
+  c0: "[0]\n-"
+  c1: "[1]\n-"
+  c2: "[2]\n30  <- head" {style.fill: "#e8f4ff"}
+  c3: "[3]\n-  <- tail"
+  c4: "[4]\n-"
+}
+
+s3: "C. enqueue 40, 50, 60: 60 wraps to slot 0   (head = 2, tail = 1, count = 4)" {
+  grid-columns: 5
+  c0: "[0]\n60" {style.fill: "#e8f4ff"}
+  c1: "[1]\n-  <- tail"
+  c2: "[2]\n30  <- head" {style.fill: "#e8f4ff"}
+  c3: "[3]\n40" {style.fill: "#e8f4ff"}
+  c4: "[4]\n50" {style.fill: "#e8f4ff"}
+}
+
+rules: "enqueue: buf[tail] = x; tail = (tail + 1) % cap; count++\ndequeue: x = buf[head]; head = (head + 1) % cap; count--\nhead == tail when EMPTY and when FULL, so keep count (or leave one slot unused)" {shape: text}
+
+s1 -> s2: "dequeue x2"
+s2 -> s3: "enqueue x3"
+s3 -> rules {style.stroke-dash: 3}

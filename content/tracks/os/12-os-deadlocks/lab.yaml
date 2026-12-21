@@ -1,0 +1,266 @@
+id: os-deadlocks-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Banker's algorithm (safety and resource-request)
+steps:
+  - prompt: "TODO 1, computeNeedAndAvailable: Need = Max - Allocation for every cell, and Available = Total minus the column sums of Allocation. With the textbook input, the commands need and available must print Need P0 7 4 3 ... P4 4 3 1 and available 3 3 2."
+    hint: "Two nested loops for need. For available start from total and subtract alloc[i][j] for every i. Check by hand: column A of Allocation sums to 0+2+3+2+0 = 7, so A available = 10 - 7 = 3."
+  - prompt: "TODO 2, isSafe: the safety algorithm. Start with Work = Available and no process finished. In each round pick the LOWEST-numbered unfinished process whose Need <= Work in every column; add its Allocation to Work, mark it finished, append it to order. Stop when no process fits. The textbook state must print SAFE P1 P3 P0 P2 P4."
+    hint: "Inside a while (true): scan i = 0..n-1 and break at the first fit (that is the lowest-index rule; restart from 0 every round). Add alloc[i], not need[i], to Work: a finished process returns what it holds. Return order.size() == n."
+  - prompt: "TODO 3, request: the resource-request algorithm. Check req <= need[i] (else 'DENIED (exceeds need)'), then req <= available (else 'DENIED (not available)'). Pretend to grant (available -= req, alloc[i] += req, need[i] -= req) and run isSafe. Safe: keep it and return 'GRANTED (safe: ...)' with the sequence. Unsafe: undo the three changes and return 'DENIED (unsafe)'."
+    hint: "Use the given leq() for both checks. Build the GRANTED string as \"GRANTED (safe:\" then \" P\" + to_string(p) for each p, then \")\". Forgetting the undo makes every later answer wrong: the 'textbook requests' test catches it, because P0's unsafe request comes before a final safe check."
+io: |
+  Input:
+    line 1:   n m                 number of processes (1 <= n <= 10) and resource types (1 <= m <= 5)
+    line 2:   m integers          Total instances of each resource type
+    n lines:  m integers each     Allocation, row i = process Pi (processes are numbered from 0)
+    n lines:  m integers each     Max, row i = process Pi (Max >= Allocation in every cell;
+                                  column sums of Allocation never exceed Total)
+    then commands, one per line, until end of input:
+      need                        print the Need matrix
+      available                   print the Available vector
+      safe                        run the safety algorithm on the current state
+      request <i> <r1> ... <rm>   process Pi asks for r1..rm more instances (0 <= rj <= 20)
+  Rules:
+    Need = Max - Allocation. Available = Total - (column sums of Allocation).
+    Safety algorithm: Work = Available. Repeat: pick the LOWEST-numbered unfinished process whose Need is
+    <= Work in every column; Work += its Allocation; mark it finished. Stop when no unfinished process fits.
+    Request: if req > Need[i] in any column -> "DENIED (exceeds need)"; else if req > Available in any
+    column -> "DENIED (not available)"; else pretend to grant it and run the safety algorithm: safe ->
+    "GRANTED (safe: <sequence>)" and the new state is kept; unsafe -> "DENIED (unsafe)" and the state is
+    restored. A denied request never changes the state.
+  Output (numbers separated by single spaces):
+    need        n lines: need P<i> <v1> ... <vm>
+    available   available <v1> ... <vm>
+    safe        SAFE P<a> P<b> ...                          (every process, in the order picked)
+                or UNSAFE finished: P<a> ... stuck: P<x> ...  (finished in pick order, or "-" if none;
+                                                               stuck in increasing number)
+    request     request P<i> <r1> ... <rm>: <result>        result is one of
+                GRANTED (safe: P<a> P<b> ...) | DENIED (exceeds need) | DENIED (not available) | DENIED (unsafe)
+tests:
+  - name: "textbook state: need, available, safe sequence"
+    input: |
+      5 3
+      10 5 7
+      0 1 0
+      2 0 0
+      3 0 2
+      2 1 1
+      0 0 2
+      7 5 3
+      3 2 2
+      9 0 2
+      2 2 2
+      4 3 3
+      need
+      available
+      safe
+    expected: |
+      need P0 7 4 3
+      need P1 1 2 2
+      need P2 6 0 0
+      need P3 0 1 1
+      need P4 4 3 1
+      available 3 3 2
+      SAFE P1 P3 P0 P2 P4
+  - name: "textbook requests: granted, not available, unsafe"
+    input: |
+      5 3
+      10 5 7
+      0 1 0
+      2 0 0
+      3 0 2
+      2 1 1
+      0 0 2
+      7 5 3
+      3 2 2
+      9 0 2
+      2 2 2
+      4 3 3
+      request 1 1 0 2
+      available
+      need
+      request 4 3 3 0
+      request 0 0 2 0
+      safe
+    expected: |
+      request P1 1 0 2: GRANTED (safe: P1 P3 P0 P2 P4)
+      available 2 3 0
+      need P0 7 4 3
+      need P1 0 2 0
+      need P2 6 0 0
+      need P3 0 1 1
+      need P4 4 3 1
+      request P4 3 3 0: DENIED (not available)
+      request P0 0 2 0: DENIED (unsafe)
+      SAFE P1 P3 P0 P2 P4
+  - name: "request above the declared need is refused"
+    input: |
+      5 3
+      10 5 7
+      0 1 0
+      2 0 0
+      3 0 2
+      2 1 1
+      0 0 2
+      7 5 3
+      3 2 2
+      9 0 2
+      2 2 2
+      4 3 3
+      request 3 0 2 0
+      request 2 0 0 1
+      request 0 7 4 4
+      available
+    expected: |
+      request P3 0 2 0: DENIED (exceeds need)
+      request P2 0 0 1: DENIED (exceeds need)
+      request P0 7 4 4: DENIED (exceeds need)
+      available 3 3 2
+  - name: "single resource type: Galvin's 12 tape drives"
+    input: |
+      3 1
+      12
+      5
+      2
+      2
+      10
+      4
+      9
+      need
+      available
+      safe
+      request 2 1
+      request 0 1
+      safe
+    expected: |
+      need P0 5
+      need P1 2
+      need P2 7
+      available 3
+      SAFE P1 P0 P2
+      request P2 1: DENIED (unsafe)
+      request P0 1: GRANTED (safe: P1 P0 P2)
+      SAFE P1 P0 P2
+  - name: "unsafe state that is not (yet) a deadlock"
+    input: |
+      3 1
+      12
+      5
+      2
+      3
+      10
+      4
+      9
+      available
+      safe
+    expected: |
+      available 2
+      UNSAFE finished: P1 stuck: P0 P2
+  - name: "nobody can finish"
+    input: |
+      2 2
+      1 1
+      1 0
+      0 1
+      1 1
+      1 1
+      need
+      available
+      safe
+    expected: |
+      need P0 0 1
+      need P1 1 0
+      available 0 0
+      UNSAFE finished: - stuck: P0 P1
+  - name: "lowest-index rule even when a later process needs nothing"
+    input: |
+      4 2
+      6 4
+      1 1
+      2 0
+      0 1
+      1 1
+      3 2
+      4 1
+      2 2
+      1 1
+      need
+      available
+      safe
+    expected: |
+      need P0 2 1
+      need P1 2 1
+      need P2 2 1
+      need P3 0 0
+      available 2 1
+      SAFE P0 P1 P2 P3
+  - name: "zero request and a request that uses up a need"
+    input: |
+      5 3
+      10 5 7
+      0 1 0
+      2 0 0
+      3 0 2
+      2 1 1
+      0 0 2
+      7 5 3
+      3 2 2
+      9 0 2
+      2 2 2
+      4 3 3
+      request 0 0 0 0
+      request 3 0 1 1
+      need
+      available
+      safe
+    expected: |
+      request P0 0 0 0: GRANTED (safe: P1 P3 P0 P2 P4)
+      request P3 0 1 1: GRANTED (safe: P3 P1 P0 P2 P4)
+      need P0 7 4 3
+      need P1 1 2 2
+      need P2 6 0 0
+      need P3 0 0 0
+      need P4 4 3 1
+      available 3 2 1
+      SAFE P3 P1 P0 P2 P4
+  - name: "6 processes, 4 resource types, several requests"
+    input: |
+      6 4
+      12 10 9 8
+      2 1 0 1
+      1 2 1 0
+      0 0 3 1
+      3 1 0 2
+      1 2 1 1
+      2 0 1 0
+      6 4 2 3
+      3 4 3 2
+      2 2 5 3
+      5 3 1 4
+      4 4 4 2
+      3 3 4 2
+      need
+      available
+      safe
+      request 2 2 2 2 0
+      request 4 3 0 0 0
+      request 1 1 0 0 1
+      request 5 1 2 3 2
+      safe
+    expected: |
+      need P0 4 3 2 2
+      need P1 2 2 2 2
+      need P2 2 2 2 2
+      need P3 2 2 1 2
+      need P4 3 2 3 1
+      need P5 1 3 3 2
+      available 3 4 3 3
+      SAFE P1 P0 P2 P3 P4 P5
+      request P2 2 2 2 0: GRANTED (safe: P2 P1 P0 P3 P4 P5)
+      request P4 3 0 0 0: DENIED (not available)
+      request P1 1 0 0 1: GRANTED (safe: P2 P1 P0 P3 P4 P5)
+      request P5 1 2 3 2: DENIED (not available)
+      SAFE P2 P1 P0 P3 P4 P5

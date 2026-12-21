@@ -1,0 +1,24 @@
+direction: right
+
+proc: "Process report (PID 4021)\nread(fd, buf, 4096)" {shape: oval}
+kernel: "Kernel" {
+  vfs: "VFS + ext4\nblock 8800?"
+  pc: "page cache\nmiss" {shape: cylinder}
+  blk: "block layer +\nI/O scheduler queue"
+  drv: "disk driver\nprograms DMA"
+  tophalf: "top half\n(hard IRQ handler)\nack, mark done" {style.fill: "#ffe3e3"}
+  bothalf: "bottom half\nBLOCK softirq\nwake PID 4021" {style.fill: "#fff3bf"}
+  vfs -> pc -> blk -> drv
+  tophalf -> bothalf
+}
+ctrl: "Disk controller\n+ DMA engine\nsrc block 8800 -> frame F" {style.fill: "#e7f5ff"}
+disk: "Hard disk\nseek + rotate + read" {shape: cylinder}
+ram: "RAM frame F\n4096 bytes" {style.fill: "#d8f3dc"}
+other: "CPU meanwhile runs\nPID 3870 (compile job)" {shape: text}
+
+proc -> kernel.vfs: "1. system call (trap)"
+kernel.drv -> ctrl: "2. MMIO register writes"
+ctrl -> disk: "3. read"
+disk -> ram: "4. DMA copy, no CPU"
+ctrl -> kernel.tophalf: "5. interrupt (MSI-X)"
+kernel.bothalf -> proc: "6. READY; copy F -> buf,\nread() returns 4096"

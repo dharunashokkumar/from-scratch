@@ -1,0 +1,70 @@
+questions:
+- type: mcq
+  q: journalctl -p warning shows which priorities?
+  options:
+  - Only warning
+  - warning and everything less serious (notice, info, debug)
+  - warning and everything more serious (err, crit, alert, emerg)
+  - Everything
+  answer: 2
+  explain: -p PRIORITY shows that level and all more serious ones (lower numbers). warning = 4, so 0 to
+    4.
+- type: mcq
+  q: Which command shows only nginx's messages from the current boot, newest last, without a pager?
+  options:
+  - journalctl -t nginx -f
+  - journalctl -u nginx -b --no-pager
+  - cat /var/log/journal/nginx.log
+  - journalctl -k nginx
+  answer: 1
+  explain: -u selects the unit, -b the current boot, --no-pager prints straight to the terminal. Journal
+    files are binary, so cat does not work, and -k is kernel messages.
+- type: mcq
+  q: After a reboot, journalctl -b -1 says there is no previous boot. Why?
+  options:
+  - The journal is volatile (in /run), so older boots are lost
+  - journald was down
+  - -b -1 is not a valid option
+  - logrotate deleted it
+  answer: 0
+  explain: Without /var/log/journal (or with Storage=volatile) the journal lives in RAM under /run/log/journal
+    and is lost at reboot. Create the folder or set Storage=persistent.
+- type: short
+  q: Write a logger command that sends 'backup failed' to the journal with tag backup and priority err.
+  answer: logger -t backup -p user.err "backup failed"
+  explain: -t sets the identifier you later filter with journalctl -t backup, -p sets facility.priority.
+    -p err alone also works (facility defaults to user).
+- type: mcq
+  q: logrotate renamed app.log to app.log.1, but the app keeps writing into app.log.1. Why?
+  options:
+  - logrotate is broken
+  - The disk is full
+  - compress was missing
+  - The app holds the file open, and renaming does not change the open file
+  answer: 3
+  explain: A process writes to the open file, not to the name. Either signal the app to reopen in postrotate
+    (with create) or use copytruncate.
+- type: mcq
+  q: What is the trade-off of copytruncate?
+  options:
+  - It needs the app to support SIGHUP
+  - It deletes all old logs
+  - Lines written between the copy and the truncate can be lost, and the copy costs disk and IO
+  - It only works with the journal
+  answer: 2
+  explain: copytruncate works with any app, but there is a small window where new lines are lost, and
+    copying a huge file is slow. Prefer create plus a reopen when the app supports it.
+- type: order
+  q: The disk is 100% full on a server. Put these steps in a sensible order.
+  options:
+  - df -h and journalctl --disk-usage to see where the space went
+  - du -xh /var/log | sort -h | tail to find the biggest logs
+  - 'Free space safely: journalctl --vacuum-size=200M, truncate (not rm) a huge open log'
+  - 'Prevent it: SystemMaxUse= drop-in and a logrotate config'
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Measure first, find the culprit, free space without breaking running apps (rm on an open file
+    does not free the space), then fix retention so it does not come back.

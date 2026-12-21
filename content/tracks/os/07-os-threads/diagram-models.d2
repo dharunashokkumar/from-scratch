@@ -1,0 +1,31 @@
+direction: right
+title: "User threads (U) mapped to kernel threads (K)" {shape: text; near: top-center}
+
+m1: "Many-to-one (green threads)" {
+  direction: down
+  u: "U1  U2  U3  U4" {style.fill: "#fff6e0"}
+  k: "K1" {style.fill: "#ffe3e3"}
+  u -> k: "runtime switches;\none blocking call\nblocks all; 1 core only"
+}
+
+o1: "One-to-one (Linux NPTL, Windows)" {
+  direction: down
+  u1: "U1" {style.fill: "#fff6e0"}
+  u2: "U2" {style.fill: "#fff6e0"}
+  u3: "U3" {style.fill: "#fff6e0"}
+  k1: "K1" {style.fill: "#d8f3dc"}
+  k2: "K2" {style.fill: "#d8f3dc"}
+  k3: "K3" {style.fill: "#d8f3dc"}
+  u1 -> k1
+  u2 -> k2
+  u3 -> k3
+}
+
+mm: "Many-to-many (Go goroutines, Java virtual threads)" {
+  direction: down
+  u: "G1  G2  G3  G4  G5  G6" {style.fill: "#fff6e0"}
+  k1: "K1" {style.fill: "#e7f5ff"}
+  k2: "K2" {style.fill: "#e7f5ff"}
+  u -> k1: "runtime\nscheduler"
+  u -> k2
+}

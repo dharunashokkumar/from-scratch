@@ -1,0 +1,28 @@
+direction: down
+title: "Two sum, target = 9: scan once, ask the map for target - x" {shape: text; near: top-center}
+
+arr: "v" {
+  grid-columns: 4
+  c0: "v[0] = 2"
+  c1: "v[1] = 11"
+  c2: "v[2] = 7"
+  c3: "v[3] = 15"
+}
+
+s0: "j = 0: x = 2, need 7. map {} has no 7. Store 2 -> 0." {
+  m: "map: {2: 0}" {style.fill: "#e8f4ff"}
+}
+s1: "j = 1: x = 11, need -2. Not in map. Store 11 -> 1." {
+  m: "map: {2: 0, 11: 1}" {style.fill: "#e8f4ff"}
+}
+s2: "j = 2: x = 7, need 2. Found 2 at index 0!" {
+  m: "answer: i = 0, j = 2" {style.fill: "#e8ffe8"}
+}
+
+j0: "j" {shape: text}
+j0 -> arr.c0
+arr -> s0
+s0 -> s1: "j++"
+s1 -> s2: "j++"
+rule: "Look up BEFORE you insert, so an element is never paired with itself." {shape: text}
+s2 -> rule {style.stroke-dash: 3}

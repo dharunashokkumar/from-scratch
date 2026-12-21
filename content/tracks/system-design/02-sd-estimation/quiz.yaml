@@ -1,0 +1,64 @@
+questions:
+  - type: short
+    q: "Anu's notes API gets 100 million reads a day. About how many reads per second is that on average? Use 86,400 seconds per day and round to the nearest hundred."
+    answer: "1200"
+    explain: "100,000,000 / 86,400 = 1,157, which rounds to 1,200. The rule '1 million a day is about 12 a second' gives the same: 100 x 12 = 1,200."
+  - type: mcq
+    q: "TiffinBox sends 2,000 menu responses a second, 25 KB each. What is the egress bandwidth?"
+    options:
+      - "50 Mbps"
+      - "400 Mbps"
+      - "50 Gbps"
+      - "4 Gbps"
+    answer: 1
+    explain: "2,000 x 25 KB = 50,000 KB/s = 50 MB/s. Networks count bits: 50 MB/s x 8 = 400 Mbps. Answering 50 Mbps is the classic bytes-vs-bits mistake."
+  - type: short
+    q: "Kumar stores 400,000 delivery records a day, 5 KB each, for 365 days, with 3 copies. How many GB per year? (1 GB = 1,000,000 KB.) Give a whole number."
+    answer: "2190"
+    explain: "400,000 x 5 KB = 2,000,000 KB = 2 GB a day. x 365 = 730 GB. x 3 copies = 2,190 GB, about 2.2 TB a year."
+  - type: mcq
+    q: "Peak traffic is 2,100 requests a second and one server safely handles 500. With N+2 headroom, how many servers?"
+    options:
+      - "7"
+      - "6"
+      - "5"
+      - "4"
+    answer: 0
+    explain: "2,100 / 500 = 4.2, which rounds UP to 5 (4 servers cannot carry 2,100). Then add 2 spares: 7."
+  - type: mcq
+    q: "Why do we size servers for the peak and not the daily average?"
+    options:
+      - "Because the average is harder to compute"
+      - "Because cloud providers charge by the peak"
+      - "Because users arrive in rushes (dinner, IPL final, Diwali sale) and a fleet sized for the average falls over exactly then"
+      - "Because the peak is always exactly 2x the average"
+    answer: 2
+    explain: "Traffic bunches at meal times and events. The average hides the rush; sizing for it guarantees an outage at the busiest, most valuable moment."
+  - type: mcq
+    q: "50,000 restaurant menus of 20 KB each. Using the 80/20 rule, how much memory do you plan for the hot set, before Redis overhead?"
+    options:
+      - "1 GB"
+      - "20 GB"
+      - "0.8 GB"
+      - "0.2 GB"
+    answer: 3
+    explain: "All menus: 50,000 x 20 KB = 1 GB. The hot 20% is 0.2 GB. Then add about 1.5-2x for Redis overhead: still one small node."
+  - type: mcq
+    q: "Using the 10^5 trick for seconds in a day, your per-second answers come out how far from the exact ones?"
+    options:
+      - "About 14% too low, which does not change a design decision"
+      - "About 14% too high"
+      - "Exactly right"
+      - "About 10x too low"
+    answer: 0
+    explain: "86,400 / 100,000 = 0.864, so dividing by 100,000 gives answers about 14% lower. Designs only change at about 10x, so the trick is safe in a round."
+  - type: order
+    q: "Put the estimation chain in order."
+    options:
+      - "Daily active users"
+      - "Requests per day (users x actions per user)"
+      - "Average QPS (per day / 86,400)"
+      - "Peak QPS (average x peak factor)"
+      - "Servers (peak / per-server capacity, rounded up, + 2)"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Users, then actions per day, then per second, then the rush, then the fleet that survives the rush with two spares."

@@ -1,0 +1,197 @@
+id: dsa-bug-squash-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Bug squash: the order book"
+bugs: 5
+steps:
+  - prompt: "Before you change anything: build with `g++ -std=c++20 -g -O0 -Wall -Wextra -fsanitize=address,undefined main.cpp -o main`, run every test, and write down which tests fail and what the first wrong line of output is. Read the compiler warnings too."
+    hint: "Six tests fail and three pass. The passing tests matter: your fixes must keep them passing. One warning points straight at a bug."
+  - prompt: "Symptom 1 (test 'top returns at most k'): `top TCS BUY 2` prints three orders, and `top TCS BUY 1` prints two."
+    hint: "Count by hand how many times the printing loop runs when k = 1. Which condition stops it?"
+  - prompt: "Symptom 2 (test 'sell ties keep time priority'): two SELL orders at the same price come out newest first. Exchanges use time priority: at equal price, the order that arrived first is first. BUY orders are fine."
+    hint: "Find the code that decides which of two orders is better. Compare the BUY path with the SELL path line by line."
+  - prompt: "Symptom 3 (test 'notional above 2^31'): `notional RELI` prints a negative number, but every price and quantity is positive."
+    hint: "The true answer is 7,700,000,000, bigger than 2^31 - 1 = 2,147,483,647. Follow the value through every variable it passes on its way to the output, and check each variable's type."
+  - prompt: "Symptom 4 (test 'recent asks for more than are open'): `recent 10` prints nothing when 3 orders are open. `recent 2` works."
+    hint: "Print the value of `start` for n = 10. What is 3 - 10 when the type is size_t (unsigned)? Then reread the warnings from step 1."
+  - prompt: "Symptom 5 (tests 'count does not create symbols' and 'empty book'): after `count ZOMATO`, `report` lists ZOMATO with 0 orders, although no ZOMATO order was ever added."
+    hint: "Which std::map operations can add a key? A read should never change the map."
+  - prompt: "Run all 9 tests. Then add one test of your own that would have caught one of the bugs, and write a one-line commit message for each fix that says the cause, not the symptom."
+    hint: "Good regression tests are small: three or four commands that fail on the old code and pass on the new code."
+io: |
+  Input: commands, one per line, until end of input.
+    add <id> <symbol> <BUY|SELL> <price> <qty>   -> "OK <id>", "DUPLICATE <id>" if id is open, "BAD SIDE" for another side
+    cancel <id>                                  -> "CANCELLED <id>" or "NOT FOUND <id>"
+    top <symbol> <side> <k>                      -> up to k lines "<id> <price> <qty>", best first, or "NONE"
+                                                    BUY best = highest price, SELL best = lowest price,
+                                                    equal price: earlier order first (time priority)
+    notional <symbol>                            -> "NOTIONAL <symbol> <sum of price * qty over its open orders>"
+    count <symbol>                               -> "COUNT <symbol> <number of open orders>"
+    recent <n>                                   -> the last n open orders in arrival order (all of them if fewer
+                                                    than n are open), each "<id> <symbol> <side> <price> <qty>";
+                                                    "EMPTY" if no order is open
+    cancel_small <symbol> <minqty>               -> cancels that symbol's orders with qty < minqty, "REMOVED <count>"
+    report                                       -> one line per symbol WITH open orders, sorted by symbol:
+                                                    "<symbol> orders=<n> qty=<total qty>", or "EMPTY"
+  Prices and quantities are positive and at most 10^9.
+tests:
+  - name: add, cancel and report
+    input: |
+      add 1 TCS BUY 3500 10
+      add 2 TCS SELL 3510 5
+      add 3 INFY BUY 1500 20
+      add 1 TCS BUY 3400 1
+      add 4 TCS BUY 3490 7
+      cancel 2
+      cancel 2
+      add 5 WIPRO HOLD 100 1
+      report
+    expected: |
+      OK 1
+      OK 2
+      OK 3
+      DUPLICATE 1
+      OK 4
+      CANCELLED 2
+      NOT FOUND 2
+      BAD SIDE
+      INFY orders=1 qty=20
+      TCS orders=2 qty=17
+  - name: top returns at most k
+    input: |
+      add 1 TCS BUY 3500 10
+      add 2 TCS BUY 3520 5
+      add 3 TCS BUY 3480 8
+      add 4 TCS SELL 3530 4
+      top TCS BUY 2
+      top TCS BUY 1
+      top TCS SELL 5
+      top INFY BUY 3
+    expected: |
+      OK 1
+      OK 2
+      OK 3
+      OK 4
+      2 3520 5
+      1 3500 10
+      2 3520 5
+      4 3530 4
+      NONE
+  - name: sell ties keep time priority
+    input: |
+      add 10 HDFC SELL 1600 3
+      add 11 HDFC SELL 1600 9
+      add 12 HDFC SELL 1590 2
+      add 13 HDFC SELL 1600 1
+      top HDFC SELL 4
+    expected: |
+      OK 10
+      OK 11
+      OK 12
+      OK 13
+      12 1590 2
+      10 1600 3
+      11 1600 9
+      13 1600 1
+  - name: buy ties keep time priority
+    input: |
+      add 1 SBIN BUY 800 5
+      add 2 SBIN BUY 810 1
+      add 3 SBIN BUY 800 7
+      top SBIN BUY 3
+    expected: |
+      OK 1
+      OK 2
+      OK 3
+      2 810 1
+      1 800 5
+      3 800 7
+  - name: notional above 2^31
+    input: |
+      add 1 RELI BUY 2500000 1000
+      add 2 RELI SELL 2600000 2000
+      add 3 TCS BUY 100 3
+      notional RELI
+      notional TCS
+      notional ITC
+    expected: |
+      OK 1
+      OK 2
+      OK 3
+      NOTIONAL RELI 7700000000
+      NOTIONAL TCS 300
+      NOTIONAL ITC 0
+  - name: recent asks for more than are open
+    input: |
+      add 1 TCS BUY 3500 10
+      add 2 INFY SELL 1500 4
+      add 3 TCS SELL 3510 6
+      recent 2
+      recent 10
+      cancel 1
+      recent 3
+    expected: |
+      OK 1
+      OK 2
+      OK 3
+      2 INFY SELL 1500 4
+      3 TCS SELL 3510 6
+      1 TCS BUY 3500 10
+      2 INFY SELL 1500 4
+      3 TCS SELL 3510 6
+      CANCELLED 1
+      2 INFY SELL 1500 4
+      3 TCS SELL 3510 6
+  - name: count does not create symbols
+    input: |
+      add 1 TCS BUY 3500 10
+      count TCS
+      count ZOMATO
+      report
+    expected: |
+      OK 1
+      COUNT TCS 1
+      COUNT ZOMATO 0
+      TCS orders=1 qty=10
+  - name: empty book
+    input: |
+      recent 1
+      report
+      top TCS BUY 1
+      notional TCS
+      count TCS
+      report
+    expected: |
+      EMPTY
+      EMPTY
+      NONE
+      NOTIONAL TCS 0
+      COUNT TCS 0
+      EMPTY
+  - name: cancel_small removes neighbours
+    input: |
+      add 1 TCS BUY 3500 1
+      add 2 TCS BUY 3490 2
+      add 3 INFY BUY 1500 1
+      add 4 TCS SELL 3510 50
+      add 5 TCS SELL 3520 3
+      cancel_small TCS 5
+      report
+      recent 2
+      cancel_small TCS 100
+      report
+    expected: |
+      OK 1
+      OK 2
+      OK 3
+      OK 4
+      OK 5
+      REMOVED 3
+      INFY orders=1 qty=1
+      TCS orders=1 qty=50
+      3 INFY BUY 1500 1
+      4 TCS SELL 3510 50
+      REMOVED 1
+      INFY orders=1 qty=1

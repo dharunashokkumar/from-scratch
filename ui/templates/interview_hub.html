@@ -1,0 +1,26 @@
+{{define "content"}}
+{{- $d := .D}}
+<header class="page-head">
+  <h1>Interview practice</h1>
+  <p class="lede">{{$d.Count}} {{plural $d.Count "question" "questions"}} from the library, grouped by track. Some interview rounds allow no AI at all and some expect you to work with one, so each question can be practised both ways.</p>
+  <nav class="segmented" aria-label="Practice mode">
+    <a href="/interview?mode=no-ai"{{if eq $d.Mode "no-ai"}} aria-current="page"{{end}}>No-AI</a>
+    <a href="/interview?mode=ai-pair"{{if eq $d.Mode "ai-pair"}} aria-current="page"{{end}}>AI-pair</a>
+  </nav>
+</header>
+{{- range $d.Groups}}
+<section class="sec">
+  <div class="sec-h"><h2>{{.Track.Title}}</h2><span class="aside">{{len .Items}} {{plural (len .Items) "lesson" "lessons"}}</span></div>
+  <ul class="iv-list">
+    {{- range .Items}}
+    <li>
+      <a href="/lessons/{{.L.ID}}/interview?mode={{$d.Mode}}">{{.L.Title}}</a>
+      <ul>{{range .Questions}}<li>{{.Question}}{{if not .Fallback}} <span class="tag">{{modeLabel .Mode}}</span>{{end}}</li>{{end}}</ul>
+    </li>
+    {{- end}}
+  </ul>
+</section>
+{{- else}}
+<p class="empty">No lessons yet.</p>
+{{- end}}
+{{end}}

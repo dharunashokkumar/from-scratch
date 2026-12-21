@@ -1,0 +1,74 @@
+questions:
+  - type: mcq
+    q: "In PostgreSQL you run BEGIN; an UPDATE that works; SELECT 1/0; (error); then COMMIT;. What does psql print for the COMMIT, and what happens to the UPDATE?"
+    options:
+      - "ROLLBACK, and the UPDATE is thrown away"
+      - "COMMIT, and the UPDATE is saved"
+      - "COMMIT, but only the failed statement is undone"
+      - "An error, and the transaction stays open"
+    answer: 0
+    explain: After an error the transaction is aborted. COMMIT on an aborted transaction ends it with a rollback, and psql prints the command tag ROLLBACK. All or nothing.
+  - type: mcq
+    q: "Without BEGIN, you run UPDATE (debit Ravi) and then UPDATE (credit Anu). The server crashes between the two. What is the state after restart?"
+    options:
+      - "Both updates are undone"
+      - "Both updates are done"
+      - "Ravi is debited, Anu is not credited"
+      - "The database refuses to start"
+    answer: 2
+    explain: In autocommit each statement is its own transaction. The debit was committed on its own before the crash, so it survives; the credit never ran.
+  - type: mcq
+    q: "Which ACID letter is broken if a report, running while a transfer is half done, sees Ravi already debited but Anu not yet credited?"
+    options: ["Atomicity", "Consistency", "Isolation", "Durability"]
+    answer: 2
+    explain: Isolation means other transactions do not see your half-done work. The changes are still all-or-nothing (atomicity) but someone peeked in the middle.
+  - type: mcq
+    q: "What must be on disk before PostgreSQL answers COMMIT (with synchronous_commit = on)?"
+    options:
+      - "Every changed table page"
+      - "A full backup of the table"
+      - "Nothing; it is all kept in memory"
+      - "The WAL records of the transaction, up to its COMMIT record"
+    answer: 3
+    explain: The write-ahead log is flushed with fsync up to the COMMIT record. Table pages are written later by the checkpointer; after a crash the WAL is replayed to rebuild them.
+  - type: short
+    q: "Which command undoes only the work done after a named marker inside an open transaction? (two words plus the marker name are fine)"
+    answer: ROLLBACK TO SAVEPOINT
+    explain: ROLLBACK TO SAVEPOINT name undoes everything after the savepoint and keeps the transaction open. Plain ROLLBACK ends the whole transaction.
+  - type: mcq
+    q: "A PL/pgSQL function debits Ravi, then credits Anu inside BEGIN ... EXCEPTION WHEN OTHERS THEN RETURN 'failed'; END. The credit fails. What happens?"
+    options:
+      - "Both changes are rolled back because the function had an error"
+      - "Only the credit is undone; the debit stays and money is lost"
+      - "Nothing is undone; both changes stay"
+      - "The function cannot catch errors, so the call fails"
+    answer: 1
+    explain: An EXCEPTION block is a savepoint. It undoes only the work inside the block and the function returns normally, so the debit before the block is committed.
+  - type: mcq
+    q: "You set synchronous_commit = off for a session that logs page clicks. What can happen after a power cut?"
+    options:
+      - "The database may be corrupted"
+      - "The last few hundred milliseconds of commits may be lost, but data stays consistent"
+      - "Nothing can be lost"
+      - "Every uncommitted transaction becomes committed"
+    answer: 1
+    explain: COMMIT returns before the WAL flush, so the newest commits can be lost. Recovery still replays a consistent WAL, so there is no corruption. Turning fsync off is the setting that risks corruption.
+  - type: order
+    q: "Put the events of a crash and recovery in order."
+    options:
+      - "COMMIT: the WAL is flushed to disk and psql prints COMMIT"
+      - "Power cut: changed pages that were only in memory are lost"
+      - "Restart: PostgreSQL sees it was not shut down cleanly"
+      - "Redo: WAL records after the last checkpoint are replayed"
+      - "The committed transfer is visible again"
+    answer: [0, 1, 2, 3, 4]
+    explain: The WAL holds every committed change, so replaying it from the last checkpoint rebuilds what the data files were missing.
+  - type: mcq
+    q: "A web handler runs BEGIN, updates the order, then calls a payment API that sometimes takes 30 seconds, then COMMIT. What is the main problem?"
+    options:
+      - "Nothing, transactions can be any length"
+      - "The payment API will see the uncommitted order"
+      - "The open transaction holds row locks and blocks cleanup for 30 seconds, so other requests queue"
+      - "PostgreSQL times out every transaction after 10 seconds by default"
+    answer: 2
+    explain: Keep transactions short. Locks are held until COMMIT, so other writers of that row wait, and old row versions cannot be vacuumed. Call the API outside the transaction and record the result in a second, short one.

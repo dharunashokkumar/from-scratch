@@ -1,0 +1,37 @@
+direction: down
+title: "BFS from 0: the queue grows layer by layer (mark visited when you PUSH)" {shape: text; near: top-center}
+
+s0: "start: visited {0}, dist[0] = 0" {
+  grid-columns: 3
+  q: "queue: 0"
+}
+s1: "pop 0. Neighbours 1, 2 are new: mark, dist = 1, push" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  q1: "1"
+  q2: "2"
+}
+s2: "pop 1. Neighbour 0 seen, 3 is new: dist[3] = 2, push" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  q1: "2"
+  q2: "3"
+}
+s3: "pop 2. Neighbours 0 and 3 already seen: nothing pushed" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  q1: "3"
+}
+s4: "pop 3. 1, 2 seen, 4 is new: dist[4] = 3, push" {
+  grid-columns: 3
+  style.fill: "#e8f4ff"
+  q1: "4"
+}
+s5: "pop 4. Queue empty: done" {
+  grid-columns: 3
+  style.fill: "#e8ffe8"
+  q1: "(empty)"
+}
+summary: "Visit order: 0 1 2 3 4\nLayer 0: {0}   Layer 1: {1, 2}   Layer 2: {3}   Layer 3: {4}\ndist[v] = fewest edges from 0" {shape: text}
+
+s0 -> s1 -> s2 -> s3 -> s4 -> s5 -> summary

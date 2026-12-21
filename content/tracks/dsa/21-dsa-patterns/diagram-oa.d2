@@ -1,0 +1,15 @@
+direction: right
+title: "A 90-minute OA with 2 problems: a time plan" {shape: text; near: top-center}
+
+plan: "Timeline" {
+  grid-columns: 6
+  t1: "0-5 min\nRead BOTH problems.\nNote n and value limits." {style.fill: "#e8f4ff"}
+  t2: "5-35 min\nEasier problem:\nbrute force idea, then\noptimal, code, run samples" {style.fill: "#e8ffe8"}
+  t3: "35-45 min\nEdge cases for it:\nn = 1, all same,\nnegatives, max values" {style.fill: "#fff3d6"}
+  t4: "45-75 min\nHarder problem:\nsubmit a brute force first\nfor partial score" {style.fill: "#e8ffe8"}
+  t5: "75-85 min\nImprove to the optimal\npattern if time allows" {style.fill: "#e8ffe8"}
+  t6: "85-90 min\nFinal check: long long,\nfast I/O, output format" {style.fill: "#ffe0e0"}
+}
+
+rule: "Rule: 25 minutes on one problem with no progress -> switch and come back" {shape: text}
+plan -> rule {style.stroke-dash: 3}

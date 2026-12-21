@@ -1,0 +1,25 @@
+direction: down
+title: "Doubly linked list: insert X (0x50) between A (0x40) and B (0x10)" {shape: text; near: top-center}
+
+before: "Before" {
+  direction: right
+  a: "A 0x40 | prev .. | next 0x10"
+  b: "B 0x10 | prev 0x40 | next .."
+  a -> b: next
+  b -> a: prev
+}
+
+after: "After: 4 pointer updates, done in this safe order" {
+  direction: right
+  a: "A 0x40 | next 0x50"
+  x: "X 0x50 | prev 0x40 | next 0x10" {style.fill: "#e8f4ff"}
+  b: "B 0x10 | prev 0x50"
+  x -> a: "1. x->prev = a"
+  x -> b: "2. x->next = b"
+  a -> x: "3. a->next = x"
+  b -> x: "4. b->prev = x"
+}
+
+why: "Steps 1 and 2 only touch the NEW node, so nothing is lost yet.\nTo delete a known node X: X->prev->next = X->next; X->next->prev = X->prev; delete X.  O(1), no search for prev." {shape: text}
+
+before -> after -> why

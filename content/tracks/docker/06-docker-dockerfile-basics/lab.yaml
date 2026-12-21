@@ -1,0 +1,140 @@
+id: docker-dockerfile-basics-lab
+kind: terminal
+env: docker:dind
+setup: |
+  mkdir -p /lab/shop /lab/notes
+  cat > /lab/shop/app.py <<'EOF'
+  import http.server, os
+
+  PORT = int(os.environ.get("PORT", "8080"))
+  VERSION = os.environ.get("APP_VERSION", "dev")
+  GREETING = "OK"
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = f"shop {VERSION} {GREETING}\n".encode()
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+  print(f"shop {VERSION} listening on :{PORT}", flush=True)
+  http.server.HTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+  EOF
+  cat > /lab/notes/server.py <<'EOF'
+  import http.server
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = b"notes API up\n"
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+  print("notes listening on :5000", flush=True)
+  http.server.HTTPServer(("0.0.0.0", 5000), Handler).serve_forever()
+  EOF
+  # Anu's broken Dockerfile: "cd" inside RUN is forgotten, so the app is not found.
+  cat > /lab/notes/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  RUN mkdir /app
+  COPY server.py /app/
+  RUN cd /app
+  CMD ["python", "server.py"]
+  EOF
+steps:
+  - prompt: >-
+      /lab/shop holds Ravi's app.py. Write /lab/shop/Dockerfile that starts FROM
+      python:3.12-alpine, works in /app, copies app.py there, sets ENV PORT=8080
+      and APP_VERSION=1.0, documents port 8080 with EXPOSE, and starts the app
+      with CMD in JSON form. Build it as shop:1.0.
+    hint: "Six lines: FROM, WORKDIR, COPY, ENV, EXPOSE, CMD [\"python\", \"app.py\"]. Then cd /lab/shop && docker build -t shop:1.0 ."
+    check: |
+      docker image inspect shop:1.0 >/dev/null 2>&1 || exit 1
+      test "$(docker image inspect -f '{{.Config.WorkingDir}}' shop:1.0)" = /app || exit 1
+      docker image inspect -f '{{json .Config.Cmd}}' shop:1.0 | grep -q '"app.py"' || exit 1
+      docker image inspect -f '{{json .Config.Env}}' shop:1.0 | grep -q '"PORT=8080"' || exit 1
+      docker image inspect -f '{{json .Config.Env}}' shop:1.0 | grep -q '"APP_VERSION=1.0"' || exit 1
+      docker image inspect -f '{{json .Config.ExposedPorts}}' shop:1.0 | grep -q '8080/tcp' || exit 1
+      docker run --rm --entrypoint python shop:1.0 -c 'import os; assert os.path.isfile("/app/app.py")'
+    solution: |
+      cd /lab/shop
+      cat > Dockerfile <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      COPY app.py .
+      ENV PORT=8080 APP_VERSION=1.0
+      EXPOSE 8080
+      CMD ["python", "app.py"]
+      EOF
+      docker build -t shop:1.0 .
+  - prompt: >-
+      Start a container named shop from shop:1.0 in the background, publishing
+      port 8080 on your machine to port 8080 in the container. curl
+      localhost:8080 should print "shop 1.0 OK".
+    hint: "docker run -d --name shop -p 8080:8080 shop:1.0  (EXPOSE alone does not publish the port)"
+    check: |
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' shop 2>/dev/null)" = "true shop:1.0" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8080 | grep -qx 'shop 1.0 OK' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name shop -p 8080:8080 shop:1.0
+      sleep 2
+  - prompt: >-
+      Without rebuilding, start a second container named shop-v2 from the SAME
+      image, with APP_VERSION=2.0 and published on port 8081 of your machine
+      (still 8080 inside). curl localhost:8081 should print "shop 2.0 OK", while
+      the image itself still says 1.0.
+    hint: "docker run -d --name shop-v2 -e APP_VERSION=2.0 -p 8081:8080 shop:1.0"
+    check: |
+      test "$(docker inspect -f '{{.Config.Image}}' shop-v2 2>/dev/null)" = shop:1.0 || exit 1
+      docker image inspect -f '{{json .Config.Env}}' shop:1.0 | grep -q '"APP_VERSION=1.0"' || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:8081 | grep -qx 'shop 2.0 OK' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      docker run -d --name shop-v2 -e APP_VERSION=2.0 -p 8081:8080 shop:1.0
+      sleep 2
+  - prompt: >-
+      In /lab/shop/app.py change GREETING = "OK" to GREETING = "fresh". Rebuild
+      as shop:1.1 and save the whole build output into /lab/build-1.1.log. The
+      log should show that the early lines were CACHED and only the COPY ran
+      again. Run shop:1.1 once to see "shop 1.0 fresh" (port 8082 -> 8080).
+    hint: "sed -i 's/GREETING = \"OK\"/GREETING = \"fresh\"/' app.py; docker build -t shop:1.1 . 2>&1 | tee /lab/build-1.1.log (build progress goes to stderr, hence 2>&1)."
+    check: |
+      grep -q 'CACHED' /lab/build-1.1.log || exit 1
+      grep -q 'COPY app.py' /lab/build-1.1.log || exit 1
+      docker image inspect shop:1.1 >/dev/null 2>&1 || exit 1
+      docker run --rm --entrypoint cat shop:1.1 /app/app.py | grep -q 'GREETING = "fresh"' || exit 1
+      docker run --rm --entrypoint cat shop:1.0 /app/app.py | grep -q 'GREETING = "OK"'
+    solution: |
+      cd /lab/shop
+      sed -i 's/GREETING = "OK"/GREETING = "fresh"/' app.py
+      docker build -t shop:1.1 . 2>&1 | tee /lab/build-1.1.log
+      docker run -d --name shop-fresh -p 8082:8080 shop:1.1
+  - prompt: >-
+      Anu's /lab/notes/Dockerfile builds, but the container dies with "can't
+      open file '//server.py'". Fix the Dockerfile (hint: one RUN line does
+      nothing useful), build it as notes:1.0, and run it as a container named
+      notes publishing port 5000 on your machine. curl localhost:5000 should
+      print "notes API up".
+    hint: "Every RUN starts a new shell, so RUN cd /app is forgotten. Replace RUN mkdir /app and RUN cd /app with WORKDIR /app."
+    check: |
+      grep -q '^WORKDIR /app' /lab/notes/Dockerfile || exit 1
+      ! grep -q '^RUN cd' /lab/notes/Dockerfile || exit 1
+      test "$(docker inspect -f '{{.State.Running}} {{.Config.Image}}' notes 2>/dev/null)" = "true notes:1.0" || exit 1
+      for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs localhost:5000 | grep -qx 'notes API up' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cd /lab/notes
+      cat > Dockerfile <<'EOF'
+      FROM python:3.12-alpine
+      WORKDIR /app
+      COPY server.py .
+      EXPOSE 5000
+      CMD ["python", "server.py"]
+      EOF
+      docker build -t notes:1.0 .
+      docker rm -f notes 2>/dev/null || true
+      docker run -d --name notes -p 5000:5000 notes:1.0
+      sleep 2

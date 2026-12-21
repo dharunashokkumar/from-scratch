@@ -1,0 +1,93 @@
+questions:
+- type: mcq
+  q: In one line, what is the job of namespaces vs cgroups?
+  options:
+  - Namespaces limit CPU; cgroups hide processes
+  - Both only limit memory
+  - Namespaces control what a process can SEE; cgroups control how much it can USE
+  - Namespaces store images; cgroups store containers
+  answer: 2
+  explain: Namespaces give a private view (PIDs, network, mounts, hostname, IPC, users). cgroups put limits
+    and accounting on CPU, memory, processes and I/O.
+- type: mcq
+  q: Which namespace makes `hostname` inside a container print shop-box while the host prints lab?
+  options:
+  - uts
+  - pid
+  - net
+  - mnt
+  answer: 0
+  explain: UTS (from the old "UNIX Time-sharing System" name) holds the hostname and domain name.
+- type: mcq
+  q: "You compare /proc/<pid>/ns/user of a default Docker container with your host shell's. They are the
+    same. What does that mean?"
+  options:
+  - Docker is broken
+  - Docker did not create a user namespace, so UID 0 in the container is UID 0 on the host
+  - The container runs as a normal user
+  - The container has no users
+  answer: 1
+  explain: User namespaces are off unless the daemon uses userns-remap or you run rootless Docker. Run
+    apps as a non-root USER to reduce the risk.
+- type: mcq
+  q: A container started with `-m 32m --memory-swap 32m` tries to allocate 100 MB. What happens?
+  options:
+  - The allocation is slowed down but succeeds
+  - Docker moves the container to another host
+  - The whole host runs out of memory
+  - The kernel's OOM killer kills it with SIGKILL; exit code 137 and OOMKilled true
+  answer: 3
+  explain: The memory cgroup is full, so the kernel kills a process in that cgroup. Other containers are
+    not touched.
+- type: mcq
+  q: What happens when a container uses more CPU than `--cpus 0.5` allows?
+  options:
+  - It is killed with exit 137
+  - It is throttled (slowed down) to half a CPU's time; it keeps running
+  - It is paused until you unpause it
+  - Its processes are moved to swap
+  answer: 1
+  explain: CPU is a "compressible" resource. The cgroup just gives the process less CPU time. Memory is
+    not compressible, so going over it means an OOM kill.
+- type: mcq
+  q: An image has no shell and no `ip` tool. How can you see its network config from the host?
+  options:
+  - docker exec shop ip addr
+  - You cannot
+  - nsenter -t <container host PID> -n ip addr (enter only its NET namespace, use the host's ip binary)
+  - docker logs shop
+  answer: 2
+  explain: nsenter -n joins only the network namespace, so the program comes from the host's disk while it
+    sees the container's network. docker exec needs the program inside the image.
+- type: short
+  q: "Which docker inspect field (as a Go template, e.g. {{.Something.X}}) gives a container's PID on the
+    host?"
+  answer: "{{.State.Pid}}"
+  explain: "docker inspect -f '{{.State.Pid}}' shop prints the host PID of the container's main process.
+    /proc/<that pid>/status shows NSpid with both numbers."
+- type: mcq
+  q: Why do our lab checks read limits with docker inspect instead of files under /sys/fs/cgroup?
+  options:
+  - The cgroup file layout differs between cgroup v1 and v2, so docker inspect is the portable way
+  - /sys/fs/cgroup does not exist on Linux
+  - Reading /sys/fs/cgroup needs internet
+  - docker inspect is the only way to set limits
+  answer: 0
+  explain: v1 has one tree per controller (memory, pids, cpu...), v2 one unified tree with files like
+    memory.max. docker inspect and docker stats work the same on both.
+- type: order
+  q: Put what runc does for `docker run --hostname shop-box -m 64m nginx:1.27-alpine` in order.
+  options:
+  - Create the process with new pid, net, mnt, uts and ipc namespaces
+  - Mount the image's files as the process's /
+  - Set the hostname to shop-box inside the new UTS namespace
+  - Put the process in a cgroup with a 64 MB memory limit
+  - Exec nginx, which becomes PID 1 inside the container
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Namespaces first, then the root filesystem and hostname inside them, the cgroup limits, and
+    finally the real program replaces runc's setup code.

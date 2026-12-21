@@ -1,0 +1,32 @@
+direction: right
+
+k_form: "INSERT INTO products (name, price, stock)\nVALUES ('Lamp', 300, -2)" {shape: page}
+
+k_gate: "The clerk checks every rule, in order" {
+  direction: down
+  k_type: "1. type: 300 fits numeric(8,2)? -> 300.00"
+  k_default: "2. missing columns get DEFAULT\n(stock 0, active true, added_at now())"
+  k_identity: "3. id printed by IDENTITY\n(hand-written id -> ERROR)"
+  k_notnull: "4. NOT NULL: name, price present?"
+  k_check: "5. CHECK price > 0, stock >= 0" {style.fill: "#ffe3e3"}
+  k_type -> k_default -> k_identity -> k_notnull -> k_check
+}
+
+products: products {
+  shape: sql_table
+  id: "int GENERATED ALWAYS AS IDENTITY" {constraint: primary_key}
+  name: "text NOT NULL"
+  price: "numeric(8,2) NOT NULL CHECK > 0"
+  stock: "int NOT NULL DEFAULT 0 CHECK >= 0"
+  active: "boolean NOT NULL DEFAULT true"
+  added_at: "timestamptz NOT NULL DEFAULT now()"
+}
+
+k_reject: "ERROR: violates check constraint\n\"products_stock_check\"\nnothing is written" {style.fill: "#ffe3e3"}
+
+k_form -> k_gate
+k_gate -> products: "all rules true -> row filed"
+k_gate.k_check -> k_reject: "stock -2 >= 0 is false"
+
+k_money: "money: numeric, never float\n0.1+0.2 (float) = 0.30000000000000004" {style.fill: "#fff3bf"}
+k_time: "events: timestamptz\nstored in UTC, shown in your zone" {style.fill: "#e7f5ff"}

@@ -1,0 +1,36 @@
+id: dsa
+title: Data structures and algorithms in C++
+summary: >-
+  From zero to campus OA and big-tech coding rounds. Every lesson starts with a picture of memory
+  and pointers, then a C++ lab with tests you run yourself, a quiz, and interview questions in two
+  modes: No-AI (timed, unassisted, like in-person and in-centre tests) and AI-pair (check and fix
+  code an assistant wrote). Linked lists and trees get the most pictures and implement-it-yourself
+  drills. The track ends with a patterns cheat sheet, a bug squash round in an existing codebase,
+  and a machine coding round.
+language: cpp
+compiler: g++ -std=c++20
+prerequisites: []
+order:
+  - dsa-memory
+  - dsa-big-o
+  - dsa-arrays
+  - dsa-strings
+  - dsa-two-pointers
+  - dsa-sliding-window
+  - dsa-hashing
+  - dsa-recursion
+  - dsa-sorting
+  - dsa-binary-search
+  - dsa-linked-lists
+  - dsa-linked-list-patterns
+  - dsa-stacks
+  - dsa-queues
+  - dsa-trees
+  - dsa-bst
+  - dsa-heaps
+  - dsa-graphs
+  - dsa-shortest-paths
+  - dsa-dp-basics
+  - dsa-patterns
+  - dsa-bug-squash
+  - dsa-machine-coding

@@ -1,0 +1,97 @@
+questions:
+- type: mcq
+  q: Two containers were started with plain `docker run` (no --network flag). The app tries to connect to
+    the host name "redis". What happens?
+  options:
+  - It works, Docker always resolves container names
+  - It fails with a name lookup error, because the default bridge has no embedded DNS
+  - It works only if Redis publishes -p 6379:6379
+  - It fails because containers on the default bridge cannot reach each other even by IP
+  answer: 1
+  explain: The default "bridge" network gives containers IPs but no name lookup. Containers on it can
+    reach each other by IP, not by name. Create a user-defined network to get DNS by container name.
+- type: mcq
+  q: Inside a container on a user-defined network, /etc/resolv.conf says `nameserver 127.0.0.11`. What
+    is 127.0.0.11?
+  options:
+  - The host machine's router
+  - Google's public DNS
+  - The Redis container
+  - Docker's embedded DNS server, which knows the containers on your networks by name
+  answer: 3
+  explain: Docker runs an embedded DNS server reachable at 127.0.0.11 in containers on user-defined
+    networks. It answers container names and aliases and forwards other names to the host's DNS.
+- type: mcq
+  q: The shop container and the redis container are on the same network shopnet. Which address should
+    the shop app use to reach Redis?
+  options:
+  - redis:6379
+  - localhost:6379
+  - 127.0.0.1:6379
+  - the host's IP and a published port
+  answer: 0
+  explain: Use the container name and the container port. Inside the shop container, localhost is the
+    shop container itself, not Redis. Publishing is only needed for traffic from outside the host.
+- type: mcq
+  q: "`secret-db` is only on network vault; `shop` is only on network shopnet. What happens when shop
+    connects to secret-db's IP 172.20.0.2:6379?"
+  options:
+  - It connects, IPs always work
+  - It is refused instantly with "connection refused"
+  - It hangs until the timeout, because Docker's iptables rules drop traffic between different bridge
+    networks
+  - It works only after a restart
+  answer: 2
+  explain: Different user-defined networks are isolated. The name does not resolve, and packets sent to
+    the IP are dropped, so the client waits until its timeout. Attach a container to both networks
+    on purpose if it really must talk to both.
+- type: mcq
+  q: What does `docker network connect shopnet oldbox` do to the running container oldbox?
+  options:
+  - Moves it from its old network to shopnet
+  - Adds a second network card (for example eth1) on shopnet, keeping its existing networks
+  - Restarts the container on shopnet
+  - Publishes all its ports on shopnet
+  answer: 1
+  explain: A container can be on several networks at once. connect adds a new interface without a
+    restart; disconnect removes one.
+- type: mcq
+  q: You run nginx with --network host and also pass -p 8080:80. Where does nginx answer?
+  options:
+  - On host port 8080 only
+  - On host port 80, because in host mode there is no separate network and -p is ignored
+  - Nowhere, the two flags conflict and the container fails
+  - On a random host port
+  answer: 1
+  explain: Host mode shares the host's network namespace, so nginx binds the host's port 80 directly.
+    There is no NAT, so port publishing does not apply.
+- type: short
+  q: Which `docker network create` flag makes a network with no route to the outside world (containers
+    on it can only talk to each other)? (just the flag, e.g. --something)
+  answer: --internal
+  explain: "`docker network create --internal backend` gives a bridge with no outgoing NAT: containers
+    can reach each other but not the internet."
+- type: mcq
+  q: Which iptables rule lets a container with IP 172.19.0.3 reach the internet using the host's IP?
+  options:
+  - DNAT in the DOCKER chain
+  - A DROP rule in DOCKER-ISOLATION
+  - MASQUERADE in POSTROUTING (source NAT)
+  - An ACCEPT rule in INPUT
+  answer: 2
+  explain: MASQUERADE rewrites the source address of packets leaving the bridge to the host's own IP,
+    like a home router. DNAT is the other direction, used by -p to forward a host port into a container.
+- type: order
+  q: Put the steps in order to get Ravi's shop talking to Redis by name.
+  options:
+  - docker network create shopnet
+  - docker run -d --name redis --network shopnet redis:7-alpine
+  - docker run -d --name shop --network shopnet -p 8080:8080 shop:1.0
+  - curl localhost:8080
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: The network must exist before containers join it. Redis starts before the app so the first
+    request finds it, then you test from the host through the published port.

@@ -1,0 +1,19 @@
+{{define "content"}}
+<header class="page-head">
+  <h1>Changelog</h1>
+  <p class="lede">Reviewed proposals, content changes and deploys, newest first.</p>
+</header>
+{{- if .D}}
+<ol class="changelog">
+  {{- range .D}}
+  <li>
+    <span><span class="tag">{{.Kind}}</span></span>
+    <span>{{.Summary}}</span>
+    <time datetime="{{isoTime .CreatedAt}}">{{timeago .CreatedAt}}</time>
+  </li>
+  {{- end}}
+</ol>
+{{- else}}
+<p class="empty">Nothing yet.</p>
+{{- end}}
+{{end}}

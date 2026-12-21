@@ -1,0 +1,59 @@
+questions:
+  - type: short
+    q: "A chat app has 10 million DAU who each send 60 messages a day. How many messages per second is that on average? Round to the nearest whole number."
+    answer: "6944"
+    explain: "10,000,000 x 60 = 600,000,000 messages a day. 600,000,000 / 86,400 = 6,944.4, which rounds to 6944."
+  - type: short
+    q: "Each stored message takes 200 bytes. How many GB a day for 2 billion messages, before replication? (1 GB = 1,000,000,000 bytes; answer a whole number.)"
+    answer: "400"
+    explain: "2,000,000,000 x 200 B = 400,000,000,000 B = 400 GB. With 3 replicas it is 1.2 TB a day."
+  - type: mcq
+    q: "Why do we order messages with a per-conversation sequence number instead of the time on the sender's phone?"
+    options:
+      - "Phone clocks can be minutes wrong and two servers' clocks differ, so timestamps can put a reply before the question"
+      - "Sequence numbers use less storage than timestamps"
+      - "Cassandra cannot sort by time"
+      - "Timestamps make end-to-end encryption impossible"
+    answer: 0
+    explain: "A single owner per conversation hands out 1, 2, 3..., so every phone shows the same order. Order across different conversations does not matter, so no global clock is needed."
+  - type: mcq
+    q: "Ravi's phone sends a message, the server stores it as seq 7, but the ack is lost. The phone retries. What stops a duplicate?"
+    options:
+      - "TCP retransmission"
+      - "A longer WebSocket timeout"
+      - "Exactly-once delivery from the load balancer"
+      - "The phone resends with the same client_msg_id, and the server returns seq 7 again without storing a copy"
+    answer: 3
+    explain: "Delivery over a mobile network is at-least-once. An idempotency key chosen by the client turns the retry into a no-op on the server."
+  - type: mcq
+    q: "When should the server send the 'sent' ack (one tick) back to the sender?"
+    options:
+      - "As soon as the gateway receives the frame"
+      - "After the recipient's phone acks delivery"
+      - "After the message is durably written to the message store"
+      - "After the push notification is sent"
+    answer: 2
+    explain: "If you ack before the write and the server crashes, the sender thinks the message went but it is gone. Ack after the write; delivery is a separate receipt."
+  - type: mcq
+    q: "Gateway gw-7 crashes with 100,000 users connected. What is the right recovery?"
+    options:
+      - "Replay gw-7's memory from a disk snapshot"
+      - "Phones reconnect with jittered backoff to any gateway, re-register, and sync each conversation from their last seen seq"
+      - "Send every message again to every user"
+      - "Mark all 100,000 users as deleted until an operator restarts gw-7"
+    answer: 1
+    explain: "Gateways hold only connections, not data. The store is the truth, so a reconnect plus sync by last seq recovers everything. Jitter stops 100,000 phones from reconnecting in the same second."
+  - type: short
+    q: "Heartbeat timeout is 30 seconds. Anu's last heartbeat was at t=25. At what time t (in seconds, a whole number) does she first count as offline?"
+    answer: "55"
+    explain: "She is online while now - 25 < 30, so up to t=54.9. At t=55 the gap is exactly 30, which counts as offline."
+  - type: order
+    q: "Put the send path of one message in order."
+    options:
+      - "Phone sends a frame with a client_msg_id on its WebSocket"
+      - "Chat service checks the dedupe key"
+      - "Chat service assigns the next seq and writes the message to the store"
+      - "Server acks 'sent' to the sender"
+      - "Registry lookup, then deliver to the recipient's gateway or push"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Dedupe before assigning a seq (so retries do not burn numbers), write before acking, then route."

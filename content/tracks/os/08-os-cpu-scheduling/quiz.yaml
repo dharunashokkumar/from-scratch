@@ -1,0 +1,89 @@
+questions:
+  - type: mcq
+    q: "Which formula gives a process's waiting time (WT)?"
+    options:
+      - "WT = CT - BT"
+      - "WT = CT - AT"
+      - "WT = CT - AT - BT (that is, TAT - BT)"
+      - "WT = first run - AT"
+    answer: 2
+    explain: "Turnaround TAT = CT - AT is the whole stay. Subtract the time it was actually running (BT) and what is left is time spent waiting. 'first run - AT' is the response time, which equals WT only for non-preemptive algorithms."
+  - type: short
+    q: |
+      FCFS. P1 arrives at 0 needing 5 ms, P2 at 1 needing 3 ms, P3 at 2 needing 1 ms.
+      What is the average waiting time? Give 2 decimals.
+    answer: "3.33"
+    explain: "Gantt: P1 0-5, P2 5-8, P3 8-9. WT: P1 = 5-0-5 = 0, P2 = 8-1-3 = 4, P3 = 9-2-1 = 6. Average = 10 / 3 = 3.33 ms."
+  - type: short
+    q: |
+      Same three processes with SRTF (preemptive SJF): P1 (AT 0, BT 5), P2 (AT 1, BT 3), P3 (AT 2, BT 1).
+      What is the average waiting time? Give 2 decimals.
+    answer: "1.67"
+    explain: "t=1: P2 (3) < P1's remaining 4, preempt. t=2: P3 (1) < P2's remaining 2, preempt; P3 runs 2-3. Then P2 3-5, P1 5-9. WT: P1 = 9-0-5 = 4, P2 = 5-1-3 = 1, P3 = 3-2-1 = 0. Average 5 / 3 = 1.67 ms."
+  - type: mcq
+    q: "One process needs 24 ms and two need 3 ms each, all arriving at time 0. Under FCFS with the long one first, the average waiting time is 17 ms. What is this problem called?"
+    options:
+      - "Convoy effect"
+      - "Starvation"
+      - "Thrashing"
+      - "Priority inversion"
+    answer: 0
+    explain: "Short jobs stuck behind one long job, like cars behind a slow truck. Running the two short ones first drops the average to (6 + 0 + 3) / 3 = 3 ms."
+  - type: mcq
+    q: "Under preemptive priority scheduling, a priority-9 batch job has waited for hours because priority-1 jobs keep arriving. What is the standard fix?"
+    options:
+      - "Make the quantum smaller"
+      - "Switch to FCFS for that job only"
+      - "Aging: improve a process's priority the longer it waits"
+      - "Kill the priority-1 jobs"
+    answer: 2
+    explain: "This is starvation (indefinite blocking). Aging raises the waiting job's priority step by step (for example by 1 every 10 ms), so eventually it is the best and must run."
+  - type: mcq
+    q: "What happens to Round Robin when the time quantum is made larger than every process's burst?"
+    options:
+      - "It becomes SJF"
+      - "It becomes FCFS"
+      - "It becomes SRTF"
+      - "It deadlocks"
+    answer: 1
+    explain: "No process is ever cut off, so each runs to completion in queue order: that is FCFS. The lab's test 'rr with a huge quantum' shows rr 10 producing exactly the FCFS chart. A tiny quantum goes the other way: mostly context-switch overhead."
+  - type: mcq
+    q: |
+      Round Robin, q = 2. P1 arrives at 0 needing 3 ms, P2 arrives at 2 needing 1 ms.
+      Rule: a process arriving when a slice ends joins the queue before the preempted process.
+      Which Gantt chart is right?
+    options:
+      - "P1 0-3, P2 3-4"
+      - "P1 0-2, P1 2-3, P2 3-4"
+      - "P2 0-1, P1 1-4"
+      - "P1 0-2, P2 2-3, P1 3-4"
+    answer: 3
+    explain: "At t=2 P1 is preempted with 1 ms left. P2 arrived at 2, so it joins first: queue [P2, P1]. P2 runs 2-3 and finishes, then P1 3-4. With the opposite rule P1 would continue to 3 first; always state your rule."
+  - type: order
+    q: "Put the steps of answering a scheduling numerical in order."
+    options:
+      - "Compute WT = TAT - BT for each process"
+      - "Draw the Gantt chart, tracking arrivals and the ready queue"
+      - "Average TAT and WT over the number of processes"
+      - "Read each process's completion time CT from the chart"
+      - "Compute TAT = CT - AT for each process"
+    answer: [1, 3, 4, 0, 2]
+    explain: "Chart first, then CT from the chart, then TAT, then WT (it needs TAT), then the averages."
+  - type: mcq
+    q: "Since Linux kernel 6.6, which algorithm picks the next normal (SCHED_OTHER) task?"
+    options:
+      - "Strict priority by nice value: nice -20 always runs before nice 0"
+      - "EEVDF, Earliest Eligible Virtual Deadline First, a fair scheduler that replaced CFS's pick logic"
+      - "Plain Round Robin with a 100 ms quantum"
+      - "Shortest Job First using predicted bursts"
+    answer: 1
+    explain: "CFS (from 2.6.23) ran the task with the smallest virtual runtime. EEVDF (6.6+) runs the eligible task with the earliest virtual deadline. Nice changes a task's weight, its share of CPU, not a strict order. The 100 ms Round Robin is SCHED_RR, a real-time policy."
+  - type: mcq
+    q: "What does the dispatcher do, as opposed to the short-term scheduler?"
+    options:
+      - "It decides which process should run next"
+      - "It decides which jobs are admitted into memory"
+      - "It swaps processes out to disk"
+      - "It does the context switch, switches to user mode and jumps to the chosen process's next instruction"
+    answer: 3
+    explain: "The scheduler decides; the dispatcher carries the decision out. The time it takes is the dispatch latency. Admission is the long-term scheduler, swapping is the medium-term scheduler."

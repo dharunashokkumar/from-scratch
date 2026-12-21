@@ -1,0 +1,36 @@
+direction: right
+
+ops: Everyday file commands {
+  direction: down
+  q: "What do you want?" {shape: diamond}
+  new: "new empty file\ntouch f" 
+  dir: "new folders\nmkdir -p a/b/c"
+  copy: "copy\ncp f g / cp -r d e"
+  move: "move or rename\nmv old new"
+  del: "delete\nrm f / rm -r d" {style.fill: "#ffe3e3"}
+  many: "many names?\nglob: *.log  file?.txt  [0-9]"
+  q -> new
+  q -> dir
+  q -> copy
+  q -> move
+  q -> del
+  del -> many: "ls the glob first!" {style.stroke: "#c92a2a"}
+}
+
+links: Names vs data (inodes) {
+  direction: down
+  hard: "report.txt" {style.fill: "#d8f3dc"}
+  hard2: "copy-name.txt\n(hard link)" {style.fill: "#d8f3dc"}
+  inode: "inode 1234\nsize, owner, blocks" {shape: cylinder; style.fill: "#fff3bf"}
+  soft: "current\n(symlink)" {style.fill: "#e7f5ff"}
+  hard -> inode
+  hard2 -> inode
+  soft -> hard: "holds the path\n'report.txt'" {style.stroke-dash: 3}
+}
+
+find: "find /var/log -type f -name '*.gz' -mtime +7  ->  -print first, then -delete" {
+  shape: page
+}
+
+ops -> links: "every name points at an inode"
+links -> find: "search the tree"

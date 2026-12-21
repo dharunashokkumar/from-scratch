@@ -1,0 +1,12 @@
+{{define "content"}}
+<header class="page-head">
+  <p class="crumbs">{{with .D.Lesson}}<a href="/lessons/{{.ID}}">{{.Title}}</a> · tutor request{{else}}Tutor request{{end}}</p>
+  <h1>{{kindLabel .D.Job.Kind}}</h1>
+  <p class="meta"><span>Asked {{timeago .D.Job.CreatedAt}}</span>{{with .D.Job.FinishedAt}}<span>finished {{timeagop .}}</span>{{end}}</p>
+</header>
+{{template "job-stream" .D}}
+<details class="src">
+  <summary>What was sent to your agent</summary>
+  <pre>{{.D.Job.Prompt}}</pre>
+</details>
+{{end}}

@@ -1,0 +1,484 @@
+id: sd-storage-cdn-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Sign upload URLs like S3 does, then make a CDN origin cache-friendly
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/presign.py <<'PY'
+  """Presigned URLs, the way S3 / GCS / R2 let a phone upload or download one object directly,
+  without the file passing through the TiffinBox API servers.
+
+  The API server knows a secret. It signs (method, path, expiry) with HMAC-SHA256 and hands the
+  URL to the phone. The storage server re-computes the signature with the same secret and only
+  accepts the request if everything matches and the URL has not expired.
+
+  URL format (use exactly this):
+      https://uploads.tiffinbox.example<path>?expires=<expires_at>&sig=<hex signature>
+
+  String to sign (three lines joined with a newline, method in upper case):
+      "PUT\n/menus/7/dosa.jpg\n1767000000"
+
+  Signature: hmac.new(secret_bytes, string_to_sign_bytes, hashlib.sha256).hexdigest()
+  Times are whole seconds since 1970 (Unix time). Tests pass fixed times, never the real clock.
+  """
+  import hashlib
+  import hmac
+  from urllib.parse import parse_qs, urlsplit
+
+  HOST = "https://uploads.tiffinbox.example"
+
+
+  def sign(method, path, expires_at, secret):
+      """Return the presigned URL for this method and path, valid until expires_at (step 1).
+      secret is a str; encode it (and the string to sign) as UTF-8 bytes."""
+      raise NotImplementedError
+
+
+  def verify(method, url, now, secret):
+      """Return True only if url was made by sign() with this secret for this method, and
+      now < expires. Return False (never raise) for: expired, wrong method, path or expires
+      changed after signing, wrong or missing sig, missing expires, or another host (step 2).
+      Compare signatures with hmac.compare_digest, not ==."""
+      raise NotImplementedError
+  PY
+
+  cat > /lab/static_server.py <<'PY'
+  """A tiny static file server, like the origin behind TiffinBox's CDN.
+
+  Run it:  python3 static_server.py --port 8090              (serves /lab/static)
+           python3 static_server.py --port 8090 --root /tmp/site
+  Try it:  curl -i localhost:8090/index.html
+           curl -i localhost:8090/assets/app.3f9a1c7e.js
+
+  Your job (steps 3 and 4): add caching headers in do_GET where the TODOs are.
+  """
+  import argparse
+  import hashlib
+  import mimetypes
+  import os
+  import re
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+  ROOT = "/lab/static"
+
+  # A file name with a content hash in it, e.g. app.3f9a1c7e.js or logo.9b2e11ff.png.
+  # When the file changes, the build gives it a NEW name, so an old name never changes content.
+  HASHED = re.compile(r"\.[0-9a-f]{8,}\.(js|css|png|jpg|jpeg|webp|svg|woff2)$")
+
+
+  def cache_control_for(path):
+      """Step 3: return the Cache-Control value for this URL path.
+      Hashed assets (HASHED matches): "public, max-age=31536000, immutable"
+      Everything else (index.html, menu.json, ...): "no-cache" (the cache must check with us first)."""
+      raise NotImplementedError
+
+
+  def etag_for(body):
+      """Step 4: return a strong ETag for these bytes: the first 16 hex characters of their
+      SHA-256, wrapped in double quotes, e.g. "9f86d081884c7d65" (quotes are part of the value)."""
+      raise NotImplementedError
+
+
+  class Handler(BaseHTTPRequestHandler):
+      protocol_version = "HTTP/1.1"
+
+      def log_message(self, fmt, *args):
+          pass
+
+      def do_GET(self):
+          path = self.path.split("?", 1)[0]
+          full = os.path.realpath(os.path.join(ROOT, path.lstrip("/")))
+          if not full.startswith(os.path.realpath(ROOT) + os.sep) or not os.path.isfile(full):
+              body = b"not found\n"
+              self.send_response(404)
+              self.send_header("Content-Type", "text/plain")
+              self.send_header("Content-Length", str(len(body)))
+              self.end_headers()
+              self.wfile.write(body)
+              return
+          with open(full, "rb") as f:
+              body = f.read()
+
+          # TODO step 4: compute the ETag. If the request header If-None-Match equals it,
+          #              answer 304 Not Modified: send the ETag and Cache-Control headers,
+          #              Content-Length 0, and NO body.
+
+          self.send_response(200)
+          self.send_header("Content-Type", mimetypes.guess_type(full)[0] or "application/octet-stream")
+          self.send_header("Content-Length", str(len(body)))
+          # TODO step 3: send the Cache-Control header (use cache_control_for(path)).
+          # TODO step 4: send the ETag header.
+          self.end_headers()
+          self.wfile.write(body)
+
+
+  def main():
+      global ROOT
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8090)
+      ap.add_argument("--root", default=ROOT)
+      args = ap.parse_args()
+      ROOT = args.root
+      print("serving %s on http://127.0.0.1:%d" % (ROOT, args.port), flush=True)
+      ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+
+  mkdir -p /lab/static/assets
+  cat > /lab/static/index.html <<'HTML'
+  <!doctype html>
+  <title>TiffinBox</title>
+  <link rel="stylesheet" href="/assets/app.5c1d0e9a.css">
+  <script src="/assets/app.3f9a1c7e.js"></script>
+  <h1>TiffinBox: lunch in 30 minutes</h1>
+  HTML
+  printf 'console.log("TiffinBox web v42");\n' > /lab/static/assets/app.3f9a1c7e.js
+  printf 'h1 { color: #c2410c; }\n' > /lab/static/assets/app.5c1d0e9a.css
+  printf '{"restaurant": 7, "masala dosa": 90}\n' > /lab/static/menu.json
+
+  cat > /var/lib/lab-check/test_presign.py <<'PY'
+  """Hidden tests for /lab/presign.py. Fixed times: nothing here reads the real clock."""
+  import hashlib
+  import hmac
+  from urllib.parse import parse_qs, urlsplit, urlencode
+
+  import presign
+
+  SECRET = "tiffin-secret-2026"
+  T0 = 1767000000          # "now" in these tests
+  EXP = T0 + 900           # URL valid for 15 minutes
+
+
+  def expected_sig(method, path, exp, secret=SECRET):
+      msg = "%s\n%s\n%d" % (method, path, exp)
+      return hmac.new(secret.encode(), msg.encode(), hashlib.sha256).hexdigest()
+
+
+  def test_step1_url_format_and_signature():
+      url = presign.sign("PUT", "/menus/7/dosa.jpg", EXP, SECRET)
+      assert isinstance(url, str), "sign() must return the URL as a string"
+      parts = urlsplit(url)
+      assert parts.scheme + "://" + parts.netloc == presign.HOST, "URL must start with %s" % presign.HOST
+      assert parts.path == "/menus/7/dosa.jpg", "the URL path must be the object path, got %r" % parts.path
+      q = parse_qs(parts.query)
+      assert q.get("expires") == [str(EXP)], "query must have expires=%d, got %r" % (EXP, q.get("expires"))
+      sig = (q.get("sig") or [""])[0]
+      assert sig == expected_sig("PUT", "/menus/7/dosa.jpg", EXP), \
+          "sig must be HMAC-SHA256(secret, 'PUT\\n/menus/7/dosa.jpg\\n%d') as lower-case hex" % EXP
+
+
+  def test_step1_signature_depends_on_everything():
+      base = presign.sign("PUT", "/menus/7/dosa.jpg", EXP, SECRET)
+      others = [
+          presign.sign("GET", "/menus/7/dosa.jpg", EXP, SECRET),
+          presign.sign("PUT", "/menus/8/dosa.jpg", EXP, SECRET),
+          presign.sign("PUT", "/menus/7/dosa.jpg", EXP + 1, SECRET),
+          presign.sign("PUT", "/menus/7/dosa.jpg", EXP, "another-secret"),
+      ]
+      sig = lambda u: parse_qs(urlsplit(u).query)["sig"][0]
+      for o in others:
+          assert sig(o) != sig(base), "changing method, path, expiry or secret must change the signature"
+      assert presign.sign("put", "/menus/7/dosa.jpg", EXP, SECRET) == base, "method is signed in upper case"
+
+
+  def test_step2_valid_url_accepted():
+      url = presign.sign("PUT", "/menus/7/dosa.jpg", EXP, SECRET)
+      assert presign.verify("PUT", url, T0, SECRET) is True, "a fresh, untouched URL must verify (True)"
+      assert presign.verify("PUT", url, EXP - 1, SECRET) is True, "one second before expiry is still valid"
+
+
+  def test_step2_attacks_rejected():
+      url = presign.sign("PUT", "/menus/7/dosa.jpg", EXP, SECRET)
+      p = urlsplit(url)
+      q = parse_qs(p.query)
+      sig = q["sig"][0]
+      def build(path=p.path, exp=str(EXP), s=sig, host=presign.HOST):
+          return host + path + "?" + urlencode({"expires": exp, "sig": s})
+      cases = {
+          "expired (now == expires)": ("PUT", url, EXP),
+          "expired (an hour later)": ("PUT", url, EXP + 3600),
+          "wrong method (GET with a PUT URL)": ("GET", url, T0),
+          "path changed to another restaurant": ("PUT", build(path="/menus/8/dosa.jpg"), T0),
+          "expiry pushed out by a year": ("PUT", build(exp=str(EXP + 365 * 86400)), T0),
+          "signature changed": ("PUT", build(s=("0" if sig[0] != "0" else "1") + sig[1:]), T0),
+          "signature missing": ("PUT", presign.HOST + p.path + "?expires=%d" % EXP, T0),
+          "expires missing": ("PUT", presign.HOST + p.path + "?sig=" + sig, T0),
+          "expires not a number": ("PUT", build(exp="soon"), T0),
+          "another host": ("PUT", build(host="https://evil.example"), T0),
+      }
+      for name, (method, u, now) in cases.items():
+          try:
+              ok = presign.verify(method, u, now, SECRET)
+          except NotImplementedError:
+              raise
+          except Exception as e:
+              raise AssertionError("verify() raised %r for '%s': it must return False, not crash" % (e, name))
+          assert ok is False, "verify() accepted a bad URL: %s" % name
+      assert presign.verify("PUT", url, T0, "wrong-secret") is False, "a URL signed with another secret must fail"
+  PY
+
+  cat > /var/lib/lab-check/test_static.py <<'PY'
+  """Hidden tests for /lab/static_server.py. Each test starts the server itself on a private
+  port with its own site folder, talks to it with curl -i, and stops it."""
+  import hashlib
+  import os
+  import subprocess
+  import tempfile
+  import time
+
+  APP = "/lab/static_server.py"
+  JS = b"console.log('TiffinBox v42');\n"
+  HTML = b"<!doctype html><title>TiffinBox</title><script src=/assets/app.3f9a1c7e.js></script>\n"
+
+
+  class Server:
+      def __init__(self, port):
+          self.port = port
+          self.root = tempfile.mkdtemp(prefix="site-")
+          os.makedirs(os.path.join(self.root, "assets"))
+          self.write("index.html", HTML)
+          self.write("assets/app.3f9a1c7e.js", JS)
+          self.write("menu.json", b'{"restaurant": 7}\n')
+
+      def write(self, name, data):
+          with open(os.path.join(self.root, name), "wb") as f:
+              f.write(data)
+
+      def __enter__(self):
+          self.log = open(os.path.join(self.root, "..", "static-%d.log" % self.port), "w")
+          self.proc = subprocess.Popen(["python3", APP, "--port", str(self.port), "--root", self.root],
+                                       stdout=self.log, stderr=subprocess.STDOUT)
+          for _ in range(100):
+              if self.proc.poll() is not None:
+                  raise AssertionError("static_server.py exited at start")
+              r = subprocess.run(["curl", "-s", "-o", "/dev/null", "--max-time", "1",
+                                  "http://127.0.0.1:%d/" % self.port])
+              if r.returncode != 7:
+                  return self
+              time.sleep(0.05)
+          raise AssertionError("static_server.py did not start on port %d" % self.port)
+
+      def __exit__(self, *exc):
+          self.proc.kill()
+          self.proc.wait()
+          self.log.close()
+
+      def get(self, path, headers=None):
+          cmd = ["curl", "-s", "-i", "--max-time", "5", "http://127.0.0.1:%d%s" % (self.port, path)]
+          for k, v in (headers or {}).items():
+              cmd += ["-H", "%s: %s" % (k, v)]
+          out = subprocess.run(cmd, capture_output=True).stdout
+          if not out:
+              raise AssertionError("GET %s: empty reply, the server crashed on this request" % path)
+          head, _, body = out.replace(b"\r\n", b"\n").partition(b"\n\n")
+          lines = head.decode().split("\n")
+          hdrs = {}
+          for line in lines[1:]:
+              if ":" in line:
+                  k, v = line.split(":", 1)
+                  hdrs[k.strip().lower()] = v.strip()
+          return int(lines[0].split()[1]), hdrs, body
+
+
+  def test_step3_cache_control():
+      with Server(18231) as s:
+          st, h, body = s.get("/assets/app.3f9a1c7e.js")
+          assert st == 200 and body == JS, "the hashed JS file must still be served with 200"
+          cc = h.get("cache-control", "")
+          parts = [p.strip().lower() for p in cc.split(",")]
+          assert "max-age=31536000" in parts and "immutable" in parts and "public" in parts, \
+              "hashed asset needs 'Cache-Control: public, max-age=31536000, immutable', got %r" % cc
+          for page in ("/index.html", "/menu.json"):
+              st, h, _ = s.get(page)
+              cc = h.get("cache-control", "").lower()
+              assert st == 200 and cc == "no-cache", \
+                  "%s has no hash in its name, so it needs 'Cache-Control: no-cache', got %r" % (page, cc)
+
+
+  def test_step4_etag_and_304():
+      with Server(18241) as s:
+          st, h, body = s.get("/assets/app.3f9a1c7e.js")
+          want = '"%s"' % hashlib.sha256(JS).hexdigest()[:16]
+          assert h.get("etag") == want, "ETag must be %s (first 16 hex of SHA-256, in quotes), got %r" % (want, h.get("etag"))
+          st, h2, body2 = s.get("/assets/app.3f9a1c7e.js", {"If-None-Match": want})
+          assert st == 304, "If-None-Match with the current ETag must answer 304 Not Modified, got %d" % st
+          assert body2 == b"", "a 304 must have no body (that is the whole point: 0 bytes sent)"
+          assert h2.get("etag") == want, "a 304 must still send the ETag header"
+          assert "max-age=31536000" in h2.get("cache-control", ""), "a 304 must still send Cache-Control"
+          st, _, body3 = s.get("/assets/app.3f9a1c7e.js", {"If-None-Match": '"0000000000000000"'})
+          assert st == 200 and body3 == JS, "an old/other ETag must get the full file with 200"
+
+
+  def test_step4_etag_changes_with_content():
+      with Server(18242) as s:
+          _, h1, _ = s.get("/menu.json")
+          old = h1.get("etag")
+          assert old, "every 200 needs an ETag"
+          s.write("menu.json", b'{"restaurant": 7, "masala dosa": 110}\n')
+          st, h2, body = s.get("/menu.json", {"If-None-Match": old})
+          assert st == 200, "the file changed, so the old ETag must NOT match: expected 200, got %d" % st
+          assert b"110" in body, "the new content must be sent"
+          assert h2.get("etag") != old, "new content needs a new ETag"
+          st, h3, _ = s.get("/menu.json", {"If-None-Match": h2.get("etag")})
+          assert st == 304 and h3.get("cache-control") == "no-cache", "revalidating with the new ETag gives 304 (with no-cache kept)"
+  PY
+  cp /var/lib/lab-check/test_presign.py /var/lib/lab-check/test_static.py /lab/tests/
+steps:
+  - prompt: >-
+      Open /lab/presign.py and write sign(method, path, expires_at, secret). It returns
+      https://uploads.tiffinbox.example<path>?expires=<expires_at>&sig=<signature>, where the
+      signature is HMAC-SHA256 with the secret over the string "METHOD\nPATH\nEXPIRES" (method in
+      upper case, then the path, then the expiry as a whole number, joined by newlines), written
+      as lower-case hex. This is what the TiffinBox API hands to Ravi's phone so it can PUT a dish
+      photo straight into object storage. Test: labcheck test tests/test_presign.py step1
+    hint: >-
+      msg = "%s\n%s\n%d" % (method.upper(), path, expires_at); sig = hmac.new(secret.encode(),
+      msg.encode(), hashlib.sha256).hexdigest(). Put the signing in a helper function: verify()
+      will need the same calculation.
+    check: |
+      labcheck test /var/lib/lab-check/test_presign.py step1
+  - prompt: >-
+      Write verify(method, url, now, secret) in presign.py: the storage side. Return True only if
+      the host is ours, expires and sig are both present, now is strictly before expires, and the
+      signature you re-compute from (method, the URL's path, expires) equals sig. Every other case
+      returns False and never raises: expired, a GET using a PUT URL, a path changed to another
+      restaurant, an expiry pushed out by a year, a changed or missing signature, junk in expires.
+      Compare with hmac.compare_digest. Test: labcheck test tests/test_presign.py step2
+    hint: >-
+      parts = urlsplit(url); q = parse_qs(parts.query); expires = int(q["expires"][0]) inside
+      try/except (KeyError, ValueError, IndexError): return False. Then check now >= expires
+      first, and finally compare_digest(q["sig"][0], your_sig(method, parts.path, expires,
+      secret)).
+    check: |
+      labcheck test /var/lib/lab-check/test_presign.py step2
+  - prompt: >-
+      Now the CDN side. /lab/static_server.py is the origin behind TiffinBox's CDN. Write
+      cache_control_for(path) and send its value as the Cache-Control header on every 200. Files
+      with a content hash in the name (the HASHED pattern, e.g. /assets/app.3f9a1c7e.js) never
+      change, so they get "public, max-age=31536000, immutable" (one year). Everything else
+      (index.html, menu.json) gets "no-cache", which means "you may store it, but ask me before
+      every use". Try it: python3 static_server.py --port 8090 and curl -i
+      localhost:8090/assets/app.3f9a1c7e.js. The check starts the server itself with its own
+      folder: labcheck test tests/test_static.py step3
+    hint: >-
+      return "public, max-age=31536000, immutable" if HASHED.search(path) else "no-cache", then
+      self.send_header("Cache-Control", cache_control_for(path)) next to Content-Length.
+    check: |
+      labcheck test /var/lib/lab-check/test_static.py step3
+  - prompt: >-
+      Add ETags and 304 answers. etag_for(body) returns the first 16 hex characters of the SHA-256
+      of the bytes, inside double quotes. Send it as the ETag header on every 200. If the request
+      has If-None-Match equal to the current ETag, answer 304 Not Modified with the ETag and
+      Cache-Control headers, Content-Length 0 and no body. When the file changes, its ETag changes
+      and the old one no longer matches. Watch it work: curl -i -H 'If-None-Match: "<etag>"'
+      localhost:8090/menu.json. Test: labcheck test tests/test_static.py step4
+    hint: >-
+      Compute etag = etag_for(body) right after reading the file. if
+      self.headers.get("If-None-Match") == etag: send_response(304), the two headers,
+      Content-Length 0, end_headers(), return. Otherwise add self.send_header("ETag", etag) to the
+      200 answer.
+    check: |
+      labcheck test /var/lib/lab-check/test_static.py step4
+  - prompt: >-
+      CDN arithmetic. TiffinBox serves 30 million dish-photo requests a day, 200 KB each on
+      average, 30-day month. Use 1 TB = 1,000 GB = 1,000,000,000 KB. Prices for this exercise
+      (assumed, not a real price list): origin egress (cloud to internet or to the CDN) $0.09 per
+      GB, CDN delivery to users $0.02 per GB. Create /lab/answers/cdn.env with: monthly_tb=<TB
+      served to users per month> origin_tb_at_95=<TB the origin still sends per month at a 95% CDN
+      hit ratio> cost_before_usd=<monthly egress bill with no CDN: everything from the origin>
+      cost_after_usd=<monthly bill with the CDN at 95%: origin egress for the misses plus CDN
+      delivery for ALL bytes> origin_rps_at_95=<average requests per second that still reach the
+      origin at 95%, one decimal, 86,400 seconds a day>
+    hint: >-
+      30,000,000 x 200 KB x 30 = 180,000,000,000 KB = 180 TB. Misses are 5% of that. 1 TB = 1,000
+      GB for the prices. Origin requests: 30,000,000 / 86,400 x 0.05.
+    check: |
+      labcheck num /lab/answers/cdn.env monthly_tb 180 180 &&
+      labcheck num /lab/answers/cdn.env origin_tb_at_95 9 9 &&
+      labcheck num /lab/answers/cdn.env cost_before_usd 16200 16200 &&
+      labcheck num /lab/answers/cdn.env cost_after_usd 4410 4410 &&
+      labcheck num /lab/answers/cdn.env origin_rps_at_95 17.3 17.4

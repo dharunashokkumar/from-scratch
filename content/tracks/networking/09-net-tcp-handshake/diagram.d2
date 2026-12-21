@@ -1,0 +1,35 @@
+# TCP connection lifecycle: open, data, close, with the state of each side.
+shape: sequence_diagram
+
+client: "Client (laptop)\n192.168.1.20:51514"
+server: "Server\n203.0.113.10:443"
+
+server."LISTEN"
+
+open: "1. Open: three-way handshake (1 RTT)" {
+  client -> server: "SYN  seq=1000"
+  client."SYN-SENT"
+  server -> client: "SYN-ACK  seq=5000 ack=1001"
+  server."SYN-RECEIVED"
+  client -> server: "ACK  ack=5001"
+  client."ESTABLISHED"
+  server."ESTABLISHED"
+}
+
+data: "2. Data" {
+  client -> server: "PSH,ACK  seq=1001 (6 bytes)"
+  server -> client: "ACK  ack=1007"
+}
+
+close: "3. Close: client closes first" {
+  client -> server: "FIN  seq=1007"
+  client."FIN-WAIT-1"
+  server -> client: "ACK  ack=1008"
+  server."CLOSE-WAIT (until the app calls close())"
+  client."FIN-WAIT-2"
+  server -> client: "FIN  seq=5001"
+  server."LAST-ACK"
+  client -> server: "ACK  ack=5002"
+  client."TIME-WAIT (60 s on Linux)"
+  server."CLOSED"
+}

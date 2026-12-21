@@ -1,0 +1,33 @@
+direction: right
+
+primary: "Primary :5432\n(head office, takes writes)" {
+  k_data: "data files" {shape: cylinder}
+  k_wal: "WAL\n16 MB segments" {shape: cylinder; style.fill: "#fff3bf"}
+  k_wal -> k_data: "checkpoint"
+}
+
+replica: "Standby :5433\n(branch office, read-only)" {
+  k_rdata: "data files" {shape: cylinder}
+  k_recv: "walreceiver\nreplays WAL" {style.fill: "#e7f5ff"}
+  k_recv -> k_rdata
+}
+
+archive: "WAL archive + base backups\n(object storage, other region)" {
+  shape: cylinder
+  style.fill: "#d8f3dc"
+}
+
+dumps: "pg_dump files\nshop.dump (-Fc)\nglobals.sql (roles)" {
+  shape: page
+}
+
+primary.k_wal -> replica.k_recv: "streaming replication\nasync: lag possible\nsync: COMMIT waits"
+primary.k_wal -> archive: "archive_command\n(every finished segment)"
+primary.k_data -> archive: "pg_basebackup"
+primary.k_data -> dumps: "pg_dump (logical)"
+
+k_pitr: "PITR: base backup + replay WAL\nuntil recovery_target_time\n(just before DROP TABLE)" {style.fill: "#d8f3dc"}
+archive -> k_pitr: "restore"
+
+k_failover: "Failover: pg_ctl promote\nnew timeline 2\nfence the old primary (no split brain)" {style.fill: "#ffe3e3"}
+replica -> k_failover: "primary died"

@@ -1,0 +1,348 @@
+id: sd-observability-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Read TiffinBox's logs, traces and a load test like an SRE
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /var/lib/lab-check/gen_logs.py <<'PY'
+  """Writes /lab/access.log and /lab/spans.log. Fixed seed: same file on every run."""
+  import json
+  import math
+  import random
+
+  rng = random.Random(2026)
+  N = 20000
+  PATHS = ["/api/menu", "/api/orders", "/api/login", "/health"]
+  WEIGHTS = [45, 25, 10, 20]
+  BASE = {"/api/menu": (35, 0.45), "/api/orders": (85, 0.5), "/api/login": (60, 0.4), "/health": (2, 0.3)}
+
+  t = 1766318400000  # 2026-12-21 12:00:00 UTC in ms
+  rows = []
+  for i in range(N):
+      t += rng.randint(5, 40)
+      path = rng.choices(PATHS, WEIGHTS)[0]
+      mu, sigma = BASE[path]
+      lat = rng.lognormvariate(math.log(mu), sigma)
+      if path == "/api/orders" and rng.random() < 0.03:
+          lat = rng.uniform(350, 2600)          # slow tail: the UPI provider and DB locks
+      r = rng.random()
+      if path == "/health":
+          status = 200
+      elif r < 0.015:
+          status = rng.choice([500, 502, 503, 504])
+      elif r < 0.05:
+          status = rng.choice([400, 401, 404, 409, 429])
+      elif path == "/api/orders":
+          status = 201 if rng.random() < 0.6 else 200
+      else:
+          status = 200
+      rows.append({"ts": t, "path": path, "status": status, "latency_ms": int(round(lat)),
+                   "trace_id": "%032x" % rng.getrandbits(128)})
+
+  with open("/lab/access.log", "w") as f:
+      for row in rows:
+          f.write(json.dumps(row) + "\n")
+
+  # Spans for the 5 slowest /api/orders requests plus 3 ordinary ones.
+  orders = sorted((r for r in rows if r["path"] == "/api/orders"), key=lambda r: -r["latency_ms"])
+  spans = []
+
+
+  def add(trace, sid, parent, service, name, start, end):
+      spans.append({"trace_id": trace, "span_id": sid, "parent_id": parent, "service": service,
+                    "name": name, "start_ms": start, "duration_ms": end - start})
+
+
+  for rank, row in enumerate(orders[:5] + orders[200:203]):
+      tid, D = row["trace_id"], row["latency_ms"]
+      sid = lambda k: "%016x" % (rank * 1000 + k + 0x51A0)
+      add(tid, sid(1), None, "api-gateway", "POST /api/orders", 0, D)
+      if rank == 0:      # the UPI provider is slow
+          add(tid, sid(2), sid(1), "orders-svc", "create order", 5, D - 10)
+          add(tid, sid(3), sid(2), "menu-svc", "GET price", 10, 40)
+          add(tid, sid(4), sid(2), "postgres", "INSERT orders", 45, 70)
+          add(tid, sid(5), sid(2), "payments-svc", "collect payment", 75, D - 20)
+          add(tid, sid(6), sid(5), "upi-psp", "POST /collect", 80, D - 30)
+      elif rank == 1:    # three parallel menu calls, each slow (lots of span time, but in parallel)
+          add(tid, sid(2), sid(1), "orders-svc", "create order", 2, D - 2)
+          for k in range(3):
+              add(tid, sid(3 + k), sid(2), "menu-svc", "GET price item %d" % (k + 1), 4, D - 40 - 10 * k)
+          add(tid, sid(6), sid(2), "postgres", "INSERT orders", D - 35, D - 5)
+      elif rank == 2:    # a row lock wait in Postgres
+          add(tid, sid(2), sid(1), "orders-svc", "create order", 3, D - 3)
+          add(tid, sid(3), sid(2), "menu-svc", "GET price", 5, 30)
+          add(tid, sid(4), sid(2), "postgres", "UPDATE stock (lock wait)", 32, D - 40)
+          add(tid, sid(5), sid(2), "payments-svc", "collect payment", D - 38, D - 5)
+      elif rank == 3:    # orders-svc itself burns CPU (JSON of a huge cart)
+          add(tid, sid(2), sid(1), "orders-svc", "create order", 2, D - 2)
+          add(tid, sid(3), sid(2), "postgres", "INSERT orders", 10, 30)
+          add(tid, sid(4), sid(2), "payments-svc", "collect payment", D - 60, D - 5)
+      elif rank == 4:    # Redis timeout, then fallback to Postgres
+          add(tid, sid(2), sid(1), "orders-svc", "create order", 2, D - 2)
+          add(tid, sid(3), sid(2), "redis", "GET cart (timeout)", 5, D // 2)
+          add(tid, sid(4), sid(2), "postgres", "SELECT cart", D // 2 + 1, D - 10)
+      else:              # ordinary requests
+          add(tid, sid(2), sid(1), "orders-svc", "create order", 2, D - 2)
+          add(tid, sid(3), sid(2), "postgres", "INSERT orders", 4, 4 + D // 3)
+          add(tid, sid(4), sid(2), "payments-svc", "collect payment", 6 + D // 3, D - 4)
+
+  rng.shuffle(spans)
+  with open("/lab/spans.log", "w") as f:
+      for s in spans:
+          f.write(json.dumps(s) + "\n")
+  PY
+  python3 /var/lib/lab-check/gen_logs.py
+
+  cat > /lab/stats.py <<'PY'
+  """Small stats helpers for reading latency data. Step 1: write percentile()."""
+
+
+  def mean(values):
+      """Average. Already done: compare it with your percentiles and see what it hides."""
+      return sum(values) / len(values)
+
+
+  def percentile(values, p):
+      """Nearest-rank percentile (the method most monitoring books teach first).
+
+      1. Sort a COPY of the values (do not change the caller's list).
+      2. n = number of values. rank = ceil(p * n / 100), but at least 1.
+      3. Return the value at that rank, counting from 1 (so index rank - 1).
+
+      Example: values [15, 20, 35, 40, 50], n = 5
+          p=30 -> rank ceil(1.5) = 2 -> 20
+          p=40 -> rank ceil(2.0) = 2 -> 20
+          p=50 -> rank ceil(2.5) = 3 -> 35
+          p=100 -> rank 5 -> 50
+          p=0  -> rank 1 (the minimum) -> 15
+
+      The answer is always one of the real values; never interpolate.
+      Raise ValueError for an empty list or p outside 0..100.
+      Tip: math.ceil(p * n / 100) is safer than math.ceil(p / 100 * n) with floats.
+      """
+      raise NotImplementedError
+  PY
+
+  cat > /lab/analyze.py <<'PY'
+  """Read /lab/access.log (one JSON object per line) and answer questions about /api/orders.
+  Run: python3 analyze.py
+
+  Each line looks like:
+    {"ts": 1766318400012, "path": "/api/orders", "status": 201, "latency_ms": 84, "trace_id": "..."}
+  """
+  import json
+
+  from stats import mean, percentile
+
+  rows = [json.loads(line) for line in open("/lab/access.log")]
+  print("lines:", len(rows))
+
+  # TODO step 2: keep only path == "/api/orders", then print
+  #   p50, p95 and p99 of latency_ms (use YOUR percentile), the mean for comparison,
+  #   and the 5xx error rate in percent (status 500-599 divided by ALL /api/orders requests).
+  PY
+
+  cat > /lab/loadtest.txt <<'TXT'
+  Load test: POST /api/orders against ONE orders-svc instance (4 vCPU, 8 GB)
+  Tool: wrk2 with a fixed request rate (-R), 120 s per row, 64 connections
+  "ok %" = responses that were NOT 5xx. The overload guard answers 503 at once when the queue is full.
+
+  rate(req/s)  requests  ok %     p50(ms)  p95(ms)  p99(ms)  max(ms)
+  200          24000     100.00   41       78       112      240
+  400          48000     100.00   42       81       118      262
+  600          72000     99.99    44       90       131      310
+  800          96000     99.98    48       104      162      402
+  1000         120000    99.95    55       131      214      530
+  1200         144000    99.91    63       170      288      690
+  1300         156000    99.80    71       208      300      910
+  1400         168000    99.20    95       290      487      1430
+  1600         192000    61.40    12       44       181      2100
+  1800         216000    48.75    9        31       140      2350
+  TXT
+
+  cat > /var/lib/lab-check/test_stats.py <<'PY'
+  """Hidden tests for /lab/stats.py."""
+  from stats import percentile
+
+
+  def test_step1_textbook_example():
+      v = [15, 20, 35, 40, 50]
+      for p, want in ((5, 15), (30, 20), (40, 20), (50, 35), (100, 50), (0, 15)):
+          got = percentile(v, p)
+          assert got == want, "percentile(%s, %s) should be %s (nearest rank), got %s" % (v, p, want, got)
+
+
+  def test_step1_unsorted_input_not_changed():
+      v = [50, 15, 40, 20, 35]
+      assert percentile(v, 50) == 35, "sort before picking the rank"
+      assert v == [50, 15, 40, 20, 35], "do not sort the caller's list in place (use sorted())"
+
+
+  def test_step1_hundred_values():
+      v = list(range(100, 0, -1))   # 100..1
+      for p, want in ((50, 50), (90, 90), (95, 95), (99, 99), (99.9, 100), (1, 1)):
+          got = percentile(v, p)
+          assert got == want, "for the values 1..100, p%s should be %s, got %s" % (p, want, got)
+
+
+  def test_step1_real_value_not_interpolated():
+      v = [10, 20, 30, 40]
+      assert percentile(v, 50) == 20, "p50 of [10, 20, 30, 40] is 20 by nearest rank (25 is interpolation)"
+      assert percentile([7], 99) == 7, "one value: every percentile is that value"
+      assert percentile([1, 2, 3, 1000], 75) == 3 and percentile([1, 2, 3, 1000], 76) == 1000, \
+          "p75 of 4 values is rank 3; p76 is rank ceil(3.04) = 4"
+
+
+  def test_step1_bad_input():
+      for bad in (([], 50), ([1, 2], -1), ([1, 2], 101)):
+          try:
+              percentile(*bad)
+          except ValueError:
+              continue
+          except NotImplementedError:
+              raise
+          raise AssertionError("percentile%s must raise ValueError" % (bad,))
+  PY
+  cp /var/lib/lab-check/test_stats.py /lab/tests/test_stats.py
+steps:
+  - prompt: >-
+      Open /lab/stats.py and write percentile(values, p) with the nearest-rank method: sort a
+      copy, rank = ceil(p x n / 100) but at least 1, return the value at that rank (counting from
+      1). The answer is always one of the real values. Raise ValueError for an empty list or p
+      outside 0..100. The docstring has a worked example. Test: labcheck test tests/test_stats.py
+      step1
+    hint: >-
+      s = sorted(values); rank = max(1, math.ceil(p * len(s) / 100)); return s[rank - 1]. Check
+      the bad input first.
+    check: |
+      labcheck test /var/lib/lab-check/test_stats.py step1
+  - prompt: >-
+      /lab/access.log has 20,000 requests from TiffinBox's lunch peak, one JSON object per line
+      (ts, path, status, latency_ms, trace_id). Finish /lab/analyze.py for path /api/orders only
+      and create /lab/answers/orders.env with: p50_ms, p95_ms, p99_ms (your nearest-rank
+      percentile of latency_ms, whole numbers), mean_ms (the average, rounded to a whole number,
+      to compare), and error_rate_pct (requests with status 500-599 divided by ALL /api/orders
+      requests, times 100, rounded to 2 decimals). 4xx answers are the client's mistake and are
+      NOT errors of the service here.
+    hint: >-
+      o = [r for r in rows if r["path"] == "/api/orders"]; lat = [r["latency_ms"] for r in o];
+      errors = sum(1 for r in o if 500 <= r["status"] <= 599). Look at how far the mean is from
+      p99.
+    check: |
+      labcheck num /lab/answers/orders.env p50_ms 86 86 &&
+      labcheck num /lab/answers/orders.env p95_ms 227 227 &&
+      labcheck num /lab/answers/orders.env p99_ms 1635 1635 &&
+      labcheck num /lab/answers/orders.env mean_ms 130 132 &&
+      labcheck num /lab/answers/orders.env error_rate_pct 1.32 1.34
+  - prompt: >-
+      /lab/spans.log holds the spans of 8 traces (one JSON object per span: trace_id, span_id,
+      parent_id (null for the root), service, name, start_ms, duration_ms), in random order. Find
+      the slowest trace: the one whose ROOT span lasted longest (adding up all span durations
+      double-counts nested and parallel spans). In that trace, find the span with the largest SELF
+      time (its duration minus the durations of its direct children): that is where the time
+      really went. Create /lab/answers/trace.env with slowest_trace_id=<32 hex>,
+      culprit_service=<service of that span>, culprit_self_ms=<its self time>.
+    hint: >-
+      Group spans by trace_id. Root = parent_id is None. For self time, first sum children:
+      kids[s["parent_id"]] += s["duration_ms"], then self = duration_ms - kids[span_id]. The
+      longest span below the root is NOT the answer: a parent always lasts at least as long as its
+      child.
+    check: |
+      grep -Eq '^\s*slowest_trace_id\s*=\s*bb6b0a3c9b0ae31fd178d71835fe0fb4\s*$' /lab/answers/trace.env || { echo "FAIL: slowest_trace_id is wrong (sort traces by the ROOT span's duration, not by the sum of all spans)"; exit 1; }
+      grep -Eq '^\s*culprit_service\s*=\s*upi-psp\s*$' /lab/answers/trace.env || { echo "FAIL: culprit_service is wrong (use SELF time: duration minus the direct children)"; exit 1; }
+      labcheck num /lab/answers/trace.env culprit_self_ms 2469 2469
+  - prompt: >-
+      Kumar ran a load test on ONE orders-svc instance: read /lab/loadtest.txt. Create
+      /lab/answers/capacity.env with max_good_rps=<the highest tested rate where p99 is UNDER 300
+      ms AND the error rate is under 1% (ok % above 99)> and instances_for_ipl=<how many instances
+      for an IPL final peak of 4,000 orders per second if each instance may run at only 70% of
+      max_good_rps, rounded UP>. Before you answer, look hard at the 1600 and 1800 rows: why is
+      p99 low there?
+    hint: >-
+      Walk down the table and stop at the first row that breaks either rule (300 ms is not under
+      300 ms). Low latency with a 61% ok rate means the server is answering fast with 503s.
+      Instances: ceil(4000 / (max_good_rps x 0.7)).
+    check: |
+      labcheck num /lab/answers/capacity.env max_good_rps 1200 1200 &&
+      labcheck num /lab/answers/capacity.env instances_for_ipl 5 5

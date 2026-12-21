@@ -1,0 +1,19 @@
+shape: sequence_diagram
+
+laptop: "Laptop\n192.168.1.20 (private)"
+router: "Home router (NAT)\nLAN 192.168.1.1\nWAN 203.0.113.7 (public)"
+server: "Server\n198.51.100.10:443"
+
+laptop -> router: "src 192.168.1.20:51000\ndst 198.51.100.10:443"
+router.note1: |md
+  **SNAT (masquerade)**: rewrite source,
+  save the mapping in conntrack:
+
+  192.168.1.20:51000 <-> 203.0.113.7:40001
+  (peer 198.51.100.10:443, TCP)
+|
+router -> server: "src 203.0.113.7:40001\ndst 198.51.100.10:443"
+server.note2: "Sees only the router's\npublic address and port"
+server -> router: "reply: src 198.51.100.10:443\ndst 203.0.113.7:40001"
+router.note3: "Look up 203.0.113.7:40001 in conntrack:\nrewrite destination back"
+router -> laptop: "src 198.51.100.10:443\ndst 192.168.1.20:51000"

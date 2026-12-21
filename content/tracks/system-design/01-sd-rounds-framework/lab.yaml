@@ -1,0 +1,237 @@
+id: sd-rounds-framework-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Run the first phases of a design round for Pastebin-lite
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 curl sqlite3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/labcheck <<'LABCHECK'
+  #!/usr/bin/env python3
+  """labcheck: checker helper for System design labs (written to /usr/local/bin/labcheck by setup).
+    labcheck num FILE KEY MIN MAX     KEY=value line in FILE, value (number) within [MIN, MAX]
+    labcheck has FILE TEXT...         FILE contains every TEXT (case-insensitive)
+    labcheck sections FILE HEAD...    FILE has a markdown heading containing each HEAD, with text under it
+    labcheck test TESTFILE PREFIX     run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import importlib.util, os, re, signal, sys, traceback
+
+  def fail(msg):
+      print("FAIL: " + msg); sys.exit(1)
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*([-+0-9.eE_,]+)", read(path), re.M)
+          if not m:
+              fail("no line '%s=<number>' in %s" % (key, path))
+          try:
+              v = float(m.group(1).replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, m.group(1)))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd == "sections":
+          text = read(a[1])
+          parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+          heads = {parts[i].strip().lower(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+          for h in a[2:]:
+              hit = [b for k, b in heads.items() if h.lower() in k]
+              if not hit:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hit):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+      elif cmd == "test":
+          sys.path.insert(0, "/lab"); os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(n for n in dir(mod) if n.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n if 'n' in dir() else "import", e or "assertion failed"))
+          except Exception:
+              fail("error:\n" + traceback.format_exc(limit=3))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  LABCHECK
+  chmod 755 /usr/local/bin/labcheck
+
+  cat > /lab/scenario.md <<'MD'
+  # Pastebin-lite for Anu (interview scenario)
+
+  Anu runs a small notes API and wants a "Pastebin-lite": a user pastes text,
+  gets a short link, and anyone with the link can read the text.
+
+  What the interviewer tells you when you ask:
+  - 1 million new pastes per day (1,000,000)
+  - 10 reads for every write (each paste is opened 10 times on average)
+  - average paste size: 10 KB; maximum: 1 MB
+  - a paste never changes after it is created
+  - optional expiry: 1 day, 30 days, or never
+  - no user accounts, no editing, no search
+  - reading a paste should feel instant (p99 under 200 ms) and the service
+    should be up 99.9% of the time
+
+  Units for this lab (decimal, the way disk and cloud vendors count):
+  1 KB = 1,000 bytes, 1 MB = 1,000 KB, 1 GB = 1,000 MB, 1 TB = 1,000 GB.
+  1 day = 86,400 seconds. 1 year = 365 days.
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Put your answers in this folder:
+    requirements.md   step 1
+    estimates.env     step 2  (KEY=number lines)
+    api.md            step 3
+    plan.env          step 4  (KEY=minutes lines)
+    design.md         step 5
+  Check one step yourself before asking for a check, e.g.:
+    labcheck sections /lab/answers/requirements.md Functional Non-functional "Out of scope"
+    labcheck num /lab/answers/estimates.env writes_per_sec 10 12.5
+  TXT
+steps:
+  - prompt: >-
+      Phase 1, clarify. Read /lab/scenario.md. Write /lab/answers/requirements.md with three
+      markdown headings: "## Functional" (what the system does, as a list),
+      "## Non-functional" (the numbers and qualities: scale, read/write ratio, size limits,
+      latency, availability, consistency) and "## Out of scope" (what you will NOT build).
+      Every heading needs text under it.
+    hint: >-
+      Functional is about verbs: create a paste and get a link, read a paste by its link,
+      expire a paste. Non-functional is about numbers and qualities: 1 M writes/day, 10:1
+      reads to writes, 10 KB average and 1 MB max, p99 read under 200 ms, 99.9% available,
+      pastes never change. Out of scope: accounts, editing, search.
+    check: |
+      f=/lab/answers/requirements.md
+      labcheck sections $f Functional Non-functional "Out of scope" || exit 1
+      grep -qiE '^#+ *functional' $f || { echo "FAIL: need a heading that starts with 'Functional' (not only 'Non-functional')"; exit 1; }
+      labcheck has $f paste
+    rubric:
+      - "Functional: create a paste and get back a short link; read a paste by link; optional expiry"
+      - "Non-functional has numbers: 1 M new pastes/day, 10 reads per write, 10 KB average, 1 MB max"
+      - "Non-functional has qualities: p99 read latency target, 99.9% availability, pastes are immutable"
+      - "Out of scope names at least accounts, editing and search, so the design stays small"
+      - "No technology names yet (no Redis, no Kafka): requirements say WHAT, not HOW"
+  - prompt: >-
+      Phase 2, estimate. From /lab/scenario.md, write /lab/answers/estimates.env with three lines:
+      writes_per_sec=<new pastes per second>,
+      reads_per_sec=<paste reads per second>,
+      storage_tb_per_year=<TB of paste text added in one year, ONE copy, no replication>.
+      Use the units in the scenario file (86,400 s/day, 1 TB = 1,000 GB) and round to one
+      decimal place. If you use the round-number trick (1 day is about 100,000 s) you get
+      10 and 100; those pass too.
+    hint: >-
+      writes = 1,000,000 / 86,400 = 11.57. reads = 10 x writes. Storage per day =
+      1,000,000 x 10 KB = 10,000,000 KB = 10 GB; per year = 10 GB x 365 = 3,650 GB = 3.65 TB.
+    check: |
+      f=/lab/answers/estimates.env
+      labcheck num $f writes_per_sec 10 12.5 &&
+      labcheck num $f reads_per_sec 100 125 &&
+      labcheck num $f storage_tb_per_year 3.4 3.9
+    rubric:
+      - "Writes about 11.6/s (or 10/s with the 10^5 trick), with the division written out"
+      - "Reads about 116/s, and a peak number too (for example 5x average = about 580/s)"
+      - "Storage 10 GB/day and 3.65 TB/year for one copy; about 11 TB/year with 3 copies"
+      - "One sentence on what the numbers mean: 116 reads/s is small for one database; TBs of text belong in object storage"
+  - prompt: >-
+      Phase 3, API. Write /lab/answers/api.md with one heading for the create endpoint
+      (the heading must contain the word "Create") and one for the read endpoint (the heading
+      must contain the word "Read"). Under each, give the HTTP method and path, the request
+      body or parameters, the success response, and the error responses with status codes.
+      Say what the read endpoint returns when the paste does not exist.
+    hint: >-
+      ## Create: POST /pastes with {"text": "...", "expires_in": "30d"} -> 201 {"id": "aZ3k9Qx",
+      "url": "..."}; 413 if over 1 MB; 400 if empty. ## Read: GET /pastes/{id} -> 200 with the
+      text; 404 if the id does not exist; 410 if it expired.
+    check: |
+      f=/lab/answers/api.md
+      labcheck sections $f Create Read &&
+      labcheck has $f POST GET 404
+    rubric:
+      - "Create: POST /pastes, body has text and optional expiry, returns 201 with id and URL"
+      - "Create errors: 400 for empty text, 413 for a paste over 1 MB, 429 when rate limited"
+      - "Read: GET /pastes/{id}, returns 200 with the text, 404 for unknown id, 410 (or 404) for expired"
+      - "Id format stated (for example 7 characters of base62) and why it is short"
+      - "Says that reads are safe to cache because pastes never change"
+  - prompt: >-
+      Make your own time plan for a 45-minute round. Write /lab/answers/plan.env with one line
+      per phase, the value in whole minutes:
+      clarify=, estimate=, api=, data_model=, high_level=, deep_dive=, failures=, wrap_up=.
+      Rules the check enforces: every phase gets at least 1 minute, the eight values add up to
+      exactly 45, and deep_dive gets more minutes than any other phase.
+    hint: "One plan that works: clarify=5 estimate=4 api=3 data_model=3 high_level=6 deep_dive=13 failures=7 wrap_up=4 (5+4+3+3+6+13+7+4 = 45)."
+    check: |
+      test -f /lab/answers/plan.env || { echo "FAIL: /lab/answers/plan.env does not exist yet"; exit 1; }
+      python3 -c "
+      import re, sys
+      t = open('/lab/answers/plan.env').read()
+      keys = ['clarify', 'estimate', 'api', 'data_model', 'high_level', 'deep_dive', 'failures', 'wrap_up']
+      v = {}
+      for k in keys:
+          m = re.search(r'^\s*' + k + r'\s*=\s*([0-9.]+)', t, re.M)
+          if not m:
+              sys.exit('FAIL: no line ' + k + '=<minutes> in plan.env')
+          v[k] = float(m.group(1))
+      if min(v.values()) < 1:
+          sys.exit('FAIL: every phase needs at least 1 minute')
+      if abs(sum(v.values()) - 45) > 0.01:
+          sys.exit('FAIL: your phases add up to %g minutes, the round is 45' % sum(v.values()))
+      big = [k for k in keys if k != 'deep_dive' and v[k] >= v['deep_dive']]
+      if big:
+          sys.exit('FAIL: deep_dive must get the most minutes, but %s has as many or more' % ', '.join(big))
+      print('PASS')
+      "
+    rubric:
+      - "Clarify gets about 5 minutes: enough for scale, ratio, limits and scope"
+      - "Estimate, API and data model are short (3-4 minutes each): they set up the deep dive"
+      - "Deep dive gets the biggest share (about a quarter to a third of the round)"
+      - "Failures get their own minutes instead of being squeezed into the wrap-up"
+      - "You can say at which minute you would check the time with the interviewer (around minute 20)"
+  - prompt: >-
+      Phases 4 to 7 on paper. Write /lab/answers/design.md with four headings:
+      "## Data model" (what is stored where, with the primary key),
+      "## High-level" (the boxes on the write path and the read path, as a list or an ASCII drawing),
+      "## Deep dive" (pick id generation OR the read path; give two options, compare them, choose one),
+      "## Failures" (what happens when the database primary, the cache, and one app server die).
+    hint: >-
+      Data model: pastes(id char(7) PK, blob_key, size_bytes, created_at, expires_at) in
+      Postgres, the text in object storage. Deep dive on ids: 62^7 = 3.5 trillion ids; random
+      + check-and-retry on a clash vs a counter encoded in base62 (guessable). Failures: promote
+      a replica, fall back to the database when the cache is down, the load balancer stops
+      sending traffic to a dead app server after its health check fails.
+    check: "labcheck sections /lab/answers/design.md \"Data model\" High-level \"Deep dive\" Failures"
+    rubric:
+      - "Data model separates small metadata (database) from large text (object storage), with id as the key"
+      - "High-level shows client -> load balancer -> stateless API servers -> cache / database / object storage"
+      - "Deep dive compares two options in numbers (62^7 = about 3.5 trillion ids; ~365 million used per year)"
+      - "Deep dive picks one option and names its cost (random: clash check; counter: guessable, needs coordination)"
+      - "Failures cover the DB primary (replica promotion, writes fail for a short time), the cache (slower reads from the DB) and an app server (health check removes it)"
+      - "Mentions one bottleneck at 10x traffic (a viral paste: put a CDN or a hot-key cache in front of GET)"

@@ -1,0 +1,82 @@
+questions:
+- type: mcq
+  q: "Which statement is the textbook difference between a program and a process?"
+  options:
+  - "A program is an active entity; a process is a file"
+  - "A program is a passive file on disk; a process is a program in execution with its own state (PC, registers, memory, open files)"
+  - "They are the same thing"
+  - "A process is a program that has finished running"
+  answer: 1
+  explain: "Program = passive (code on disk). Process = active (a running instance). One program can run as many processes, each with its own PID and memory."
+- type: mcq
+  q: "In C, where does the global variable  int total;  (no initial value) live?"
+  options:
+  - "Stack"
+  - "Heap"
+  - "Text"
+  - "BSS"
+  answer: 3
+  explain: "Globals and statics without an initial value go in BSS, which the OS fills with zeros. int count = 5; (with a value) goes in data."
+- type: mcq
+  q: "Inside a function, int x = 10; and int *p = malloc(4000); run. Where are x and the 4000 bytes?"
+  options:
+  - "x on the stack, the 4000 bytes on the heap"
+  - "Both on the heap"
+  - "x in data, the 4000 bytes on the stack"
+  - "Both in bss"
+  answer: 0
+  explain: "Local variables live in the function's stack frame. malloc returns memory from the heap. The pointer p itself is a local, so p is on the stack too."
+- type: order
+  q: "Order the segments of a classic process layout from LOW addresses to HIGH addresses."
+  options:
+  - "Stack"
+  - "Data"
+  - "Heap"
+  - "Text"
+  - "BSS"
+  answer: [3, 1, 4, 2, 0]
+  explain: "Text, data, bss, heap (grows up), then the free gap and mmap area, and the stack near the top (grows down)."
+- type: mcq
+  q: "Why does the OS store the program counter and registers in the PCB?"
+  options:
+  - "To print them in ps"
+  - "To make the process run faster"
+  - "So the process can be resumed exactly where it stopped after a context switch"
+  - "Because the CPU has no registers of its own"
+  answer: 2
+  explain: "When the CPU is taken away (I/O wait, timer), its state is saved in the PCB. When the process is picked again, the state is loaded back, so it continues as if never interrupted."
+- type: mcq
+  q: "Which of these is NOT normally part of a PCB?"
+  options:
+  - "Process state"
+  - "List of open files"
+  - "CPU-scheduling information"
+  - "The source code of the program"
+  answer: 3
+  explain: "The PCB holds the PID, state, PC, registers, scheduling, memory-management, accounting and I/O info. Source code is not kept anywhere in the process."
+- type: short
+  q: "What is the name of the structure Linux uses as its PCB?"
+  answer: "task_struct"
+  explain: "struct task_struct in include/linux/sched.h. Linux makes one for every thread; threads of a process share mm (memory) and files."
+- type: short
+  q: "Which file under /proc/<PID>/ shows the memory areas of a process, including the [heap] and [stack] lines?"
+  answer: "maps"
+  explain: "/proc/<PID>/maps lists each area: address range, permissions, offset, device, inode and file name."
+- type: mcq
+  q: "/proc/<PID>/status shows VmSize 10252 kB and VmRSS 9420 kB. What does VmRSS mean?"
+  options:
+  - "Memory pages of the process actually in RAM right now"
+  - "All address space the process has mapped, used or not"
+  - "Memory on the swap disk"
+  - "The size of the program file"
+  answer: 0
+  explain: "RSS = resident set size, the part in physical RAM. VmSize counts every mapped area, even parts never touched."
+- type: mcq
+  q: "ravi-worker shows PPid 1 although a setup shell started it. Why?"
+  options:
+  - "Every process has PPid 1"
+  - "The original parent exited, so the orphan was adopted by PID 1"
+  - "PPid shows the user ID"
+  - "It is a zombie"
+  answer: 1
+  explain: "When a parent dies first, its children are re-parented to PID 1 (or to a subreaper), which will collect their exit status later."

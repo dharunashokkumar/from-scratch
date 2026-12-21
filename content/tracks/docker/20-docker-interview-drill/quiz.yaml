@@ -1,0 +1,93 @@
+questions:
+- type: mcq
+  q: Which statement about images and containers is correct?
+  options:
+  - A container is a read-only template; an image is a running instance
+  - An image is read-only layers plus config; a container is an instance of it with its own thin writable
+    layer
+  - Deleting a container also deletes its image
+  - Each container gets a full copy of the image on disk
+  answer: 1
+  explain: Many containers can share one image. Each adds only a writable layer, which is deleted with
+    the container.
+- type: mcq
+  q: What is the core difference between a VM and a container?
+  options:
+  - Containers are always more secure than VMs
+  - VMs share the host kernel; containers bring their own
+  - A VM runs its own kernel on virtual hardware; a container is an isolated process group on the host
+    kernel
+  - There is no difference, containers are small VMs
+  answer: 2
+  explain: Containers use namespaces (what they see) and cgroups (what they use) on the shared host kernel,
+    so they start in milliseconds but isolate less strongly than a VM.
+- type: mcq
+  q: A Dockerfile has ENTRYPOINT ["python", "app.py"] and CMD ["--port", "8080"]. What runs for `docker
+    run shop --port 9000`?
+  options:
+  - python app.py --port 9000
+  - --port 9000
+  - python app.py --port 8080 --port 9000
+  - python app.py
+  answer: 0
+  explain: Arguments after the image name replace CMD only. ENTRYPOINT stays unless you pass --entrypoint.
+- type: mcq
+  q: Why does `docker stop` take exactly 10 seconds for an image with `CMD ./start.sh` where start.sh
+    runs the app without exec?
+  options:
+  - The image is too big to stop quickly
+  - Docker always waits 10 seconds
+  - The network has to be torn down first
+  - PID 1 is the shell, which does not pass SIGTERM to the app; after the timeout Docker sends SIGKILL
+  answer: 3
+  explain: Use the exec form CMD ["shop"] (or exec in the script, or --init) so the app is PID 1 or gets
+    the signal.
+- type: mcq
+  q: You must keep a Postgres database's data when the container is replaced. What is the default choice?
+  options:
+  - A named volume mounted at the data directory
+  - Store it in the container's writable layer
+  - Bake the data into the image
+  - Use EXPOSE 5432
+  answer: 0
+  explain: Named volumes are managed by Docker and outlive containers. Bind mounts work too but tie you
+    to a host path.
+- type: mcq
+  q: What does a multi-stage build mainly buy you for a Go service?
+  options:
+  - Faster CPU at run time
+  - Automatic non-root user
+  - A small runtime image without the compiler, source or build cache, so fewer bytes to pull and fewer
+    CVEs
+  - It removes the need for a Dockerfile
+  answer: 2
+  explain: 'Only the final stage is shipped. In the drill: 519 MB down to 19.4 MB on disk.'
+- type: mcq
+  q: Which item is the MOST serious problem in an image review?
+  options:
+  - EXPOSE 8080 is missing
+  - ENV DB_PASSWORD=hunter2 in the Dockerfile
+  - The base image is alpine instead of debian
+  - The CMD uses JSON form
+  answer: 1
+  explain: Anything in ENV or a layer is readable by everyone who can pull the image (docker inspect,
+    docker history). Secrets go in at run time.
+- type: short
+  q: A container exited with code 143. Which signal ended it? (signal name)
+  answer: SIGTERM
+  explain: 143 = 128 + 15, and signal 15 is SIGTERM, usually from docker stop.
+- type: order
+  q: Order the steps of the hands-on drill as you would in an interview.
+  options:
+  - Gather evidence for each complaint (ps, curl, logs, top, images)
+  - Say the plan out loud
+  - Fix reachability and health first (users are affected)
+  - Fix size, user and signals with a new image
+  - Verify every requirement and state before/after numbers
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Evidence, plan, user impact first, then hardening, then proof.

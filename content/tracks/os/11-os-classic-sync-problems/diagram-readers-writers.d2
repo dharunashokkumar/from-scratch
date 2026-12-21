@@ -1,0 +1,17 @@
+direction: right
+title: "First readers-writers solution: the first reader locks writers out, the last reader lets them in" {shape: text; near: top-center}
+
+r1: "Reader R1\nread_count 0 -> 1\nfirst: wait(rw_mutex)" {shape: person}
+r2: "Reader R2\nread_count 1 -> 2\nno rw_mutex needed" {shape: person}
+w: "Writer W\nwait(rw_mutex): blocked\nuntil read_count = 0" {shape: person; style.fill: "#f8e8ff"}
+data: "Shared data\n(menu board, config, cache)" {shape: cylinder}
+rw: "rw_mutex = 0\n(held by the group of readers)" {style.fill: "#fff6e0"}
+cnt: "mutex = 1\nprotects read_count = 2" {style.fill: "#e8f4ff"}
+
+r1 -> data: "reads"
+r2 -> data: "reads at the same time"
+r1 -> rw: "took it"
+w -> rw: "waits" {style.stroke: "#c0392b"}
+r2 -> cnt: "update count"
+note: "If new readers keep arriving, read_count never reaches 0: writer starvation.\nFair fix: a FIFO turnstile semaphore that readers and writers pass in arrival order." {shape: text}
+w -> note {style.opacity: 0}

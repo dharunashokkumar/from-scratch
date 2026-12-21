@@ -1,0 +1,63 @@
+questions:
+  - type: mcq
+    q: "TiffinBox wants /api/* to go to the API servers and /images/* to an image service, behind one domain. Which load balancer does this?"
+    options:
+      - "A layer 7 load balancer such as AWS ALB, which reads the HTTP path"
+      - "A layer 4 load balancer such as AWS NLB, which sees only IPs and ports"
+      - "DNS round robin"
+      - "Any load balancer with IP hash"
+    answer: 0
+    explain: "Only an L7 balancer parses the HTTP request, so only it can route by path. An L4 balancer forwards TCP connections without reading them."
+  - type: short
+    q: "A target group checks /healthz every 10 seconds and marks a server down after 3 failures in a row. Ignoring the timeout, what is the longest time in seconds before a crashed server is marked down?"
+    answer: "30"
+    explain: "Detection time is about interval x failures = 10 x 3 = 30 s. Every request sent to that server in this time fails unless there is a passive check and retry."
+  - type: short
+    q: "Smooth weighted round robin with weights a=3 and b=1. Write the first 4 picks as one word with no spaces (for example abab)."
+    answer: "aaba"
+    explain: "Round 1: a=3 b=1 -> a (a=-1). Round 2: a=2 b=2 -> a, first on a tie (a=-2). Round 3: a=1 b=3 -> b (b=-1). Round 4: a=4 b=0 -> a, and all values are back to 0."
+  - type: mcq
+    q: "TiffinBox's report export takes 30 seconds per request, while normal API calls take 30 ms. Requests pile up on some servers. Which algorithm helps most?"
+    options:
+      - "Round robin"
+      - "IP hash"
+      - "Least connections"
+      - "Weighted round robin with equal weights"
+    answer: 2
+    explain: "Least connections sends new work to the server with the fewest requests in flight, so a server busy with slow exports gets fewer new requests."
+  - type: mcq
+    q: "The load balancer uses hash(client IP) % 4. Ravi adds a fifth server. Roughly what share of clients now land on a different server?"
+    options:
+      - "About 20%"
+      - "About 50%"
+      - "None"
+      - "About 80%"
+    answer: 3
+    explain: "A client stays only when hash % 4 equals hash % 5, which happens for 4 of every 20 hash values. So about 80% move. Consistent hashing moves only about 1/5."
+  - type: mcq
+    q: "During a deploy, Kumar sees errors from requests that were in progress when a server was removed. What feature was missing?"
+    options:
+      - "Sticky sessions"
+      - "Connection draining (deregistration delay): stop new requests to the server, let in-flight ones finish, then stop it"
+      - "TLS termination"
+      - "A shorter health-check interval"
+    answer: 1
+    explain: "Draining lets the requests already on the server finish before it goes away. AWS calls it the deregistration delay (default 300 s)."
+  - type: mcq
+    q: "Why does nginx not retry a failed POST on the next server by default?"
+    options:
+      - "The first server may already have done the work (for example placed the order), so a retry could do it twice"
+      - "POST requests cannot be load balanced"
+      - "Retries are only allowed for HTTPS"
+      - "POST bodies are too big to keep"
+    answer: 0
+    explain: "Retrying is safe only for idempotent requests. A POST that timed out may have succeeded on the first server; use idempotency keys before allowing retries."
+  - type: order
+    q: "Put an active-passive load balancer failover in order."
+    options:
+      - "The active HAProxy box crashes"
+      - "The standby stops receiving VRRP heartbeats"
+      - "keepalived on the standby takes over the virtual IP"
+      - "New connections to the virtual IP reach the standby, now active"
+    answer: [0, 1, 2, 3]
+    explain: "The two boxes share one floating IP. When heartbeats stop, the standby claims the IP, and clients keep using the same address."

@@ -1,0 +1,148 @@
+id: net-dns-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: []
+steps:
+  - prompt: "Install the tools for this lab: dnsutils (dig) and dnsmasq-base (a small DNS server)."
+    hint: "apt-get update, then apt-get install -y dnsutils dnsmasq-base"
+    check: "command -v dig >/dev/null && command -v dnsmasq >/dev/null"
+    solution: "apt-get update && apt-get install -y dnsutils dnsmasq-base"
+    internet: true
+
+  - prompt: |-
+      Run your own authoritative DNS server for a fake zone called `lab`. Save this as /lab/lab-dns.conf:
+
+          # answer only on 127.0.0.1, port 5353, never forward anywhere
+          listen-address=127.0.0.1
+          bind-interfaces
+          port=5353
+          no-resolv
+          no-hosts
+          user=root
+          local=/lab/
+          local-ttl=300
+          log-queries
+          log-facility=/tmp/dnsmasq.log
+          # records
+          host-record=app.lab,10.0.0.5
+          host-record=db.lab,10.0.0.6,fd00::6
+          host-record=mail.lab,10.0.0.7
+          cname=www.lab,app.lab
+          mx-host=lab,mail.lab,10
+          txt-record=app.lab,"owner=platform-team"
+          srv-host=_http._tcp.lab,app.lab,80
+
+      Start it with `dnsmasq -C /lab/lab-dns.conf` (it goes to the background by itself), then test:
+      `dig @127.0.0.1 -p 5353 app.lab`.
+    hint: "If dnsmasq exits with an error, read the message: a typo in the file or something already on port 5353 (check with ss -lunp)."
+    check: "dig @127.0.0.1 -p 5353 +time=1 +tries=1 +short app.lab | grep -qx '10.0.0.5'"
+    solution: |
+      cat > /lab/lab-dns.conf <<'EOF'
+      # answer only on 127.0.0.1, port 5353, never forward anywhere
+      listen-address=127.0.0.1
+      bind-interfaces
+      port=5353
+      no-resolv
+      no-hosts
+      user=root
+      local=/lab/
+      local-ttl=300
+      log-queries
+      log-facility=/tmp/dnsmasq.log
+      # records
+      host-record=app.lab,10.0.0.5
+      host-record=db.lab,10.0.0.6,fd00::6
+      host-record=mail.lab,10.0.0.7
+      cname=www.lab,app.lab
+      mx-host=lab,mail.lab,10
+      txt-record=app.lab,"owner=platform-team"
+      srv-host=_http._tcp.lab,app.lab,80
+      EOF
+      dnsmasq -C /lab/lab-dns.conf
+      sleep 0.5
+
+  - prompt: >-
+      Query the alias www.lab with full output and save it: `dig @127.0.0.1 -p 5353 www.lab > www.txt`.
+      Read it: find the status, the flags, and the two lines of the ANSWER section (a CNAME, then the A record it points to).
+    hint: "Do not use +short here; the check wants the full dig output with the header and sections."
+    check: |
+      grep -q 'status: NOERROR' www.txt &&
+      grep -q ';; ANSWER SECTION:' www.txt &&
+      grep -Eq '^www\.lab\.[[:space:]]+[0-9]+[[:space:]]+IN[[:space:]]+CNAME[[:space:]]+app\.lab\.' www.txt &&
+      grep -Eq '^app\.lab\.[[:space:]]+[0-9]+[[:space:]]+IN[[:space:]]+A[[:space:]]+10\.0\.0\.5' www.txt
+    solution: "dig @127.0.0.1 -p 5353 +time=1 +tries=1 www.lab > www.txt"
+
+  - prompt: >-
+      Query every other record type with +short and append each answer to records.txt:
+      the MX of `lab`, the TXT of `app.lab`, the AAAA of `db.lab`, the SRV of `_http._tcp.lab`,
+      and the reverse (PTR) lookup of 10.0.0.6 (`dig -x`).
+    hint: "Put the type after the name: dig @127.0.0.1 -p 5353 +short MX lab >> records.txt, and so on. Reverse uses -x 10.0.0.6."
+    check: |
+      grep -Eq '^10 mail\.lab\.$' records.txt &&
+      grep -q '"owner=platform-team"' records.txt &&
+      grep -Eq '^fd00::6$' records.txt &&
+      grep -Eq '^0 0 80 app\.lab\.$' records.txt &&
+      grep -Eq '^db\.lab\.$' records.txt
+    solution: |
+      D="dig @127.0.0.1 -p 5353 +time=1 +tries=1 +short"
+      : > records.txt
+      $D MX lab >> records.txt
+      $D TXT app.lab >> records.txt
+      $D AAAA db.lab >> records.txt
+      $D SRV _http._tcp.lab >> records.txt
+      $D -x 10.0.0.6 >> records.txt
+
+  - prompt: >-
+      What TTL (in seconds) does your server give the A record of app.lab? Write the number into ttl.txt.
+    hint: "It is the number between the name and IN in the ANSWER section. Which line of lab-dns.conf sets it?"
+    check: |
+      ans=$(tr -d ' \r\n' < ttl.txt)
+      live=$(dig @127.0.0.1 -p 5353 +time=1 +tries=1 +noall +answer app.lab | awk '{print $2}' | head -1)
+      test "$ans" = 300 && test "$ans" = "$live"
+    solution: "dig @127.0.0.1 -p 5353 +time=1 +tries=1 +noall +answer app.lab | awk '{print $2}' > ttl.txt"
+
+  - prompt: >-
+      Learn the status codes. Ask your server three questions and write only the status word of each
+      answer into its own file: `nope.lab` (A) into nx.txt, `app.lab` type AAAA into nodata.txt,
+      and `example.com` into refused.txt.
+    hint: "Look at the status: field in the header line. One of them has status NOERROR but an empty ANSWER section; that is called NODATA."
+    check: |
+      up() { tr -d ' \r\n' < "$1" | tr 'a-z' 'A-Z'; }
+      test "$(up nx.txt)" = NXDOMAIN &&
+      test "$(up nodata.txt)" = NOERROR &&
+      test "$(up refused.txt)" = REFUSED
+    solution: |
+      st() { dig @127.0.0.1 -p 5353 +time=1 +tries=1 "$@" | sed -nE 's/.*status: ([A-Z]+),.*/\1/p'; }
+      st nope.lab > nx.txt
+      st AAAA app.lab > nodata.txt
+      st example.com > refused.txt
+
+  - prompt: >-
+      Make dig and your apps disagree. Add the line `10.9.9.9 app.lab` to /etc/hosts. Save
+      `getent hosts app.lab` into getent.txt and `dig @127.0.0.1 -p 5353 +short app.lab` into dig.txt.
+      Then save the hosts line of /etc/nsswitch.conf into nsswitch.txt (`grep '^hosts:' /etc/nsswitch.conf`).
+      Which one does curl or your app use?
+    hint: "getent follows nsswitch (files first, then dns). dig never reads /etc/hosts."
+    check: |
+      grep -Eq '^10\.9\.9\.9[[:space:]]+app\.lab' /etc/hosts &&
+      getent hosts app.lab | grep -q '^10\.9\.9\.9' &&
+      grep -q '10\.9\.9\.9' getent.txt &&
+      grep -qx '10\.0\.0\.5' dig.txt &&
+      grep -Eq '^hosts:.*files.*dns' nsswitch.txt
+    solution: |
+      echo '10.9.9.9 app.lab' >> /etc/hosts
+      getent hosts app.lab > getent.txt
+      dig @127.0.0.1 -p 5353 +time=1 +tries=1 +short app.lab > dig.txt
+      grep '^hosts:' /etc/nsswitch.conf > nsswitch.txt
+
+  - prompt: >-
+      Needs internet. Walk the real hierarchy yourself: `dig +trace example.com > trace.txt`.
+      Read it top to bottom: the root servers (NS records for "."), then the .com servers, then
+      the NS records for example.com, then the final A record.
+    hint: "+trace sends its own queries from your machine to each level. If it hangs, your network may block outbound UDP 53 to the internet."
+    check: |
+      grep -q 'root-servers\.net' trace.txt &&
+      grep -Eq '^com\.[[:space:]]+[0-9]+[[:space:]]+IN[[:space:]]+NS[[:space:]]' trace.txt &&
+      grep -Eq '^example\.com\.[[:space:]]+[0-9]+[[:space:]]+IN[[:space:]]+NS[[:space:]]' trace.txt
+    solution: "dig +trace example.com > trace.txt"
+    internet: true

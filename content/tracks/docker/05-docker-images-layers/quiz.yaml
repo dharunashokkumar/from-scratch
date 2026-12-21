@@ -1,0 +1,92 @@
+questions:
+- type: mcq
+  q: Which Dockerfile line adds a new filesystem LAYER?
+  options:
+  - ENV PORT=8080
+  - CMD ["python", "app.py"]
+  - COPY menu.txt /shop/menu.txt
+  - EXPOSE 8080
+  answer: 2
+  explain: Lines that change files (RUN, COPY, ADD, and the base layers from FROM) make layers. ENV, CMD,
+    EXPOSE, ENTRYPOINT only change the image config (0B in docker history).
+- type: mcq
+  q: Line 3 of a Dockerfile downloads a 500 MB file, line 4 runs `rm` on it. How big is the image?
+  options:
+  - Still about 500 MB bigger, because line 3's layer holds the file and line 4 only adds a whiteout
+  - Back to normal, rm frees the space
+  - Zero, Docker skips files that are deleted
+  - It fails to build
+  answer: 0
+  explain: Layers are read-only and all are shipped. Download and delete in the SAME RUN line so the file
+    never lands in a layer.
+- type: mcq
+  q: A running container edits /shop/menu.txt, which lives in an image layer. What happens on disk?
+  options:
+  - The image layer is changed in place
+  - The edit fails because image layers are read-only
+  - Docker rebuilds the image
+  - The file is copied up into the container's writable layer and the copy is edited; the image is untouched
+  answer: 3
+  explain: That is copy-on-write. Other containers from the same image still see the original file.
+- type: mcq
+  q: What does `D /greeting.txt` in `docker diff shopbox` mean?
+  options:
+  - The file was downloaded
+  - The file was deleted in the container; a whiteout in the upper layer hides it, the image still has it
+  - The file is a directory
+  - The file was duplicated
+  answer: 1
+  explain: docker diff lists A (added), C (changed) and D (deleted) relative to the image. A delete is a
+    whiteout entry in the container layer.
+- type: mcq
+  q: Why do production deploys often use `shop@sha256:...` instead of `shop:1.0`?
+  options:
+  - Digests download faster
+  - Tags do not work in Kubernetes
+  - A digest is content-addressed and can never point to different bytes; a tag can be moved by anyone who
+    can push
+  - Digests make images smaller
+  answer: 2
+  explain: Pinning by digest guarantees that the exact image you tested is what runs.
+- type: mcq
+  q: Two images are both built FROM alpine:3.20. How many copies of the Alpine base layer are on disk?
+  options:
+  - One, shared by both images
+  - Two, one per image
+  - None, the base is downloaded every time a container starts
+  - It depends on the tag name
+  answer: 0
+  explain: Layers are stored by content hash, so identical layers are stored and downloaded once.
+- type: short
+  q: "Which command shows, from newest to oldest, the Dockerfile line behind each layer of an image and its
+    size? (command name, e.g. docker something)"
+  answer: docker history
+  explain: "docker history nginx:1.27-alpine lists each line; non-zero SIZE lines made layers, 0B lines
+    only changed config. --no-trunc shows the full commands."
+- type: mcq
+  q: Why is `docker commit` a bad way to produce images for production?
+  options:
+  - It cannot save files
+  - It always makes images of 0 bytes
+  - It only works with Alpine
+  - It is not reproducible or reviewable, freezes junk from the container, and even copies the container's
+    command (Cmd) into the image
+  answer: 3
+  explain: A Dockerfile is a versioned recipe you can review and rebuild on a new base. A commit is a
+    snapshot of whatever happened in the container.
+- type: order
+  q: Order the layers the container shopbox's overlay mount stacks, from the BOTTOM to the TOP.
+  options:
+  - Alpine base layer (FROM alpine:3.20)
+  - Layer with /greeting.txt (RUN echo ...)
+  - Layer with /shop/menu.txt (COPY menu.txt)
+  - Docker's init layer (/etc/hosts, /etc/hostname, /etc/resolv.conf)
+  - Container's writable upper layer
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Image layers in Dockerfile order, then the small init layer, then the empty writable layer that
+    takes every write.

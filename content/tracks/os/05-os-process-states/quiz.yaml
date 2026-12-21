@@ -1,0 +1,45 @@
+questions:
+  - type: mcq
+    q: "A process is waiting for a disk read. The disk finishes and raises an interrupt. Which state does the process move to?"
+    options: ["Running", "Ready", "New", "Terminated"]
+    answer: 1
+    explain: "Waiting to ready (I/O completion). It does not jump straight to running: another process is probably on the CPU, so it joins the ready queue and waits to be dispatched."
+  - type: mcq
+    q: "Which of these transitions does NOT exist in the five-state model?"
+    options: ["Running to waiting", "Ready to running", "Waiting to running", "Running to ready"]
+    answer: 2
+    explain: "A woken process always goes waiting to ready first. Only the scheduler moves a process from ready to running (dispatch)."
+  - type: mcq
+    q: "A running process is moved back to the ready queue although it could continue. What caused it?"
+    options: ["It called read() on a file", "It called exit()", "Its parent called wait()", "A timer interrupt: its time slice was used up, or a higher-priority process became ready"]
+    answer: 3
+    explain: "Running to ready is the interrupt / timeout (preemption) arrow. read() would move it to waiting, exit() to terminated."
+  - type: mcq
+    q: "On Linux, ps shows STAT R for a process. What does that tell you?"
+    options: ["It is either on a CPU right now or ready in a run queue", "It is definitely executing on a CPU at this instant", "It is waiting for disk I/O", "It is a zombie"]
+    answer: 0
+    explain: "Linux uses one state, TASK_RUNNING, for both textbook ready and running. ps prints R for both."
+  - type: mcq
+    q: "ps shows a process with STAT Z and PPID 812. kill -9 on it does nothing. What removes it?"
+    options: ["Reboot only", "Make process 812 call wait(), or kill process 812 so PID 1 adopts and reaps the zombie", "kill -STOP then kill -CONT the zombie", "Delete /proc/<PID>"]
+    answer: 1
+    explain: "A zombie is already dead; only its exit status is left. The parent (812) must reap it with wait(). If the parent dies, PID 1 adopts the zombie and reaps it."
+  - type: short
+    q: "A process's parent exits while the process keeps running. What is such a process called?"
+    answer: "orphan"
+    explain: "An orphan. The kernel re-parents it to the nearest subreaper or to PID 1 of its PID namespace, which will reap it when it exits."
+  - type: mcq
+    q: "In the seven-state model, a blocked process is swapped out to disk, and then its I/O completes while it is still on disk. Where is it now?"
+    options: ["Running", "Ready", "Blocked/Suspend", "Ready/Suspend"]
+    answer: 3
+    explain: "The event happened, so it is no longer blocked, but it is still on disk: Ready/Suspend. The medium-term scheduler later swaps it in (activate) to Ready."
+  - type: order
+    q: "Put the life of a short program in order."
+    options: ["Ready (admitted to the ready queue)", "New (PCB being built during fork)", "Running (dispatched)", "Zombie (exited, status kept)", "Reaped (parent called wait, PID freed)"]
+    answer: [1, 0, 2, 3, 4]
+    explain: "New, ready, running, then exit makes it a zombie until the parent reaps it with wait()."
+  - type: mcq
+    q: "A process is stopped with kill -STOP (STAT T). You send it SIGTERM. What happens?"
+    options: ["It dies at once", "SIGTERM is ignored forever", "SIGTERM stays pending; the process dies as soon as it gets SIGCONT", "It becomes a zombie"]
+    answer: 2
+    explain: "A stopped process does not act on SIGTERM; the signal stays pending (see ShdPnd in /proc/<PID>/status). On SIGCONT it wakes and the pending SIGTERM ends it. SIGKILL would end it immediately."

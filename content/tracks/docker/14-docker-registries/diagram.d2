@@ -1,0 +1,33 @@
+direction: right
+
+name: "localhost:5000 / ravi / shop : 1.0" {
+  shape: text
+  style.font-size: 22
+}
+
+parts: "an image reference, piece by piece" {
+  grid-columns: 4
+  reg: "registry\nlocalhost:5000\n(default: docker.io)" {style.fill: "#e7f5ff"}
+  ns: "namespace\nravi\n(default: library)" {style.fill: "#d8f3dc"}
+  repo: "repository\nshop" {style.fill: "#fff3bf"}
+  tag: "tag  :1.0\nmovable label\nOR digest @sha256:cb5a...\nfixed fingerprint" {style.fill: "#ffe3e3"}
+}
+name -> parts
+
+laptop: "your machine (docker daemon)" {
+  img: "image shop:1.0\nID sha256:cb5ad994..."
+  tagged: "docker tag shop:1.0\nlocalhost:5000/ravi/shop:1.0"
+  img -> tagged: "same image,\nsecond name"
+}
+
+registry: "registry:2 container on :5000" {
+  shape: cylinder
+  style.fill: "#f3d9fa"
+  label: "registry:2 on localhost:5000\n\n/v2/_catalog -> [\"ravi/shop\"]\n/v2/ravi/shop/tags/list -> [\"1.0\",\"1.1\"]\n\ntag 1.0 -> sha256:cb5a... (today)\ntag 1.0 -> sha256:7e0f... (after a re-push!)\nsha256:cb5a... still pullable"
+}
+
+server: "another server / CI" {shape: person}
+
+laptop.tagged -> registry: "docker push\n(uploads only missing layers)"
+registry -> server: "docker pull ...:1.0  (whatever the tag points to NOW)"
+registry -> server: "docker pull ...@sha256:cb5a...  (always the same bytes)" {style.stroke: "#2b8a3e"}

@@ -1,0 +1,65 @@
+questions:
+  - type: mcq
+    q: Ten clients are connected to PostgreSQL. How many backend processes serve them?
+    options: ["1, the postmaster serves everyone", "10, one per connection", "One per CPU core", "One per database"]
+    answer: 1
+    explain: The postmaster forks one backend process per client connection. That is why thousands of connections are expensive and poolers exist.
+  - type: mcq
+    q: Which process writes changed (dirty) pages from shared buffers to the data files at regular intervals?
+    options: ["walwriter", "autovacuum launcher", "logger", "checkpointer"]
+    answer: 3
+    explain: The checkpointer writes all dirty pages at each checkpoint. The walwriter flushes the WAL, the background writer writes some pages early, autovacuum cleans dead rows.
+  - type: mcq
+    q: You ran ALTER SYSTEM SET max_connections = 200 and SELECT pg_reload_conf(). SHOW max_connections still says 100. Why?
+    options:
+      - The reload failed
+      - ALTER SYSTEM only works for work_mem
+      - max_connections has context postmaster and needs a full restart (pg_settings shows pending_restart)
+      - You must also run ANALYZE
+    answer: 2
+    explain: Settings like max_connections and shared_buffers are read only at server start. A reload marks them pending_restart.
+  - type: mcq
+    q: Role app has SELECT on shop.orders but every query says "permission denied for schema shop". What is missing?
+    options:
+      - GRANT USAGE ON SCHEMA shop TO app
+      - GRANT CREATE ON DATABASE lab TO app
+      - ALTER ROLE app SUPERUSER
+      - GRANT SELECT ON ALL SEQUENCES
+    answer: 0
+    explain: To touch anything inside a schema a role needs USAGE on the schema itself, in addition to rights on each table.
+  - type: short
+    q: Which command makes tables created in schema shop in the future readable by role reporting automatically?
+    answer: ALTER DEFAULT PRIVILEGES
+    explain: ALTER DEFAULT PRIVILEGES IN SCHEMA shop GRANT SELECT ON TABLES TO reporting; it applies to tables created later by the role that ran it.
+  - type: mcq
+    q: A session shows state 'idle in transaction' for 3 hours. What is the main danger?
+    options:
+      - It uses a lot of CPU
+      - It holds its locks and an old snapshot, blocking other writers and stopping VACUUM from removing dead rows
+      - It slowly fills the WAL directory with its query
+      - Nothing, idle sessions are harmless
+    answer: 1
+    explain: An open transaction keeps every lock it took and keeps old row versions alive. Plain 'idle' (no open transaction) is harmless.
+  - type: mcq
+    q: Which call ends an idle-in-transaction session and rolls back its open transaction?
+    options: ["pg_cancel_backend(pid)", "pg_reload_conf()", "pg_terminate_backend(pid)", "VACUUM"]
+    answer: 2
+    explain: pg_cancel_backend only cancels a running query, and an idle session runs none. pg_terminate_backend closes the connection, which rolls back and releases locks.
+  - type: order
+    q: Put the steps of a new client connection in order.
+    options:
+      - The postmaster receives the connection on port 5432
+      - It finds the first matching line in pg_hba.conf
+      - It forks a new backend process for this client
+      - The backend authenticates the role and the session is ready for queries
+    answer: [0, 1, 2, 3]
+    explain: The postmaster accepts, pg_hba.conf decides if and how the client may connect, a dedicated backend is started, and authentication completes the login.
+  - type: mcq
+    q: Your app opens 2,000 mostly idle connections and the server struggles. What is the usual fix?
+    options:
+      - Raise max_connections to 5,000
+      - Put a connection pooler such as PgBouncer in front, with a small pool of server connections
+      - Give the app role SUPERUSER
+      - Increase work_mem
+    answer: 1
+    explain: Each connection is a process with its own memory, and many of them add contention. A pooler multiplexes many clients over a few server connections.

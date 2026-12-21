@@ -1,0 +1,19 @@
+direction: right
+title: "A cycle with multi-instance resources is NOT always a deadlock (Galvin's example)" {shape: text; near: top-center}
+
+p1: "P1" {shape: circle}
+p2: "P2\n(not waiting)" {shape: circle; style.fill: "#e8ffe8"}
+p3: "P3" {shape: circle}
+p4: "P4\n(not waiting)" {shape: circle; style.fill: "#e8ffe8"}
+r1: "R1\n2 instances: o o" {style.fill: "#fff6e0"}
+r2: "R2\n2 instances: o o" {style.fill: "#fff6e0"}
+
+p1 -> r1: "request" {style.stroke: "#c0392b"}
+r1 -> p2: "assigned"
+r1 -> p3: "assigned"
+p3 -> r2: "request" {style.stroke: "#c0392b"}
+r2 -> p1: "assigned"
+r2 -> p4: "assigned"
+
+note: "Cycle P1 -> R1 -> P3 -> R2 -> P1 exists.\nBut P4 finishes and releases its R2 -> P3 gets it, finishes, releases R1 -> P1 gets it.\nNo deadlock." {shape: text}
+p4 -> note {style.opacity: 0}

@@ -1,0 +1,32 @@
+direction: right
+
+products: "products (before)" {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  name: "text  Pen, Notebook, Bag, Lamp, Eraser"
+  category: text
+  price: "numeric  10, 50, 400, 300, 5"
+}
+
+verbs: "Ways to change the table" {
+  grid-columns: 2
+  k_insert: "INSERT\nwrite new line(s)\nINSERT 0 2" {style.fill: "#d8f3dc"}
+  k_update: "UPDATE ... WHERE\nchange matching lines\nUPDATE 2" {style.fill: "#fff3bf"}
+  k_delete: "DELETE ... WHERE\nstrike out matching lines\nDELETE 2" {style.fill: "#ffe3e3"}
+  k_upsert: "INSERT ... ON CONFLICT\nexists? update : insert\nEXCLUDED = new value" {style.fill: "#e7f5ff"}
+  k_truncate: "TRUNCATE\nall rows gone at once\ntable stays" {style.fill: "#f1f3f5"}
+  k_drop: "DROP TABLE\ntable itself gone" {style.fill: "#f8d7da"}
+}
+
+safe: "Safe habit for risky changes" {
+  direction: down
+  s1: "1. SELECT ... WHERE (look: 3 rows)"
+  s2: "2. BEGIN (draft)"
+  s3: "3. UPDATE ... same WHERE (UPDATE 3?)"
+  s4: "4. SELECT again"
+  s5: "5. COMMIT or ROLLBACK"
+  s1 -> s2 -> s3 -> s4 -> s5
+}
+
+products -> verbs: "DML / DDL"
+verbs -> safe: "before running on production"

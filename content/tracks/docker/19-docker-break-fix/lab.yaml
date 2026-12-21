@@ -1,0 +1,163 @@
+id: docker-break-fix-lab
+kind: break-fix
+env: docker:dind
+time_limit_minutes: 25
+setup: |
+  mkdir -p /lab/incident/web
+  cd /lab/incident
+  cat > web/app.py <<'EOF'
+  # Ravi's shop front: counts visits in redis.
+  import http.server, os, socket, sys
+
+  HOST = os.environ.get("BIND_HOST", "0.0.0.0")
+  PORT = int(os.environ.get("PORT", "8000"))
+  REDIS_HOST = os.environ.get("REDIS_HOST", "cache")
+
+  def redis_cmd(*parts):
+      msg = f"*{len(parts)}\r\n" + "".join(f"${len(p)}\r\n{p}\r\n" for p in parts)
+      with socket.create_connection((REDIS_HOST, 6379), timeout=2) as s:
+          s.sendall(msg.encode())
+          return s.recv(128).decode().strip()
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def reply(self, code, text):
+          body = text.encode()
+          self.send_response(code)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def do_GET(self):
+          if self.path == "/health":
+              return self.reply(200, "ok\n")
+          try:
+              visits = redis_cmd("INCR", "visits").lstrip(":")
+          except OSError as e:
+              print(f"web: redis error talking to {REDIS_HOST}:6379: {e}", file=sys.stderr, flush=True)
+              return self.reply(500, "shop error: cart service unavailable\n")
+          self.reply(200, f"shop OK - visits: {visits}\n")
+
+      def log_message(self, fmt, *args):
+          if "/health" not in self.path:
+              print("web:", self.command, self.path, flush=True)
+
+  print(f"web: listening on {HOST}:{PORT}, redis at {REDIS_HOST}:6379", flush=True)
+  http.server.ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+  EOF
+  cat > web/Dockerfile <<'EOF'
+  FROM python:3.12-alpine
+  WORKDIR /app
+  COPY app.py .
+  EXPOSE 8000
+  CMD ["python", "app.py"]
+  EOF
+  # Last night's "small cleanup" commit. Four faults are hidden in here.
+  cat > compose.yaml <<'EOF'
+  services:
+    web:
+      build: ./web
+      image: shop-web:1.0
+      ports:
+        - "8080:80"
+      environment:
+        BIND_HOST: 127.0.0.1
+        PORT: "8000"
+        REDIS_HOST: redis
+      depends_on:
+        cache:
+          condition: service_healthy
+      healthcheck:
+        test: ["CMD-SHELL", "curl -fs http://localhost:8000/health || exit 1"]
+        interval: 2s
+        timeout: 2s
+        retries: 3
+        start_period: 5s
+
+    cache:
+      image: redis:7-alpine
+      healthcheck:
+        test: ["CMD", "redis-cli", "ping"]
+        interval: 2s
+        timeout: 2s
+        retries: 5
+  EOF
+  cat > INCIDENT.txt <<'EOF'
+  INC-2291  SEV2  opened 09:12 by support
+  Customers report: "the shop page does not load at all" (http://localhost:8080/).
+  Last change: commit 7f3c1a "compose cleanup: rename redis service, tidy ports,
+  bind to localhost for security, new healthcheck" deployed 08:55 by ravi.
+  Expected: curl localhost:8080 -> "shop OK - visits: <n>", web and cache healthy.
+  EOF
+  docker compose build -q
+  docker compose up -d
+  sleep 8
+goal: |
+  Incident INC-2291 (read /lab/incident/INCIDENT.txt): since this morning's
+  deploy of Ravi's shop, customers cannot load http://localhost:8080/. The
+  stack is a Compose project in /lab/incident (services web and cache). You
+  are on call. Fixed means:
+  1. `curl localhost:8080` returns `shop OK - visits: <number>`.
+  2. Both Compose containers (web and cache) are running and **healthy**,
+     and web still has a real health check (do not delete it).
+  3. The fix lives in /lab/incident/compose.yaml and is applied with
+     `docker compose up -d` (no hand-started extra containers).
+  4. /lab/incident/findings.md lists every fault you found, one bullet line
+     each (`- ...`): what was wrong, the evidence, the fix.
+  There is more than one fault. Fix one, re-test, look again.
+hints:
+  - "Work outside-in: docker compose ps (state, health, PORTS column), then curl -v localhost:8080, then docker compose logs web. Compare the PORTS column with the port the app says it listens on."
+  - "'Connection reset by peer' through a published port means Docker forwarded the connection but nothing accepted it on the container side. Check where the app listens: docker compose exec web netstat -tln. 127.0.0.1 inside a container is unreachable from outside it."
+  - "HTTP 500 now? Read docker compose logs web. Can web resolve the name it uses? docker compose exec web getent hosts redis. Compose service names are DNS names: what is the redis service called?"
+  - "Still (unhealthy) while curl works? Read the probe output: docker inspect -f '{{json .State.Health}}' $(docker compose ps -q web). Is curl in an alpine image? busybox wget is."
+rubric:
+  - "Confirmed the symptom from the user's side first (curl localhost:8080) and read INCIDENT.txt for the last change."
+  - "Used a systematic outside-in order (ps/ports -> curl -> logs -> inside the container -> config) instead of random edits."
+  - "Found all four faults: port mapping 8080:80 vs app on 8000; BIND_HOST 127.0.0.1; REDIS_HOST pointing at a service name that does not exist (redis vs cache); healthcheck using curl that the image does not have."
+  - "Re-tested after each change and noticed that one fault hid the next."
+  - "Kept the fix minimal and in compose.yaml; did not delete the health check or run anything as a workaround outside Compose."
+  - "findings.md has evidence per fault (an error line or command output), not guesses, and a follow-up such as a CI smoke test with docker compose up --wait and curl."
+check: |
+  fail() { echo "$1"; exit 1; }
+  cd /lab/incident || fail "no /lab/incident"
+  w=$(docker compose ps -q web 2>/dev/null); c=$(docker compose ps -q cache 2>/dev/null)
+  [ -n "$w" ] && [ -n "$c" ] || fail "web and cache must be running via docker compose up -d in /lab/incident"
+  t=$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$w")
+  case "$t" in ""|null|'["NONE"]') fail "web has no health check any more";; esac
+  ok=""
+  for i in $(seq 1 30); do
+    hw=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$w")
+    hc=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$c")
+    out=$(curl -s -m 3 localhost:8080 || true)
+    if [ "$hw $hc" = "healthy healthy" ] && echo "$out" | grep -Eqx 'shop OK - visits: [0-9]+'; then ok=1; break; fi
+    sleep 1
+  done
+  [ -n "$ok" ] || fail "not fixed yet: web=$hw cache=$hc, curl localhost:8080 -> '$out'"
+  n=$(docker ps -q | wc -l)
+  [ "$n" -eq 2 ] || fail "expected exactly the 2 Compose containers running, found $n"
+  [ -s findings.md ] || fail "missing /lab/incident/findings.md"
+  [ "$(grep -c '^[-*] ' findings.md)" -ge 4 ] || fail "findings.md needs at least 4 bullet lines, one per fault"
+solution: |
+  cd /lab/incident
+  cat INCIDENT.txt
+  docker compose ps
+  curl -sS localhost:8080 || true
+  # Fault 1: published port goes to container port 80, the app listens on 8000.
+  sed -i 's/"8080:80"/"8080:8000"/' compose.yaml
+  # Fault 2: app bound to 127.0.0.1 inside the container, unreachable through the published port.
+  sed -i 's/BIND_HOST: 127.0.0.1/BIND_HOST: 0.0.0.0/' compose.yaml
+  # Fault 3: the redis service is called "cache", not "redis" (Name does not resolve).
+  sed -i 's/REDIS_HOST: redis/REDIS_HOST: cache/' compose.yaml
+  # Fault 4: healthcheck uses curl, which python:3.12-alpine does not have.
+  sed -i 's|curl -fs http://localhost:8000/health|wget -q -O /dev/null http://localhost:8000/health|' compose.yaml
+  docker compose up -d --wait
+  docker compose ps
+  curl -s localhost:8080
+  cat > findings.md <<'EOF'
+  # INC-2291 findings
+
+  - Port mapping: compose had "8080:80" but the app listens on 8000 (log: "listening on 127.0.0.1:8000"). Fixed to "8080:8000".
+  - Bind address: BIND_HOST=127.0.0.1 made the app listen on the container's loopback only (netstat: 127.0.0.1:8000), so curl got "Connection reset by peer". Fixed to 0.0.0.0.
+  - Service name: REDIS_HOST=redis but the service is named cache (log: "Name does not resolve", HTTP 500). Fixed to REDIS_HOST=cache.
+  - Health check: used curl, which python:3.12-alpine does not have (probe output "curl: not found"), so web was always unhealthy. Switched to busybox wget.
+  - Follow-up: CI smoke test after every compose change: docker compose up -d --wait, then curl must return "shop OK".
+  EOF

@@ -1,0 +1,122 @@
+id: dbms-slow-query-fix-lab
+kind: break-fix
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+  CREATE TABLE customers (
+    id      int PRIMARY KEY,
+    name    text NOT NULL,
+    email   text NOT NULL,
+    city    text NOT NULL,
+    created date NOT NULL
+  );
+  CREATE TABLE orders (
+    id          bigint PRIMARY KEY,
+    customer_id int NOT NULL REFERENCES customers(id),
+    ordered_on  date NOT NULL,
+    status      text NOT NULL,
+    total       numeric(10,2) NOT NULL,
+    note        text
+  ) WITH (autovacuum_enabled = false);
+  INSERT INTO customers VALUES
+    (1,'Ravi','Ravi.Kumar@Shop.Example','Chennai','2023-01-05'),
+    (2,'Anu','Anu.S@Shop.Example','Madurai','2023-02-11'),
+    (3,'Kumar','Kumar.R@Shop.Example','Chennai','2023-03-20'),
+    (4,'Priya','Priya.M@Shop.Example','Coimbatore','2023-04-02'),
+    (5,'Meena','Meena.V@Shop.Example','Madurai','2023-05-17');
+  INSERT INTO customers
+  SELECT g, 'Customer ' || g, 'Customer' || g || '@Mail.Example',
+         (ARRAY['Chennai','Madurai','Coimbatore','Salem','Trichy'])[g % 5 + 1],
+         date '2023-01-01' + (g % 700)
+  FROM generate_series(6, 300000) g;
+  INSERT INTO orders
+  SELECT g,
+         (g % 300000) + 1,
+         date '2024-01-01' + (g * 730 / 1500000)::int,
+         CASE WHEN g > 1499700 THEN 'pending'
+              WHEN g > 1470000 THEN 'shipped'
+              WHEN g % 47 = 0  THEN 'cancelled'
+              ELSE 'delivered' END,
+         ((g * 37) % 500000) / 100.0 + 10,
+         'gift wrap: ' || CASE WHEN g % 4 = 0 THEN 'yes' ELSE 'no' END || ', channel web'
+  FROM generate_series(1, 1500000) g;
+  CREATE INDEX customers_email_idx ON customers (email);
+  CREATE INDEX orders_status_idx ON orders (status);
+  ANALYZE customers;
+  SQL
+  mkdir -p /lab/api
+  cat > /lab/api/1-find-customer.sql <<'Q'
+  -- GET /api/customers?email=...   (login and "find my account")
+  SELECT id, name, city FROM customers WHERE lower(email) = lower('Ravi.Kumar@shop.example');
+  Q
+  cat > /lab/api/2-order-history.sql <<'Q'
+  -- GET /api/customers/1/orders   ("My orders" page, newest first)
+  SELECT id, ordered_on, status, total FROM orders WHERE customer_id = 1 ORDER BY ordered_on DESC LIMIT 20;
+  Q
+  cat > /lab/api/3-pending-queue.sql <<'Q'
+  -- GET /api/ops/pending   (warehouse screen: oldest pending orders first)
+  SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY id LIMIT 50;
+  Q
+  cat > /lab/orders-api.sh <<'SH'
+  #!/bin/bash
+  # Pretends to be the orders API: runs the SQL of each endpoint once and prints how long it took.
+  for f in /lab/api/*.sql; do
+    ms=$( { psql -X -q -o /dev/null -c '\timing on' -f "$f"; } | sed -n 's/^Time: \([0-9.]*\) ms.*/\1/p')
+    printf '%-22s %10s ms\n' "$(basename "$f" .sql)" "$ms"
+  done
+  SH
+  chmod 755 /lab/orders-api.sh
+  psql -X -q -c "SELECT pg_stat_statements_reset()" >/dev/null
+  for i in 1 2 3; do /lab/orders-api.sh >/dev/null; done
+goal: >-
+  It is 11 a.m. and the orders API is slow: the "My orders" page, the
+  customer lookup and the warehouse "pending orders" screen each take tens to
+  hundreds of milliseconds instead of about one. The three endpoint queries
+  are in /lab/api/ and /lab/orders-api.sh runs them and prints their times.
+  You cannot change or redeploy the app today, so the SQL text of the three
+  queries must stay exactly as it is, and they must return exactly the same
+  rows as now. Fix the database: every endpoint query must use an index (no
+  Seq Scan) and finish in under 25 ms, orders must keep its planner
+  statistics fresh on its own as the data grows, and you may add at most 3
+  new indexes to orders.
+hints:
+  - "Find the culprits with evidence, not guesses: psql, then SELECT calls, round(mean_exec_time::numeric,1) AS mean_ms, query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 5; Then EXPLAIN (ANALYZE, BUFFERS) each slow query from /lab/api/."
+  - "Query 1 filters on lower(email). Look at \\d customers: the index there is on email, not on lower(email). An index only helps when the WHERE uses exactly what was indexed. An expression index looks like CREATE INDEX ... ON customers (lower(email));"
+  - "Query 2 filters on customer_id and sorts by ordered_on. One two-column index (customer_id, ordered_on) serves both: it jumps to customer 1 and reads their orders already sorted, so the LIMIT stops after 20 rows."
+  - "Query 3 walks the primary key and throws away 1,499,700 rows. Compare the estimate (rows=7500) with reality (300 pending). Ask why the planner guessed. Look at SELECT * FROM pg_stat_user_tables WHERE relname = 'orders'; and SELECT reloptions FROM pg_class WHERE relname = 'orders';"
+  - "Statistics come from ANALYZE. Run ANALYZE orders; and switch autovacuum back on for the table: ALTER TABLE orders RESET (autovacuum_enabled); Then run ./orders-api.sh again and compare."
+time_limit_minutes: 30
+rubric:
+  - "Measures before touching anything: pg_stat_statements to rank queries by total time, then EXPLAIN (ANALYZE, BUFFERS) on the top ones"
+  - "Reads the plans out loud: Seq Scan with Rows Removed by Filter, the sort on top of it, the estimate (rows=7500) versus actual rows"
+  - "Explains each root cause: function on the column defeats the plain index; no index matches filter plus sort; no statistics so the planner guesses 0.5 percent and walks the primary key"
+  - "Makes the smallest fix for each: an expression index, one composite index (not three single ones), ANALYZE plus autovacuum back on; does not change the app's SQL"
+  - "Verifies: same rows before and after, new plans show index scans, orders-api.sh times drop to about 1 ms"
+  - "Thinks about the write side: every new index costs space and slows inserts and updates; checks index sizes with \\di+ and does not add indexes nobody uses"
+  - "Suggests prevention: never disable autovacuum on a busy table, watch pg_stat_statements, alert on slow queries, EXPLAIN new queries in code review"
+check: |
+  fail() { echo "NOT YET: $*"; exit 1; }
+  Q1="SELECT id, name, city FROM customers WHERE lower(email) = lower('Ravi.Kumar@shop.example')"
+  Q2="SELECT id, ordered_on, status, total FROM orders WHERE customer_id = 1 ORDER BY ordered_on DESC LIMIT 20"
+  Q3="SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY id LIMIT 50"
+  # 1. results must not change (checksums of the original answers)
+  [ "$(psql -tAXc "$Q1" | md5sum | cut -c1-32)" = e8b40921ab38b5a31a94e895519afec4 ] || fail "find-customer returns different rows than before"
+  [ "$(psql -tAXc "$Q2" | md5sum | cut -c1-32)" = 971d6a0f93f9b9eee867c3c8852ddb90 ] || fail "order-history returns different rows than before"
+  [ "$(psql -tAXc "$Q3" | md5sum | cut -c1-32)" = 3cdd4ac936d380f1c000a199429cf436 ] || fail "pending-queue returns different rows than before"
+  # 2. every endpoint query: no Seq Scan, an index in the plan, under 25 ms (second run, warm cache)
+  n=0
+  for q in "$Q1" "$Q2" "$Q3"; do
+    n=$((n+1))
+    psql -qAtX -c "EXPLAIN (ANALYZE) $q" >/dev/null
+    plan=$(psql -qAtX -c "EXPLAIN (ANALYZE) $q")
+    echo "$plan" | grep -q "Seq Scan" && fail "query $n still does a Seq Scan"
+    echo "$plan" | grep -q "Index" || fail "query $n uses no index"
+    ms=$(echo "$plan" | sed -n 's/^Execution Time: \([0-9.]*\) ms/\1/p')
+    awk -v t="$ms" 'BEGIN { exit !(t != "" && t < 25) }' || fail "query $n takes $ms ms (need under 25 ms)"
+  done
+  # 3. orders keeps fresh statistics by itself, and is not buried in indexes
+  psql -tAXc "SELECT count(*) FROM pg_stats WHERE tablename = 'orders' AND attname = 'status'" | grep -qx 1 || fail "orders has no planner statistics"
+  psql -tAXc "SELECT coalesce(array_to_string(reloptions, ','), '') FROM pg_class WHERE oid = 'orders'::regclass" | grep -qi 'autovacuum_enabled=\(false\|off\)' && fail "autovacuum is still switched off for orders"
+  [ "$(psql -tAXc "SELECT count(*) FROM pg_indexes WHERE tablename = 'orders'")" -le 5 ] || fail "too many indexes on orders (every index slows every insert)"
+  echo "all endpoint queries are fast"

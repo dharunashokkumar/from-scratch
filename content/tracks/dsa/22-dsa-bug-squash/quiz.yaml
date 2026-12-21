@@ -1,0 +1,63 @@
+questions:
+  - type: order
+    q: "Put the debugging steps in order."
+    options:
+      - "Read the spec and the failing test"
+      - "Reproduce with the smallest failing input"
+      - "Form one hypothesis and test it"
+      - "Fix the cause and run all tests"
+      - "Add a regression test"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Understand what should happen, make it fail on demand, find the cause one hypothesis at a time, fix it without breaking other tests, then lock it in with a test."
+  - type: short
+    q: |
+      What does this print on a typical 64-bit Linux machine?
+      vector<int> v;
+      size_t last = v.size() - 1;
+      cout << (last > 1000 ? "huge" : "small");
+    answer: "huge"
+    explain: "v.size() is 0 and size_t is unsigned, so 0 - 1 wraps around to 2^64 - 1 (about 1.8 * 10^19). A loop up to last would read far outside the vector."
+  - type: mcq
+    q: "Your function returns a negative total although every price and quantity is positive. Which bug is most likely?"
+    options: ["Off-by-one in a loop", "Integer overflow in an int", "Wrong comparator", "Dangling iterator"]
+    answer: 1
+    explain: "Sums of large positive values that go past 2^31 - 1 wrap to negative in a 32-bit int. Use long long, and cast before multiplying."
+  - type: mcq
+    q: "Which line fixes the overflow in `long long total = price * qty;` where price and qty are int?"
+    options:
+      - "long long total = (long long)(price * qty);"
+      - "long long total = (long long)price * qty;"
+      - "int total = price * qty;"
+      - "long long total = price * qty * 1LL;"
+    answer: 1
+    explain: "The multiplication must happen in 64 bits. Option A multiplies in int first (it already overflowed) and only then widens. Option D is evaluated left to right: price * qty overflows in int before the 1LL is reached."
+  - type: mcq
+    q: |
+      What is wrong with this loop that should remove every even number?
+      for (size_t i = 0; i < v.size(); i++)
+          if (v[i] % 2 == 0) v.erase(v.begin() + i);
+    options:
+      - "Nothing, it is correct"
+      - "After an erase the next element moves into slot i, and i++ skips it"
+      - "erase is not allowed on a vector"
+      - "It removes odd numbers instead"
+    answer: 1
+    explain: "With v = {2, 4, 5}, erasing 2 moves 4 into slot 0, then i becomes 1 and 4 is never checked. Only increase i when nothing was erased, or use v.erase(remove_if(...), v.end())."
+  - type: mcq
+    q: "Why can `sort(v.begin(), v.end(), [](int a, int b) { return a <= b; });` crash or misbehave?"
+    options:
+      - "Lambdas are not allowed as comparators"
+      - "The comparator must be a strict weak ordering; <= says a is before a, which breaks std::sort's rules (undefined behaviour)"
+      - "It sorts in descending order"
+      - "<= is slower than <"
+    answer: 1
+    explain: "comp(a, a) must be false. With <=, equal elements each claim to come first, and std::sort may read past the end of the range."
+  - type: mcq
+    q: "You read `counts[name]` from a std::map<string, int> to print a value. What side effect can show up later?"
+    options:
+      - "None, operator[] only reads"
+      - "If name was missing, it is inserted with value 0, so it appears when you iterate the map"
+      - "It throws std::out_of_range"
+      - "It sorts the map again"
+    answer: 1
+    explain: "operator[] inserts a default value for a missing key. For reads, use find, count or contains (C++20). at() throws instead of inserting."

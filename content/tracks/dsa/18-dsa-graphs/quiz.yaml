@@ -1,0 +1,43 @@
+questions:
+  - type: mcq
+    q: "How much memory does an adjacency list use for a graph with V vertices and E edges?"
+    options: ["O(V)", "O(E)", "O(V + E)", "O(V^2)"]
+    answer: 2
+    explain: "One list per vertex (V) plus one entry per edge end (2E for undirected). The matrix is the O(V^2) one."
+  - type: short
+    q: |
+      Undirected graph, 6 vertices, edges: 0-1, 0-3, 1-2, 3-4, 2-4, 4-5.
+      Neighbours are visited in increasing order. What is the BFS order from 0?
+      Write the vertices separated by single spaces.
+    answer: "0 1 3 2 4 5"
+    explain: "Pop 0: push 1, 3. Pop 1: push 2. Pop 3: push 4. Pop 2: 4 is already seen. Pop 4: push 5. Pop 5."
+  - type: short
+    q: |
+      Same graph (edges 0-1, 0-3, 1-2, 3-4, 2-4, 4-5), smallest neighbour first.
+      What is the recursive DFS preorder from 0? Write the vertices separated by single spaces.
+    answer: "0 1 2 4 3 5"
+    explain: "0 goes to 1, 1 goes to 2, 2 goes to 4, 4's neighbours are 2 (seen), 3 (go), 5. From 3 everything is seen, so back to 4, then 5."
+  - type: mcq
+    q: "Which walk gives the fewest number of edges from s to every vertex in an unweighted graph?"
+    options: ["DFS", "BFS", "either one, they always agree", "neither, you need Dijkstra"]
+    answer: 1
+    explain: "BFS finishes all vertices at distance d before any at distance d + 1, so the first time it reaches a vertex is by a shortest path. DFS can reach it by a long detour first."
+  - type: mcq
+    q: "An undirected graph has 6 vertices (0..5) and edges 0-1, 2-3, 3-4. How many connected components?"
+    options: ["2", "3", "4", "6"]
+    answer: 1
+    explain: "{0, 1}, {2, 3, 4} and {5}. The isolated vertex 5 is a component by itself."
+  - type: mcq
+    q: "In DFS cycle detection on a DIRECTED graph with white, gray and black colors, which event proves a cycle?"
+    options:
+      - "Reaching a white vertex"
+      - "Reaching a gray vertex (one still on the current path)"
+      - "Reaching a black vertex (already finished)"
+      - "Finishing the walk with unvisited vertices left"
+    answer: 1
+    explain: "Gray means the vertex is an ancestor on the current path, so the edge closes a loop. A black vertex was finished earlier and only means two paths meet."
+  - type: mcq
+    q: "Kahn's algorithm outputs only 7 of the 10 vertices of a directed graph. What does that mean?"
+    options: ["The graph is disconnected", "The graph has a cycle", "The graph is undirected", "There is a bug, Kahn always outputs every vertex"]
+    answer: 1
+    explain: "Vertices on a cycle never reach in-degree 0, so they are never pushed. A disconnected graph without cycles is still fully sorted."

@@ -1,0 +1,46 @@
+direction: right
+
+customers: customers {
+  shape: sql_table
+  id: int identity {constraint: primary_key}
+  name: text NOT NULL
+  email: text NOT NULL {constraint: unique}
+  city: text
+}
+
+customer_profiles: customer_profiles (one-to-one) {
+  shape: sql_table
+  customer_id: int {constraint: [primary_key; foreign_key]}
+  birthday: date
+}
+
+orders: orders {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  customer_id: int NOT NULL {constraint: foreign_key}
+  ordered_on: date
+}
+
+order_items: order_items (junction) {
+  shape: sql_table
+  order_id: int {constraint: [primary_key; foreign_key]}
+  product_id: int {constraint: [primary_key; foreign_key]}
+  qty: "int CHECK > 0"
+}
+
+products: products {
+  shape: sql_table
+  id: int identity {constraint: primary_key}
+  name: text NOT NULL
+  price: "numeric(8,2)"
+}
+
+customer_profiles.customer_id -> customers.id: "1 : 0..1"
+orders.customer_id -> customers.id: "many : 1\nON DELETE (default) refuse"
+order_items.order_id -> orders.id: "many : 1\nON DELETE CASCADE"
+order_items.product_id -> products.id: "many : 1\nrefuse while referenced"
+
+k_note: "Arrow = foreign key, drawn from child to parent.\norders <- order_items -> products = many-to-many\n(an order has many products, a product is in many orders)" {
+  shape: text
+  near: bottom-center
+}

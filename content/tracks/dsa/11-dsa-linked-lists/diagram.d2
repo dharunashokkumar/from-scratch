@@ -1,0 +1,40 @@
+direction: right
+title: "Linked list 3 -> 7 -> 9 in memory: nodes live anywhere, next pointers join them" {shape: text; near: top-center}
+
+head: "head = 0x40" {shape: text}
+tail: "tail = 0x70" {shape: text}
+
+ram: "Heap memory (addresses are made up)" {
+  direction: right
+  n40: "Node at 0x40" {
+    grid-columns: 2
+    v: "val 3"
+    p: "next 0x10"
+  }
+  n10: "Node at 0x10" {
+    grid-columns: 2
+    v: "val 7"
+    p: "next 0x70"
+  }
+  n70: "Node at 0x70" {
+    grid-columns: 2
+    v: "val 9"
+    p: "next nullptr"
+  }
+  n40.p -> n10: next
+  n10.p -> n70: next
+}
+end: "nullptr = end of list" {shape: text}
+
+head -> ram.n40
+tail -> ram.n70
+ram.n70.p -> end: "next" {style.stroke-dash: 3}
+
+vec: "Compare: vector<int> {3, 7, 9} sits in ONE block, side by side" {
+  grid-columns: 3
+  c0: "0x100\n3"
+  c1: "0x104\n7"
+  c2: "0x108\n9"
+}
+note: "Vector: address of v[i] = base + 4*i, so O(1) jump.\nList: must follow next from head, so reaching index i is O(i)." {shape: text}
+vec -> note: "" {style.stroke-dash: 3}

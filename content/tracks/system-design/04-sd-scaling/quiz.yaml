@@ -1,0 +1,59 @@
+questions:
+  - type: short
+    q: "One TiffinBox API server handles 500 rps at the 60% CPU target. The peak is 7,300 rps. How many servers do you need for the peak alone? (Round up to a whole server.)"
+    answer: "15"
+    explain: "7,300 / 500 = 14.6. You cannot run 0.6 of a server, so round up: 15."
+  - type: short
+    q: "You need 12 servers to carry the peak. Servers are spread evenly over 3 zones, and the service must still carry the full peak at target if one whole zone fails. How many servers do you run in total?"
+    answer: "18"
+    explain: "The 2 surviving zones must hold 12 servers between them: 6 per zone. Three zones of 6 is 18."
+  - type: mcq
+    q: "TiffinBox keeps each user's cart in a Python dict inside the app server. It runs 4 servers behind a round-robin load balancer. What does a user see?"
+    options:
+      - "Everything works, because round robin is fair"
+      - "Items added on one server are missing when the next request lands on another server"
+      - "The load balancer merges the four dicts"
+      - "Only the first server is used"
+    answer: 1
+    explain: "Each process has its own dict. The next request goes to a different server, which has a different (or empty) cart. Move the cart to Redis or the database."
+  - type: mcq
+    q: "Why are sticky sessions called a crutch?"
+    options:
+      - "Load can become uneven, and every session on a server is lost when that server dies or is scaled down"
+      - "They make HTTPS impossible"
+      - "They only work with UDP"
+      - "They need a database per user"
+    answer: 0
+    explain: "Stickiness hides the state problem instead of fixing it. A hot user pins one server, and a deploy, crash or scale-down still wipes that server's sessions."
+  - type: short
+    q: "Kubernetes HPA: 8 pods run at 75% CPU with a 50% target. How many pods does the formula ask for? (Use ceil(current x metric / target).)"
+    answer: "12"
+    explain: "8 x 75 / 50 = 12. The ratio is 1.5, far outside the 10% tolerance, so the HPA scales to 12."
+  - type: mcq
+    q: "Traffic swings between high and low every minute, and the autoscaler starts and stops servers every minute. What setting fixes this?"
+    options:
+      - "A lower max instance count"
+      - "Sticky sessions"
+      - "A larger instance type"
+      - "A scale-down stabilization window (cool-down), so a lower count must hold for minutes before servers are removed"
+    answer: 3
+    explain: "Scale up fast, scale down slowly. The HPA's default scale-down window is 300 s: it scales down only to the highest recommendation seen in that window."
+  - type: mcq
+    q: "The IPL final starts at 19:30 and traffic jumps 5x within two minutes. New servers need 4 minutes to warm up. What is the best plan?"
+    options:
+      - "Rely on CPU autoscaling alone"
+      - "Turn off health checks so servers join faster"
+      - "Scheduled scale-up to the expected peak count around 19:00, with autoscaling on top"
+      - "Scale up the database instead"
+    answer: 2
+    explain: "The spike arrives faster than servers can warm up, so reactive scaling is late. Pre-scale before the known event and let autoscaling handle the rest."
+  - type: order
+    q: "Put one stateless cart request in order."
+    options:
+      - "Ravi's phone sends POST /cart/add with its session token"
+      - "The load balancer picks any healthy server, say B"
+      - "Server B reads session:<token> from Redis to find the user id"
+      - "Server B runs HINCRBY cart:ravi masala_dosa 1 in Redis"
+      - "Server B returns the cart and keeps nothing in its own memory"
+    answer: [0, 1, 2, 3, 4]
+    explain: "The server looks up who the user is and changes the cart in the shared store, so the next request can land on any server."

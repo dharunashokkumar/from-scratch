@@ -1,0 +1,22 @@
+direction: right
+title: "Relaxing edge u -> v with weight w" {shape: text; near: top-center}
+
+before: "before" {
+  direction: right
+  u: "u\ndist[u] = 5" {shape: circle; style.fill: "#e8f4ff"}
+  v: "v\ndist[v] = 10\nparent[v] = x" {shape: circle}
+  u -> v: "w = 3"
+}
+
+check: "is dist[u] + w < dist[v] ?\n5 + 3 = 8 < 10: yes" {shape: text}
+
+after: "after" {
+  direction: right
+  u: "u\ndist[u] = 5" {shape: circle; style.fill: "#e8f4ff"}
+  v: "v\ndist[v] = 8\nparent[v] = u" {shape: circle; style.fill: "#e8ffe8"}
+  u -> v: "w = 3" {style.stroke-width: 3}
+}
+
+push: "push (8, v) into the heap. The old (10, v) entry stays in the heap and is skipped later as stale." {shape: text}
+
+before -> check -> after -> push

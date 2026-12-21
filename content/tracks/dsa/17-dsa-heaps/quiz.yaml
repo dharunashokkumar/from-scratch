@@ -1,0 +1,42 @@
+questions:
+  - type: mcq
+    q: "A heap is stored in an array starting at index 0. What is the index of the parent of index 9?"
+    options: ["3", "4", "5", "8"]
+    answer: 1
+    explain: "parent(i) = (i - 1) / 2 with integer division, so (9 - 1) / 2 = 4. Check: the children of 4 are 9 and 10."
+  - type: short
+    q: |
+      Min-heap array: 1 3 5 7 4
+      After push(2) with sift up, what is the array? Write the values separated by single spaces.
+    answer: "1 3 2 7 4 5"
+    explain: "2 goes to index 5. Its parent is index 2 holding 5, and 2 < 5, so swap. Now 2 is at index 2 with parent index 0 holding 1. 1 <= 2, so stop."
+  - type: short
+    q: |
+      Min-heap array: 2 4 3 9 5 6
+      After one pop() with sift down, what is the array? Write the values separated by single spaces.
+    answer: "3 4 6 9 5"
+    explain: "Remove 2. Move the last value 6 to the root: 6 4 3 9 5. Children of index 0 are 4 and 3, the smaller is 3, and 6 > 3, so swap: 3 4 6 9 5. Index 2 has no children (5 >= size 5), so stop."
+  - type: mcq
+    q: "With priority_queue<int> pq; and pushes 4, 9, 1, what does pq.top() return?"
+    options: ["1", "4", "9", "It depends on insertion order"]
+    answer: 2
+    explain: "std::priority_queue is a max-heap by default. Use priority_queue<int, vector<int>, greater<int>> for a min-heap."
+  - type: mcq
+    q: "You need the 10 largest values out of 10 million numbers that arrive one by one. Best approach?"
+    options:
+      - "Sort all of them, O(n log n)"
+      - "A min-heap that keeps at most 10 values, O(n log 10)"
+      - "A max-heap holding all values, then pop 10 times"
+      - "A BST of all values"
+    answer: 1
+    explain: "The min-heap's top is the smallest of the 10 kept so far. A new value larger than it replaces it. Memory stays O(k) and time is O(n log k)."
+  - type: mcq
+    q: "What is the time to build a heap from n given values by calling siftDown from index n/2 - 1 down to 0?"
+    options: ["O(log n)", "O(n)", "O(n log n)", "O(n^2)"]
+    answer: 1
+    explain: "Half the nodes are leaves and do no work, a quarter move at most one level, and so on. The sum is bounded by about 2n, so O(n)."
+  - type: mcq
+    q: "Which array is NOT a valid min-heap?"
+    options: ["1 2 3 4 5", "1 3 2 4 5 6", "2 4 3 1 9", "5 5 5"]
+    answer: 2
+    explain: "In 2 4 3 1 9, index 1 holds 4 and its left child (index 3) holds 1, which is smaller than its parent. Equal values (5 5 5) are fine."

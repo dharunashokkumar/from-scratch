@@ -1,0 +1,129 @@
+id: net-tcp-handshake-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: [NET_RAW]
+steps:
+  - prompt: "Install the tools for this lab: iproute2 (ss), netcat-openbsd (nc), tcpdump, python3 and procps."
+    hint: "apt-get update first, then apt-get install -y with all five package names."
+    check: "command -v ss >/dev/null && command -v nc >/dev/null && command -v tcpdump >/dev/null && command -v python3 >/dev/null"
+    solution: "apt-get update && apt-get install -y iproute2 netcat-openbsd tcpdump python3 procps"
+    internet: true
+
+  - prompt: >-
+      Start a TCP server: run nc in listen mode on 127.0.0.1 port 9000, with -k so it keeps
+      listening after a client leaves, in the background. Then run `ss -ltn` and find your
+      socket in state LISTEN.
+    hint: "nc -lk 127.0.0.1 9000 & (send its output to a file so it does not clutter your terminal)"
+    check: "ss -Hltn 'sport = :9000' | grep -q '127.0.0.1:9000'"
+    solution: "nohup nc -lk 127.0.0.1 9000 >/tmp/nc.log 2>&1 &\nsleep 1"
+
+  - prompt: >-
+      Capture one full connection. Start tcpdump in the background on the loopback interface,
+      writing to handshake.pcap: `tcpdump -i lo -n -U -w handshake.pcap 'tcp port 9000' &`.
+      Wait a second, then send one line and close: `echo hello | nc -N 127.0.0.1 9000`.
+      Stop tcpdump (`kill %1` or `pkill tcpdump`) and read it with `tcpdump -nr handshake.pcap`.
+    hint: "nc -N closes its sending side after stdin ends, so the client sends the first FIN. Expect about 8 packets."
+    check: |
+      out=$(tcpdump -nr handshake.pcap 2>/dev/null) || exit 1
+      echo "$out" | grep -q 'Flags \[S\],' &&
+      echo "$out" | grep -q 'Flags \[S\.\],' &&
+      echo "$out" | grep -q 'Flags \[P\.\],' &&
+      echo "$out" | grep -q 'Flags \[F\.\],'
+    solution: |
+      (timeout 4 tcpdump -i lo -n -U -c 20 -w handshake.pcap 'tcp port 9000' >/tmp/td.log 2>&1 &)
+      sleep 1
+      echo hello | nc -N 127.0.0.1 9000
+      sleep 1
+
+  - prompt: >-
+      Look at the first three packets in handshake.pcap. Write the tcpdump flag strings of the
+      three handshake packets, in order, one per line, into handshake.txt (copy what is inside
+      the brackets, for example `S`).
+    hint: "SYN, then SYN+ACK, then a plain ACK. In tcpdump a dot means ACK."
+    check: |
+      test -f handshake.txt &&
+      test "$(tr -d ' []\r' < handshake.txt | grep -v '^$' | paste -sd, -)" = "S,S.,."
+    solution: "printf 'S\\nS.\\n.\\n' > handshake.txt"
+
+  - prompt: >-
+      Read the numbers. Run `tcpdump -S -nr handshake.pcap` (-S shows absolute sequence numbers).
+      Write the client's initial sequence number (the seq of the first SYN) into isn.txt, and the
+      ack number the server sends back in its SYN-ACK into ack.txt.
+    hint: "The server acks ISN + 1, because the SYN itself uses up one sequence number."
+    check: |
+      isn=$(tcpdump -S -nr handshake.pcap 'tcp[tcpflags] == tcp-syn' 2>/dev/null | head -1 | sed -nE 's/.* seq ([0-9]+),.*/\1/p')
+      test -n "$isn" || exit 1
+      want_ack=$(( (isn + 1) % 4294967296 ))
+      test "$(tr -d ' \r\n' < isn.txt)" = "$isn" &&
+      test "$(tr -d ' \r\n' < ack.txt)" = "$want_ack"
+    solution: |
+      isn=$(tcpdump -S -nr handshake.pcap 'tcp[tcpflags] == tcp-syn' 2>/dev/null | head -1 | sed -nE 's/.* seq ([0-9]+),.*/\1/p')
+      echo "$isn" > isn.txt
+      tcpdump -S -nr handshake.pcap 'tcp[tcpflags] == (tcp-syn|tcp-ack)' 2>/dev/null | head -1 | sed -nE 's/.* ack ([0-9]+),.*/\1/p' > ack.txt
+
+  - prompt: >-
+      Catch TIME-WAIT. Make one more short connection (`echo again | nc -N 127.0.0.1 9000`) and
+      within 60 seconds save `ss -tan state time-wait` into timewait.txt. Then write which side
+      holds the TIME-WAIT socket, `client` or `server`, into tw_side.txt.
+    hint: "Look at which local port is in the list: 9000 (server) or a high ephemeral port (client)? Who sent the first FIN?"
+    check: |
+      grep -Eq '127\.0\.0\.1:[0-9]+[[:space:]]+127\.0\.0\.1:9000([[:space:]]|$)' timewait.txt &&
+      test "$(tr -d ' \r\n' < tw_side.txt | tr 'A-Z' 'a-z')" = "client"
+    solution: |
+      echo again | nc -N 127.0.0.1 9000
+      sleep 0.3
+      ss -tan state time-wait > timewait.txt
+      echo client > tw_side.txt
+
+  - prompt: |-
+      Build a CLOSE-WAIT leak. Save this program as leaky.py and run it in the background:
+
+          import socket
+          s = socket.socket()
+          s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(("127.0.0.1", 9001))
+          s.listen()
+          held = []
+          while True:
+              conn, addr = s.accept()
+              held.append(conn)   # bug: never calls conn.close()
+
+      Connect and close as a client: `python3 -c 'import socket; socket.create_connection(("127.0.0.1", 9001)).close()'`.
+      Run `ss -tanp state close-wait` and write the PID of the process that owns the CLOSE-WAIT socket into leak_pid.txt.
+    hint: "The -p flag adds a users:((\"name\",pid=N,fd=M)) column. Run the client a few times and watch the list grow."
+    check: |
+      pid=$(ss -Htanp state close-wait '( sport = :9001 )' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+      test -n "$pid" && test "$(tr -d ' \r\n' < leak_pid.txt)" = "$pid"
+    solution: |
+      cat > leaky.py <<'EOF'
+      import socket
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+      s.bind(("127.0.0.1", 9001))
+      s.listen()
+      held = []
+      while True:
+          conn, addr = s.accept()
+          held.append(conn)   # bug: never calls conn.close()
+      EOF
+      nohup python3 leaky.py >/tmp/leaky.log 2>&1 &
+      sleep 1
+      python3 -c 'import socket; socket.create_connection(("127.0.0.1", 9001)).close()'
+      sleep 0.5
+      ss -Htanp state close-wait '( sport = :9001 )' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 > leak_pid.txt
+
+  - prompt: >-
+      See an RST. Nothing listens on port 9009. Capture to rst.pcap
+      (`tcpdump -i lo -n -U -w rst.pcap 'tcp port 9009' &`), then try `nc -z -w1 127.0.0.1 9009`
+      and stop tcpdump. Write the flag string of the packet that came back into rst.txt
+      (what is inside the brackets).
+    hint: "The kernel answers a SYN to a closed port with a reset that also carries an ACK."
+    check: |
+      tcpdump -nr rst.pcap 2>/dev/null | grep -q 'Flags \[R\.\]' &&
+      grep -Eq '^\[?R\.\]?$' <(tr -d ' \r' < rst.txt | grep -v '^$')
+    solution: |
+      (timeout 4 tcpdump -i lo -n -U -c 2 -w rst.pcap 'tcp port 9009' >/tmp/td2.log 2>&1 &)
+      sleep 1
+      nc -z -w1 127.0.0.1 9009 || true
+      sleep 1
+      echo 'R.' > rst.txt

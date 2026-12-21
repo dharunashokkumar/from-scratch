@@ -1,0 +1,53 @@
+questions:
+  - type: mcq
+    q: "Which two properties tell you a problem is a good fit for dynamic programming?"
+    options:
+      - "Sorted input and unique values"
+      - "Overlapping subproblems and optimal substructure"
+      - "A graph with no cycles and positive weights"
+      - "Small input size and integer values"
+    answer: 1
+    explain: "DP saves time only when the same smaller questions repeat (overlapping subproblems) and the best answer is built from best answers to smaller questions (optimal substructure)."
+  - type: mcq
+    q: "What is the time complexity of fibMemo(n), the memoized Fibonacci?"
+    options: ["O(2^n)", "O(n^2)", "O(n)", "O(log n)"]
+    answer: 2
+    explain: "There are n + 1 states and each one is computed once with O(1) work. Every later call for the same n is a table lookup."
+  - type: mcq
+    q: "Coins {1, 3, 4}, amount 6. What does the greedy rule 'always take the biggest coin that fits' return, and what is the true minimum?"
+    options: ["Greedy 2, minimum 2", "Greedy 3, minimum 2", "Greedy 3, minimum 3", "Greedy 2, minimum 3"]
+    answer: 1
+    explain: "Greedy takes 4, then 1, then 1: three coins. DP finds 3 + 3: two coins. This is why coin change needs DP for arbitrary coin sets."
+  - type: short
+    q: |
+      What does this print?
+      vector<long long> ways(5, 0); ways[0] = 1;
+      for (int x = 1; x <= 4; x++)
+          for (int c : {1, 2})
+              if (c <= x) ways[x] += ways[x - c];
+      cout << ways[4];
+    answer: "5"
+    explain: "Amounts are outside and coins inside, so this counts ORDERED sequences: 1111, 112, 121, 211, 22. ways = 1, 1, 2, 3, 5. With coins outside you get 3 combinations."
+  - type: mcq
+    q: "In the one-row 0/1 knapsack, why must the capacity loop go from W down to w[i]?"
+    options:
+      - "It is faster because of the cache"
+      - "So that dp[cap - w[i]] still holds the value from BEFORE this item, and the item is used at most once"
+      - "Because the answer is stored in dp[0]"
+      - "It does not matter, both directions give the same answer"
+    answer: 1
+    explain: "Going upwards, dp[cap - w[i]] may already include item i, so the item gets added again. That is the unbounded knapsack, not 0/1."
+  - type: short
+    q: "What is the length of the longest common subsequence of \"abcbdab\" and \"bdcaba\"?"
+    answer: "4"
+    explain: "One LCS is \"bcba\" (also \"bdab\"). No common subsequence of length 5 exists. The LCS table's bottom-right cell holds 4."
+  - type: order
+    q: "Put the DP recipe steps in order."
+    options:
+      - "Define the state: what dp[i] means"
+      - "Write the transition from smaller states"
+      - "Set the base cases"
+      - "Choose the fill order so every cell you read is ready"
+      - "Read the answer from the right cell"
+    answer: [0, 1, 2, 3, 4]
+    explain: "State first (everything else depends on its meaning), then how states connect, then where it starts, then the loop order, then where the answer lives."

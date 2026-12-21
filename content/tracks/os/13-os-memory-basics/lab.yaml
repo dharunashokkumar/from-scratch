@@ -1,0 +1,307 @@
+id: os-memory-basics-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -pthread -o main main.cpp"
+starter: main.cpp
+title: Contiguous memory allocator (first fit, best fit, worst fit)
+steps:
+  - prompt: "Implement chooseHole: walk mem from the lowest address and return the index of the FREE segment that the policy picks (first, best or worst), or -1 if no hole is big enough."
+    hint: "first: return the first FREE segment with size >= request. best/worst: remember the index of the best candidate so far and replace it only when a later hole is strictly smaller (best) or strictly larger (worst). Using < and > (not <= and >=) keeps the lowest address on ties."
+  - prompt: "Implement allocateIn: place the block at the start of the hole. On an exact fit just change the owner. Otherwise insert the new block before the hole and shrink the hole from the front."
+    hint: "long long at = mem[h].start; then either mem[h].owner = name, or mem[h].start += size; mem[h].size -= size; mem.insert(mem.begin() + h, Seg{at, size, name}). Return at."
+  - prompt: "Implement freeBlock: find the block by name, mark it FREE, then merge it with a FREE right neighbour and a FREE left neighbour. Return the index of the merged hole (or -1 if the name is unknown)."
+    hint: "Merge right first (i + 1 is still valid), then left: add your size to mem[i - 1] and erase mem[i], then i--. Check owner == \"FREE\" before merging, never merge USED."
+  - prompt: "Run the three textbook tests (holes 100, 500, 200, 300, 600 and requests 212, 417, 112, 426) and compare with the hand trace in the lesson. Which policy placed all four? Why did first fit fail D even though 959 KB was free?"
+    hint: "Best fit placed all four. First fit and worst fit left 959 KB free in 5 holes, but the largest hole was only 300 KB: that is external fragmentation."
+io: |
+  Input: one command per line, until end of input. Sizes and addresses are whole numbers (think KB).
+    memory <total>                  first line: memory has addresses 0 .. total-1, all of it USED at first
+    hole <start> <size>             mark start .. start+size-1 as a FREE hole (inside a USED area;
+                                    holes never overlap or touch each other)
+    alloc <name> <size> <policy>    policy is first, best or worst; size >= 1; names are unique
+    free <name>                     release a block and merge it with free neighbours
+    print                           show the memory map
+  Placement rules:
+    first = lowest-address hole with size >= request
+    best  = smallest hole with size >= request; on a tie, the lowest address
+    worst = largest hole (if it is big enough); on a tie, the lowest address
+    The block always takes the LOW end of the chosen hole; the rest stays a hole.
+  Output:
+    alloc success   alloc <name> <size> <policy>: at <start>
+    alloc failure   alloc <name> <size> <policy>: FAIL (free <total free>, largest hole <size>)
+    free            free <name>: hole <start>-<end> size <size>     (the merged hole, end inclusive)
+    free unknown    free <name>: no such block
+    print           one line per segment in address order: <start>-<end> <owner> <size>
+                    owner is FREE, USED or the block name; then one summary line:
+                    free total <sum of holes>, holes <count>, largest <largest hole>
+tests:
+  - name: "sample: first fit on the textbook holes"
+    input: |
+      memory 2300
+      hole 200 100
+      hole 400 500
+      hole 1000 200
+      hole 1300 300
+      hole 1700 600
+      alloc A 212 first
+      alloc B 417 first
+      alloc C 112 first
+      alloc D 426 first
+      print
+    expected: |
+      alloc A 212 first: at 400
+      alloc B 417 first: at 1700
+      alloc C 112 first: at 612
+      alloc D 426 first: FAIL (free 959, largest hole 300)
+      0-199 USED 200
+      200-299 FREE 100
+      300-399 USED 100
+      400-611 A 212
+      612-723 C 112
+      724-899 FREE 176
+      900-999 USED 100
+      1000-1199 FREE 200
+      1200-1299 USED 100
+      1300-1599 FREE 300
+      1600-1699 USED 100
+      1700-2116 B 417
+      2117-2299 FREE 183
+      free total 959, holes 5, largest 300
+  - name: "best fit on the textbook holes"
+    input: |
+      memory 2300
+      hole 200 100
+      hole 400 500
+      hole 1000 200
+      hole 1300 300
+      hole 1700 600
+      alloc A 212 best
+      alloc B 417 best
+      alloc C 112 best
+      alloc D 426 best
+      print
+    expected: |
+      alloc A 212 best: at 1300
+      alloc B 417 best: at 400
+      alloc C 112 best: at 1000
+      alloc D 426 best: at 1700
+      0-199 USED 200
+      200-299 FREE 100
+      300-399 USED 100
+      400-816 B 417
+      817-899 FREE 83
+      900-999 USED 100
+      1000-1111 C 112
+      1112-1199 FREE 88
+      1200-1299 USED 100
+      1300-1511 A 212
+      1512-1599 FREE 88
+      1600-1699 USED 100
+      1700-2125 D 426
+      2126-2299 FREE 174
+      free total 533, holes 5, largest 174
+  - name: "worst fit on the textbook holes"
+    input: |
+      memory 2300
+      hole 200 100
+      hole 400 500
+      hole 1000 200
+      hole 1300 300
+      hole 1700 600
+      alloc A 212 worst
+      alloc B 417 worst
+      alloc C 112 worst
+      alloc D 426 worst
+      print
+    expected: |
+      alloc A 212 worst: at 1700
+      alloc B 417 worst: at 400
+      alloc C 112 worst: at 1912
+      alloc D 426 worst: FAIL (free 959, largest hole 300)
+      0-199 USED 200
+      200-299 FREE 100
+      300-399 USED 100
+      400-816 B 417
+      817-899 FREE 83
+      900-999 USED 100
+      1000-1199 FREE 200
+      1200-1299 USED 100
+      1300-1599 FREE 300
+      1600-1699 USED 100
+      1700-1911 A 212
+      1912-2023 C 112
+      2024-2299 FREE 276
+      free total 959, holes 5, largest 300
+  - name: "free merges with the left, the right and both sides"
+    input: |
+      memory 1000
+      hole 0 1000
+      alloc A 100 first
+      alloc B 200 first
+      alloc C 300 first
+      free A
+      free C
+      print
+      free B
+      print
+    expected: |
+      alloc A 100 first: at 0
+      alloc B 200 first: at 100
+      alloc C 300 first: at 300
+      free A: hole 0-99 size 100
+      free C: hole 300-999 size 700
+      0-99 FREE 100
+      100-299 B 200
+      300-999 FREE 700
+      free total 800, holes 2, largest 700
+      free B: hole 0-999 size 1000
+      0-999 FREE 1000
+      free total 1000, holes 1, largest 1000
+  - name: "exact fit makes the hole disappear"
+    input: |
+      memory 600
+      hole 100 150
+      hole 400 100
+      alloc P 150 first
+      alloc Q 100 best
+      print
+    expected: |
+      alloc P 150 first: at 100
+      alloc Q 100 best: at 400
+      0-99 USED 100
+      100-249 P 150
+      250-399 USED 150
+      400-499 Q 100
+      500-599 USED 100
+      free total 0, holes 0, largest 0
+  - name: "ties: best and worst pick the lowest address"
+    input: |
+      memory 1200
+      hole 100 200
+      hole 400 300
+      hole 800 200
+      hole 1100 100
+      alloc X 150 best
+      alloc Y 250 worst
+      alloc Z 120 worst
+      alloc W 60 best
+      print
+    expected: |
+      alloc X 150 best: at 100
+      alloc Y 250 worst: at 400
+      alloc Z 120 worst: at 800
+      alloc W 60 best: at 920
+      0-99 USED 100
+      100-249 X 150
+      250-299 FREE 50
+      300-399 USED 100
+      400-649 Y 250
+      650-699 FREE 50
+      700-799 USED 100
+      800-919 Z 120
+      920-979 W 60
+      980-999 FREE 20
+      1000-1099 USED 100
+      1100-1199 FREE 100
+      free total 220, holes 4, largest 100
+  - name: "no hole big enough although enough memory is free"
+    input: |
+      memory 1000
+      hole 0 1000
+      alloc A 300 first
+      alloc B 100 first
+      alloc C 300 first
+      alloc D 100 first
+      free A
+      free C
+      alloc E 500 best
+      free Z
+      free A
+      print
+    expected: |
+      alloc A 300 first: at 0
+      alloc B 100 first: at 300
+      alloc C 300 first: at 400
+      alloc D 100 first: at 700
+      free A: hole 0-299 size 300
+      free C: hole 400-699 size 300
+      alloc E 500 best: FAIL (free 800, largest hole 300)
+      free Z: no such block
+      free A: no such block
+      0-299 FREE 300
+      300-399 B 100
+      400-699 FREE 300
+      700-799 D 100
+      800-999 FREE 200
+      free total 800, holes 3, largest 300
+  - name: "freed block between used regions does not merge"
+    input: |
+      memory 500
+      hole 100 300
+      alloc A 100 first
+      alloc B 100 first
+      alloc C 100 first
+      free A
+      free C
+      print
+      alloc D 100 worst
+      print
+    expected: |
+      alloc A 100 first: at 100
+      alloc B 100 first: at 200
+      alloc C 100 first: at 300
+      free A: hole 100-199 size 100
+      free C: hole 300-399 size 100
+      0-99 USED 100
+      100-199 FREE 100
+      200-299 B 100
+      300-399 FREE 100
+      400-499 USED 100
+      free total 200, holes 2, largest 100
+      alloc D 100 worst: at 100
+      0-99 USED 100
+      100-199 D 100
+      200-299 B 100
+      300-399 FREE 100
+      400-499 USED 100
+      free total 100, holes 1, largest 100
+  - name: "zero holes: everything is used"
+    input: |
+      memory 400
+      alloc A 1 first
+      print
+    expected: |
+      alloc A 1 first: FAIL (free 0, largest hole 0)
+      0-399 USED 400
+      free total 0, holes 0, largest 0
+  - name: "first fit reuses the earliest hole after frees"
+    input: |
+      memory 1000
+      hole 0 1000
+      alloc A 200 first
+      alloc B 200 first
+      alloc C 200 first
+      alloc D 200 first
+      free B
+      free D
+      alloc E 150 first
+      alloc F 150 best
+      alloc G 300 worst
+      print
+    expected: |
+      alloc A 200 first: at 0
+      alloc B 200 first: at 200
+      alloc C 200 first: at 400
+      alloc D 200 first: at 600
+      free B: hole 200-399 size 200
+      free D: hole 600-999 size 400
+      alloc E 150 first: at 200
+      alloc F 150 best: at 600
+      alloc G 300 worst: FAIL (free 300, largest hole 250)
+      0-199 A 200
+      200-349 E 150
+      350-399 FREE 50
+      400-599 C 200
+      600-749 F 150
+      750-999 FREE 250
+      free total 300, holes 2, largest 250

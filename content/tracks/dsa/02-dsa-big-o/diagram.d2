@@ -1,0 +1,28 @@
+direction: right
+title: "Loop shape -> growth -> steps at n = 1000 (budget about 10^8 steps per second)" {shape: text; near: top-center}
+
+loops: {
+  label: "Loop shapes"
+  direction: down
+  single: "for i in 0..n-1\n  work\n\n-> n steps"
+  nested: "for i in 0..n-1\n  for j in i+1..n-1\n    work\n\n-> about n*n/2 steps"
+  halving: "for k = n; k > 1; k /= 2\n  work\n\n-> about log2(n) steps"
+}
+
+growth: {
+  label: "Steps when n = 1000"
+  direction: down
+  g1: "O(1): 1" {style.fill: "#e8ffe8"}
+  glog: "O(log n): ~10" {style.fill: "#e8ffe8"}
+  gn: "O(n): 1,000" {style.fill: "#e8ffe8"}
+  gnlog: "O(n log n): ~10,000" {style.fill: "#e8ffe8"}
+  gn2: "O(n^2): 1,000,000" {style.fill: "#fff3e0"}
+  g2n: "O(2^n): more than atoms in the universe" {style.fill: "#ffe8e8"}
+}
+
+loops.single -> growth.gn
+loops.nested -> growth.gn2
+loops.halving -> growth.glog
+
+limit: "At n = 10^5: O(n^2) is 10^10 steps (too slow), O(n log n) is about 1.7 * 10^6 (fast)" {shape: text}
+growth -> limit {style.stroke-dash: 3}

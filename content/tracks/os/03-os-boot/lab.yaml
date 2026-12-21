@@ -1,0 +1,62 @@
+id: os-boot-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps >/dev/null
+  # The boot stages, shuffled. The learner puts them in order.
+  cat > /lab/stages.txt <<'S'
+  pid1-systemd
+  bootloader-grub
+  login-prompt
+  initramfs
+  power-on
+  default-target-services
+  kernel-init
+  mount-real-root
+  firmware-post
+  S
+steps:
+  - prompt: "The bootloader hands the kernel a command line, and the kernel shows it in /proc/cmdline. Copy it exactly into /lab/cmdline.txt. (In a container this is the HOST's command line: a container has no boot of its own.)"
+    hint: "cat /proc/cmdline > /lab/cmdline.txt. On a normal Ubuntu host you would see something like: BOOT_IMAGE=/boot/vmlinuz-6.8.0-51-generic root=UUID=3f1c... ro quiet splash"
+    check: |
+      test -s /lab/cmdline.txt && test "$(tr -d '\n' < /lab/cmdline.txt)" = "$(tr -d '\n' < /proc/cmdline)"
+    solution: "cat /proc/cmdline > /lab/cmdline.txt"
+  - prompt: "Which program is PID 1 in this container? Write its name (as the kernel stores it, in /proc/1/comm) into /lab/pid1.txt. On a normal Ubuntu host the answer would be systemd."
+    hint: "cat /proc/1/comm, or ps -p 1 -o comm="
+    check: |
+      test "$(tr -d ' \n' < /lab/pid1.txt)" = "$(cat /proc/1/comm)"
+    solution: "cat /proc/1/comm > /lab/pid1.txt"
+  - prompt: "Find the full path of the program file PID 1 is running and write it into /lab/pid1-path.txt."
+    hint: "/proc/1/exe is a link to the program file. readlink /proc/1/exe prints where it points."
+    check: |
+      test "$(tr -d ' \n' < /lab/pid1-path.txt)" = "$(readlink /proc/1/exe)"
+    solution: "readlink /proc/1/exe > /lab/pid1-path.txt"
+  - prompt: "Every process has a parent, except the first one. What is the parent PID (PPid) of PID 1? Read it from /proc/1/status and write the number into /lab/pid1-ppid.txt."
+    hint: "grep PPid /proc/1/status. PID 1 is started by the kernel itself, which shows up as parent 0."
+    check: |
+      test "$(tr -d ' \n' < /lab/pid1-ppid.txt)" = "$(awk '/^PPid:/ {print $2}' /proc/1/status)"
+    solution: "awk '/^PPid:/ {print $2}' /proc/1/status > /lab/pid1-ppid.txt"
+  - prompt: "When did the kernel boot? /proc/stat has a line 'btime' with the boot time in seconds since 1 Jan 1970 (Unix time). Write just that number into /lab/btime.txt."
+    hint: "grep btime /proc/stat, or awk '/^btime/ {print $2}' /proc/stat > /lab/btime.txt"
+    check: |
+      test "$(tr -d ' \n' < /lab/btime.txt)" = "$(awk '/^btime/ {print $2}' /proc/stat)"
+    solution: "awk '/^btime/ {print $2}' /proc/stat > /lab/btime.txt"
+  - prompt: "Turn that number into a readable date and write it into /lab/boot-date.txt (for example: Mon Dec 21 14:19:30 UTC 2026). Then check it: boot time + the first number in /proc/uptime should be about now (date +%s)."
+    hint: "date -d @$(cat /lab/btime.txt) > /lab/boot-date.txt. The @ tells date the number is Unix time. echo $(( $(cat /lab/btime.txt) + $(cut -d. -f1 /proc/uptime) )); date +%s"
+    check: |
+      b=$(awk '/^btime/ {print $2}' /proc/stat)
+      g=$(date -d "$(head -1 /lab/boot-date.txt)" +%s 2>/dev/null) || exit 1
+      [ $((g - b)) -le 2 ] && [ $((b - g)) -le 2 ]
+    solution: "date -d @\"$(awk '/^btime/ {print $2}' /proc/stat)\" > /lab/boot-date.txt"
+  - prompt: "On a real host, /boot holds the kernel image (vmlinuz-...) and the initramfs (initrd.img-...) that GRUB loads. How many entries are in /boot in this container? Write the number into /lab/boot-files.txt. What does that tell you?"
+    hint: "ls -A /boot | wc -l. Zero: the container never boots. The host kernel is already running and simply starts your container's first program."
+    check: |
+      test "$(tr -d ' \n' < /lab/boot-files.txt)" = "$(ls -A /boot 2>/dev/null | wc -l)"
+    solution: "ls -A /boot | wc -l > /lab/boot-files.txt"
+  - prompt: "/lab/stages.txt lists the nine boot stages of a real Linux host in random order. Write them into /lab/boot-order.txt in the order they happen, one per line, from power-on to login-prompt."
+    hint: "Think relay race: power, firmware checks the hardware (POST), the bootloader loads the kernel, the kernel starts, the initramfs finds the real disk, the real root is mounted, PID 1 starts, it starts the services, then the login prompt."
+    check: |
+      printf '%s\n' power-on firmware-post bootloader-grub kernel-init initramfs mount-real-root pid1-systemd default-target-services login-prompt > /tmp/want-order.txt
+      diff -q <(sed 's/[[:space:]]*$//; /^$/d' /lab/boot-order.txt) /tmp/want-order.txt >/dev/null
+    solution: |
+      printf '%s\n' power-on firmware-post bootloader-grub kernel-init initramfs mount-real-root pid1-systemd default-target-services login-prompt > /lab/boot-order.txt

@@ -1,0 +1,123 @@
+id: dsa-recursion-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Recursion drills
+steps:
+  - prompt: "Implement power(a, b, m) recursively: a^b mod m in O(log b) calls. Use the given mulmod helper for every multiplication."
+    hint: "Base case b == 0 returns 1 % m (so m = 1 gives 0). Compute half = power(a, b / 2, m) ONCE, square it, multiply by a % m if b is odd."
+  - prompt: "Implement subsetsRec: push the current path into out, then for i = start..n-1 choose v[i], recurse with i + 1, un-choose."
+    hint: "Recording the path at the start of every call (not only at leaves) gives exactly the required order, with {} first."
+  - prompt: "Implement permsRec: when path has n elements record it; otherwise try every unused index i in increasing order: mark, push, recurse, pop, unmark."
+    hint: "Because the input is sorted and you try indices in increasing order, the permutations come out in lexicographic order."
+io: |
+  Input: one command per line, until end of input.
+    power <a> <b> <m>                  0 <= a <= 10^18, 0 <= b <= 10^18, 1 <= m <= 10^18
+    subsets <n> <v1> ... <vn>          0 <= n <= 10, values distinct and strictly increasing
+    permutations <n> <v1> ... <vn>     0 <= n <= 7, values distinct and strictly increasing
+  Output:
+    power         one line: a^b mod m (with 0^0 = 1, so power 0 0 m prints 1 % m)
+    subsets       2^n lines, one subset per line, written as {x,y,z} with commas and no spaces;
+                  the empty subset is written {}. Order: lexicographic order of the chosen index
+                  sequences, which is the order the choose/explore/un-choose template produces when it
+                  records the path at the start of every call: {} {1} {1,2} {1,2,3} {1,3} {2} {2,3} {3}.
+    permutations  n! lines in lexicographic order, same {x,y,z} format. For n = 0 print one line: {}
+                  (there is exactly one arrangement of nothing).
+tests:
+  - name: sample
+    input: |
+      power 2 10 1000
+      subsets 3 1 2 3
+      permutations 3 1 2 3
+    expected: |
+      24
+      {}
+      {1}
+      {1,2}
+      {1,2,3}
+      {1,3}
+      {2}
+      {2,3}
+      {3}
+      {1,2,3}
+      {1,3,2}
+      {2,1,3}
+      {2,3,1}
+      {3,1,2}
+      {3,2,1}
+  - name: power edge cases
+    input: |
+      power 3 0 7
+      power 5 3 1
+      power 0 0 5
+      power 0 5 7
+      power 7 0 1
+    expected: |
+      1
+      0
+      1
+      0
+      0
+  - name: power with huge exponent and modulus
+    input: |
+      power 2 62 1000000000000000000
+      power 10 18 1000000007
+      power 123456789 1000000000000000000 998244353
+      power 1000000000000000000 2 999999999999999989
+      power 999999999999999999 1000000000000000000 1000000000000000000
+    expected: |
+      611686018427387904
+      49
+      574599152
+      121
+      1
+  - name: subsets n = 0 and n = 1
+    input: |
+      subsets 0
+      subsets 1 5
+    expected: |
+      {}
+      {}
+      {5}
+  - name: subsets with a negative value
+    input: |
+      subsets 2 -3 4
+    expected: |
+      {}
+      {-3}
+      {-3,4}
+      {4}
+  - name: subsets n = 4
+    input: |
+      subsets 4 1 2 3 4
+    expected: |
+      {}
+      {1}
+      {1,2}
+      {1,2,3}
+      {1,2,3,4}
+      {1,2,4}
+      {1,3}
+      {1,3,4}
+      {1,4}
+      {2}
+      {2,3}
+      {2,3,4}
+      {2,4}
+      {3}
+      {3,4}
+      {4}
+  - name: permutations n = 0 and n = 1
+    input: |
+      permutations 0
+      permutations 1 7
+    expected: |
+      {}
+      {7}
+  - name: permutations with a negative value
+    input: |
+      permutations 2 -1 5
+    expected: |
+      {-1,5}
+      {5,-1}

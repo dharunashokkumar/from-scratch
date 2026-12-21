@@ -1,0 +1,105 @@
+id: dsa-strings-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: String toolkit
+steps:
+  - prompt: "Implement isAnagram(a, b) with an int cnt[26] frequency array."
+    hint: "Return false early if the sizes differ. Count up for a, count down for b; any count below 0 means NO."
+  - prompt: "Implement isPalindrome(text): two indices moving inwards, skipping chars that are not letters or digits, comparing in lowercase."
+    hint: "Skip with isalnum((unsigned char)c). Compare tolower((unsigned char)text[i]) with tolower((unsigned char)text[j])."
+  - prompt: "Implement compress(s): char + run length for every run; return it only if strictly shorter than s."
+    hint: "Find the end j of the run starting at i, append s[i] and to_string(j - i), then set i = j."
+  - prompt: "Implement reverseWords(line): split on spaces with istringstream, join the words backwards with single spaces."
+    hint: "Reading with >> skips any number of spaces for you."
+io: |
+  Input: commands, one per line.
+    anagram <a> <b>       a and b are lowercase words. Prints YES or NO.
+    palindrome <text...>  the rest of the line. Ignore chars that are not letters or digits, ignore case.
+                          Text with no letters or digits counts as a palindrome. Prints YES or NO.
+    compress <s>          s is one word of letters (case-sensitive). Each run of equal chars becomes the char
+                          followed by its length ("aaaabbc" -> "a4b2c1"). Print the compressed form only if it is
+                          strictly shorter than s, otherwise print s.
+    reverse_words <line>  the rest of the line. Print its words in reverse order, joined by single spaces.
+  Output: exactly one line per command.
+tests:
+  - name: sample
+    input: |
+      anagram listen silent
+      palindrome A man, a plan, a canal: Panama
+      compress aaaabbc
+      reverse_words the sky is blue
+    expected: |
+      YES
+      YES
+      a4b2c1
+      blue is sky the
+  - name: anagram edge cases
+    input: |
+      anagram a a
+      anagram ab abc
+      anagram aab abb
+      anagram rat car
+      anagram dusty study
+    expected: |
+      YES
+      NO
+      NO
+      NO
+      YES
+  - name: palindrome edge cases
+    input: |
+      palindrome x
+      palindrome Race a car
+      palindrome No 'x' in Nixon
+      palindrome 12321
+      palindrome ab1BA
+      palindrome !!
+    expected: |
+      YES
+      NO
+      YES
+      YES
+      YES
+      YES
+  - name: compress keeps original when not shorter
+    input: |
+      compress a
+      compress aaabcc
+      compress aabbcc
+      compress abc
+    expected: |
+      a
+      aaabcc
+      aabbcc
+      abc
+  - name: compress multi-digit and case-sensitive
+    input: |
+      compress aaaaaaaaaaaa
+      compress AAAaaa
+      compress zzzzzzzzzzy
+    expected: |
+      a12
+      A3a3
+      z10y1
+  - name: reverse words with extra spaces
+    input: |
+      reverse_words hello
+      reverse_words    hello   world  
+      reverse_words a b c d
+    expected: |
+      hello
+      world hello
+      d c b a
+  - name: mixed case and digits
+    input: |
+      palindrome AbBa
+      palindrome Was it a car or a cat I saw?
+      palindrome 1a2
+      reverse_words Keep CALM and Code
+    expected: |
+      YES
+      YES
+      NO
+      Code and CALM Keep

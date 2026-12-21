@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "FROMSCRATCH_ROLE": "learner"
+  },
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [
+      "mcp__fromscratch__my_state",
+      "mcp__fromscratch__my_history",
+      "mcp__fromscratch__get_lesson",
+      "mcp__fromscratch__search_lessons",
+      "mcp__fromscratch__record_result",
+      "Edit(/learner/now.md)",
+      "Edit(/learner/skills-map.yaml)",
+      "Edit(/learner/memory.md)",
+      "Edit(/learner/memory-archive.md)",
+      "Edit(/learner/profile/**)",
+      "Edit(/learner/sessions/**)",
+      "Edit(/learner/state/mock.json)",
+      "Edit(/labs/**)",
+      "Edit(/mocks/**)",
+      "Bash(date *)",
+      "Bash(printenv FROMSCRATCH_JOB)",
+      "Bash(mkdir -p labs/*)",
+      "Bash(mkdir -p mocks)",
+      "Bash(rm -f learner/state/mock.json)",
+      "Bash(g++ *)",
+      "Bash(go run *)",
+      "Bash(go test *)",
+      "Bash(bash labs/*)",
+      "Bash(docker info)",
+      "Bash(docker ps *)",
+      "Bash(docker logs *)"
+    ],
+    "ask": [
+      "mcp__fromscratch__propose_change",
+      "Bash(docker run *)",
+      "Bash(docker exec *)",
+      "Bash(docker rm *)",
+      "Bash(kubectl *)",
+      "Bash(kind *)",
+      "WebFetch"
+    ],
+    "deny": [
+      "Edit(/CLAUDE.md)",
+      "Edit(/.mcp.json)",
+      "Edit(/.claude/**)",
+      "Edit(/learner/changelog.md)",
+      "Edit(/learner/state/pending.jsonl)",
+      "Edit(/learner/state/session-*)",
+      "Edit(/learner/state/my_state.json)",
+      "Edit(/learner/state/now-stale)",
+      "Read(/.mcp.json)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.config/fromscratch/**)",
+      "Read(~/.claude/**)",
+      "Bash(sudo *)",
+      "Bash(su *)",
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(docker run --privileged*)",
+      "Bash(curl * | sh*)",
+      "Bash(curl * | bash*)",
+      "Bash(wget * | sh*)",
+      "Bash(git push *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/load-context.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/mock-guard.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__fromscratch__record_result|mcp__fromscratch__propose_change",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/on-result.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "mcp__fromscratch__record_result|mcp__fromscratch__propose_change",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/queue-offline.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/checkpoint.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-end.sh",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

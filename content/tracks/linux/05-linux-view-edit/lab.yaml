@@ -1,0 +1,67 @@
+id: linux-view-edit-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # Editors and viewers to practise with (the base image has none).
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends nano vim-tiny less file >/dev/null
+  rm -f /lab/last5.txt /lab/linecount.txt /lab/first.txt /lab/changed.txt /lab/kind.txt /lab/motd.txt
+  # A deterministic 20-line application log.
+  : > /lab/app.log
+  for i in $(seq 1 20); do
+    case $((i % 7)) in
+      0) lvl=ERROR msg="payment gateway timeout order=$((1000 + i))" ;;
+      3) lvl=WARN  msg="slow query took $((i * 37))ms" ;;
+      *) lvl=INFO  msg="GET /api/items/$i 200" ;;
+    esac
+    printf '2026-12-21T10:%02d:00Z %s %s\n' "$i" "$lvl" "$msg" >> /lab/app.log
+  done
+  # Two configs that differ in exactly one line.
+  printf 'host=0.0.0.0\nport=5432\nmax_connections=100\nlog_level=info\n' > /lab/config-old.conf
+  printf 'host=0.0.0.0\nport=5432\nmax_connections=200\nlog_level=info\n' > /lab/config-new.conf
+  # A config to edit by hand.
+  printf '# app settings\nhost=0.0.0.0\nport=8080\nworkers=4\n' > /lab/app.conf
+  # A file whose name hides what it is.
+  printf 'hello from a compressed file\n' | gzip -n > /lab/mystery.dat
+steps:
+  - prompt: "The newest log lines are at the end. Save the last 5 lines of /lab/app.log into /lab/last5.txt."
+    hint: "tail -n 5 /lab/app.log > /lab/last5.txt"
+    check: |
+      test -s /lab/last5.txt && diff -q <(tail -n 5 /lab/app.log) /lab/last5.txt >/dev/null
+    solution: "tail -n 5 /lab/app.log > /lab/last5.txt"
+  - prompt: "How many lines does /lab/app.log have? Save ONLY the number (no file name) into /lab/linecount.txt."
+    hint: "wc -l app.log prints the number and the name. Feed the file with < so wc prints only the number: wc -l < /lab/app.log"
+    check: |
+      test "$(tr -d '[:space:]' < /lab/linecount.txt 2>/dev/null)" = "$(wc -l < /lab/app.log)"
+    solution: "wc -l < /lab/app.log > /lab/linecount.txt"
+  - prompt: "Save the first line of /lab/app.log into /lab/first.txt."
+    hint: "head -n 1"
+    check: |
+      test "$(wc -l < /lab/first.txt 2>/dev/null)" = 1 && diff -q <(head -n 1 /lab/app.log) /lab/first.txt >/dev/null
+    solution: "head -n 1 /lab/app.log > /lab/first.txt"
+  - prompt: "/lab/config-old.conf worked, /lab/config-new.conf does not. Use diff to find the changed line, and save the NEW version of that line (as it appears in config-new.conf, without the > sign) into /lab/changed.txt."
+    hint: "diff /lab/config-old.conf /lab/config-new.conf shows < for the old line and > for the new one. Write the new line with echo."
+    check: |
+      test "$(wc -l < /lab/changed.txt 2>/dev/null)" = 1 && grep -qx 'max_connections=200' /lab/changed.txt
+    solution: "diff /lab/config-old.conf /lab/config-new.conf | grep '^>' | cut -c3- > /lab/changed.txt"
+  - prompt: "/lab/mystery.dat has a misleading name. Use the file command to find out what kind of data it really is, and save its one-line answer into /lab/kind.txt."
+    hint: "file /lab/mystery.dat > /lab/kind.txt (file -b leaves out the name)."
+    check: |
+      grep -qi 'gzip compressed data' /lab/kind.txt
+    solution: "file /lab/mystery.dat > /lab/kind.txt"
+  - prompt: "Open /lab/app.conf in nano or vi and change the port from 8080 to 9090. Leave every other line exactly as it is."
+    hint: "nano /lab/app.conf, edit, Ctrl-O Enter to save, Ctrl-X to exit. In vi: move to the line, press i, edit, Esc, :wq Enter."
+    check: |
+      grep -qx 'port=9090' /lab/app.conf && ! grep -q 'port=8080' /lab/app.conf &&
+      grep -qx '# app settings' /lab/app.conf && grep -qx 'host=0.0.0.0' /lab/app.conf && grep -qx 'workers=4' /lab/app.conf &&
+      test "$(wc -l < /lab/app.conf)" = 4
+    solution: "sed -i 's/^port=8080$/port=9090/' /lab/app.conf"
+  - prompt: "Automation style: with ONE command (a heredoc), create /lab/motd.txt with exactly these three lines: Welcome to the lab / Owner: ops-team / Port: 9090"
+    hint: "cat > /lab/motd.txt <<'EOF' then the three lines, then a line with only EOF."
+    check: |
+      diff -q <(printf 'Welcome to the lab\nOwner: ops-team\nPort: 9090\n') /lab/motd.txt >/dev/null
+    solution: |
+      cat > /lab/motd.txt <<'EOF'
+      Welcome to the lab
+      Owner: ops-team
+      Port: 9090
+      EOF

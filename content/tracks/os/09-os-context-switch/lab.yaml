@@ -1,0 +1,115 @@
+id: os-context-switch-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps sysstat >/dev/null
+  mkdir -p /opt/os
+  mkfifo /opt/os/tick.fifo
+  # ticker wakes up 50 times a second, does almost nothing, and sleeps again.
+  cat > /usr/local/bin/ticker <<'S'
+  #!/bin/bash
+  exec 3<> /opt/os/tick.fifo
+  while :; do read -t 0.02 -u 3 _; done
+  S
+  # burner never sleeps: pure CPU work.
+  cat > /usr/local/bin/burner <<'S'
+  #!/bin/bash
+  while :; do :; done
+  S
+  chmod 755 /usr/local/bin/ticker /usr/local/bin/burner
+  # Checker support (not part of the exercise): the final --check runs after the clean-up step,
+  # when ticker and the burners are gone. lab-recorder saves their last counters every 0.3 s,
+  # and lab-ctxt-max prints the highest counter seen (live or saved), so earlier checks still work.
+  mkdir -p /var/lib/lab-check/ctxt /usr/local/lib/lab-check
+  cat > /usr/local/lib/lab-check/lab-recorder <<'S'
+  #!/bin/bash
+  d=/var/lib/lab-check/ctxt
+  while :; do
+    for c in ticker burner; do
+      for p in $(pgrep -x $c); do
+        l=$(awk '/^voluntary_ctxt_switches/{v=$2} /^nonvoluntary_ctxt_switches/{n=$2} /^Cpus_allowed_list/{c=$2} END{if (v != "") print v, n, c}' /proc/$p/status 2>/dev/null)
+        [ -n "$l" ] && echo "$l" > $d/$c.$p
+      done
+    done
+    sleep 0.3
+  done
+  S
+  cat > /usr/local/lib/lab-check/lab-ctxt-max <<'S'
+  #!/bin/bash
+  # usage: lab-ctxt-max <ticker|burner> <vol|non>
+  c=$1; f=$2
+  { for p in $(pgrep -x $c); do
+      awk -v f=$f '/^voluntary_ctxt_switches/{v=$2} /^nonvoluntary_ctxt_switches/{n=$2} END{print (f=="vol" ? v : n)}' /proc/$p/status
+    done
+    for x in /var/lib/lab-check/ctxt/$c.*; do
+      [ -f "$x" ] && awk -v f=$f '{print (f=="vol" ? $1 : $2)}' "$x"
+    done; } 2>/dev/null | grep -E '^[0-9]+$' | sort -n | tail -1
+  S
+  chmod 755 /usr/local/lib/lab-check/lab-recorder /usr/local/lib/lab-check/lab-ctxt-max
+  setsid nohup /usr/local/lib/lab-check/lab-recorder >/dev/null 2>&1 </dev/null &
+steps:
+  - prompt: "Start ticker in the background (ticker &). It sleeps 20 ms, wakes up, sleeps again, forever. Wait about 3 seconds, then read its two counters from /proc/<PID>/status and write them into /lab/ticker.txt as two lines: voluntary <number> and nonvoluntary <number>."
+    hint: "grep ctxt /proc/$(pgrep -x ticker)/status shows voluntary_ctxt_switches and nonvoluntary_ctxt_switches. To get the file format: grep ctxt /proc/$(pgrep -x ticker)/status | sed 's/_ctxt_switches:/ /' > /lab/ticker.txt"
+    check: |
+      # vn, nn = highest counters seen for ticker, live or saved (it is stopped in the last step)
+      vn=$(/usr/local/lib/lab-check/lab-ctxt-max ticker vol) && nn=$(/usr/local/lib/lab-check/lab-ctxt-max ticker non) \
+        && test -n "$vn" && test -n "$nn" \
+        && vf=$(awk '$1=="voluntary"{print $2}' /lab/ticker.txt) && nf=$(awk '$1=="nonvoluntary"{print $2}' /lab/ticker.txt) \
+        && [ "$vf" -ge 20 ] && [ "$vf" -le "$vn" ] && [ "$nf" -le "$nn" ] && [ "$vf" -gt "$nf" ]
+    solution: |
+      nohup ticker >/dev/null 2>&1 &
+      sleep 3
+      grep ctxt /proc/$(pgrep -x ticker)/status | sed 's/_ctxt_switches:/ /' > /lab/ticker.txt
+  - prompt: "Find which CPUs this container may use (grep Cpus_allowed_list /proc/self/status, or nproc). Pick ONE of them, for example the first. Start TWO burners, both pinned to that same CPU with taskset -c <cpu> burner &"
+    hint: "taskset comes with util-linux, already installed. Example: taskset -c 0 burner &  taskset -c 0 burner &   Check with taskset -pc $(pgrep -x burner | head -1)."
+    check: |
+      # at least 2 burner processes (running now, or saved before clean-up) pinned to the same single CPU
+      { for p in $(pgrep -x burner); do echo "$p $(awk '/^Cpus_allowed_list/{print $2}' /proc/$p/status 2>/dev/null)"; done
+        for x in /var/lib/lab-check/ctxt/burner.*; do [ -f "$x" ] && echo "${x##*.} $(awk '{print $3}' "$x")"; done; } \
+        | sort -u | awk '$2 ~ /^[0-9]+$/ {n[$2]++} END {for (c in n) if (n[c] >= 2) ok=1; exit !ok}'
+    solution: |
+      cpu=$(awk '/^Cpus_allowed_list/{print $2}' /proc/self/status | cut -d, -f1 | cut -d- -f1)
+      nohup taskset -c "$cpu" burner >/dev/null 2>&1 &
+      nohup taskset -c "$cpu" burner >/dev/null 2>&1 &
+      sleep 0.5
+  - prompt: "Let the two burners fight for their one CPU for about 3 seconds. Then write the counters of ONE burner into /lab/burner.txt in the same format (voluntary <n>, nonvoluntary <n>)."
+    hint: "grep ctxt /proc/$(pgrep -x burner | head -1)/status | sed 's/_ctxt_switches:/ /' > /lab/burner.txt. The nonvoluntary number should be far bigger: the scheduler keeps taking the CPU away from a process that still wants it."
+    check: |
+      vf=$(awk '$1=="voluntary"{print $2}' /lab/burner.txt) && nf=$(awk '$1=="nonvoluntary"{print $2}' /lab/burner.txt) \
+        && [ "$nf" -ge 20 ] && [ "$nf" -gt "$vf" ] \
+        && mx=$(/usr/local/lib/lab-check/lab-ctxt-max burner non) && test -n "$mx" \
+        && [ "$nf" -le "$mx" ]
+    solution: |
+      sleep 3
+      grep ctxt /proc/$(pgrep -x burner | head -1)/status | sed 's/_ctxt_switches:/ /' > /lab/burner.txt
+  - prompt: "Which kind of switch dominates for each program? Write /lab/answers.txt with two lines: ticker=<voluntary or nonvoluntary> and burner=<voluntary or nonvoluntary>."
+    hint: "Voluntary = the process gave up the CPU itself because it went to sleep or waited. Nonvoluntary (involuntary) = it still wanted the CPU but was preempted."
+    check: |
+      grep -Eiq '^ticker *= *voluntary *$' /lab/answers.txt && grep -Eiq '^burner *= *(nonvoluntary|involuntary) *$' /lab/answers.txt
+    solution: |
+      printf 'ticker=voluntary\nburner=nonvoluntary\n' > /lab/answers.txt
+  - prompt: "Watch the switch RATES live with pidstat (from sysstat): one report per second, 3 reports, for ticker and both burners. Save the output to /lab/pidstat.txt."
+    hint: "pidstat -w -p $(pgrep -d, -x 'ticker|burner') 1 3 > /lab/pidstat.txt   cswch/s = voluntary switches per second, nvcswch/s = nonvoluntary per second."
+    check: |
+      f=/lab/pidstat.txt; grep -q 'nvcswch/s' $f \
+        && awk '$1=="Average:" && $6=="ticker" && $4+0 > 10 {ok=1} END {exit !ok}' $f \
+        && awk '$1=="Average:" && $6=="burner" && $5+0 > 10 {ok=1} END {exit !ok}' $f
+    solution: |
+      pidstat -w -p $(pgrep -d, -x 'ticker|burner') 1 3 > /lab/pidstat.txt
+  - prompt: "Now the whole machine. The ctxt line of /proc/stat counts every context switch on every CPU since boot. Read it, wait 5 seconds, read it again. Write /lab/ctxt.txt with three lines: before <n>, after <n>, per_second <(after - before) / 5>."
+    hint: "b=$(awk '/^ctxt/{print $2}' /proc/stat); sleep 5; a=$(awk '/^ctxt/{print $2}' /proc/stat); printf 'before %s\\nafter %s\\nper_second %s\\n' $b $a $(( (a - b) / 5 )) > /lab/ctxt.txt   (A container shares /proc/stat with the host, so this is the host's total.)"
+    check: |
+      f=/lab/ctxt.txt; b=$(awk '$1=="before"{print $2}' $f); a=$(awk '$1=="after"{print $2}' $f); r=$(awk '$1=="per_second"{print $2}' $f) \
+        && now=$(awk '/^ctxt/{print $2}' /proc/stat) \
+        && [ "$b" -gt 0 ] && [ "$a" -gt "$b" ] && [ "$a" -le "$now" ] && [ "$r" -gt 0 ] \
+        && d=$(( a - b )) && diff=$(( r * 5 - d )) && [ "${diff#-}" -le $(( d / 5 + 5 )) ]
+    solution: |
+      b=$(awk '/^ctxt/{print $2}' /proc/stat); sleep 5; a=$(awk '/^ctxt/{print $2}' /proc/stat)
+      printf 'before %s\nafter %s\nper_second %s\n' "$b" "$a" $(( (a - b) / 5 )) > /lab/ctxt.txt
+  - prompt: "Clean up: stop both burners and the ticker (they would burn CPU forever). Use the polite SIGTERM first."
+    hint: "pkill -x burner; pkill -x ticker   then pgrep -l 'burner|ticker' should print nothing."
+    check: |
+      ! pgrep -x burner >/dev/null && ! pgrep -x ticker >/dev/null
+    solution: |
+      pkill -x burner; pkill -x ticker
+      sleep 1

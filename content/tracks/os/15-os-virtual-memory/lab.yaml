@@ -1,0 +1,101 @@
+id: os-virtual-memory-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps time python3 >/dev/null
+  mkdir -p /opt/vm
+  # memtest.py NAME MIB touch|lazy hold|exit
+  #   maps MIB mebibytes of private anonymous memory (like a big malloc),
+  #   touch = write one byte in every 4 KiB page, lazy = never touch it,
+  #   hold = then sleep forever, exit = then exit.
+  cat > /opt/vm/memtest.py <<'PY'
+  import mmap, sys, time
+  name, mib, mode, life = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+  with open('/proc/self/comm', 'w') as f:   # the name ps shows in COMMAND
+      f.write(name)
+  size = mib * 1024 * 1024
+  buf = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+  buf.madvise(mmap.MADV_NOHUGEPAGE)          # keep 4 KiB pages so faults are countable
+  if mode == 'touch':
+      for off in range(0, size, 4096):
+          buf[off] = 1                       # first write to each page = one page fault
+  if life == 'hold':
+      while True:
+          time.sleep(3600)
+  PY
+  setsid nohup python3 /opt/vm/memtest.py lazy 200 lazy hold >/dev/null 2>&1 </dev/null &
+  setsid nohup python3 /opt/vm/memtest.py eager 200 touch hold >/dev/null 2>&1 </dev/null &
+  sleep 3
+steps:
+  - prompt: "How much RAM does this machine have? Read /proc/meminfo and write only the MemTotal number (in kB) into /lab/memtotal.txt."
+    hint: "grep MemTotal /proc/meminfo shows 'MemTotal: 16473128 kB'. awk '/^MemTotal/ {print $2}' /proc/meminfo prints just the number. In a container you see the host's memory."
+    check: |
+      want=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo) && test "$(tr -d ' \n' < /lab/memtotal.txt)" = "$want"
+    solution: "awk '/^MemTotal:/ {print $2}' /proc/meminfo > /lab/memtotal.txt"
+  - prompt: "Is there swap space? Write SwapTotal and SwapFree from /proc/meminfo (in kB, two numbers on one line, total first) into /lab/swap.txt. Also run swapon --show and free -k and compare. (0 0 is a valid answer: many containers and cloud VMs have no swap.)"
+    hint: "awk '/^SwapTotal:/ {t=$2} /^SwapFree:/ {f=$2} END {print t, f}' /proc/meminfo > /lab/swap.txt. swapon --show prints nothing when there is no swap."
+    check: |
+      t=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo); f=$(awk '/^SwapFree:/ {print $2}' /proc/meminfo)
+      read a b < /lab/swap.txt && test "$a" = "$t" && test "$b" -ge $((f - 4096)) && test "$b" -le $((f + 4096))
+    solution: "awk '/^SwapTotal:/ {t=$2} /^SwapFree:/ {f=$2} END {print t, f}' /proc/meminfo > /lab/swap.txt"
+  - prompt: "Two programs are running: lazy and eager. Each one mapped 200 MiB. Use ps to read their VSZ and RSS (both in KiB). Write lazy's 'VSZ RSS' on one line into /lab/lazy.txt and eager's into /lab/eager.txt."
+    hint: "ps -o pid,vsz,rss,comm -C lazy,eager. VSZ = all memory the process has mapped (virtual size); RSS = how much of it is really in RAM now (resident set size)."
+    check: |
+      ok=1
+      for n in lazy eager; do
+        p=$(pgrep -x $n) || exit 1
+        read v r < /lab/$n.txt || exit 1
+        pv=$(ps -o vsz= -p "$p" | tr -d ' '); pr=$(ps -o rss= -p "$p" | tr -d ' ')
+        d=$((v - pv)); d=${d#-}; test "$d" -le $((pv / 50 + 64)) || ok=0
+        d=$((r - pr)); d=${d#-}; test "$d" -le $((pr / 20 + 256)) || ok=0
+      done
+      test $ok = 1
+    solution: |
+      ps -o vsz=,rss= -p "$(pgrep -x lazy)" | awk '{print $1, $2}' > /lab/lazy.txt
+      ps -o vsz=,rss= -p "$(pgrep -x eager)" | awk '{print $1, $2}' > /lab/eager.txt
+  - prompt: "Both have almost the same VSZ, but their RSS is very different. How many MiB more does eager have in RAM than lazy? Compute (RSS of eager - RSS of lazy) / 1024, round to a whole number, and write it into /lab/touched-mib.txt."
+    hint: "RSS is in KiB, so divide by 1024 for MiB: echo $(( ($(ps -o rss= -p $(pgrep -x eager)) - $(ps -o rss= -p $(pgrep -x lazy))) / 1024 )). It should be close to the 200 MiB that eager touched: memory is only given a frame when it is first used (demand paging)."
+    check: |
+      e=$(ps -o rss= -p "$(pgrep -x eager)" | tr -d ' ') && l=$(ps -o rss= -p "$(pgrep -x lazy)" | tr -d ' ')
+      want=$(( (e - l) / 1024 )); got=$(tr -d ' \n' < /lab/touched-mib.txt)
+      test -n "$got" && d=$((got - want)) && d=${d#-} && test "$d" -le 3 && test "$got" -ge 150
+    solution: |
+      e=$(ps -o rss= -p "$(pgrep -x eager)"); l=$(ps -o rss= -p "$(pgrep -x lazy)")
+      echo $(( (e - l + 512) / 1024 )) > /lab/touched-mib.txt
+  - prompt: "Count page faults. Run: /usr/bin/time -v -o /lab/time-touch.txt python3 /opt/vm/memtest.py once 100 touch exit . It maps 100 MiB and touches every 4 KiB page, then exits. Write the number of MINOR page faults from the report into /lab/minor-touch.txt."
+    hint: "The report has 'Minor (reclaiming a frame) page faults: N' and 'Major (requiring I/O) page faults: N'. grep Minor /lab/time-touch.txt. Note: /usr/bin/time, not the bash keyword time (which has no -v)."
+    check: |
+      n=$(awk -F': ' '/Minor \(reclaiming a frame\) page faults/ {print $2}' /lab/time-touch.txt) && test -n "$n" && test "$n" -ge 25600 && test "$(tr -d ' \n' < /lab/minor-touch.txt)" = "$n"
+    solution: |
+      /usr/bin/time -v -o /lab/time-touch.txt python3 /opt/vm/memtest.py once 100 touch exit
+      awk -F': ' '/Minor \(reclaiming a frame\) page faults/ {print $2}' /lab/time-touch.txt > /lab/minor-touch.txt
+  - prompt: "Now run the same but lazy (map 100 MiB, touch nothing), saving the report to /lab/time-lazy.txt. Extra faults = minor faults (touch) - minor faults (lazy). At 4 KiB per page, how many MiB is that? Write (extra x 4) / 1024, rounded to a whole number, into /lab/extra-mib.txt."
+    hint: "/usr/bin/time -v -o /lab/time-lazy.txt python3 /opt/vm/memtest.py once 100 lazy exit. Then e.g. 26495 - 899 = 25596 faults; 25596 x 4 = 102384 KiB; / 1024 = about 100 MiB. One minor fault per page touched for the first time."
+    check: |
+      t=$(awk -F': ' '/Minor \(reclaiming a frame\) page faults/ {print $2}' /lab/time-touch.txt)
+      l=$(awk -F': ' '/Minor \(reclaiming a frame\) page faults/ {print $2}' /lab/time-lazy.txt)
+      test -n "$t" && test -n "$l" && got=$(tr -d ' \n' < /lab/extra-mib.txt) && test -n "$got" || exit 1
+      want=$(( (t - l) * 4 / 1024 )); d=$((got - want)); d=${d#-}
+      test "$d" -le 2 && test "$got" -ge 90 && test "$got" -le 110
+    solution: |
+      /usr/bin/time -v -o /lab/time-lazy.txt python3 /opt/vm/memtest.py once 100 lazy exit
+      t=$(awk -F': ' '/Minor \(reclaiming a frame\) page faults/ {print $2}' /lab/time-touch.txt)
+      l=$(awk -F': ' '/Minor \(reclaiming a frame\) page faults/ {print $2}' /lab/time-lazy.txt)
+      echo $(( ((t - l) * 4 + 512) / 1024 )) > /lab/extra-mib.txt
+  - prompt: "The kernel also counts faults for running processes. Read eager's counters from /proc/<PID>/stat: field 10 is minflt (minor faults) and field 12 is majflt (major faults). Write 'minflt majflt' on one line into /lab/eager-faults.txt."
+    hint: "cut -d' ' -f10,12 /proc/$(pgrep -x eager)/stat works here because the name has no spaces. ps -o min_flt,maj_flt -p <PID> shows the same two numbers."
+    check: |
+      p=$(pgrep -x eager) && read mn mj < /lab/eager-faults.txt || exit 1
+      s=$(sed 's/^.*) //' /proc/$p/stat); want_mn=$(echo "$s" | awk '{print $8}'); want_mj=$(echo "$s" | awk '{print $10}')
+      test "$mn" = "$want_mn" && test "$mj" = "$want_mj" && test "$mn" -ge 51200
+    solution: "cut -d' ' -f10,12 /proc/$(pgrep -x eager)/stat > /lab/eager-faults.txt"
+  - prompt: "Overcommit and the OOM killer. Write the current overcommit mode (the number in /proc/sys/vm/overcommit_memory) into /lab/overcommit.txt. Then make lazy the OOM killer's first choice by setting its oom_score_adj to 1000, and compare /proc/<PID>/oom_score of lazy and eager."
+    hint: "cat /proc/sys/vm/overcommit_memory (0 = heuristic, the default). echo 1000 > /proc/$(pgrep -x lazy)/oom_score_adj. The owner of a process (or root) may raise its score; lowering it below 0, to protect a process, normally needs CAP_SYS_RESOURCE."
+    check: |
+      test "$(tr -d ' \n' < /lab/overcommit.txt)" = "$(cat /proc/sys/vm/overcommit_memory)" || exit 1
+      l=$(pgrep -x lazy) && e=$(pgrep -x eager) || exit 1
+      test "$(cat /proc/$l/oom_score_adj)" = 1000 && test "$(cat /proc/$l/oom_score)" -gt "$(cat /proc/$e/oom_score)"
+    solution: |
+      cat /proc/sys/vm/overcommit_memory > /lab/overcommit.txt
+      echo 1000 > /proc/$(pgrep -x lazy)/oom_score_adj
+      grep . /proc/$(pgrep -x lazy)/oom_score /proc/$(pgrep -x eager)/oom_score

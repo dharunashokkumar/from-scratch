@@ -1,0 +1,38 @@
+id: linux-what-is-os-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  # Nothing to install: every answer comes from the kernel and the distro themselves.
+  rm -f /lab/kernel.txt /lab/distro.txt /lab/cpus.txt /lab/root-shell.txt /lab/pid1.txt /lab/hostname.txt
+steps:
+  - prompt: "Ask the kernel for its version (release) and save only that one line into /lab/kernel.txt."
+    hint: "uname -r prints the kernel release. Send it to a file with > : uname -r > /lab/kernel.txt"
+    check: |
+      test -s /lab/kernel.txt && test "$(cat /lab/kernel.txt)" = "$(uname -r)"
+    solution: "uname -r > /lab/kernel.txt"
+  - prompt: "Which distribution is this? Read /etc/os-release and save just the value of the ID= line (for example: ubuntu) into /lab/distro.txt."
+    hint: "cat /etc/os-release, find the line that starts with ID= (not VERSION_ID), and write the part after = with echo: echo ubuntu > /lab/distro.txt"
+    check: |
+      . /etc/os-release
+      test -s /lab/distro.txt && test "$(tr -d '"[:space:]' < /lab/distro.txt)" = "$ID"
+    solution: "grep '^ID=' /etc/os-release | cut -d= -f2 > /lab/distro.txt"
+  - prompt: "How many CPUs can programs in this machine use? Save just the number into /lab/cpus.txt."
+    hint: "nproc prints the number of usable CPUs."
+    check: |
+      test -s /lab/cpus.txt && test "$(tr -d '[:space:]' < /lab/cpus.txt)" = "$(nproc)"
+    solution: "nproc > /lab/cpus.txt"
+  - prompt: "Every user's login shell is the last field of their line in /etc/passwd (fields are split by :). Find root's login shell and save its full path (like /bin/xyz) into /lab/root-shell.txt."
+    hint: "cat /etc/passwd and look at the first line, which starts with root:. The path after the last : is the shell."
+    check: |
+      test -s /lab/root-shell.txt && test "$(tr -d '[:space:]' < /lab/root-shell.txt)" = "$(getent passwd root | cut -d: -f7)"
+    solution: "grep '^root:' /etc/passwd | cut -d: -f7 > /lab/root-shell.txt"
+  - prompt: "Everything is a file: the kernel describes each running process under /proc/<PID>/. Read the command name of process 1 (the first process) from /proc/1/comm and save it into /lab/pid1.txt."
+    hint: "ls /proc shows a folder per process number. cat /proc/1/comm prints the name; redirect it with >."
+    check: |
+      test -s /lab/pid1.txt && test "$(cat /lab/pid1.txt)" = "$(cat /proc/1/comm)"
+    solution: "cat /proc/1/comm > /lab/pid1.txt"
+  - prompt: "The kernel also keeps this machine's name (hostname) in a file under /proc/sys/kernel/. Find that file and save its contents into /lab/hostname.txt."
+    hint: "ls /proc/sys/kernel/ and look for a file called hostname. Check your answer with uname -n."
+    check: |
+      test -s /lab/hostname.txt && test "$(cat /lab/hostname.txt)" = "$(uname -n)"
+    solution: "cat /proc/sys/kernel/hostname > /lab/hostname.txt"

@@ -1,0 +1,54 @@
+id: os-what-is-os-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends procps >/dev/null
+  # Three background "students" so there is something to count.
+  for i in 1 2 3; do
+    setsid nohup sleep 100000 >/dev/null 2>&1 </dev/null &
+  done
+  sleep 1
+steps:
+  - prompt: "Which kernel is this machine running? Write the kernel release (for example 6.8.0-51-generic) into /lab/kernel.txt."
+    hint: "uname -r prints the kernel release. Redirect it: uname -r > /lab/kernel.txt"
+    check: |
+      test "$(tr -d ' \n' < /lab/kernel.txt)" = "$(uname -r)"
+    solution: "uname -r > /lab/kernel.txt"
+  - prompt: "How many CPU cores may your programs use here? Write just the number into /lab/cpus.txt. Then compare it with the number of 'processor' lines in /proc/cpuinfo."
+    hint: "nproc prints the count. grep -c ^processor /proc/cpuinfo counts the cores the kernel sees (a container can be limited to fewer than that)."
+    check: |
+      test "$(tr -d ' \n' < /lab/cpus.txt)" = "$(nproc)"
+    solution: "nproc > /lab/cpus.txt"
+  - prompt: "What CPU is it? Copy the text after 'model name :' from the first core in /proc/cpuinfo into /lab/cpu-model.txt (for example: Intel(R) Xeon(R) Processor @ 2.10GHz)."
+    hint: "grep -m1 'model name' /proc/cpuinfo shows the line. Cut off the part before the colon: grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ *//' > /lab/cpu-model.txt"
+    check: |
+      want=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//; s/ *$//')
+      got=$(head -1 /lab/cpu-model.txt | sed 's/^ *//; s/ *$//')
+      if [ -n "$want" ]; then test "$got" = "$want"; else test -n "$got"; fi
+    solution: "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//' > /lab/cpu-model.txt"
+  - prompt: "How much RAM does the kernel see? Write only the MemTotal number in kB (digits only, no 'kB') into /lab/memtotal-kb.txt."
+    hint: "grep MemTotal /proc/meminfo prints 'MemTotal:  16473128 kB'. awk '/MemTotal/ {print $2}' /proc/meminfo prints just the number."
+    check: |
+      test "$(tr -d ' \n' < /lab/memtotal-kb.txt)" = "$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+    solution: "awk '/^MemTotal:/ {print $2}' /proc/meminfo > /lab/memtotal-kb.txt"
+  - prompt: "How long has the kernel been running? /proc/uptime holds two numbers. Write the first one as whole seconds (drop the decimals) into /lab/uptime.txt."
+    hint: "cat /proc/uptime prints something like '408.73 1441.61'. The first is seconds since boot, the second is idle seconds added up over all cores. cut -d. -f1 /proc/uptime keeps the whole seconds."
+    check: |
+      got=$(tr -d ' \n' < /lab/uptime.txt)
+      now=$(cut -d. -f1 /proc/uptime)
+      [[ "$got" =~ ^[0-9]+$ ]] && [ "$got" -le "$now" ] && [ $((now - got)) -le 600 ]
+    solution: "cut -d. -f1 /proc/uptime > /lab/uptime.txt"
+  - prompt: "Count the running processes. Every folder in /proc whose name is a number is one process. Write the count into /lab/proc-count.txt (a few more or less is fine: your own counting command is a process too)."
+    hint: "ls -d /proc/[0-9]* | wc -l counts the number folders. ps -e --no-headers | wc -l gives almost the same number."
+    check: |
+      got=$(tr -d ' \n' < /lab/proc-count.txt)
+      now=$(ls -d /proc/[0-9]* | wc -l)
+      [[ "$got" =~ ^[0-9]+$ ]] && [ "$got" -ge 4 ] && [ $((got - now)) -le 4 ] && [ $((now - got)) -le 4 ]
+    solution: "ls -d /proc/[0-9]* | wc -l > /lab/proc-count.txt"
+  - prompt: "Write a one-line machine report into /lab/report.txt in exactly this form: kernel=<release> cpus=<cores> mem_kb=<MemTotal number> (one space between the three parts)."
+    hint: "echo \"kernel=$(uname -r) cpus=$(nproc) mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)\" > /lab/report.txt"
+    check: |
+      want="kernel=$(uname -r) cpus=$(nproc) mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+      test "$(head -1 /lab/report.txt | sed 's/ *$//')" = "$want"
+    solution: |
+      echo "kernel=$(uname -r) cpus=$(nproc) mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)" > /lab/report.txt

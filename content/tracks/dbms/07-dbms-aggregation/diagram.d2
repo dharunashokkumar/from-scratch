@@ -1,0 +1,39 @@
+direction: right
+
+slips: "orders (6 rows)" {
+  shape: sql_table
+  r101: "101  Ravi   130  delivered"
+  r102: "102  Anu    400  delivered"
+  r103: "103  Ravi   300  cancelled"
+  r104: "104  Kumar  100  delivered"
+  r105: "105  guest   50  delivered"
+  r106: "106  Ravi    60  new"
+}
+
+k_where: "WHERE status <> 'cancelled'\n(drop rows: 103 goes)" {style.fill: "#ffe3e3"}
+
+trays: "GROUP BY customer_id (one tray each)" {
+  grid-columns: 2
+  t1: "tray 1 (Ravi)\n130, 60\nCOUNT 2 · SUM 190" {style.fill: "#d8f3dc"}
+  t2: "tray 2 (Anu)\n400\nCOUNT 1 · SUM 400" {style.fill: "#fff3bf"}
+  t3: "tray 3 (Kumar)\n100\nCOUNT 1 · SUM 100" {style.fill: "#fff3bf"}
+  tnull: "tray NULL (guest)\n50\nCOUNT 1 · SUM 50" {style.fill: "#fff3bf"}
+}
+
+k_having: "HAVING COUNT(*) > 1\n(drop trays)" {style.fill: "#e7f5ff"}
+
+result: "result\n1 | 2 | 190.00" {shape: page}
+
+order: "logical order" {
+  direction: down
+  o1: "1 FROM/JOIN"
+  o2: "2 WHERE"
+  o3: "3 GROUP BY"
+  o4: "4 HAVING"
+  o5: "5 SELECT"
+  o6: "6 ORDER BY"
+  o7: "7 LIMIT"
+  o1 -> o2 -> o3 -> o4 -> o5 -> o6 -> o7
+}
+
+slips -> k_where -> trays -> k_having -> result

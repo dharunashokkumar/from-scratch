@@ -1,0 +1,74 @@
+questions:
+  - type: mcq
+    q: "Someone ran DROP TABLE orders at 10:41. You have only an async streaming replica, no backups. What can you recover?"
+    options:
+      - "Everything, from the replica"
+      - "The table as of 10:40, from the replica's WAL"
+      - "Nothing: the DROP was replicated to the replica too"
+      - "The table, because replicas ignore DDL"
+    answer: 2
+    explain: A replica copies every change, mistakes included, within milliseconds. Replication protects against hardware loss, not against human error. You need backups (ideally base backup + WAL archive for PITR).
+  - type: mcq
+    q: "The business says: lose at most 1 minute of data (RPO) and be back within 5 minutes (RTO). Which setup fits best?"
+    options:
+      - "A nightly pg_dump"
+      - "A weekly pg_basebackup"
+      - "pg_dumpall --globals-only every hour"
+      - "A streaming replica to promote, plus base backups and WAL archiving with archive_timeout = 60s"
+    answer: 3
+    explain: Promoting a replica gives an RTO of seconds; WAL archiving bounded by archive_timeout gives an RPO around a minute even if the replica is also lost, and PITR covers human mistakes.
+  - type: mcq
+    q: "Which pg_dump format lets pg_restore restore a single table and run in parallel, from one compressed file?"
+    options: ["-Fc (custom)", "-Fp (plain SQL)", "pg_dumpall", "-Ft (tar) only"]
+    answer: 0
+    explain: The custom format is one compressed file with a table of contents; pg_restore -t picks tables and -j restores in parallel. The directory format (-Fd) can also dump in parallel.
+  - type: short
+    q: "Which command saves the roles (users) and tablespaces that pg_dump does not include?"
+    answer: pg_dumpall --globals-only
+    explain: Roles belong to the whole cluster, not to one database. Without them, a restore fails on GRANT ... TO shop_app or leaves the app unable to log in.
+  - type: mcq
+    q: "A PITR log says 'recovery stopping before commit of transaction 741, time 14:54:54.50'. What does it mean?"
+    options:
+      - "Transaction 741 was replayed and committed"
+      - "Recovery failed at transaction 741"
+      - "Transaction 741 committed after the recovery target, so replay stopped just before it"
+      - "Transaction 741 is still running"
+    answer: 2
+    explain: With recovery_target_time set, replay stops at the first commit after the target. Here that was the DROP TABLE, so the table survives.
+  - type: mcq
+    q: "With asynchronous replication and synchronous_commit = on, the primary crashes. What can be lost after promoting the replica?"
+    options:
+      - "Nothing"
+      - "Transactions that committed on the primary but had not reached the replica yet"
+      - "Every transaction since the last base backup"
+      - "Only uncommitted transactions"
+    answer: 1
+    explain: Async COMMIT returns after the local WAL flush. The replica may lag a little, and those last commits exist only on the dead primary.
+  - type: mcq
+    q: "You configured one synchronous standby (FIRST 1 (replica1)) and replica1 goes down. What happens to commits on the primary?"
+    options:
+      - "They switch to async automatically"
+      - "They hang, waiting for a standby to confirm"
+      - "They fail with an error at once"
+      - "They are written only to the archive"
+    answer: 1
+    explain: Synchronous replication trades availability for zero loss. With a single sync standby, losing it stops commits; run two standbys with ANY 1 or FIRST 1 among several.
+  - type: order
+    q: "Put the steps of a point-in-time recovery in order."
+    options:
+      - "Copy the latest base backup taken before the mistake into a new data directory"
+      - "Set restore_command and recovery_target_time (just before the mistake)"
+      - "Create recovery.signal and start the server"
+      - "PostgreSQL replays archived WAL and stops at the target"
+      - "Check the data, then copy the lost table back or switch the app over"
+    answer: [0, 1, 2, 3, 4]
+    explain: Base backup first, then configure the target, then start in recovery mode; verify before using the result.
+  - type: mcq
+    q: "What is split brain?"
+    options:
+      - "A replica that lags by more than 1 GB"
+      - "Two servers that both believe they are the primary and both accept writes"
+      - "A table split across two tablespaces"
+      - "A dump split into many files"
+    answer: 1
+    explain: After a failover the old primary may come back and keep taking writes. Fence it (stop it, cut it off) before promoting, and use leader election such as Patroni with etcd.

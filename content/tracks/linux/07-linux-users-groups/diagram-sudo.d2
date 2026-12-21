@@ -1,0 +1,17 @@
+direction: right
+
+run: "sam types:\nsudo systemctl restart nginx" {shape: oval}
+
+rules: "/etc/sudoers +\n/etc/sudoers.d/*" {shape: cylinder}
+
+q1: "Rule matches user,\nhost and exact command?" {shape: diamond}
+q2: "NOPASSWD, or sam's\nown password ok?" {shape: diamond}
+deny: "refused\n(logged)" {style.fill: "#ffe3e3"}
+ok: "runs as root\n(logged)" {style.fill: "#d8f3dc"}
+
+run -> q1
+rules -> q1: "read"
+q1 -> deny: no
+q1 -> q2: yes
+q2 -> deny: no
+q2 -> ok: yes

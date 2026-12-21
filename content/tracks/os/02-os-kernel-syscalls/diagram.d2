@@ -1,0 +1,24 @@
+direction: down
+
+user: "USER MODE (ring 3): your program, PID 4021" {
+  style.fill: "#d8f3dc"
+  code: "C code calls\nwrite(1, \"hi\\n\", 3)"
+  wrapper: "glibc wrapper write()\nrax = 1 (write)\nrdi = 1, rsi = &\"hi\\n\", rdx = 3"
+  ret: "wrapper: rax = 3 -> return 3\n(on error: errno = -rax, return -1)"
+  code -> wrapper: "1-2"
+}
+
+kernel: "KERNEL MODE (ring 0)" {
+  style.fill: "#e7f5ff"
+  entry: "entry point: save user registers\non the kernel stack"
+  table: "system call table\n0 read | 1 write | 257 openat | 59 execve"
+  sys: "sys_write: is fd 1 open?\nis the buffer inside the process?\ncopy 3 bytes, give them to the terminal"
+  entry -> table: "5: look up rax = 1"
+  table -> sys
+}
+
+hw: "terminal / screen" {shape: rectangle; style.fill: "#f1f3f5"}
+
+user.wrapper -> kernel.entry: "3-4: syscall instruction\nCPU switches to ring 0"
+kernel.sys -> hw: "6"
+kernel.sys -> user.ret: "7-9: rax = 3, sysret\nCPU back to ring 3"

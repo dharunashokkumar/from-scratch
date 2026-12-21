@@ -1,0 +1,23 @@
+direction: right
+
+batch: "Batch: total 60 ms, CPU busy 40 of 60 = 66.7 %" {
+  grid-columns: 6
+  grid-gap: 0
+  b1: "0-10\nCPU: Ravi" {style.fill: "#d8f3dc"}
+  b2: "10-20\nCPU idle\n(Ravi on disk)" {style.fill: "#ffe3e3"}
+  b3: "20-30\nCPU: Ravi" {style.fill: "#d8f3dc"}
+  b4: "30-40\nCPU: Anu" {style.fill: "#e7f5ff"}
+  b5: "40-50\nCPU idle\n(Anu on disk)" {style.fill: "#ffe3e3"}
+  b6: "50-60\nCPU: Anu" {style.fill: "#e7f5ff"}
+}
+
+multi: "Multiprogramming: total 40 ms, CPU busy 40 of 40 = 100 %" {
+  grid-columns: 4
+  grid-gap: 0
+  m1: "0-10\nCPU: Ravi" {style.fill: "#d8f3dc"}
+  m2: "10-20\nCPU: Anu\n(Ravi on disk)" {style.fill: "#e7f5ff"}
+  m3: "20-30\nCPU: Ravi\n(Anu on disk)" {style.fill: "#d8f3dc"}
+  m4: "30-40\nCPU: Anu" {style.fill: "#e7f5ff"}
+}
+
+batch -> multi: "same two jobs,\nswitch on I/O wait"

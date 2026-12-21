@@ -1,0 +1,35 @@
+direction: right
+title: "Same keys 1..5, different insert order, different height" {shape: text; near: top-center}
+
+bal: "insert 3, 2, 4, 1, 5  ->  balanced, height 3, search O(log n)" {
+  direction: down
+  style.fill: "#e8ffe8"
+  b3: "3"
+  b2: "2"
+  b4: "4"
+  b1: "1"
+  b5: "5"
+  b3 -> b2: left
+  b3 -> b4: right
+  b2 -> b1: left
+  b4 -> b5: right
+}
+
+sk: "insert 1, 2, 3, 4, 5  ->  skewed, height 5, search O(n)" {
+  direction: down
+  style.fill: "#ffe0e0"
+  s1: "1"
+  s2: "2"
+  s3: "3"
+  s4: "4"
+  s5: "5"
+  s1 -> s2: right
+  s2 -> s3: right
+  s3 -> s4: right
+  s4 -> s5: right
+}
+
+fix: "Fix: self-balancing trees (red-black, AVL) rotate nodes after insert and delete.\nstd::set and std::map are red-black trees: height stays O(log n) for any insert order." {shape: text}
+
+bal -> sk {style.opacity: 0}
+sk -> fix {style.opacity: 0}

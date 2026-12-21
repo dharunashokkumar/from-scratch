@@ -1,0 +1,25 @@
+direction: down
+
+access: "Process writes to a page\nMMU: present bit = 0" {shape: oval; style.fill: "#e7f5ff"}
+trap: "1. Trap into the kernel\n(save registers)"
+valid: "2. Address inside a mapping\nwith the right permission?\n(/proc/PID/maps)" {shape: diamond}
+segv: "SIGSEGV\nsegmentation fault" {style.fill: "#ffe3e3"}
+frame: "3. Find a free frame\n(none free: page replacement,\nwrite the victim out if dirty)"
+src: "4. Where is the content?" {shape: diamond}
+zero: "new anonymous page:\nfill with zeros\nMINOR fault" {style.fill: "#d8f3dc"}
+cache: "already in page cache\nor copy-on-write copy:\nMINOR fault" {style.fill: "#d8f3dc"}
+disk: "on disk (swap or file):\nschedule a read, run another\nprocess meanwhile\nMAJOR fault" {style.fill: "#fff3bf"}
+pte: "5. Update the page table:\nframe number, present = 1"
+restart: "6. Restart the instruction\n(the program never notices)" {shape: oval; style.fill: "#d8f3dc"}
+
+access -> trap -> valid
+valid -> segv: "no"
+valid -> frame: "yes"
+frame -> src
+src -> zero
+src -> cache
+src -> disk
+zero -> pte
+cache -> pte
+disk -> pte: "disk interrupt"
+pte -> restart

@@ -1,0 +1,25 @@
+# Clients -> load balancer pair (VIP) -> backend pool with health checks
+direction: right
+
+clients: "Clients" {
+  c1: "Laptop\n198.51.100.7"
+  c2: "Phone\n203.0.113.40"
+}
+
+lbpair: "Load balancer pair, VIP 203.0.113.10 (keepalived / VRRP)" {
+  lb1: "lb1 (active)\nholds the VIP\nterminates TLS"
+  lb2: "lb2 (standby)\ntakes the VIP\nif lb1 dies" {style.stroke-dash: 4}
+  lb1 -> lb2: "VRRP heartbeats" {style.stroke-dash: 3}
+}
+
+pool: "Backend pool (upstream app)" {
+  b1: "app-1 10.0.0.21:8000\nhealthy"
+  b2: "app-2 10.0.0.22:8000\nhealthy"
+  b3: "app-3 10.0.0.23:8000\nUNHEALTHY\n(out of rotation)" {style.stroke-dash: 4; style.bold: true}
+}
+
+clients.c1 -> lbpair.lb1: "HTTPS to VIP"
+clients.c2 -> lbpair.lb1: "HTTPS to VIP"
+lbpair.lb1 -> pool.b1: "HTTP + X-Forwarded-For"
+lbpair.lb1 -> pool.b2: "HTTP + X-Forwarded-For"
+lbpair.lb1 -> pool.b3: "GET /healthz every 5 s\n-> timeout, 3 fails = down" {style.stroke-dash: 3}

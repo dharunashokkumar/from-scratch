@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "What is 4n^2 + 100n + 7 in Big-O?"
+    options: ["O(4n^2)", "O(n^2 + n)", "O(n^2)", "O(n)"]
+    answer: 2
+    explain: "Keep the fastest-growing term and drop the constant factor: O(n^2)."
+  - type: mcq
+    q: |
+      What is the time complexity of this loop?
+      for (int k = n; k > 1; k /= 2) count++;
+    options: ["O(1)", "O(log n)", "O(n)", "O(n log n)"]
+    answer: 1
+    explain: "k halves every time, so the loop runs about log2(n) times."
+  - type: mcq
+    q: "An OA says n <= 2 * 10^5 and the time limit is 1 second. Which complexity should you aim for?"
+    options: ["O(2^n)", "O(n^2)", "O(n log n) or better", "Any, the limit is generous"]
+    answer: 2
+    explain: "n^2 is 4 * 10^10 steps, far above the ~10^8 per second budget. n log n is about 3.5 * 10^6."
+  - type: short
+    q: |
+      How many times does work() run when n = 6?
+      for (int i = 0; i < n; i++)
+          for (int j = i + 1; j < n; j++)
+              work();
+    answer: "15"
+    explain: "i = 0 gives 5 calls, then 4, 3, 2, 1, 0. Total 5+4+3+2+1 = 15 = n(n-1)/2."
+  - type: mcq
+    q: "Why is vector::push_back called amortized O(1)?"
+    options: ["It never copies elements", "Growth doubles the capacity, so the rare full copies add up to O(n) over n pushes", "It uses a linked list inside", "The compiler removes the copy"]
+    answer: 1
+    explain: "A single push can cost O(n) when it grows, but doubling means total copy work over n pushes is under 2n, so the average per push is O(1)."
+  - type: mcq
+    q: "A recursive function calls itself with n - 1 until n is 0 and allocates nothing else. What is its extra space?"
+    options: ["O(1)", "O(log n)", "O(n)", "O(n^2)"]
+    answer: 2
+    explain: "There are n frames on the call stack at the deepest point, so O(n) stack space."
+  - type: mcq
+    q: "You sort an array of n items and then scan it once. What is the total time complexity?"
+    options: ["O(n)", "O(n log n)", "O(n^2 log n)", "O(n + log n)"]
+    answer: 1
+    explain: "O(n log n) + O(n) = O(n log n). Steps in sequence add, and the biggest term wins."

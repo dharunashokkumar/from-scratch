@@ -1,0 +1,61 @@
+questions:
+  - type: mcq
+    q: customers has 5 rows, orders has 4 rows, and every order belongs to a different customer. How many rows does customers LEFT JOIN orders return?
+    options: ["4", "9", "5", "20"]
+    answer: 2
+    explain: Every customer appears at least once. The 4 with an order appear once each with it, the 1 without appears once with NULLs. 4 + 1 = 5.
+  - type: mcq
+    q: Ravi has 2 orders and each order has 3 items. How many rows does Ravi get from customers JOIN orders JOIN order_items?
+    options: ["2", "3", "5", "6"]
+    answer: 3
+    explain: One row per matching pair at each step. 2 orders x 3 items = 6 rows. This fan-out is why summing order totals after joining items double counts.
+  - type: mcq
+    q: "Which query lists customers who never ordered, even if some orders have customer_id = NULL?"
+    options:
+      - "SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders)"
+      - "SELECT c.name FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL"
+      - "SELECT c.name FROM customers c JOIN orders o ON o.customer_id <> c.id"
+      - "SELECT c.name FROM customers c RIGHT JOIN orders o ON o.customer_id = c.id WHERE c.id IS NULL"
+    answer: 1
+    explain: The anti join keeps customers whose LEFT JOIN found no order. NOT IN returns nothing once the list holds a NULL. The <> join pairs every customer with every other order. The RIGHT JOIN finds orders with no customer, the opposite question.
+  - type: mcq
+    q: "customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.total > 200. What happens to customers with no orders?"
+    options:
+      - They appear with NULL totals
+      - They are removed, because NULL > 200 is not true
+      - The query fails with an error
+      - They appear once for every order
+    answer: 1
+    explain: WHERE runs after the join and drops rows whose condition is not true. NULL > 200 is unknown, so those rows go. Put the filter in ON to keep them.
+  - type: short
+    q: What is a join of a table with itself called?
+    answer: self join
+    explain: You list the same table twice with two aliases, e.g. employees e JOIN employees m ON e.manager_id = m.id.
+  - type: mcq
+    q: You forgot the ON clause and wrote FROM customers, orders with 1,000 customers and 50,000 orders. How many rows come back?
+    options: ["50,000", "51,000", "1,000", "50,000,000"]
+    answer: 3
+    explain: Without a matching rule every row pairs with every row (a cross join). 1,000 x 50,000 = 50 million.
+  - type: mcq
+    q: Two tables both have a column named id. You write SELECT id FROM customers c JOIN orders o ON o.customer_id = c.id. What happens?
+    options:
+      - It returns customers.id
+      - It returns orders.id
+      - ERROR column reference "id" is ambiguous
+      - It returns both columns
+    answer: 2
+    explain: PostgreSQL refuses to guess. Prefix with the alias, c.id or o.id.
+  - type: order
+    q: Put the steps of answering "what did order 101 contain?" in order.
+    options:
+      - Start FROM orders o
+      - JOIN order_items oi ON oi.order_id = o.id
+      - JOIN products p ON p.id = oi.product_id
+      - WHERE o.id = 101 and SELECT the product name and qty
+    answer: [0, 1, 2, 3]
+    explain: Follow the foreign keys one table at a time, each JOIN with its own ON, then filter and pick the columns.
+  - type: mcq
+    q: You need to reconcile payments and invoices and see unmatched rows from BOTH tables. Which join?
+    options: ["INNER JOIN", "LEFT JOIN", "CROSS JOIN", "FULL JOIN"]
+    answer: 3
+    explain: FULL JOIN keeps unmatched rows from both sides, with NULLs on the missing side.

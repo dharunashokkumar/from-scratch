@@ -1,0 +1,74 @@
+questions:
+- type: order
+  q: "Put the Linux boot stages in order."
+  options:
+  - "Bootloader (GRUB) loads the kernel and initramfs"
+  - "PID 1 (systemd) starts services and targets"
+  - "Firmware runs POST and reads the boot order"
+  - "initramfs loads drivers and mounts the real root"
+  - "Kernel initialises memory, CPUs, interrupts and the scheduler"
+  - "Login prompt appears"
+  answer: [2, 0, 4, 3, 1, 5]
+  explain: "Firmware, bootloader, kernel, initramfs, real root and PID 1, services, login. Each stage loads and hands over to the next."
+- type: mcq
+  q: "What does the firmware load from disk on a UEFI machine?"
+  options:
+  - "The kernel image directly, always"
+  - "The systemd binary"
+  - "A .efi program (for example shimx64.efi or grubx64.efi) from the EFI System Partition"
+  - "The first 512 bytes of the disk only"
+  answer: 2
+  explain: "UEFI understands GPT and FAT32 and runs an EFI executable from the ESP. Reading the 512-byte MBR is what legacy BIOS does."
+- type: mcq
+  q: "Which statement about MBR and GPT is correct?"
+  options:
+  - "GPT supports disks over 2 TiB and 128 partitions by default, and keeps a backup copy at the end of the disk"
+  - "MBR supports 128 partitions"
+  - "GPT only works with BIOS"
+  - "MBR stores a backup copy at the end of the disk"
+  answer: 0
+  explain: "MBR uses 32-bit sector numbers (2 TiB limit with 512-byte sectors) and 4 primary entries in sector 0. GPT uses 64-bit numbers, 128 entries and a backup header."
+- type: mcq
+  q: "Why does Ubuntu use an initramfs?"
+  options:
+  - "To speed up the firmware POST"
+  - "To store the user's home folder"
+  - "To replace systemd on small machines"
+  - "To carry the drivers and tools (NVMe, LVM, RAID, disk decryption) needed to find and mount the real root file system"
+  answer: 3
+  explain: "A generic kernel cannot have every storage driver built in. The initramfs is a small RAM root with exactly what this machine needs to reach the real root."
+- type: short
+  q: "What is the parent PID (PPid) of PID 1, as shown in /proc/1/status? (a number)"
+  answer: "0"
+  explain: "PID 1 is started by the kernel itself, which appears as parent 0. Every other process descends from PID 1 (or from the kernel thread PID 2, kthreadd)."
+- type: mcq
+  q: "Inside a Docker container, /proc/1/comm shows docker-init (or your app). Why not systemd?"
+  options:
+  - "systemd crashed during boot"
+  - "A container does not boot: the host kernel starts the container's entry program as PID 1 in a new PID namespace"
+  - "Docker hides systemd for security"
+  - "The container's kernel uses a different init"
+  answer: 1
+  explain: "There is no firmware, bootloader or kernel start in a container. It shares the host kernel, so /proc/cmdline, /proc/version and btime are the host's."
+- type: short
+  q: "Which file shows the kernel command line that the bootloader passed (for example root=UUID=... ro quiet)?"
+  answer: "/proc/cmdline"
+  explain: "The bootloader passes the command line; the kernel exposes it read-only in /proc/cmdline."
+- type: mcq
+  q: "After a kernel update a server stops at a prompt that says (initramfs). Which stage failed?"
+  options:
+  - "Finding or mounting the real root file system"
+  - "POST"
+  - "Loading GRUB"
+  - "Starting nginx"
+  answer: 0
+  explain: "The kernel and initramfs ran, but the real root (root=UUID=...) was not found or could not be mounted: wrong UUID, missing driver in the new initramfs, or a damaged file system."
+- type: mcq
+  q: "What happens if PID 1 exits on a Linux host?"
+  options:
+  - "The kernel starts a new PID 1 automatically"
+  - "Nothing, other processes continue"
+  - "The kernel panics, because the system cannot run without PID 1"
+  - "The machine boots into the firmware setup"
+  answer: 2
+  explain: "PID 1 is special: it adopts orphans and must never exit. If it does, the kernel panics (Attempted to kill init!). In a container, PID 1 exiting stops the container."

@@ -1,0 +1,27 @@
+direction: right
+
+host: "host: 4 CPUs, 16 GB RAM (the hostel)" {
+  kernel: "kernel cgroups (the warden)" {shape: hexagon}
+
+  hog: "hog\n-m 64m --memory-swap 64m" {
+    style.fill: "#ffe3e3"
+    p: "python wants 200 MB"
+  }
+  hogok: "hog-ok\n-m 256m, holds 100 MB" {style.fill: "#d8f3dc"}
+  shop: "shop\n--cpus 1, -m 128m, --pids-limit 100\n(set live with docker update)" {style.fill: "#e7f5ff"}
+  flaky: "flaky\n--restart on-failure:2" {style.fill: "#fff3bf"}
+}
+
+oom: "OOM kill\nSIGKILL -> exit 137\nOOMKilled=true" {shape: oval; style.fill: "#ffc9c9"}
+throttle: "CPU over --cpus\n-> throttled (slower)\nnever killed" {shape: oval}
+fork: "process count over --pids-limit\n-> \"can't fork\"" {shape: oval}
+restart: "non-zero exit -> restart\n(max 2, delay doubles)\nthen Exited (1)" {shape: oval}
+
+host.kernel -> host.hog: "counts every byte"
+host.hog -> oom: "passes 64 MB"
+host.shop -> throttle
+host.shop -> fork
+host.flaky -> restart
+
+stats: "docker stats\nCPU %  MEM USAGE / LIMIT  PIDS" {shape: page}
+stats -> host: "live meter"

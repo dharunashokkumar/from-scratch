@@ -1,0 +1,124 @@
+{{define "content"}}
+<h1 class="sr-only">Dashboard</h1>
+
+{{- with .D.Continue}}
+<section class="continue" aria-labelledby="cont-h">
+  <div>
+    <p class="label" id="cont-h">Continue where you left off</p>
+    <h2><a href="/lessons/{{.ID}}">{{.Title}}</a></h2>
+    <p class="meta"><span>{{$.D.ContinueWhy}}</span><span>Level {{.Level}}</span><span>{{.Minutes}} min</span></p>
+  </div>
+  <p class="go"><a class="btn primary" href="/lessons/{{.ID}}">Open lesson</a></p>
+</section>
+{{- else}}
+<section class="continue" aria-labelledby="cont-h">
+  <div>
+    <p class="label" id="cont-h">Start here</p>
+    <h2>Pick a track below and open its first lesson</h2>
+  </div>
+</section>
+{{- end}}
+
+<div class="dash">
+  <div class="dash-main">
+    <section id="tracks" class="sec" aria-labelledby="tracks-h">
+      <div class="sec-h"><h2 id="tracks-h">Tracks</h2></div>
+      <ul class="tracks">
+        {{- range .D.Tracks}}
+        <li>
+          <div class="track-top">
+            <h3><a href="/tracks/{{.Track.ID}}">{{.Track.Title}}</a></h3>
+            <span class="count">{{if .Total}}{{.Done}} of {{.Total}} done{{if .Started}}, {{.Started}} started{{end}}{{else}}empty{{end}}</span>
+          </div>
+          {{- if .Total}}
+          <ol class="lane" aria-label="{{.Track.Title}}: {{.Done}} of {{.Total}} lessons done">
+            {{- range .Steps}}
+            <li class="st-{{.Status}}{{if .IsNext}} next{{end}}"><a href="/lessons/{{.L.ID}}" title="{{.N}}. {{.L.Title}} ({{if eq .Status "completed"}}done{{else if eq .Status "started"}}started{{else}}not started{{end}})"><span class="sr-only">{{.N}}. {{.L.Title}}, {{if eq .Status "completed"}}done{{else if eq .Status "started"}}started{{else}}not started{{end}}</span></a></li>
+            {{- end}}
+          </ol>
+          {{- end}}
+          {{- if not .Total}}<p class="track-next">No lessons in this track yet.</p>{{else}}{{with .Next}}<p class="track-next">Next: <a href="/lessons/{{.ID}}">{{.Title}}</a></p>{{else}}<p class="track-next ok-text">Track complete</p>{{end}}{{end}}
+        </li>
+        {{- else}}
+        <li class="empty">No tracks in the library yet.</li>
+        {{- end}}
+      </ul>
+      {{- if .D.Tracks}}
+      <ul class="legend" aria-hidden="true">
+        <li class="st-completed"><i></i>done</li>
+        <li class="st-started"><i></i>started</li>
+        <li><i></i>not started</li>
+        <li class="next"><i></i>next</li>
+      </ul>
+      {{- end}}
+    </section>
+
+    <section class="sec" aria-labelledby="res-h">
+      <div class="sec-h"><h2 id="res-h">Recent results</h2></div>
+      {{- if .D.Results}}
+      <div class="table-wrap">
+      <table class="results-t">
+        <thead><tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Lesson</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+        {{- range .D.Results}}
+        <tr>
+          <td class="when">{{timeago .At}}</td>
+          <td class="what">{{.Kind}}</td>
+          <td>{{if .Lesson}}<a href="/lessons/{{.Lesson.ID}}">{{.Lesson.Title}}</a>{{else}}<code>{{.LessonID}}</code>{{end}}</td>
+          <td><span class="badge {{if .Passed}}ok{{else}}no{{end}}">{{if .Passed}}passed{{else}}not yet{{end}}</span> <span class="muted">{{.Summary}}</span></td>
+        </tr>
+        {{- end}}
+        </tbody>
+      </table>
+      </div>
+      {{- else}}
+      <p class="empty">No quiz or lab results yet. Each lesson ends with a quiz; labs run with <code>fromscratch lab</code>.</p>
+      {{- end}}
+    </section>
+  </div>
+
+  <aside class="dash-side" aria-label="Skills and tutor">
+    <section class="sec" aria-labelledby="skills-h">
+      <div class="sec-h"><h2 id="skills-h">Skills map</h2>{{with .D.Skills}}<span class="aside">{{len .}} {{plural (len .) "skill" "skills"}}</span>{{end}}</div>
+      {{- if .D.Skills}}
+      <table class="matrix">
+        <thead><tr>
+          <th scope="col">Skill</th>
+          <th scope="col" class="lv"><abbr title="seen">S</abbr></th>
+          <th scope="col" class="lv"><abbr title="can explain (quiz)">E</abbr></th>
+          <th scope="col" class="lv"><abbr title="can implement (lab)">I</abbr></th>
+          <th scope="col" class="lv"><abbr title="interview-ready">R</abbr></th>
+        </tr></thead>
+        <tbody>
+        {{- range .D.Skills}}
+        <tr class="pips" data-level="{{.Level}}"><th scope="row"><code>{{.SkillID}}</code><span class="sr-only">: {{levelName .Level}}</span></th>{{range pips .Level}}<td class="lv"><i{{if .}} class="on"{{end}}></i></td>{{end}}</tr>
+        {{- end}}
+        </tbody>
+      </table>
+      <p class="matrix-note">S seen, E can explain (pass a quiz), I can implement (pass a lab), R interview-ready.</p>
+      {{- else}}
+      <p class="empty">Open a lesson and its skills appear here, then move right as you pass quizzes and labs: seen, can explain, can implement, interview-ready.</p>
+      {{- end}}
+    </section>
+
+    <section class="sec" aria-labelledby="agent-h">
+      <div class="sec-h"><h2 id="agent-h">Learner agent</h2></div>
+      {{template "agent-status" .D.AgentOnline}}
+      {{- if .D.AgentOnline}}
+      <p class="small muted">"Explain deeper" and the other lesson buttons run on your computer through it.</p>
+      {{- end}}
+    </section>
+
+    {{- if .D.Jobs}}
+    <section class="sec" aria-labelledby="jobs-h">
+      <div class="sec-h"><h2 id="jobs-h">Tutor requests</h2></div>
+      <ul class="feed">
+        {{- range .D.Jobs}}
+        <li><a href="/jobs/{{.ID}}">{{kindLabel .Kind}}</a> {{template "job-status" .}} <span class="when">{{timeago .CreatedAt}}</span></li>
+        {{- end}}
+      </ul>
+    </section>
+    {{- end}}
+  </aside>
+</div>
+{{end}}

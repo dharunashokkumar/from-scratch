@@ -1,0 +1,97 @@
+id: dbms-backup-replication-lab
+kind: sql
+env: docker:postgres-17
+setup: |
+  psql -v ON_ERROR_STOP=1 -q -c "CREATE DATABASE shop" -c "CREATE ROLE shop_app LOGIN"
+  psql -v ON_ERROR_STOP=1 -q -d shop <<'SQL'
+  CREATE TABLE customers (id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+  CREATE TABLE products (id int PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL);
+  CREATE TABLE orders (id int PRIMARY KEY, customer_id int REFERENCES customers(id),
+                       ordered_on date NOT NULL, total numeric(8,2) NOT NULL);
+  CREATE TABLE order_items (order_id int REFERENCES orders(id), product_id int REFERENCES products(id),
+                            qty int NOT NULL, PRIMARY KEY (order_id, product_id));
+  INSERT INTO customers VALUES (1,'Ravi','Chennai'),(2,'Anu','Madurai'),(3,'Kumar','Chennai'),
+                               (4,'Priya','Coimbatore'),(5,'Meena','Madurai');
+  INSERT INTO products VALUES (1,'Pen',10),(2,'Notebook',50),(3,'Bag',400),(4,'Lamp',300);
+  INSERT INTO orders VALUES (101,1,'2026-12-01',130),(102,2,'2026-12-02',400),(103,1,'2026-12-05',300),
+                            (104,3,'2026-12-06',100),(105,NULL,'2026-12-07',50);
+  INSERT INTO order_items VALUES (101,1,3),(101,2,2),(102,3,1),(103,4,1),(104,1,10),(105,2,1);
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO shop_app;
+  SQL
+steps:
+  - prompt: >-
+      Take a logical backup of the shop database (psql -d shop; \dt to look) in
+      pg_dump's custom format, written to /lab/shop.dump. The custom format is
+      compressed and lets pg_restore pick single tables later.
+    hint: "pg_dump -d shop -Fc -f /lab/shop.dump  then  pg_restore -l /lab/shop.dump  lists what is inside without restoring anything."
+    check: |
+      test "$(head -c 5 /lab/shop.dump)" = "PGDMP" &&
+      test "$(pg_restore -l /lab/shop.dump | grep -c 'TABLE DATA public')" = 4
+  - prompt: >-
+      A backup you never restored is not a backup. Create a new, empty database
+      shop_restore and restore /lab/shop.dump into it. The checker compares the
+      row count of all four tables (customers, products, orders, order_items)
+      between shop and shop_restore.
+    hint: "createdb shop_restore  then  pg_restore -d shop_restore /lab/shop.dump  then compare: psql -d shop_restore -c 'SELECT count(*) FROM orders'"
+    check: |
+      q="SELECT (SELECT count(*) FROM customers)||','||(SELECT count(*) FROM products)||','||(SELECT count(*) FROM orders)||','||(SELECT count(*) FROM order_items)"
+      a=$(psql -d shop -tAXc "$q") && b=$(psql -d shop_restore -tAXc "$q") &&
+      test -n "$a" && test "$a" = "$b" &&
+      test "$(psql -d shop_restore -tAXc "SELECT count(*) FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY'")" = 3
+  - prompt: >-
+      pg_dump saves one database but not the roles (users) that own and use it.
+      Save the cluster-wide objects (roles and tablespaces, no data) with
+      pg_dumpall into /lab/globals.sql. The shop's application role shop_app must
+      be in it.
+    hint: "pg_dumpall --globals-only -f /lab/globals.sql  (or > /lab/globals.sql). Look inside with grep ROLE /lab/globals.sql."
+    check: |
+      grep -q 'CREATE ROLE shop_app' /lab/globals.sql && ! grep -q 'CREATE TABLE' /lab/globals.sql
+  - prompt: >-
+      Build a streaming replica on port 5433. As root: make the empty data
+      directory /lab/replica owned by user postgres with mode 700 (mkdir, chown
+      postgres:postgres, chmod 700). As user postgres (su postgres -c "..."):
+      copy the running server with pg_basebackup from 127.0.0.1 into /lab/replica,
+      streaming the WAL it needs (-X stream), writing the standby settings (-R)
+      and asking for a fast checkpoint (-c fast; without it pg_basebackup can wait
+      minutes on "waiting for checkpoint"). Then start it with pg_ctl on port 5433,
+      log to /tmp/replica.log.
+      Never restart the main server on 5432.
+    hint: "su postgres -c \"pg_basebackup -h 127.0.0.1 -U postgres -D /lab/replica -R -X stream -c fast -P\"  then  su postgres -c \"pg_ctl -D /lab/replica -o '-p 5433' -l /tmp/replica.log start\"  then  psql -p 5433 -c 'SELECT pg_is_in_recovery()'"
+    check: |
+      test "$(psql -p 5433 -tAXc "SELECT pg_is_in_recovery()")" = "t" &&
+      test "$(psql -tAXc "SELECT count(*) FROM pg_stat_replication WHERE state = 'streaming'")" = 1 &&
+      test -f /lab/replica/standby.signal
+  - prompt: >-
+      Prove the replica follows the primary and refuses writes. On the PRIMARY
+      (port 5432) add customer 6, Lakshmi from Salem, to shop.customers. Then read
+      it on the replica: psql -p 5433 -d shop -c "SELECT * FROM customers WHERE id = 6".
+      Also try the same INSERT for a customer 7 on port 5433 and read the error.
+    hint: "psql -d shop -c \"INSERT INTO customers VALUES (6, 'Lakshmi', 'Salem')\". On the replica every write fails with: cannot execute INSERT in a read-only transaction."
+    check: |
+      ok=no
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        [ "$(psql -p 5433 -d shop -tAXc "SELECT name||':'||city FROM customers WHERE id = 6")" = "Lakshmi:Salem" ] && ok=yes && break
+        sleep 0.5
+      done
+      test "$ok" = yes &&
+      psql -p 5433 -d shop -X -c "INSERT INTO customers VALUES (99, 'Test', 'Test')" 2>&1 | grep -q 'read-only transaction'
+  - prompt: >-
+      Watch the replication from the primary. In database lab on port 5432, save a
+      view q_replication over pg_stat_replication with three columns: state,
+      sync_state and lag_bytes, where lag_bytes is how many bytes of WAL the
+      replica has not replayed yet (the distance between the primary's current
+      WAL position and the replica's replay_lsn).
+    hint: "pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS lag_bytes. CREATE OR REPLACE VIEW q_replication AS SELECT state, sync_state, ... FROM pg_stat_replication;"
+    check: |
+      test "$(psql -tAXc "SELECT state||':'||sync_state FROM q_replication")" = "streaming:async" &&
+      test "$(psql -tAXc "SELECT (lag_bytes >= 0 AND lag_bytes < 100000000)::text FROM q_replication")" = "true"
+  - prompt: >-
+      Failover drill: the primary "died". Promote the replica on port 5433 so it
+      becomes a normal read-write server (as user postgres, with pg_ctl). The
+      checker wants pg_is_in_recovery() = false on 5433 and a write that works
+      there. (In real life you would also stop the old primary for good, so two
+      primaries never take writes at once: split brain.)
+    hint: "su postgres -c \"pg_ctl -D /lab/replica promote\"  then  psql -p 5433 -c 'SELECT pg_is_in_recovery()'"
+    check: |
+      test "$(psql -p 5433 -tAXc "SELECT pg_is_in_recovery()")" = "f" &&
+      psql -p 5433 -d shop -qX -v ON_ERROR_STOP=1 -c "BEGIN" -c "INSERT INTO customers VALUES (99, 'Test', 'Test')" -c "ROLLBACK"

@@ -1,0 +1,127 @@
+id: net-http1-lab
+kind: terminal
+env: docker:ubuntu-24.04
+needs: []
+steps:
+  - prompt: "Install the tools for this lab: curl, netcat-openbsd, nginx-light, python3 and iproute2."
+    hint: "apt-get update, then apt-get install -y with the five package names."
+    check: "command -v curl >/dev/null && command -v nc >/dev/null && command -v nginx >/dev/null && command -v python3 >/dev/null"
+    solution: "apt-get update && apt-get install -y curl netcat-openbsd nginx-light python3 iproute2"
+    internet: true
+
+  - prompt: |-
+      Serve two sites on one port. Create /srv/alpha/index.html containing `hello from alpha` and
+      /srv/beta/index.html containing `hello from beta`. Remove the packaged default site
+      (`rm -f /etc/nginx/sites-enabled/default`) and save this as /etc/nginx/conf.d/lab.conf:
+
+          server {
+              listen 8080 default_server;
+              server_name alpha.lab;
+              root /srv/alpha;
+          }
+          server {
+              listen 8080;
+              server_name beta.lab;
+              root /srv/beta;
+          }
+
+      Test the config with `nginx -t`, then start nginx with `nginx` (or `nginx -s reload` if it already runs).
+      Try `curl -H 'Host: beta.lab' http://127.0.0.1:8080/`.
+    hint: "nginx -t tells you the line of any typo. ss -ltn should then show 0.0.0.0:8080."
+    check: |
+      curl -s -m 2 -H 'Host: alpha.lab' http://127.0.0.1:8080/ | grep -qx 'hello from alpha' &&
+      curl -s -m 2 -H 'Host: beta.lab' http://127.0.0.1:8080/ | grep -qx 'hello from beta'
+    solution: |
+      mkdir -p /srv/alpha /srv/beta
+      echo 'hello from alpha' > /srv/alpha/index.html
+      echo 'hello from beta' > /srv/beta/index.html
+      rm -f /etc/nginx/sites-enabled/default
+      cat > /etc/nginx/conf.d/lab.conf <<'EOF'
+      server {
+          listen 8080 default_server;
+          server_name alpha.lab;
+          root /srv/alpha;
+      }
+      server {
+          listen 8080;
+          server_name beta.lab;
+          root /srv/beta;
+      }
+      EOF
+      nginx -t && (nginx -s reload 2>/dev/null || nginx)
+      sleep 0.5
+
+  - prompt: >-
+      Speak HTTP by hand. Send a raw request with nc and save the whole response into raw.txt:
+      `printf 'GET / HTTP/1.1\r\nHost: beta.lab\r\nConnection: close\r\n\r\n' | nc 127.0.0.1 8080 > raw.txt`.
+      Find the status line, the headers, the empty line and the body. Then ask for a host that
+      matches no server_name (`Host: other.lab`) and write which site answered, `alpha` or `beta`,
+      into default.txt.
+    hint: "\\r\\n ends every line and an empty line ends the headers. With no match, nginx uses the default_server for that port."
+    check: |
+      head -1 raw.txt | grep -Eq '^HTTP/1\.1 200 OK' &&
+      grep -qi '^content-length: 16' raw.txt &&
+      grep -qx 'hello from beta' raw.txt &&
+      test "$(tr -d ' \r\n' < default.txt | tr 'A-Z' 'a-z')" = alpha
+    solution: |
+      printf 'GET / HTTP/1.1\r\nHost: beta.lab\r\nConnection: close\r\n\r\n' | nc -w 2 127.0.0.1 8080 > raw.txt
+      curl -s -H 'Host: other.lab' http://127.0.0.1:8080/ | sed 's/hello from //' > default.txt
+
+  - prompt: >-
+      Break the rules. HTTP/1.1 requires a Host header. Send a request without one
+      (`printf 'GET / HTTP/1.1\r\n\r\n' | nc 127.0.0.1 8080`) and save the response into nohost.txt.
+      Then fetch a page that does not exist with HEAD:
+      `curl -sI -H 'Host: alpha.lab' http://127.0.0.1:8080/missing > notfound.txt`.
+    hint: "Add -w 2 to nc if it waits; nginx closes the connection after an error."
+    check: |
+      head -1 nohost.txt | grep -Eq '^HTTP/1\.1 400 ' &&
+      head -1 notfound.txt | grep -Eq '^HTTP/1\.1 404 '
+    solution: |
+      printf 'GET / HTTP/1.1\r\n\r\n' | nc -w 2 127.0.0.1 8080 > nohost.txt
+      curl -sI -H 'Host: alpha.lab' http://127.0.0.1:8080/missing > notfound.txt
+
+  - prompt: >-
+      Get a 304. Run `curl -sI -H 'Host: alpha.lab' http://127.0.0.1:8080/` and copy the ETag value
+      (with its quotes) into etag.txt. Then send it back in an If-None-Match header and write only the
+      status code you get into cond.txt, for example with
+      `curl -s -o /dev/null -w '%{http_code}' -H 'Host: alpha.lab' -H 'If-None-Match: <etag>' http://127.0.0.1:8080/`.
+    hint: "The ETag looks like \"6b2930e5-11\". Quote the whole header in single quotes so the shell keeps the double quotes."
+    check: |
+      cur=$(curl -sI -m 2 -H 'Host: alpha.lab' http://127.0.0.1:8080/ | tr -d '\r' | awk 'tolower($1)=="etag:"{print $2}' | tr -d '"')
+      test -n "$cur" &&
+      test "$(tr -d ' \r\n"' < etag.txt)" = "$cur" &&
+      test "$(tr -d ' \r\n' < cond.txt)" = 304
+    solution: |
+      curl -sI -H 'Host: alpha.lab' http://127.0.0.1:8080/ | tr -d '\r' | awk 'tolower($1)=="etag:"{print $2}' > etag.txt
+      curl -s -o /dev/null -w '%{http_code}' -H 'Host: alpha.lab' -H "If-None-Match: $(cat etag.txt)" http://127.0.0.1:8080/ > cond.txt
+
+  - prompt: >-
+      Watch keep-alive. Give curl two URLs in one command so it can reuse the connection, and save
+      its verbose notes (stderr) into reuse.txt:
+      `curl -sv -H 'Host: alpha.lab' http://127.0.0.1:8080/ http://127.0.0.1:8080/missing -o /dev/null -o /dev/null 2> reuse.txt`.
+      Then time one request and save the output into timing.txt:
+      `curl -s -o /dev/null -w '%{time_connect} %{time_starttransfer}\n' -H 'Host: alpha.lab' http://127.0.0.1:8080/ > timing.txt`.
+    hint: "In reuse.txt, count the 'Connected to' lines and look for 'Re-using existing connection'."
+    check: |
+      grep -q 'Re-using existing connection' reuse.txt &&
+      test "$(grep -c 'Connected to' reuse.txt)" -eq 1 &&
+      grep -Eq '^[0-9]+\.[0-9]+ [0-9]+\.[0-9]+$' timing.txt
+    solution: |
+      curl -sv -H 'Host: alpha.lab' http://127.0.0.1:8080/ http://127.0.0.1:8080/missing -o /dev/null -o /dev/null 2> reuse.txt
+      curl -s -o /dev/null -w '%{time_connect} %{time_starttransfer}\n' -H 'Host: alpha.lab' http://127.0.0.1:8080/ > timing.txt
+
+  - prompt: >-
+      Compare with an HTTP/1.0 server. Start Python's built-in server in the background, serving
+      /srv/alpha on 127.0.0.1 port 8000 (`python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv/alpha`).
+      Run the same two-URL curl against it and save stderr into py.txt:
+      `curl -sv http://127.0.0.1:8000/ http://127.0.0.1:8000/ -o /dev/null -o /dev/null 2> py.txt`.
+      How many TCP connections did curl open this time?
+    hint: "Python's server answers with HTTP/1.0 and no keep-alive, so curl must close after each response."
+    check: |
+      curl -sI -m 2 http://127.0.0.1:8000/ | head -1 | grep -q '^HTTP/1\.0 200' &&
+      grep -q 'HTTP 1.0, assume close after body' py.txt &&
+      test "$(grep -c 'Connected to' py.txt)" -eq 2
+    solution: |
+      nohup python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv/alpha >/tmp/py.log 2>&1 &
+      sleep 1
+      curl -sv http://127.0.0.1:8000/ http://127.0.0.1:8000/ -o /dev/null -o /dev/null 2> py.txt

@@ -1,0 +1,28 @@
+direction: right
+title: "Bounded buffer, capacity 3: empty = free slots, full = filled slots, mutex = one thread inside" {shape: text; near: top-center}
+
+prod: "Producer (cook)\n1. wait(empty)\n2. wait(mutex)\n3. add item\n4. signal(mutex)\n5. signal(full)" {style.fill: "#e8f4ff"}
+
+buf: "Buffer (shelf), capacity 3" {
+  grid-rows: 1
+  grid-gap: 0
+  s0: "A" {width: 70; style.fill: "#e8ffe8"}
+  s1: "B" {width: 70; style.fill: "#e8ffe8"}
+  s2: "free" {width: 70}
+}
+
+cons: "Consumer (student)\n1. wait(full)\n2. wait(mutex)\n3. remove item\n4. signal(mutex)\n5. signal(empty)" {style.fill: "#fff6e0"}
+
+sems: "Semaphores right now" {
+  e: "empty = 1\n(starts at 3)"
+  f: "full = 2\n(starts at 0)"
+  m: "mutex = 1\n(starts at 1)"
+}
+
+prod -> buf: "puts at the tail"
+buf -> cons: "takes from the head"
+prod -> sems.e: "waits here when the shelf is full" {style.stroke-dash: 3}
+cons -> sems.f: "waits here when the shelf is empty" {style.stroke-dash: 3}
+
+warn: "Swap steps 1 and 2 of the producer: it can sleep on empty while HOLDING mutex -> consumer blocks on mutex -> deadlock" {shape: text; style.font-color: "#c0392b"}
+sems -> warn {style.opacity: 0}

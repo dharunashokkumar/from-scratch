@@ -1,0 +1,52 @@
+id: linux-packages-lab
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq
+  # nano gets installed and then only "removed" (not purged): its config stays behind.
+  apt-get install -y -qq --no-install-recommends nano >/dev/null
+  apt-get remove -y -qq nano >/dev/null
+  # A .deb file downloaded by hand, as if a vendor gave it to you.
+  mkdir -p /lab/debs && cd /lab/debs && apt-get download -qq tree 2>/dev/null
+  test -n "$(ls /lab/debs/tree_*.deb)"
+steps:
+  - prompt: "Before installing anything, find out which version of jq apt would install (the Candidate). Write just that version string into /lab/jq-candidate.txt."
+    hint: "apt-cache policy jq shows Installed and Candidate. awk '/Candidate:/ {print $2}' pulls out the value."
+    check: |
+      c=$(apt-cache policy jq | awk '/Candidate:/ {print $2}') && test -n "$c" && test "$(tr -d ' \n' < /lab/jq-candidate.txt)" = "$c"
+    solution: "apt-cache policy jq | awk '/Candidate:/ {print $2}' > /lab/jq-candidate.txt"
+  - prompt: "Install jq with apt (answer yes automatically), then prove it works: echo '{\"ok\": true}' | jq .ok"
+    hint: "apt install -y jq (apt-get install -y jq in scripts). The package index was already updated for you."
+    check: |
+      test "$(dpkg-query -W -f='${db:Status-Status}' jq 2>/dev/null)" = installed && test "$(echo '{"ok": true}' | jq .ok)" = true
+    solution: "apt-get install -y -qq jq >/dev/null && echo '{\"ok\": true}' | jq .ok"
+    internet: true
+  - prompt: "Which package owns the file /usr/sbin/useradd? Write only the package name into /lab/useradd-pkg.txt."
+    hint: "dpkg -S /usr/sbin/useradd prints 'package: path'. cut -d: -f1 keeps the name."
+    check: |
+      test "$(tr -d ' \n' < /lab/useradd-pkg.txt)" = "$(dpkg -S /usr/sbin/useradd | cut -d: -f1)"
+    solution: "dpkg -S /usr/sbin/useradd | cut -d: -f1 > /lab/useradd-pkg.txt"
+  - prompt: "List every file that the jq package installed and save the list into /lab/jq-files.txt. Look at it: where did the binary go?"
+    hint: "dpkg -L jq lists the files of an installed package."
+    check: |
+      diff -q <(dpkg -L jq | sort) <(sort /lab/jq-files.txt) >/dev/null
+    solution: "dpkg -L jq > /lab/jq-files.txt"
+  - prompt: "Pin jq at its current version: hold it so that apt upgrade will not change it."
+    hint: "apt-mark hold jq. apt-mark showhold lists held packages; apt-mark unhold undoes it."
+    check: |
+      apt-mark showhold | grep -qx jq
+    solution: "apt-mark hold jq"
+  - prompt: "A vendor gave you a .deb file, it is in /lab/debs/. Install it (let apt pull in any dependencies), then run tree /lab once."
+    hint: "apt install ./debs/tree_*.deb (the ./ tells apt it is a file, not a package name). dpkg -i also works but does not fetch dependencies."
+    check: |
+      test "$(dpkg-query -W -f='${db:Status-Status}' tree 2>/dev/null)" = installed && tree /lab >/dev/null
+    solution: |
+      apt-get install -y -qq /lab/debs/tree_*.deb >/dev/null
+      tree /lab
+  - prompt: "One package was removed earlier but left its config files behind (state rc in dpkg -l). Find it and purge it, so its config file in /etc is gone too."
+    hint: "dpkg -l | grep '^rc' lists removed-but-not-purged packages. apt purge <name> deletes the leftover config."
+    check: |
+      ! dpkg -l | grep -q '^rc' && test ! -e /etc/nanorc
+    solution: |
+      dpkg -l | awk '/^rc/ {print $2}'
+      apt-get purge -y -qq nano >/dev/null
