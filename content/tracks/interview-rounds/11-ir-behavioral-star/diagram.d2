@@ -1,0 +1,36 @@
+direction: right
+
+q: "Prompt\n'Tell me about a time...'\nconflict / failure / ownership / incident" {shape: page}
+bank: "Your story bank\n6-8 real events\neach mapped to prompts" {shape: cylinder; style.fill: "#e7f5ff"}
+
+star: "Tell it in STAR (2-3 min, ~260-390 words)" {
+  direction: down
+  s: "Situation ~15%\nwhen, where, how big" {style.fill: "#fff3bf"}
+  t: "Task ~10%\nwhat YOU owned" {style.fill: "#fff3bf"}
+  a: "Action ~50%\n3-5 steps, each 'I ...'" {style.fill: "#d8f3dc"}
+  r: "Result ~15%\na number: before -> after" {style.fill: "#d8f3dc"}
+  l: "What I learned ~10%\none concrete change since" {style.fill: "#d8f3dc"}
+  s -> t -> a -> r -> l
+}
+
+fu: "Follow-ups (where weak stories collapse)" {
+  f1: "What exactly did YOU do?"
+  f2: "How did you measure it?"
+  f3: "Whose fault was it?"
+  f4: "What would you do differently?"
+}
+
+q -> bank: "pick one"
+bank -> star.s
+star.l -> fu: "stop, wait"
+
+score: "behavioral scorecard (1-4 each)" {
+  shape: sql_table
+  structure: "STAR in < 3 min = 4"
+  specificity: "one real event, numbers = 4"
+  ownership: "clear 'I did' = 4"
+  blameless_framing: "systems, not people = 4"
+  impact: "measurable result = 4"
+  learning: "concrete change = 4"
+}
+fu -> score: "scored on"

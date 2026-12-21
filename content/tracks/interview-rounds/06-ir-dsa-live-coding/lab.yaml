@@ -1,0 +1,395 @@
+id: ir-dsa-live-coding-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: A 45-minute live DSA round - plan out loud, code, dry-run, follow-up, then score a real transcript
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 g++ >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests/solution /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/problem.md <<'MD'
+  # Live round at TiffinBox: the longest run of different riders
+
+  Kumar (interviewer) reads this out and pastes it in the shared editor.
+
+  TiffinBox logs the rider id of every delivery in the order they happen.
+  Find the length of the longest stretch of CONSECUTIVE deliveries in which
+  no rider id appears twice.
+
+  Input
+    line 1: n
+    line 2: id[0] id[1] ... id[n-1]
+  Output
+    one integer: the longest length
+
+  Example
+    input:  8
+            4 2 4 1 2 3 1 4
+    output: 4          (4 1 2 3 at positions 2..5, or 2 3 1 4 at positions 4..7)
+
+  What Kumar answers if you ask (and only if you ask):
+    - n is between 1 and 10^5
+    - rider ids are between 1 and 10^9 (so they will not fit as array indexes)
+    - "consecutive" means a contiguous stretch of the log, not any subset
+    - 2 seconds per test, C++17, no AI tools in this round
+  MD
+
+  cat > /lab/solution.cpp <<'CPP'
+  #include <bits/stdc++.h>
+  using namespace std;
+
+  int main() {
+      ios::sync_with_stdio(false);
+      cin.tie(nullptr);
+      // TODO: read n and the ids, print the longest stretch with no repeated id.
+      cout << 0 << "\n";
+      return 0;
+  }
+  CPP
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab:
+    /lab/plan.md              step 1  (headings, in order)
+    /lab/solution.cpp         step 2
+    /lab/answers/dryrun.txt   step 3  (one line per element)
+    /lab/followup.cpp         step 4
+    /lab/answers/score.env    step 5  (KEY=value lines, from transcript-anu.md)
+  Run the visible tests like the checker does:
+    g++ -O2 -std=c++17 -o /lab/solution /lab/solution.cpp && roundcheck io /lab/tests/solution 2 /lab/solution
+  TXT
+
+  cat > /lab/transcript-anu.md <<'MD'
+  # Anu's live DSA round at Kaveri Cloud (45 minutes, No-AI). Interviewer: Kumar.
+
+  [00:00] I: Hi Anu, I'm Kumar. One problem, 45 minutes, C++ in this editor, no AI tools. You get the CPU loads of n servers in an array and a target t. Return the indices of two different servers whose loads add up to t.
+  [00:40] C: Before I start: can a load be negative?
+  [00:55] I: No. Every load is a whole number from 0 to 100.
+  [01:05] C: Is there always an answer, or can there be none?
+  [01:20] I: There may be none. Return -1 -1 then.
+  [01:30] C: If several pairs work, which one do you want?
+  [01:45] I: Any one is fine.
+  [02:00] C: Example one: loads 20 50 30 60 and t = 80. 20 + 60 and 50 + 30 both work, so 0 3 or 1 2 are fine. Example two: loads 40 40 and t = 80 gives 0 1: the same value at two different positions.
+  [03:10] I: Good.
+  [03:20] C: Brute force: two loops over every pair i < j and check the sum. O(n^2) time, O(1) space.
+  [04:00] I: n can be up to 10^6.
+  [04:20] C: Then n^2 is 10^12 steps, far too slow. I could sort and use two pointers, but sorting loses the original indices... (long pause)
+  [06:30] I: What if you remembered every load you have already seen?
+  [06:45] C: Right. A hash map from load to index. For each load x I look up t - x; if it is there I have my pair, else I store x. One pass: O(n) time, O(n) space. Because loads are only 0 to 100, an array of 101 slots works instead of a map.
+  [08:00] I: Sounds good, go ahead.
+  [08:10] C: (starts typing) I'll write pairWithSum(loads, t) and return a pair of ints.
+  [15:30] C: First version done. Dry run on 40 40, t = 80. i = 0: x = 40... my code stores 40 -> 0 first and then looks up 40, finds index 0 and returns 0 0. That is the same server twice. Bug: the store must come after the lookup. Fixing it. (moves one line)
+  [16:40] C: Again: i = 0, look up 40, nothing, store 40 -> 0. i = 1, look up 40, found 0, return 0 1. Correct. 20 50 30 60: i = 1 needs 30, missing, store 50; i = 2 needs 50, found 1, return 1 2. Correct.
+  [17:45] C: Edge cases I want to test: an empty array, one server, no pair at all, the same value twice, and t = 0 with two zeros.
+  [18:30] C: Empty and one server: the loop does nothing or finds nothing, returns -1 -1. No pair, loads 10 20 with t = 100: -1 -1.
+  [19:40] C: t = 0 with loads 0 0: i = 0 store 0; i = 1 needs 0, found, 0 1. Same value twice is the 40 40 case. All pass.
+  [21:00] I: What is the complexity?
+  [21:10] C: O(n) time: one pass, each lookup is O(1) on average. Space O(n) with the map, or O(1), 101 slots, with the array. An unordered_map can degrade to O(n) per lookup with bad hashing; the array version cannot.
+  [22:30] I: Follow-up: return how many pairs add up to t instead of one pair.
+  [22:45] C: Keep a count per load: for each x add count[t - x] to the answer, then count[x]++. With 10^6 equal loads that is about 5 * 10^11 pairs, so the answer must be a long long.
+  [25:00] I: Good, code it quickly.
+  [25:10] C: (types the counting version)
+  [33:00] C: Running 40 40 40 with t = 80: pairs (0,1) (0,2) (1,2), it prints 3. Correct.
+  [34:00] C: I'm done.
+  [34:10] I: Any questions for me?
+  [34:20] C: How does on-call work for new engineers on your team?
+  [36:00] I: (answers) Thanks Anu, that's all from me.
+
+  ## Kumar's scorecard (dsa-oa rubric, live)
+
+  | Dimension | Score | Evidence |
+  |---|---|---|
+  | correctness | 3 | both versions correct on all her tests (16:40, 33:00) |
+  | complexity | 2 | O(n) only after the hint at 06:30 |
+  | edge cases | 3 | five edge cases, but listed after coding (17:45) |
+  | code quality | 3 | clear names, small function, long long for the count |
+  | time management | 4 | follow-up coded and tested, done at 34:00 |
+  | communication | 3 | clarified three things, but never asked the size of n (04:00) |
+  MD
+
+  python3 - <<'PY'
+  import os, random
+  H = "/var/lib/lab-check"
+  def put(d, name, ids, out):
+      os.makedirs(d, exist_ok=True)
+      open("%s/%s.in" % (d, name), "w").write("%d\n%s\n" % (len(ids), " ".join(map(str, ids))))
+      open("%s/%s.out" % (d, name), "w").write(out + "\n")
+  n = 100000
+  shuffled = list(range(1, n + 1)); random.Random(11).shuffle(shuffled)
+  cycle = [i % 50000 + 1 for i in range(n)]
+  # answers are known by construction (no solver in this file)
+  for d, a, b in (("solution", 0, 0), ("followup", 1, 1)):
+      cases = [
+          ("01-sample", [4, 2, 4, 1, 2, 3, 1, 4], "4", "4 2"),
+          ("02-all-same", [7, 7, 7, 7, 7], "1", "1 0"),
+          ("03-one", [42], "1", "1 0"),
+          ("04-all-distinct", [1, 2, 3, 4, 5, 6], "6", "6 0"),
+          ("05-old-repeat", [3, 1, 2, 1, 3, 4], "4", "4 2"),
+          ("06-big-ids", [1000000000, 999999999, 1000000000, 5, 999999999], "3", "3 1"),
+          ("07-late-best", [1, 2, 1, 2, 3], "3", "3 2"),
+          ("08-big-distinct", shuffled, str(n), "%d 0" % n),
+          ("09-big-cycle", cycle, "50000", "50000 0"),
+          ("10-big-same", [5] * n, "1", "1 0"),
+      ]
+      for name, ids, o1, o2 in cases:
+          put(H + "/" + d, name, ids, o2 if d == "followup" else o1)
+  for s in ("01-sample", "02-all-same"):
+      for ext in (".in", ".out"):
+          open("/lab/tests/solution/" + s + ext, "w").write(open(H + "/solution/" + s + ext).read())
+  PY
+  chmod -R a+rX /lab /var/lib/lab-check
+steps:
+  - prompt: >-
+      The round starts. Kumar has read out /lab/problem.md. Before any code,
+      write /lab/plan.md the way you would talk it through, with these six
+      markdown headings in this order: "## Clarify" (the questions you ask
+      and the answers from problem.md), "## Examples" (at least two small
+      examples written as input -> output, one of them an edge case),
+      "## Brute force" (the idea and its O()), "## Optimal" (the better idea),
+      "## Complexity" (time and space of the optimal idea, e.g. O(n)), and
+      "## Tests" (at least four test cases you will run, one per line,
+      as a list).
+    hint: >-
+      Clarify: size of n, range of the ids, what "consecutive" means. Examples:
+      "4 2 4 1 2 3 1 4 -> 4", "7 7 7 -> 1". Brute force: every start, extend
+      until a repeat, O(n^2). Optimal: a sliding window with a map from id to
+      the last index where you saw it. Tests: one element, all the same, all
+      different, an old repeat that is already outside the window.
+    check: |
+      f=/lab/plan.md
+      roundcheck order $f Clarify Examples "Brute force" Optimal Complexity Tests || exit 1
+      roundcheck count $f Examples '->' 2 || exit 1
+      roundcheck count $f "Brute force" 'O\(' 1 || exit 1
+      roundcheck count $f Complexity 'O\(n\)' 1 || exit 1
+      roundcheck count $f Tests '^\s*([-*]|\d+[.)])\s+\S' 4
+    rubric:
+      - "Clarify asks about the size of n and the range of ids before choosing a data structure"
+      - "One example is an edge case (all the same, or a single element)"
+      - "Brute force is stated with its O(n^2) cost and why it is too slow at n = 10^5"
+      - "Optimal names the window, the map from id to last index, and how the left edge moves"
+      - "Tests include the trap: a repeat whose last index is already left of the window"
+  - prompt: >-
+      Code it in /lab/solution.cpp. The checker compiles with
+      g++ -O2 -std=c++17 and runs 10 hidden tests (2 seconds each): the
+      example, one element, all equal, all different, ids up to 10^9, a
+      repeat that is already outside the window, and three inputs with
+      n = 10^5. The visible ones are in /lab/tests/solution/.
+    hint: >-
+      Keep left (start of the window) and an unordered_map<int,int> last.
+      For each i: if x was seen at an index >= left, move left to that index + 1
+      (never move left backwards: left = max(left, last[x] + 1)). Then
+      last[x] = i and best = max(best, i - left + 1).
+    check: |
+      g++ -O2 -std=c++17 -o /lab/solution /lab/solution.cpp && roundcheck io /var/lib/lab-check/solution 2 /lab/solution
+  - prompt: >-
+      Dry-run out loud, on paper: trace the example 4 2 4 1 2 3 1 4. Write
+      /lab/answers/dryrun.txt with one line per element, five numbers
+      separated by spaces: i x prev left best. i = position (0-based),
+      x = the id, prev = the position where x was last seen BEFORE i (-1 if
+      never), left = start of the longest window of different ids that ends
+      at i, best = the longest length found so far. Eight lines.
+    hint: >-
+      The first line is "0 4 -1 0 1" and the third is "2 4 0 1 2" (the second 4
+      pushes left to 1). Watch the last element: 4 was last seen at
+      position 2, but the window already starts after that, so left does
+      not move back.
+    check: |
+      got=$(awk 'NF { $1 = $1; print }' /lab/answers/dryrun.txt 2>/dev/null)
+      want=$(printf '0 4 -1 0 1\n1 2 -1 0 2\n2 4 0 1 2\n3 1 -1 1 3\n4 2 1 2 3\n5 3 -1 2 4\n6 1 3 4 4\n7 4 2 4 4')
+      if [ "$got" = "$want" ]; then echo PASS; exit 0; fi
+      if [ -z "$got" ]; then echo "FAIL: /lab/answers/dryrun.txt is empty or missing"; exit 1; fi
+      echo "FAIL: expected 8 lines; first lines that do not match the trace:"
+      diff <(echo "$want") <(echo "$got") | grep '^>' | head -3
+      exit 1
+  - prompt: >-
+      Follow-up from Kumar: "Now print the length AND the start position
+      (0-based) of the longest stretch. If several stretches have the same
+      longest length, print the one that starts first." Write
+      /lab/followup.cpp; output is two numbers: length start. Example input
+      above prints "4 2". Hidden tests as in step 2.
+    hint: >-
+      Copy your solution. Remember the start only when you find a strictly
+      longer window (i - left + 1 > best): with >= you would keep the LAST
+      longest window, not the first.
+    check: |
+      g++ -O2 -std=c++17 -o /lab/followup /lab/followup.cpp && roundcheck io /var/lib/lab-check/followup 2 /lab/followup
+  - prompt: >-
+      Read the round as an interviewer would. Open /lab/transcript-anu.md
+      (Anu's 45-minute round and Kumar's scorecard). Write
+      /lab/answers/score.env with:
+      clarifying (questions Anu asked about the problem before her first
+      example), first_code_min (the minute she started typing code),
+      hints (hints Kumar gave), dryrun_bugs (bugs she found with her own dry
+      run), tests_named (edge cases she listed at 17:45), left_min (minutes
+      left of the 45 when she said she was done),
+      overall (mean of Kumar's six scores, one decimal),
+      score (round((overall - 1) / 3 * 100), using the unrounded mean),
+      verdict (pass, borderline or not-yet),
+      overall_no_hint (the mean if she had reached O(n) on her own and
+      scored 4 on complexity, one decimal).
+    hint: >-
+      Count questions that end with "?" from the candidate before 02:00.
+      Verdict rules from the rubric: pass needs overall >= 3.0 and no score
+      of 1; borderline needs overall >= 2.5. Scores: 3 2 3 3 4 3.
+    check: |
+      f=/lab/answers/score.env
+      for kv in "clarifying 3 3" "first_code_min 8 8" "hints 1 1" "dryrun_bugs 1 1" "tests_named 5 5" "left_min 11 11" "overall 3.0 3.0" "score 67 67" "overall_no_hint 3.3 3.34"; do
+        set -- $kv
+        roundcheck num $f $1 $2 $3 || exit 1
+      done
+      roundcheck eq $f verdict pass

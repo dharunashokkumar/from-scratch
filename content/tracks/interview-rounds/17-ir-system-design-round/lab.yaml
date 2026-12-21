@@ -1,0 +1,335 @@
+id: ir-system-design-round-lab
+kind: design
+env: docker:ubuntu-24.04
+title: A 60-minute NALSD round - log ingestion for Kaveri Cloud's 50,000 servers, with real numbers
+time_limit_minutes: 60
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/scenario.md <<'MD'
+  # NALSD round at Kaveri Cloud (60 minutes, No-AI). Interviewer: Kumar.
+
+  "Kaveri Cloud runs 50,000 servers in its Mumbai region. Today every team
+  ships logs its own way. Design one log ingestion system: every server's
+  logs land in one place, searchable within a minute, kept for 30 days.
+  Use real numbers. I will tell you the facts you ask for."
+
+  What Kumar answers when you ask (and only then):
+  - Servers: 50,000, in one region with 3 zones (a, b, c), about a third in each.
+  - Log volume: on average 100 lines per second per server; an average line is
+    200 bytes before compression.
+  - Each server runs an agent that sends one batch every 5 seconds.
+  - Peak: 3x the average for up to 15 minutes (deploy storms, incidents).
+  - Freshness SLO: 99.9% of lines searchable within 60 seconds.
+  - Durability: a line the system has acknowledged must never be lost.
+  - Retention: 30 days, searchable. Older data may be deleted.
+  - Stored data compresses 5:1. Every stored byte is kept as 3 copies, one per zone.
+  - One ingest server safely handles 100 MB/s of incoming log data
+    (measured; that is already 70% of what it can do, so do not plan above it).
+  - One storage node has 100 TB of usable disk; fill it to at most 70%.
+  - Capacity rule at Kaveri: the system must carry PEAK load with one whole
+    zone down, and then every zone gets 2 extra servers (N+2) for
+    maintenance and one bad machine.
+
+  Units: decimal. 1 KB = 1,000 bytes, 1 MB = 1,000 KB, 1 GB = 1,000 MB,
+  1 TB = 1,000 GB, 1 PB = 1,000 TB. 1 byte = 8 bits. 1 day = 86,400 s.
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Answers for this lab (KEY=value lines in the .env files):
+    estimates.env      step 1
+    provisioning.env   step 2
+    plan.env           step 3  (minutes per phase)
+    design.md          step 4
+    failures.md        step 5
+  Check one step yourself, e.g.:
+    roundcheck num /lab/answers/estimates.env lines_per_sec 0 1e12
+  Headings are matched by their words: if you give a file a title line,
+  do not reuse a required heading word in it (e.g. "# Kaveri logs" is fine).
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Estimate out loud, with the math on paper. Write
+      /lab/answers/estimates.env with: lines_per_sec (average, whole
+      system), peak_lines_per_sec, agent_rps (batch requests per second,
+      average), ingest_gbps (average incoming data in gigaBITS per second,
+      before compression), peak_gbps, raw_tb_per_day (average incoming
+      bytes per day, in TB, before compression), stored_tb_30d (what 30 days
+      take on disk after compression with 3 copies, in TB).
+    hint: >-
+      lines = servers x lines per server. Bytes per second = lines x 200 B.
+      Gbps = bytes per second x 8 / 10^9. Per day = bytes per second x 86,400.
+      Stored = raw per day / 5 (compression) x 3 (copies) x 30 days. Agents:
+      50,000 servers, one batch every 5 s.
+    check: |
+      f=/lab/answers/estimates.env
+      roundcheck num $f lines_per_sec 4.9e6 5.1e6 || exit 1
+      roundcheck num $f peak_lines_per_sec 14.5e6 15.5e6 || exit 1
+      roundcheck num $f agent_rps 9900 10100 || exit 1
+      roundcheck num $f ingest_gbps 7.9 8.1 || exit 1
+      roundcheck num $f peak_gbps 23.5 24.5 || exit 1
+      roundcheck num $f raw_tb_per_day 86 87 || exit 1
+      roundcheck num $f stored_tb_30d 1540 1570
+    rubric:
+      - "Said each number with its unit and the step that produced it (5,000,000 lines/s x 200 B = 1 GB/s = 8 Gbps)."
+      - "Rounded sanely and said so (86.4 TB/day is 'about 90 TB a day')."
+      - "Noticed what the numbers mean: about 1.5 PB on disk, so storage nodes, not ingest servers, are most of the cost."
+  - prompt: >-
+      Provision it with Kaveri's capacity rule. Write
+      /lab/answers/provisioning.env with: ingest_servers_peak (ingest servers
+      needed to carry peak with nothing broken), ingest_per_zone (per zone,
+      so that peak still fits with one zone down, plus N+2), ingest_total
+      (all zones), storage_nodes_min (storage nodes needed for 30 days at
+      70% full), storage_per_zone and storage_total (the same number in each
+      of the 3 zones, rounded up).
+    hint: >-
+      Peak bytes per second / 100 MB/s = servers for peak. With one zone of
+      three down, the two left must carry all of it: half each. Add 2 per
+      zone. Storage: stored TB / (100 TB x 0.7), round up, then round up to a
+      number that splits evenly over 3 zones.
+    check: |
+      f=/lab/answers/provisioning.env
+      roundcheck num $f ingest_servers_peak 30 30 || exit 1
+      roundcheck num $f ingest_per_zone 17 17 || exit 1
+      roundcheck num $f ingest_total 51 51 || exit 1
+      roundcheck num $f storage_nodes_min 23 23 || exit 1
+      roundcheck num $f storage_per_zone 8 8 || exit 1
+      roundcheck num $f storage_total 24 24
+    rubric:
+      - "Showed the zone-loss step out loud: 30 at peak, 15 per zone when one of three is down, +2 = 17."
+      - "Said what headroom this buys: at average load the fleet runs at about 20% of its safe capacity, at peak about 59%."
+      - "Checked the network too: 24 Gbps at peak spread over 51 ingest servers is under 0.5 Gbps each."
+  - prompt: >-
+      Plan the hour before you start, the way you would say it in the first
+      minute. Write /lab/answers/plan.env with minutes for: requirements,
+      estimates, design, failures, wrap. They must add up to exactly 60;
+      estimates gets 10-15 (it is NALSD), design 15-25, failures at least 8,
+      requirements 5-10, wrap 3-5.
+    hint: >-
+      The kit's NALSD plan is 10 / 15 / 20 / 10 / 5. Say it at minute 1 so
+      the interviewer can steer you.
+    check: |
+      f=/lab/answers/plan.env
+      roundcheck num $f requirements 5 10 || exit 1
+      roundcheck num $f estimates 10 15 || exit 1
+      roundcheck num $f design 15 25 || exit 1
+      roundcheck num $f failures 8 15 || exit 1
+      roundcheck num $f wrap 3 5 || exit 1
+      total=0
+      for k in requirements estimates design failures wrap; do
+        v=$(grep -E "^\s*$k\s*=" $f | head -n1 | cut -d= -f2 | tr -d ' ')
+        total=$((total + v))
+      done
+      [ "$total" = 60 ] || { echo "FAIL: the phases add up to $total minutes, not 60"; exit 1; }
+      echo PASS
+  - prompt: >-
+      Write the design you would draw and say: /lab/answers/design.md with
+      these headings in this order: "## Requirements" (functional, SLOs,
+      out of scope), "## Estimates" (the numbers from step 1 with their
+      math), "## Design" (the data flow from agent to search, and why each
+      part is there), "## Provisioning" (servers per zone from step 2),
+      "## Failure modes", "## Operations" (rollout, monitoring, alerting).
+    hint: >-
+      A common shape: agent (local disk buffer, batches, retries with
+      backoff) -> ingest tier (stateless, behind a load balancer, writes to a
+      replicated queue) -> indexers -> storage nodes (3 copies, one per zone)
+      -> search API. The queue lets you acknowledge a line once it is durable
+      and absorb a peak. Put the numbers into each box.
+    check: |
+      f=/lab/answers/design.md
+      roundcheck order $f Requirements Estimates Design Provisioning "Failure modes" Operations || exit 1
+      roundcheck count $f Requirements 'SLO|99\.9|60 ?s' 1 || exit 1
+      roundcheck count $f Estimates 'GB/s|Gbps' 1 || exit 1
+      roundcheck count $f Design 'queue|buffer|kafka|log stream' 1 || exit 1
+      roundcheck count $f Provisioning '\b17\b' 1 || exit 1
+      roundcheck count $f Provisioning '\b24\b' 1 || exit 1
+      roundcheck has $f zone retention || exit 1
+      roundcheck words $f - 250 2000
+    rubric:
+      - "Requirements first: what is in scope (ingest, search, 30-day retention) and out (alerting rules, dashboards), SLOs stated as numbers."
+      - "Every box has a reason and a number: why a queue (durable ack, absorbs the 3x peak), why stateless ingest (scale by adding servers), where the 3 copies live (one per zone)."
+      - "Trade-off named and compared: e.g. index every field (fast search, more disk) vs index a few fields and scan the rest (cheaper, slower queries)."
+  - prompt: >-
+      Kumar's failure follow-ups. Write /lab/answers/failures.md with three
+      headings: "## Zone loss" (zone b goes dark at peak), "## Slow storage"
+      (one storage node gets 10x slower writes), "## 10x spike" (one bad
+      deploy makes every server log 10x for an hour). For each: what users
+      see, what the system does by itself, what you do, and the numbers.
+    hint: >-
+      Zone loss: this is exactly what the capacity rule paid for; say the
+      numbers (34 ingest servers left = 3.4 GB/s, peak is 3 GB/s). Slow
+      node: timeouts and hedged writes or take it out; the queue grows,
+      watch its lag. 10x spike: 10 GB/s is more than 51 x 100 MB/s; agents
+      buffer to disk, the ingest tier sheds or samples low-priority (DEBUG)
+      lines first, keeps ERROR lines, and you page the team that deployed.
+    check: |
+      f=/lab/answers/failures.md
+      roundcheck order $f "Zone loss" "Slow storage" "10x spike" || exit 1
+      roundcheck words $f "Zone loss" 40 400 || exit 1
+      roundcheck words $f "Slow storage" 40 400 || exit 1
+      roundcheck words $f "10x spike" 40 400 || exit 1
+      roundcheck count $f "Zone loss" '\b3\.4\b|\b34\b' 1 || exit 1
+      roundcheck count $f "10x spike" 'shed|sampl|drop|backpressure|throttl' 1
+    rubric:
+      - "Zone loss: users see nothing if the plan holds; says the numbers (34 servers, 3.4 GB/s of capacity vs 3 GB/s peak) and that storage still has 2 of 3 copies."
+      - "Slow storage: timeouts on writes, the other replicas take the writes, the node is drained; watches queue lag against the 60 s freshness SLO."
+      - "10x spike: admits the fleet cannot ingest 10 GB/s; protects the system (agent disk buffers, shed DEBUG first, keep ERROR), tells users the freshness SLO is at risk, and says what stays safe (acknowledged lines are never dropped)."
+      - "Operations closes the loop: alerts on queue lag and on shed lines, a capacity review every quarter."

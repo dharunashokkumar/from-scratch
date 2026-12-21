@@ -1,0 +1,57 @@
+questions:
+  - type: order
+    q: "Put the seven parts of the project template in the order this lesson uses."
+    options:
+      - "One-liner"
+      - "Architecture"
+      - "My part"
+      - "A decision"
+      - "Numbers"
+      - "Failure"
+      - "What I would change"
+    answer: [0, 1, 2, 3, 4, 5, 6]
+    explain: "It follows the probe ladder: what it is, how it works, what you did, why, how much, what breaks, what next."
+  - type: mcq
+    q: "Kumar asks 'Which parts did you write?' Which answer scores highest on ownership + honesty?"
+    options:
+      - "We all worked on everything together."
+      - "I wrote all of it myself."
+      - "I wrote the service and the scraper; an AI drafted the resize endpoint and I fixed its cache key after it served the wrong size."
+      - "Mostly the AI, but I understand it."
+    answer: 2
+    explain: "It separates your work from a teammate's and the AI's, and shows you checked and changed the AI's part. 'All of it myself' is a 4 only if true; if the AI wrote parts, it is misrepresentation."
+  - type: mcq
+    q: "Which answer to 'how fast is it?' earns the most on results?"
+    options:
+      - "p95 at the origin is 38 ms, from the service's own latency histogram over a week."
+      - "It's very fast, under a second for sure."
+      - "It can handle millions of requests."
+      - "Faster than most websites."
+    answer: 0
+    explain: "A real number, the right statistic, and how it was measured. Adjectives and unsupported claims score 1 and invite a probe you cannot answer."
+  - type: short
+    q: "Twenty latencies are sorted from smallest to largest. Which position (1-20) is the p95 by nearest rank?"
+    answer: "19"
+    explain: "Nearest rank: ceil(0.95 x 20) = ceil(19) = 19, so the 19th value."
+  - type: mcq
+    q: "The defend-project round in the learner kit is run in which mode?"
+    options:
+      - "AI-pair by default, No-AI on request"
+      - "Either; the learner chooses"
+      - "AI-pair only, because projects are built with AI"
+      - "Always No-AI"
+    answer: 3
+    explain: "It measures what is in your head about your own work. AI may have helped build the project; you must defend it alone."
+  - type: short
+    q: "An API serves 3,000 requests a day and its busiest hour carries 10% of them. If traffic grows 10x, how many requests per minute in the busiest hour?"
+    answer: "50"
+    explain: "3,000 x 10 = 30,000 a day; 10% = 3,000 in the busiest hour; 3,000 / 60 = 50 a minute."
+  - type: mcq
+    q: "Which source is behind the claim that Google's 'Googleyness' round adds a technical design talk on past work?"
+    options:
+      - "A LeetCode Discuss post from one candidate"
+      - "Entrepreneur citing Business Insider, May 2026"
+      - "Google's official careers page"
+      - "The Unstop State of Campus Hiring report"
+    answer: 1
+    explain: "This track's research cites Entrepreneur (citing Business Insider), 2026-05-08. The LeetCode post is the Flipkart report; Unstop is the campus numbers."

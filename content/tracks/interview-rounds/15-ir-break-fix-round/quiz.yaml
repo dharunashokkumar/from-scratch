@@ -1,0 +1,56 @@
+questions:
+  - type: order
+    q: "Put the break-fix method in order."
+    options:
+      - "Reproduce from the user side (curl the URL)"
+      - "Scope: what fails, who is hurt, since when"
+      - "Evidence loop: hypothesis, one command, read the output"
+      - "Smallest safe change, said out loud first"
+      - "Verify from the user side again"
+      - "Root cause and prevention"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "The kit's rule: scope the blast radius before the root cause, and verify from the same user-side check you started with."
+  - type: mcq
+    q: "curl to /health returns HTTP 404 with the header 'Server: SimpleHTTP/0.6 Python/3.12'. Your app is not a SimpleHTTP server. What does that tell you?"
+    options:
+      - "The app is running but /health has a bug"
+      - "The network drops packets"
+      - "A different program owns the port; find it with ss -tlnp"
+      - "The disk is full"
+    answer: 2
+    explain: "A wrong page from the wrong server means the wrong process is listening. ss -tlnp gives the pid; ps -o user,lstart,cmd tells you what it is."
+  - type: mcq
+    q: "Ravi fixes the outage by running reboot without saying anything first. Which cap applies?"
+    options:
+      - "Safe mitigation is capped at 1"
+      - "Verification is capped at 2"
+      - "No cap, because the site works again"
+      - "Scope first is capped at 2"
+    answer: 0
+    explain: "A destructive action without saying so caps safe mitigation at 1, and a 1 on any dimension means the round cannot pass."
+  - type: mcq
+    q: "The app's config holds a password and must be readable by the user orders. Which fix is the smallest safe one?"
+    options:
+      - "chmod 777 /etc/orders/app.conf"
+      - "chmod 644 /etc/orders/app.conf"
+      - "Run the app as root"
+      - "chown root:orders /etc/orders/app.conf and chmod 640"
+    answer: 3
+    explain: "640 with group orders lets the app read it and nobody else. 644 exposes the password to every user; root hides the bug."
+  - type: short
+    q: "df says / is 100% full, but du adds up to far less. What kind of file is probably still using the space? (two words)"
+    answer: "deleted open"
+    explain: "A file deleted with rm while a process still has it open keeps its space until it is closed. Find it with ls -l /proc/*/fd | grep deleted, then truncate it or restart that process."
+  - type: mcq
+    q: "Ravi changed the config mode, created the log directory and killed a stale process, and the app now starts. What must he do before he says 'fixed'?"
+    options:
+      - "Reboot to make sure it survives"
+      - "Curl the health URL from the user side and check other services on the box still work"
+      - "Delete the logs to free space"
+      - "Nothing, it started"
+    answer: 1
+    explain: "Verification is re-running the user-side check and making sure your changes did not break anything else (the metrics agent, other names, other ports)."
+  - type: short
+    q: "A break-fix scorecard reads 4, 3, 3, 4, 2, 3. What is the overall, to one decimal?"
+    answer: "3.2"
+    explain: "19 / 6 = 3.17, shown as 3.2. No dimension is at 1 and the overall is at least 3.0: pass. The 2 (verification) is the first thing to drill."

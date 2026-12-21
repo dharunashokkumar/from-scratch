@@ -1,0 +1,56 @@
+questions:
+  - type: mcq
+    q: "Which part of a CTC is guaranteed cash in your bank account in year 1?"
+    options:
+      - "Employer PF contribution"
+      - "Fixed pay (basic + HRA + allowances)"
+      - "Gratuity"
+      - "ESOP value"
+    answer: 1
+    explain: "Fixed pay arrives every month. Employer PF goes to your PF account, gratuity is paid only after years of service, and ESOPs need vesting, buying at the strike price, and a buyback or listing to sell."
+  - type: short
+    q: "A letter shows basic Rs 3,60,000 a year and employer PF at 12% of basic, uncapped. What is the employer PF per year, in rupees (digits only)?"
+    answer: "43200"
+    explain: "12% of 3,60,000 = 43,200. It counts in the CTC but goes into your PF account, not your hand."
+  - type: mcq
+    q: "Offer A: CTC 12 LPA with 1.5 lakh ESOP value and a 1.2 lakh bonus target. Offer B: CTC 11 LPA with 50,000 variable. What should you compare first?"
+    options:
+      - "The CTC: 12 beats 11"
+      - "The ESOP value, because it may grow"
+      - "Which company is bigger"
+      - "Guaranteed year-1 cash: fixed pay plus joining bonus in each"
+    answer: 3
+    explain: "The headline CTC includes non-cash and not-guaranteed parts. Compare guaranteed cash first, then weigh the rest; value ESOPs at zero for the decision."
+  - type: short
+    q: "1,000 options, strike Rs 20, 25% vest at the end of year 1. If the share is worth Rs 60 then, what are the vested options worth (paper value, digits only)?"
+    answer: "10000"
+    explain: "250 options vest. Each is worth 60 - 20 = 40, so 250 x 40 = 10,000. Paper value only: you must buy them at the strike price and can sell only in a buyback or after a listing."
+  - type: mcq
+    q: "Which negotiation line is the best?"
+    options:
+      - "Thank you for the offer; I'd like to join. My other offer's fixed pay is higher by about 60,000. Is there flexibility in the joining bonus or the fixed pay?"
+      - "Match my other offer or I will decline."
+      - "Can you do better? Everyone says your offers are low."
+      - "I have three other offers at 20 LPA, so please increase it."
+    answer: 0
+    explain: "Thanks, intent, a true number, one specific answerable question. The others are an ultimatum, a vague complaint, and an invented claim that can be checked."
+  - type: mcq
+    q: "What is a common rule of thumb about negotiating in mass campus hiring with fixed bands?"
+    options:
+      - "Always negotiate; HR expects it"
+      - "Negotiate only by phone, never by email"
+      - "The offer is usually a band, not a negotiation; ask about joining date or location instead if they matter"
+      - "Accept first and negotiate after joining"
+    answer: 2
+    explain: "Mass recruiters announce bands (for example TCS NQT Digital and Prime, tcs.com read 2026-12). Negotiation works where offers are individual: startups, off campus, experienced hires."
+  - type: order
+    q: "Put the offer stage in order."
+    options:
+      - "Verbal offer or letter of intent"
+      - "Offer letter with breakdown and deadline"
+      - "Questions to HR in writing; compare by your rule"
+      - "Accept in writing"
+      - "Background verification"
+      - "Joining"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "Read and ask before you accept; background verification usually happens after acceptance and can still end an offer if your CV does not match."

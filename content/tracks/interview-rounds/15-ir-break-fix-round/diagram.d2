@@ -1,0 +1,26 @@
+direction: right
+
+user: "1. User side first\ncurl the health URL:\nrefused? timeout?\nwrong answer?" {style.fill: "#e7f5ff"}
+scope: "2. Scope the blast radius\nwho is hurt, what fails,\nsince when (probe log)" {style.fill: "#e7f5ff"}
+loop: "3. Evidence loop" {
+  style.fill: "#fff3bf"
+  h: "hypothesis\n(say it out loud)"
+  e: "evidence\nss, ps, logs, ls -l"
+  d: "keep or drop it"
+  h -> e -> d
+  d -> h: "next fault\nappears"
+}
+fix: "4. Smallest safe change\nsay it BEFORE you do it\n(one pid, one chmod)" {style.fill: "#d8f3dc"}
+verify: "5. Verify from the user side\ncurl again, ss, other\nservices still up" {style.fill: "#d8f3dc"}
+rca: "6. Root cause + prevention\nwhy it happened,\nwhat guardrail stops it" {style.fill: "#f3d9fa"}
+
+user -> scope -> loop -> fix -> verify -> rca
+verify -> loop: "still broken"
+
+caps: "Caps on the scorecard" {
+  shape: page
+  style.fill: "#ffe3e3"
+  a: "fix without evidence -> evidence max 2"
+  b: "destructive action without saying so -> safe mitigation max 1"
+}
+fix -> caps: "watch for"

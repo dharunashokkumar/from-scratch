@@ -1,0 +1,55 @@
+questions:
+  - type: order
+    q: "Put the phases of a 60-minute NALSD round in order."
+    options:
+      - "Requirements and SLOs"
+      - "Estimates with the maths shown"
+      - "Design and provisioning per zone"
+      - "Failure modes: zone loss, slow dependency, 10x spike"
+      - "Operations: rollout, alerts, capacity reviews"
+    answer: [0, 1, 2, 3, 4]
+    explain: "The kit's plan: 0-10, 10-25, 25-45, 45-55, 55-60. Failures and provisioning decide the most points, so protect their time."
+  - type: short
+    q: "Incoming log data is 1 GB/s. How many gigabits per second is that?"
+    answer: "8"
+    explain: "1 byte = 8 bits, so 1 GB/s = 8 Gbps. Mixing bytes and bits is the most common estimation slip."
+  - type: mcq
+    q: "Peak needs 30 servers. There are 3 zones; the system must carry peak with one zone down, then N+2 per zone. How many servers per zone?"
+    options:
+      - "10"
+      - "12"
+      - "15"
+      - "17"
+    answer: 3
+    explain: "With one zone down, two zones carry all 30: 15 each. Plus 2 per zone (N+2): 17 per zone, 51 in total."
+  - type: mcq
+    q: "Which answer scores 4 on estimation?"
+    options:
+      - "\"It's a lot of data, so we'll use a big database.\""
+      - "\"5 M lines/s x 200 B = 1 GB/s, 8 Gbps; 86.4 TB a day raw, about 1.5 PB for 30 days with 3 copies, so storage nodes are the main cost.\""
+      - "The same numbers, but only after the interviewer gave them"
+      - "\"We'll autoscale, so the numbers don't matter.\""
+    answer: 1
+    explain: "A 4 shows the maths with units, rounds sanely and uses the number to decide something. Numbers handed to you are a 2; no numbers is a 1."
+  - type: mcq
+    q: "Ravi spends 25 minutes on requirements in a 60-minute NALSD round. Which dimensions are most at risk?"
+    options:
+      - "Provisioning and reliability, decided in the last 25 minutes"
+      - "Requirements, because he asked too much"
+      - "None: requirements are the most important part"
+      - "Only communication"
+    answer: 0
+    explain: "Provisioning per zone and the failure follow-ups come late. Running out of time there costs two of the seven dimensions."
+  - type: short
+    q: "A NALSD scorecard reads 4, 3, 3, 2, 3, 3, 3 over seven dimensions. What is the overall, to one decimal?"
+    answer: "3.0"
+    explain: "21 / 7 = 3.0. No dimension is at 1 and the overall is at least 3.0: pass, at the bar. The 2 (provisioning) is the first thing to drill."
+  - type: mcq
+    q: "During a design round you are 12 minutes ahead of your plan after the estimates. Where should the extra time go?"
+    options:
+      - "More boxes in the high-level design"
+      - "A second, alternative full design"
+      - "Failure modes and their numbers"
+      - "Finish early and stop"
+    answer: 2
+    explain: "Failures (zone loss, slow dependency, 10x spike) carry the most points and are what most candidates never reach."

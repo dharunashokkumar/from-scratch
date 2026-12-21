@@ -1,0 +1,55 @@
+questions:
+  - type: mcq
+    q: "riders has ids 1-7. orders.rider_id holds 1, 2, 4, 5, 6 and some NULLs. What does SELECT name FROM riders WHERE id NOT IN (SELECT rider_id FROM orders) return?"
+    options:
+      - "The riders with ids 3 and 7"
+      - "Every rider"
+      - "No rows at all"
+      - "An error, because of the NULLs"
+    answer: 2
+    explain: "For rider 3 the test becomes 3 <> 1 AND ... AND 3 <> NULL. The last part is unknown, so the whole test is unknown and no row passes. Use NOT EXISTS."
+  - type: mcq
+    q: "Five delivered orders have tips 20, NULL, NULL, 25, 40. The business says a skipped tip means 0. What is the right average tip?"
+    options:
+      - "17.00, with avg(coalesce(tip, 0))"
+      - "28.33, with avg(tip)"
+      - "21.25"
+      - "It cannot be computed while NULLs exist"
+    answer: 0
+    explain: "AVG skips NULLs and divides 85 by 3. Treating a skipped tip as 0 divides 85 by 5 = 17.00."
+  - type: mcq
+    q: "Two riders in Chennai both have 3 deliveries, the most in the city. The question says 'show both if they tie'. Which window function keeps both?"
+    options:
+      - "ROW_NUMBER()"
+      - "LAG()"
+      - "NTILE(2)"
+      - "RANK() (or DENSE_RANK())"
+    answer: 3
+    explain: "RANK gives both riders rank 1. ROW_NUMBER always gives 1, 2, ... and silently drops one of them when you keep rank 1."
+  - type: short
+    q: "A rider made 3 deliveries and 2 were late. What does 2 * 100 / 3 give in PostgreSQL with integer columns?"
+    answer: "66"
+    explain: "int / int truncates: 200 / 3 = 66. Write 100.0 * 2 / 3 and round to get 66.7."
+  - type: mcq
+    q: "Your city percentages come out as 53 and 46. What should you say first?"
+    options:
+      - "Done, those look right."
+      - "They add to 99, so something truncates: probably integer division."
+      - "Percentages never add to 100, that is normal."
+      - "The data must have a NULL city."
+    answer: 1
+    explain: "Shares of a total must add to 100 (within rounding of one decimal). 99 with whole numbers is the sign of integer division."
+  - type: order
+    q: "Put the five-step loop for one SQL question in order."
+    options:
+      - "Look at the tables and the data"
+      - "Ask about NULLs, ties, duplicates"
+      - "Write the query in steps"
+      - "Run it and check rows by hand"
+      - "Explain why each row is (or is not) there"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Looking and asking first is what catches the trap; running and explaining is what proves the answer."
+  - type: short
+    q: "Daily revenue must include a day with no orders. Name the PostgreSQL function that produces every date in a range."
+    answer: "generate_series"
+    explain: "generate_series(date '2026-12-01', date '2026-12-07', interval '1 day') makes every day; LEFT JOIN the orders to it and coalesce the sum to 0."

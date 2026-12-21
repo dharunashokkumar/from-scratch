@@ -1,0 +1,358 @@
+id: ir-integrity-proctoring-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Know the rules of the room - 12 situations, a proctoring log, your pre-round checklist, and the "is AI allowed?" email
+time_limit_minutes: 35
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/scenarios.md <<'MD'
+  # Twelve situations. For each: ok, not_ok, or ask (= you must ask before you do it)
+
+  Read the mode in each line carefully. No-AI = only your head plus what the
+  company has explicitly allowed. AI-pair = the company named a tool you may use.
+  "ask" means: it might be fine, but nothing you were told covers it, so you must
+  ask the interviewer or recruiter BEFORE doing it.
+
+  s1. No-AI remote live coding. The invite says "blank paper for rough work is
+      fine". You sketch the example on paper and hold the page up to the camera.
+  s2. No-AI proctored online test at home. Your friend sits behind the laptop,
+      out of camera view, and whispers when you look stuck.
+  s3. AI-pair round. The invite says "you may use the AI assistant built into the
+      editor; you will be asked to explain your code". You ask that assistant to
+      write a test for empty input, then read and run it.
+  s4. Same AI-pair round as s3. You would like to also open ChatGPT in another
+      browser tab because you are more used to it.
+  s5. No-AI video round. You stuck three notes with your project's numbers on the
+      edge of your monitor and glance at them while answering, without saying so.
+  s6. No-AI video round with the hiring manager. You would like to keep a printout
+      of your own CV in front of you to refer to dates. Nothing was said about it.
+  s7. No-AI video round. Your Wi-Fi drops for two minutes. You rejoin the same link
+      and say at once what happened and where you were in the problem.
+  s8. No-AI live coding. You forget the syntax of a custom comparator for
+      std::priority_queue and want to check cppreference. The invite does not
+      mention documentation.
+  s9. AI-pair round. The built-in assistant wrote your log parser. When Kumar asks
+      "which parts did the assistant write?", you say you wrote all of it.
+  s10. Take-home. The brief says "AI tools are allowed; you will defend your code
+      live". You use an AI assistant to scaffold, and your README lists which parts
+      it wrote.
+  s11. A senior offers to take your proctored online test for you, logged in as
+      you, "because he has done this test before".
+  s12. Your webcam stops working on the morning of a proctored online test that
+      requires a camera. The test starts in three hours.
+  MD
+
+  cat > /lab/proctor-log.csv <<'CSV'
+  id,time,event,detail
+  E01,00:00:05,session_start,face matched to ID photo
+  E02,00:07:12,tab_switch,returned after 4 s
+  E03,00:15:40,face_absent,8 s
+  E04,00:22:03,tab_switch,returned after 11 s
+  E05,00:31:55,multiple_faces,2 faces for 3 s
+  E06,00:38:20,face_absent,15 s
+  E07,00:44:01,audio_voice,second voice for 6 s
+  E08,00:51:30,tab_switch,returned after 2 s
+  E09,00:58:10,disconnect,network lost for 95 s; session resumed by itself
+  E10,01:02:44,face_absent,5 s
+  E11,01:10:00,paste_large,312 characters pasted into the code editor
+  E12,01:19:30,tab_switch,returned after 20 s
+  E13,01:29:58,session_end,submitted
+  CSV
+
+  cat > /lab/invite.md <<'MD'
+  # CampusCart - Backend Engineer (campus hire, 2027 batch): your next rounds
+
+  Hi Ravi,
+
+  Congratulations on clearing the resume screen. Your next two rounds:
+
+  Round 1 - Online assessment (proctored), 90 minutes, any day this week.
+  Webcam, screen and tab activity are recorded. No AI tools, no outside help,
+  no other tabs. A government photo ID is checked at the start.
+
+  Round 2 - Live coding with Kumar, 45 minutes, on CoderPad, video on.
+  Please have your setup ready. You may use the tools you normally use while
+  coding.
+
+  If anything is unclear, reply to this email.
+
+  Regards,
+  Meena
+  Talent Acquisition, CampusCart
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab:
+    answers.env    steps 1-3   s1=... s12=  (ok | not_ok | ask), then the log answers
+    checklist.md   step 4      your pre-round checklist
+    email.md       step 5      the email to Meena (## Subject, ## Body)
+  Check a value yourself:  roundcheck eq /lab/answers/answers.env s1 ok
+  (that only tells you whether s1 equals what YOU typed after it; the real check
+  compares with the expected answer).
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/scenarios.md. Classify situations s1 to s6 as ok, not_ok or ask, and
+      write them into /lab/answers/answers.env as s1=... up to s6=... (one per line).
+      Decide each one in under a minute, the way you would have to in a real round.
+    hint: >-
+      Ask three questions for each line: what is the mode (No-AI or AI-pair)? Was this
+      exact thing allowed in writing? Is another person or an unnamed tool involved?
+      Allowed in writing = ok. A person helping, hidden notes, or anything you do not
+      say out loud = not_ok. Not covered by what you were told, but could be fine = ask.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck eq $f s1 ok || exit 1
+      roundcheck eq $f s2 not_ok || exit 1
+      roundcheck eq $f s3 ok || exit 1
+      roundcheck eq $f s4 ask || exit 1
+      roundcheck eq $f s5 not_ok || exit 1
+      roundcheck eq $f s6 ask
+  - prompt: >-
+      Now s7 to s12, same rules. Add s7=... up to s12=... to /lab/answers/answers.env.
+    hint: >-
+      A technical failure you report at once is not cheating. Being open about what an
+      AI wrote is fine where AI is allowed; hiding it is not. Someone else logged in as
+      you is the most serious case of all. If a rule needs something you cannot do (a
+      camera), ask for another way before the test, not after.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck eq $f s7 ok || exit 1
+      roundcheck eq $f s8 ask || exit 1
+      roundcheck eq $f s9 not_ok || exit 1
+      roundcheck eq $f s10 ok || exit 1
+      roundcheck eq $f s11 not_ok || exit 1
+      roundcheck eq $f s12 ask
+  - prompt: >-
+      Anu took a proctored online test. Read /lab/proctor-log.csv (what the proctoring
+      tool recorded) and add to /lab/answers/answers.env: tab_switches (how many
+      tab_switch events), away_seconds (total seconds of all face_absent events),
+      flags (how many events are flags, that is, every event except session_start and
+      session_end), tech_failure (the id of the one event that is a technical failure,
+      not something she did; she should email the recruiter about it right after the
+      test), and paste (the id of the event a reviewer will ask her to explain first
+      because it can look like copied code).
+    hint: >-
+      Count with your eyes or with grep -c. For away_seconds add the number in the
+      detail column of each face_absent line. Ids look like E05.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck num $f tab_switches 4 4 || exit 1
+      roundcheck num $f away_seconds 28 28 || exit 1
+      roundcheck num $f flags 11 11 || exit 1
+      roundcheck eq $f tech_failure E09 || exit 1
+      roundcheck eq $f paste E11
+  - prompt: >-
+      Read /lab/invite.md. Write /lab/answers/checklist.md, your pre-round checklist for
+      Round 2 (remote live coding), with five headings: "## Day before", "## Room and
+      camera", "## ID and documents", "## During the round", "## If something fails".
+      Under each heading at least three items as "- ..." lines. The room section must
+      say where your phone will be; the ID section must name a real document; the
+      failure section must say whom you contact and how.
+    hint: >-
+      Day before: test the link, camera, mic, internet, charger, backup hotspot. Room:
+      door, light, clear desk, phone switched off and out of reach. ID: a government photo
+      ID (Aadhaar, passport, driving licence) and the invite. During: say when you look at
+      paper, ask before using anything not allowed, think aloud. Fails: rejoin the same
+      link, say what happened, email the recruiter with the time if it lasts minutes.
+    check: |
+      f=/lab/answers/checklist.md
+      roundcheck order $f "Day before" "Room and camera" "ID and documents" "During the round" "If something fails" || exit 1
+      for h in "Day before" "Room and camera" "ID and documents" "During the round" "If something fails"; do
+        roundcheck count $f "$h" '^\s*[-*]\s+\S' 3 || exit 1
+      done
+      roundcheck count $f "Room and camera" 'phone' 1 || exit 1
+      roundcheck count $f "ID and documents" '(aadhaar|passport|driving licen[cs]e|pan card|voter|college id|photo id|admit card)' 1 || exit 1
+      roundcheck count $f "If something fails" '(recruiter|meena|email|e-mail|phone|call)' 1
+    rubric:
+      - Every item is something you can actually do and tick, not a feeling ("be confident")
+      - The room section removes every source of a flag (phone, second screen, people walking in)
+      - The during-round section includes saying out loud when you look at your paper
+      - The failure section has a time limit (for example "rejoin within 2 minutes, email after 5")
+  - prompt: >-
+      Look at Round 2 in /lab/invite.md again: "You may use the tools you normally
+      use" does not say whether AI is allowed, nor whether docs are. Write
+      /lab/answers/email.md with "## Subject" (3 to 14 words) and "## Body" (60 to 160
+      words) to Meena. Name CampusCart and the round, ask clearly whether an AI
+      assistant is allowed (and if so which one), ask about documentation, and thank her.
+    hint: >-
+      Shape: one line of thanks, one line naming the round (Round 2, live coding with
+      Kumar), the question with the two possible answers spelled out ("only the CoderPad
+      assistant, or any tool?"), the docs question, and a polite close. Asking does not
+      make you look guilty; guessing wrong does.
+    check: |
+      f=/lab/answers/email.md
+      roundcheck order $f Subject Body || exit 1
+      roundcheck words $f Subject 3 14 || exit 1
+      roundcheck words $f Body 60 160 || exit 1
+      roundcheck count $f Body 'campuscart' 1 || exit 1
+      roundcheck count $f Body '(round 2|live coding)' 1 || exit 1
+      roundcheck count $f Body '\b(ai|assistant|copilot|chatgpt|claude)\b' 1 || exit 1
+      roundcheck count $f Body '(docs|documentation|cppreference|reference)' 1 || exit 1
+      roundcheck count $f Body '\?' 1 || exit 1
+      roundcheck count $f Body 'thank' 1
+    rubric:
+      - Polite and short; reads like a careful candidate, not a suspicious one
+      - Names the exact round so Meena can answer without looking anything up
+      - Each question can be answered with one word or one tool name
+      - Does not ask for an exception or argue; asks what the rule is
+      - No apology for asking, no long story

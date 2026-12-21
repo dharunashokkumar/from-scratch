@@ -1,0 +1,170 @@
+id: ir-sql-round-lab
+kind: sql
+env: docker:postgres-17
+title: A live SQL round on TiffinBox data - six classic questions with NULL and duplicate traps
+time_limit_minutes: 45
+setup: |
+  mkdir -p /lab
+  psql -v ON_ERROR_STOP=1 -q <<'SQL'
+  CREATE TABLE customers (
+    id    int PRIMARY KEY,
+    name  text NOT NULL,
+    city  text NOT NULL
+  );
+  CREATE TABLE riders (
+    id        int PRIMARY KEY,
+    name      text NOT NULL,
+    city      text NOT NULL,
+    joined_on date NOT NULL
+  );
+  CREATE TABLE orders (
+    id           int PRIMARY KEY,
+    customer_id  int REFERENCES customers(id),   -- NULL = guest checkout
+    rider_id     int REFERENCES riders(id),      -- NULL = never assigned
+    city         text NOT NULL,
+    placed_at    timestamp NOT NULL,
+    delivered_at timestamp,                      -- NULL = not delivered
+    amount       numeric(8,2) NOT NULL,
+    tip          numeric(6,2),                   -- NULL = customer skipped the tip screen
+    status       text NOT NULL CHECK (status IN ('delivered','cancelled'))
+  );
+  CREATE TABLE payments (
+    id        int PRIMARY KEY,
+    order_id  int NOT NULL REFERENCES orders(id),
+    amount    numeric(8,2) NOT NULL,
+    status    text NOT NULL,                     -- written by two gateway versions
+    paid_at   timestamp NOT NULL
+  );
+  INSERT INTO customers VALUES
+    (1,'Ravi','Bengaluru'),(2,'Anu','Bengaluru'),(3,'Kumar','Chennai'),
+    (4,'Priya','Chennai'),(5,'Meena','Chennai');
+  INSERT INTO riders VALUES
+    (1,'Arjun','Bengaluru','2025-03-01'),(2,'Divya','Bengaluru','2025-06-15'),
+    (3,'Gopi','Bengaluru','2026-11-20'),(4,'Lakshmi','Chennai','2024-09-10'),
+    (5,'Hari','Chennai','2025-01-05'),(6,'Nila','Chennai','2026-02-01'),
+    (7,'Vijay','Chennai','2026-11-28');
+  INSERT INTO orders VALUES
+    (101,1,   1,   'Bengaluru','2026-12-01 12:00','2026-12-01 12:30',250,20,  'delivered'),
+    (102,2,   2,   'Bengaluru','2026-12-01 13:00','2026-12-01 13:50',300,NULL,'delivered'),
+    (103,NULL,NULL,'Bengaluru','2026-12-02 12:10',NULL,              180,NULL,'cancelled'),
+    (104,3,   4,   'Chennai',  '2026-12-02 12:15','2026-12-02 12:40',200,10,  'delivered'),
+    (105,4,   5,   'Chennai',  '2026-12-02 19:00','2026-12-02 19:55',450,30,  'delivered'),
+    (106,1,   1,   'Bengaluru','2026-12-03 12:00','2026-12-03 12:40',220,NULL,'delivered'),
+    (107,5,   4,   'Chennai',  '2026-12-03 20:00','2026-12-03 20:50',150,NULL,'delivered'),
+    (108,2,   2,   'Bengaluru','2026-12-05 12:00','2026-12-05 12:25',350,25,  'delivered'),
+    (109,3,   6,   'Chennai',  '2026-12-05 13:00',NULL,              280,NULL,'cancelled'),
+    (110,4,   5,   'Chennai',  '2026-12-06 12:00','2026-12-06 12:45',300,0,   'delivered'),
+    (111,1,   2,   'Bengaluru','2026-12-06 19:00','2026-12-06 20:00',400,40,  'delivered'),
+    (116,3,   4,   'Chennai',  '2026-12-06 21:00',NULL,              210,NULL,'cancelled'),
+    (112,NULL,NULL,'Chennai',  '2026-12-07 11:00',NULL,              120,NULL,'cancelled'),
+    (113,5,   6,   'Chennai',  '2026-12-07 12:00','2026-12-07 12:35',260,15,  'delivered'),
+    (114,3,   4,   'Chennai',  '2026-12-07 13:00','2026-12-07 13:40',190,NULL,'delivered'),
+    (115,4,   5,   'Chennai',  '2026-12-07 19:00','2026-12-07 19:30',330,20,  'delivered');
+  INSERT INTO payments VALUES
+    (1, 101,250,'success','2026-12-01 12:01'),
+    (2, 102,300,'success','2026-12-01 13:01'),
+    (3, 102,300,'SUCCESS','2026-12-01 13:02'),
+    (4, 104,200,'failed', '2026-12-02 12:16'),
+    (5, 104,200,'success','2026-12-02 12:17'),
+    (6, 105,450,'success','2026-12-02 19:01'),
+    (7, 106,220,'success','2026-12-03 12:01'),
+    (8, 107,150,'failed', '2026-12-03 20:01'),
+    (9, 107,150,'FAILED', '2026-12-03 20:02'),
+    (10,107,150,'success','2026-12-03 20:03'),
+    (11,108,350,'success','2026-12-05 12:01'),
+    (12,110,300,'success','2026-12-06 12:01'),
+    (13,111,400,'success','2026-12-06 19:01'),
+    (14,111,400,'Success','2026-12-06 19:02'),
+    (15,111,400,'success','2026-12-06 19:03'),
+    (16,113,260,'success','2026-12-07 12:01'),
+    (17,114,190,'success','2026-12-07 13:01'),
+    (18,115,330,'success','2026-12-07 19:01'),
+    (19,103,180,'failed', '2026-12-02 12:11');
+  SQL
+  cat > /lab/README.txt <<'TXT'
+  Live SQL round at TiffinBox (practice). Type psql to start.
+  Tables: customers, riders, orders, payments. Look before you write:
+    \d orders        TABLE riders;        SELECT DISTINCT status FROM payments;
+  Every answer is saved as a view, for example:
+    CREATE OR REPLACE VIEW q_idle_riders AS SELECT ...;
+  Then look at it: TABLE q_idle_riders;  and say out loud why each row is there.
+  Times in this data are Indian local time; a "day" is the date of placed_at.
+  TXT
+  chmod 644 /lab/README.txt
+steps:
+  - prompt: >-
+      Warm-up from Priya, the hiring manager: "Which riders have never been
+      assigned a single order, not even a cancelled one?" One column: name.
+      Save it as view q_idle_riders. Look at orders.rider_id first: cancelled
+      orders that were never assigned have NULL there. Try
+      WHERE id NOT IN (SELECT rider_id FROM orders) and explain the result
+      before you fix it.
+    hint: >-
+      NOT IN against a list that contains a NULL is never true: "3 <> NULL" is
+      unknown, so no row survives. Use NOT EXISTS (SELECT 1 FROM orders o WHERE
+      o.rider_id = r.id), or a LEFT JOIN with WHERE o.id IS NULL, or filter
+      rider_id IS NOT NULL inside the subquery.
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(name, ',' ORDER BY name) FROM q_idle_riders")" = "Gopi,Vijay"
+  - prompt: >-
+      "What is the average tip per delivered order in each city? A customer who
+      skipped the tip screen tipped 0, so count those orders too." Cancelled
+      orders do not count. Columns: city, avg_tip (rounded to 2 decimal places).
+      Save it as view q_avg_tip. Compare your answer with a plain AVG(tip) and
+      say which one the business asked for.
+    hint: >-
+      AVG ignores NULLs, so AVG(tip) divides by the 3 tipped orders, not the 5
+      delivered ones in Bengaluru. Use round(avg(coalesce(tip, 0)), 2) with
+      WHERE status = 'delivered', GROUP BY city.
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(city||':'||round(avg_tip::numeric, 2), ',' ORDER BY city) FROM q_avg_tip")" = "Bengaluru:17.00,Chennai:10.71"
+  - prompt: >-
+      "Finance thinks some customers were charged twice. List every order with
+      more than one SUCCESSFUL payment, how many successful charges it has, and
+      how much we must refund (all successful money minus the order amount)."
+      Columns: order_id, charges, refund. Save it as view q_double_charged.
+      Run SELECT DISTINCT status FROM payments before you filter: two gateway
+      versions wrote the status column.
+    hint: >-
+      Filter with lower(status) = 'success' (the old gateway wrote SUCCESS and
+      Success), GROUP BY order_id HAVING count(*) > 1, and join orders to get
+      the amount: sum(p.amount) - o.amount. Failed retries are not charges.
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(order_id||':'||charges||':'||round(refund::numeric, 2), ',' ORDER BY order_id) FROM q_double_charged")" = "102:2:300.00,111:3:800.00"
+  - prompt: >-
+      "Who is the top rider in each city by number of DELIVERED orders? If two
+      riders tie, show both." Columns: city, rider (the name), deliveries.
+      Save it as view q_top_rider. Cancelled orders do not count, even when a
+      rider was assigned.
+    hint: >-
+      Count delivered orders per rider (JOIN riders for the name and the city),
+      then RANK() OVER (PARTITION BY city ORDER BY deliveries DESC) in a CTE and
+      keep rank 1 outside. ROW_NUMBER would drop one of the tied riders, and
+      counting all orders would make the cancelled one tip the scale.
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(city||':'||rider||':'||deliveries, ',' ORDER BY city, rider) FROM q_top_rider")" = "Bengaluru:Divya:3,Chennai:Hari:3,Chennai:Lakshmi:3"
+  - prompt: >-
+      "Show delivered revenue per day from 1 to 7 December 2026, with a running
+      total. Every day must appear, even a day with no orders (revenue 0)."
+      A day is the date of placed_at. Columns: day (a date), revenue,
+      running_total. Save it as view q_running.
+    hint: >-
+      generate_series(date '2026-12-01', date '2026-12-07', interval '1 day')
+      gives every day. LEFT JOIN the delivered orders on placed_at::date and
+      coalesce(sum(amount), 0) per day FIRST, then
+      sum(revenue) OVER (ORDER BY day) on the daily rows. A window over the raw
+      orders would give two orders of the same day the same running total.
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(day::date||':'||round(revenue::numeric, 2)||':'||round(running_total::numeric, 2), ',' ORDER BY day) FROM q_running")" = "2026-12-01:550.00:550.00,2026-12-02:650.00:1200.00,2026-12-03:370.00:1570.00,2026-12-04:0.00:1570.00,2026-12-05:350.00:1920.00,2026-12-06:700.00:2620.00,2026-12-07:780.00:3400.00"
+  - prompt: >-
+      Last one, under time pressure: "For every rider with at least one
+      delivered order, what percent of their deliveries were late? Late means
+      more than 45 minutes from placed_at to delivered_at; exactly 45 is on
+      time." Columns: rider (name), delivered, late_pct (rounded to 1 decimal
+      place). Save it as view q_late_pct.
+    hint: >-
+      count(*) FILTER (WHERE delivered_at - placed_at > interval '45 minutes')
+      gives the late count. 2 * 100 / 3 in integers is 66, not 66.7: multiply
+      by 100.0 (a numeric) before dividing, then round(..., 1).
+    check: |
+      test "$(psql -tAXc "SELECT string_agg(rider||':'||delivered||':'||round(late_pct::numeric, 1), ',' ORDER BY rider) FROM q_late_pct")" = "Arjun:2:0.0,Divya:3:66.7,Hari:3:33.3,Lakshmi:3:33.3,Nila:1:0.0"

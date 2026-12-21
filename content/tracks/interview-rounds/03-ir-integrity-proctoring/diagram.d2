@@ -1,0 +1,33 @@
+direction: down
+
+invite: "1. Read the invite\nmode: No-AI or AI-pair?\nallowed: paper, docs, which tool, ID" {shape: page}
+ask: "2. Anything unclear?\nAsk in writing, before the day" {style.fill: "#e7f5ff"}
+setup: "3. Set up\nroom: door shut, desk clear\nphone off, out of reach\nphoto ID ready, camera + mic tested" {style.fill: "#fff3bf"}
+check: "4. ID and room check\nshow face, ID, desk\nshare the whole screen" {style.fill: "#fff3bf"}
+
+round: "5. The round" {
+  noai: "No-AI\nonly your head (+ paper if allowed)\nsay: 'I'm looking at my paper'" {style.fill: "#d8f3dc"}
+  aipair: "AI-pair\nonly the named tool\nsay what the AI wrote, explain every line" {style.fill: "#f3d9fa"}
+}
+
+stuck: "Stuck?\nsay where you are stuck\nask: 'a minute?' / 'a hint?'" {style.fill: "#e7f5ff"}
+tech: "Tech failed?\nrejoin fast, say what happened\nemail the recruiter if > 5 min" {style.fill: "#e7f5ff"}
+flag: "Flag raised\n(gaze away, tab switch, big paste)\n= a question you will be asked" {style.fill: "#ffe3e3"}
+own: "Own it in one sentence\n-> noted, round goes on" {style.fill: "#d8f3dc"}
+deny: "Deny it\n-> integrity concern\n-> no hire, offer risk" {style.fill: "#ffe3e3"}
+done: "Questions, thanks,\nshort follow-up email\nif anything went wrong" {shape: hexagon}
+
+invite -> ask: "unclear"
+invite -> setup: "clear"
+ask -> setup
+setup -> check
+check -> round
+round -> stuck
+round -> tech
+round -> flag
+flag -> own: "if you did it"
+flag -> deny: "'No, I typed it'"
+stuck -> round
+tech -> round
+own -> round
+round -> done

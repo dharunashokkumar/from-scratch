@@ -1,0 +1,940 @@
+id: ir-bug-squash-integration-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Bug squash, then integration - fix a red CI in a real repo, prove it with a regression test, then
+  build a retrying, idempotent API client
+time_limit_minutes: 90
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check/orig /lab/tests /lab/answers /lab/shop/tests
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  # ---- the CampusCart shop repo (3 planted bugs, 1 red herring) ----
+  touch /lab/shop/tests/__init__.py
+  cat > /lab/shop/README.md <<'EOF_LAB'
+  # CampusCart canteen shop (internal)
+
+  Order tiffins from campus kitchens. All money is integer paise (1 rupee = 100 paise).
+
+      money.py      rupees <-> paise
+      pricing.py    GST and the bulk discount
+      inventory.py  stock per kitchen; carts reserve items
+      cart.py       a cart: add items, total, checkout
+      refunds.py    client for the payments team's Refunds API (see SPEC-refunds.md)
+      fakeapi.py    a fake Refunds API for local tests (not the real thing)
+
+  Run the tests:  cd /lab/shop && python3 -m unittest -v
+
+  Business rules (from the product doc):
+  - 5% GST on food.
+  - Bulk discount: 10% off the subtotal when a cart has 5 or more items.
+  - The discount comes first; GST is charged on the discounted amount.
+  - Every kitchen (Inventory object) has its own stock and its own holds.
+  EOF_LAB
+  cat > /lab/shop/SPEC-refunds.md <<'EOF_LAB'
+  # Spec: Refunds API client (payments team, v1)
+
+  Ticket SHOP-88 (Priya): "Support wants a list of refunds since a date, and
+  the canteen app must be able to create a refund when a kitchen cancels an
+  order. Talk to the payments team's Refunds API. Do not use any HTTP
+  library: call it through the `transport` function you are given, so the
+  tests can use a fake." Write both functions in /lab/shop/refunds.py.
+
+  ## The transport you are given
+
+      status, headers, body = transport(method, path, headers, body)
+        method   "GET" or "POST"
+        path     path plus query string, e.g. "/v1/refunds?since=2026-12-01&limit=50"
+        headers  dict of request headers
+        body     a JSON string, or None for GET
+      returns: status (int), headers (dict), body (JSON string)
+
+  ## Every request
+  - Header `Authorization: Bearer <api_key>`
+  - Header `Accept: application/json`
+
+  ## 1. list_refunds(transport, api_key, since, sleep=time.sleep) -> list of dicts
+  - First page:  GET /v1/refunds?since=<since>&limit=50
+  - Next pages:  the same plus &cursor=<next_cursor from the previous page>
+  - 200 body: {"data": [refund, ...], "next_cursor": "<string>" or null}
+  - Keep going until next_cursor is null. Return every refund, in order.
+
+  ## 2. create_refund(transport, api_key, order_id, amount, idempotency_key=None, sleep=time.sleep) -> dict
+  - POST /v1/refunds with body {"order_id": "<id>", "amount": <int paise>}
+    and headers `Content-Type: application/json` and `Idempotency-Key: <key>`.
+  - Before any request: amount must be an int >= 1 (True/False are not ints)
+    and order_id a non-empty string, else raise ValueError.
+  - If idempotency_key is None, make one (uuid.uuid4().hex) ONCE per call.
+    EVERY retry of that call sends the SAME key: the server uses it to make
+    sure a refund is created only once, even if a response was lost.
+  - 201: created, the body is the refund: return it.
+  - 200: the server has already seen this key and returns the refund it made
+    the first time: also a success, return it.
+
+  ## Errors and retries (both functions, per request)
+  - 429 Too Many Requests: wait int(headers["Retry-After"]) seconds
+    (1 if the header is missing), then retry the same request.
+  - 500, 502, 503, 504: retry with exponential backoff: wait 0.5 s before the
+    2nd attempt, 1 s before the 3rd, 2 s before the 4th, 4 s before the 5th.
+  - At most 5 attempts per request (the first try + 4 retries). If the 5th
+    attempt fails too, raise RefundsAPIError(status) without waiting again.
+  - Any other status (400, 401, 403, 404, 409, 422, ...): raise
+    RefundsAPIError(status) at once, no retry.
+  - Wait ONLY by calling the sleep argument (the tests pass a fake sleep that
+    records the waits; nothing may really wait).
+  - Each page of list_refunds is its own request with its own 5 attempts.
+
+  ## Try it
+      cd /lab/shop && python3 -c "import fakeapi, refunds; api = fakeapi.FakeRefundsAPI(120); print(len(refunds.list_refunds(api, 'k', '2026-12-01', sleep=print)))"
+      roundcheck test /lab/tests/test_refunds_sample.py list     (or create)
+  EOF_LAB
+  cat > /lab/shop/money.py <<'EOF_LAB'
+  """Money helpers. Inside the shop every amount is integer paise (1 rupee = 100 paise)."""
+  from decimal import Decimal, ROUND_HALF_UP
+
+
+  def to_paise(rupees):
+      """'19.99', 19.99 or 20 -> 1999, 1999, 2000 (half a paisa rounds up)."""
+      # FIXME(kiran): why Decimal? int(float(rupees) * 100) is shorter and faster. Looks over-engineered.
+      return int((Decimal(str(rupees)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+  def fmt(paise):
+      """1999 -> 'Rs 19.99' (amounts are never negative in the shop)."""
+      return "Rs %d.%02d" % divmod(paise, 100)
+  EOF_LAB
+  cat > /lab/shop/pricing.py <<'EOF_LAB'
+  """Prices: GST and the bulk discount. Rates are in basis points (1% = 100 bp)."""
+
+  GST_RATE_BP = 500       # 5% GST on restaurant food
+  BULK_MIN_ITEMS = 5      # bulk discount applies to carts with this many items or more
+  BULK_OFF_BP = 1000      # 10% off
+
+
+  def add_gst(paise):
+      """Amount plus 5% GST, rounded half up to a whole paisa."""
+      return paise + (paise * GST_RATE_BP + 5000) // 10000
+
+
+  def bulk_discount(subtotal, item_count):
+      """The discount in paise: 10% of the subtotal for carts with BULK_MIN_ITEMS or more items."""
+      if item_count > BULK_MIN_ITEMS:
+          return subtotal * BULK_OFF_BP // 10000
+      return 0
+  EOF_LAB
+  cat > /lab/shop/inventory.py <<'EOF_LAB'
+  """Stock per kitchen. A cart reserves (holds) items until checkout or release."""
+
+
+  class OutOfStock(Exception):
+      pass
+
+
+  class Inventory:
+      def __init__(self, stock, holds={}):
+          self.stock = dict(stock)      # sku -> quantity in the kitchen
+          self.holds = holds            # cart_id -> {sku: quantity held}
+
+      def available(self, sku):
+          held = sum(h.get(sku, 0) for h in self.holds.values())
+          return self.stock.get(sku, 0) - held
+
+      def reserve(self, cart_id, sku, qty):
+          if qty < 1:
+              raise ValueError("qty must be at least 1")
+          if self.available(sku) < qty:
+              raise OutOfStock(sku)
+          cart = self.holds.setdefault(cart_id, {})
+          cart[sku] = cart.get(sku, 0) + qty
+
+      def release(self, cart_id):
+          self.holds.pop(cart_id, None)
+
+      def held(self, cart_id):
+          return dict(self.holds.get(cart_id, {}))
+  EOF_LAB
+  cat > /lab/shop/cart.py <<'EOF_LAB'
+  """A cart in one kitchen. menu: sku -> price in paise."""
+  from pricing import add_gst, bulk_discount
+
+
+  class Cart:
+      def __init__(self, cart_id, inventory, menu):
+          self.cart_id = cart_id
+          self.inventory = inventory
+          self.menu = menu
+          self.items = {}
+
+      def add(self, sku, qty=1):
+          if sku not in self.menu:
+              raise KeyError(sku)
+          self.inventory.reserve(self.cart_id, sku, qty)
+          self.items[sku] = self.items.get(sku, 0) + qty
+
+      def count(self):
+          return sum(self.items.values())
+
+      def subtotal(self):
+          return sum(self.menu[sku] * qty for sku, qty in self.items.items())
+
+      def total(self):
+          """What the customer pays: bulk discount first, then 5% GST on the discounted amount."""
+          sub = self.subtotal()
+          return add_gst(sub) - bulk_discount(sub, self.count())
+
+      def checkout(self):
+          total = self.total()
+          for sku, qty in self.items.items():
+              self.inventory.stock[sku] -= qty
+          self.inventory.release(self.cart_id)
+          self.items = {}
+          return total
+  EOF_LAB
+  cat > /lab/shop/refunds.py <<'EOF_LAB'
+  """Client for the payments team's Refunds API. The spec is in SPEC-refunds.md."""
+  import json
+  import time
+  import uuid
+
+
+  class RefundsAPIError(Exception):
+      def __init__(self, status, message=""):
+          super().__init__("refunds API returned %s %s" % (status, message))
+          self.status = status
+
+
+  def list_refunds(transport, api_key, since, sleep=time.sleep):
+      raise NotImplementedError
+
+
+  def create_refund(transport, api_key, order_id, amount, idempotency_key=None, sleep=time.sleep):
+      raise NotImplementedError
+  EOF_LAB
+  cat > /lab/shop/fakeapi.py <<'EOF_LAB'
+  """A fake Refunds API for local tests. It behaves like the spec; the real one is the payments team's."""
+  import json
+  from urllib.parse import parse_qs, urlsplit
+
+
+  class FakeRefundsAPI:
+      def __init__(self, n_refunds=3, page_size=50):
+          self.refunds = [{"id": "rf_%d" % i, "order_id": "o_%d" % i, "amount": 100 * i, "created": "2026-12-%02d" % (1 + i % 20)}
+                          for i in range(1, n_refunds + 1)]
+          self.page_size = page_size
+          self.calls = []          # (method, path, headers, body) of every request
+          self.script = []         # statuses to return before behaving normally, e.g. [429, 503]
+          self.by_key = {}         # Idempotency-Key -> refund
+
+      def fail_next(self, *statuses):
+          self.script.extend(statuses)
+
+      def __call__(self, method, path, headers, body):
+          self.calls.append((method, path, dict(headers), body))
+          if self.script:
+              st = self.script.pop(0)
+              return st, ({"Retry-After": "2"} if st == 429 else {}), json.dumps({"error": st})
+          if not headers.get("Authorization", "").startswith("Bearer "):
+              return 401, {}, json.dumps({"error": "no api key"})
+          u = urlsplit(path)
+          if method == "GET" and u.path == "/v1/refunds":
+              q = {k: v[0] for k, v in parse_qs(u.query).items()}
+              start = int(q.get("cursor", "c0")[1:])
+              size = min(int(q.get("limit", self.page_size)), self.page_size)
+              chunk = self.refunds[start:start + size]
+              nxt = "c%d" % (start + size) if start + size < len(self.refunds) else None
+              return 200, {}, json.dumps({"data": chunk, "next_cursor": nxt})
+          if method == "POST" and u.path == "/v1/refunds":
+              key = headers.get("Idempotency-Key")
+              if key in self.by_key:
+                  return 200, {}, json.dumps(self.by_key[key])
+              req = json.loads(body)
+              rf = {"id": "rf_new_%d" % (len(self.by_key) + 1), "order_id": req["order_id"], "amount": req["amount"]}
+              if key:
+                  self.by_key[key] = rf
+              return 201, {}, json.dumps(rf)
+          return 404, {}, json.dumps({"error": "not found"})
+  EOF_LAB
+  cat > /lab/shop/tests/test_money.py <<'EOF_LAB'
+  import unittest
+
+  from money import fmt, to_paise
+
+
+  class TestMoney(unittest.TestCase):
+      def test_to_paise_strings(self):
+          self.assertEqual(to_paise("19.99"), 1999)
+          self.assertEqual(to_paise("0.29"), 29)
+
+      def test_to_paise_numbers(self):
+          self.assertEqual(to_paise(20), 2000)
+          self.assertEqual(to_paise(0.1), 10)
+
+      def test_fmt(self):
+          self.assertEqual(fmt(1999), "Rs 19.99")
+          self.assertEqual(fmt(5), "Rs 0.05")
+  EOF_LAB
+  cat > /lab/shop/tests/test_pricing.py <<'EOF_LAB'
+  import unittest
+
+  from pricing import add_gst, bulk_discount
+
+
+  class TestGST(unittest.TestCase):
+      def test_gst_whole(self):
+          self.assertEqual(add_gst(10000), 10500)
+
+      def test_gst_rounds_half_up(self):
+          self.assertEqual(add_gst(1999), 2099)
+
+
+  class TestBulk(unittest.TestCase):
+      def test_bulk_below_threshold(self):
+          self.assertEqual(bulk_discount(10000, 4), 0)
+
+      def test_bulk_at_threshold(self):
+          self.assertEqual(bulk_discount(10000, 5), 1000)
+
+      def test_bulk_above_threshold(self):
+          self.assertEqual(bulk_discount(10000, 6), 1000)
+  EOF_LAB
+  cat > /lab/shop/tests/test_inventory.py <<'EOF_LAB'
+  import unittest
+
+  from inventory import Inventory, OutOfStock
+
+
+  class TestInventory(unittest.TestCase):
+      def test_available_after_reserve(self):
+          inv = Inventory({"idli": 10})
+          inv.reserve("c1", "idli", 3)
+          self.assertEqual(inv.available("idli"), 7)
+
+      def test_new_kitchen_has_no_holds(self):
+          inv = Inventory({"idli": 10})
+          self.assertEqual(inv.available("idli"), 10)
+          self.assertEqual(inv.held("c1"), {})
+
+      def test_release_frees_stock(self):
+          inv = Inventory({"vada": 4})
+          inv.reserve("c2", "vada", 4)
+          inv.release("c2")
+          self.assertEqual(inv.available("vada"), 4)
+
+      def test_reserve_more_than_stock_fails(self):
+          inv = Inventory({"idli": 2})
+          with self.assertRaises(OutOfStock):
+              inv.reserve("c3", "idli", 3)
+  EOF_LAB
+  cat > /lab/shop/tests/test_cart.py <<'EOF_LAB'
+  import unittest
+
+  from cart import Cart
+  from inventory import Inventory
+
+  MENU = {"thali": 12000, "dosa": 8000, "chai": 1500}
+
+
+  class TestCart(unittest.TestCase):
+      def setUp(self):
+          self.kitchen = Inventory({"thali": 20, "dosa": 20, "chai": 50})
+
+      def test_small_cart_total(self):
+          c = Cart("k1", self.kitchen, MENU)
+          c.add("dosa", 2)
+          self.assertEqual(c.total(), 16800)
+
+      def test_bulk_cart_of_five(self):
+          c = Cart("k2", self.kitchen, MENU)
+          c.add("thali", 5)
+          self.assertEqual(c.total(), 56700)
+
+      def test_bulk_cart_of_six(self):
+          c = Cart("k3", self.kitchen, MENU)
+          c.add("dosa", 6)
+          self.assertEqual(c.total(), 45360)
+
+      def test_checkout_takes_stock(self):
+          c = Cart("k4", self.kitchen, MENU)
+          c.add("chai", 3)
+          c.checkout()
+          self.assertEqual(self.kitchen.stock["chai"], 47)
+          self.assertEqual(self.kitchen.available("chai"), 47)
+  EOF_LAB
+
+  # the original inventory.py, used to check that your regression test catches the bug
+  cp /lab/shop/inventory.py /var/lib/lab-check/orig/inventory.py
+
+  cat > /lab/tests/test_refunds_sample.py <<'EOF_LAB'
+  # Visible sample tests for refunds.py. Run: roundcheck test /lab/tests/test_refunds_sample.py list   (or create)
+  import sys
+
+  sys.path.insert(0, "/lab/shop")
+  import fakeapi  # noqa: E402
+  import refunds  # noqa: E402
+
+
+  def test_list_sample():
+      api = fakeapi.FakeRefundsAPI(120)
+      waits = []
+      got = refunds.list_refunds(api, "sk_test", "2026-12-01", sleep=waits.append)
+      assert len(got) == 120 and len(api.calls) == 3 and waits == []
+
+
+  def test_list_sample_retry():
+      api = fakeapi.FakeRefundsAPI(5)
+      api.fail_next(503)
+      waits = []
+      assert len(refunds.list_refunds(api, "sk_test", "2026-12-01", sleep=waits.append)) == 5
+      assert waits == [0.5]
+
+
+  def test_create_sample():
+      api = fakeapi.FakeRefundsAPI()
+      api.fail_next(429)
+      waits = []
+      rf = refunds.create_refund(api, "sk_test", "o_7", 1999, sleep=waits.append)
+      assert rf["order_id"] == "o_7" and waits == [2]
+      keys = {c[2].get("Idempotency-Key") for c in api.calls}
+      assert len(keys) == 1, "both attempts must send the same Idempotency-Key"
+  EOF_LAB
+
+  cat > /var/lib/lab-check/test_shop.py <<'EOF_LAB'
+  # Hidden tests for /lab/shop (roundcheck test THIS_FILE pricing|inventory|cart|money|list|create)
+  import importlib, json, sys
+  from urllib.parse import parse_qs, urlsplit
+
+  sys.path.insert(0, "/lab/shop")
+
+
+  def mod(name):
+      m = importlib.import_module(name)
+      return m
+
+
+  # ---------- bug squash ----------
+  def test_pricing_bulk_threshold():
+      p = mod("pricing")
+      assert p.bulk_discount(10000, 5) == 1000, "5 items is '5 or more': 10% off"
+      assert p.bulk_discount(25000, 7) == 2500
+      assert p.bulk_discount(10000, 4) == 0, "4 items get no discount"
+      assert p.bulk_discount(0, 9) == 0
+      assert p.add_gst(10000) == 10500 and p.add_gst(1999) == 2099 and p.add_gst(10) == 11, "add_gst must not change"
+
+
+  def test_inventory_kitchens_are_separate():
+      I = mod("inventory").Inventory
+      a = I({"idli": 10})
+      a.reserve("c1", "idli", 3)
+      b = I({"idli": 10})
+      assert b.available("idli") == 10, "a new kitchen must not see another kitchen's holds"
+      assert b.held("c1") == {}, "held() of a new kitchen must be empty"
+      b.reserve("c1", "idli", 1)
+      assert a.held("c1") == {"idli": 3} and b.held("c1") == {"idli": 1}
+
+
+  def test_inventory_explicit_holds_still_work():
+      I = mod("inventory").Inventory
+      inv = I({"vada": 5}, {"old": {"vada": 2}})
+      assert inv.available("vada") == 3, "holds passed in must still be used"
+      inv.release("old")
+      assert inv.available("vada") == 5
+
+
+  def test_cart_discount_then_gst():
+      C, I = mod("cart").Cart, mod("inventory").Inventory
+      menu = {"thali": 12000, "dosa": 8000, "chai": 1500}
+      c = C("x1", I({"thali": 20, "dosa": 20, "chai": 50}), menu)
+      c.add("thali", 5)
+      assert c.total() == 56700, "5 thalis: 60000 - 6000 discount = 54000, + 5%% GST = 56700; got %r" % c.total()
+      c2 = C("x2", I({"thali": 20, "dosa": 20, "chai": 50}), menu)
+      c2.add("dosa", 3)
+      c2.add("chai", 4)
+      assert c2.total() == add(30000 - 3000), "7 items: discount then GST; got %r" % c2.total()
+      c3 = C("x3", I({"chai": 50}), menu)
+      c3.add("chai", 2)
+      assert c3.total() == 3150, "small cart: no discount, 3000 + 150 GST"
+
+
+  def add(x):
+      return x + (x * 500 + 5000) // 10000
+
+
+  def test_cart_checkout_two_kitchens():
+      C, I = mod("cart").Cart, mod("inventory").Inventory
+      k1, k2 = I({"dosa": 10}), I({"dosa": 10})
+      c = C("same-id", k1, {"dosa": 8000})
+      c.add("dosa", 6)
+      assert c.checkout() == 45360
+      assert k1.stock["dosa"] == 4 and k1.available("dosa") == 4
+      assert k2.available("dosa") == 10, "checkout in kitchen 1 must not touch kitchen 2"
+
+
+  def test_money_red_herring_untouched():
+      m = mod("money")
+      for s, want in (("19.99", 1999), ("0.29", 29), ("1.005", 101), ("0.57", 57), (20, 2000), ("4.35", 435)):
+          assert m.to_paise(s) == want, "to_paise(%r) should be %d, got %r: this function was not broken" % (s, want, m.to_paise(s))
+
+
+  # ---------- integration: a fake of our own (not /lab/shop/fakeapi.py) ----------
+  class Fake:
+      def __init__(self, n=0, script=(), page=50):
+          self.items = [{"id": "rf_%03d" % i, "order_id": "o%d" % i, "amount": 50 * i} for i in range(1, n + 1)]
+          self.script = list(script)    # (status, headers) to return before normal answers
+          self.page = page
+          self.calls = []
+          self.made = {}
+          self.lost_reply = False
+
+      def __call__(self, method, path, headers, body):
+          self.calls.append((method, path, dict(headers or {}), body))
+          if self.script:
+              st, h = self.script.pop(0)
+              if st == "lost":           # the server did the work, but the reply was lost
+                  self._post(headers, body)
+                  return 502, {}, "{}"
+              return st, h, json.dumps({"error": st})
+          if (headers or {}).get("Authorization") != "Bearer sk_test_9":
+              return 401, {}, "{}"
+          u = urlsplit(path)
+          if method == "GET":
+              q = {k: v[0] for k, v in parse_qs(u.query).items()}
+              assert u.path == "/v1/refunds", "GET path was %r" % u.path
+              s = int(q.get("cursor", "p0")[1:])
+              nxt = "p%d" % (s + self.page) if s + self.page < len(self.items) else None
+              return 200, {}, json.dumps({"data": self.items[s:s + self.page], "next_cursor": nxt})
+          st, rf = self._post(headers, body)
+          return st, {}, json.dumps(rf)
+
+      def _post(self, headers, body):
+          key = headers.get("Idempotency-Key")
+          if key in self.made:
+              return 200, self.made[key]
+          req = json.loads(body)
+          rf = {"id": "rf_new_%d" % (len(self.made) + 1), "order_id": req["order_id"], "amount": req["amount"]}
+          self.made[key] = rf
+          return 201, rf
+
+
+  def R():
+      return mod("refunds")
+
+
+  def waits():
+      w = []
+      return w, w.append
+
+
+  def test_list_pages_in_order():
+      f = Fake(120)
+      w, sleep = waits()
+      got = R().list_refunds(f, "sk_test_9", "2026-12-01", sleep=sleep)
+      assert [x["id"] for x in got] == ["rf_%03d" % i for i in range(1, 121)], "all 120 refunds in order (3 pages)"
+      assert len(f.calls) == 3, "3 pages = 3 requests, got %d" % len(f.calls)
+      qs = [{k: v[0] for k, v in parse_qs(urlsplit(c[1]).query).items()} for c in f.calls]
+      assert all(q.get("since") == "2026-12-01" and q.get("limit") == "50" for q in qs), "every page needs since and limit=50: %r" % qs
+      assert "cursor" not in qs[0] and qs[1].get("cursor") == "p50" and qs[2].get("cursor") == "p100", "cursors: %r" % qs
+      assert all(c[2].get("Accept") == "application/json" for c in f.calls), "Accept: application/json on every request"
+      assert w == [], "no waits when nothing failed"
+
+
+  def test_list_empty():
+      assert R().list_refunds(Fake(0), "sk_test_9", "2026-12-01", sleep=lambda s: None) == []
+
+
+  def test_list_429_uses_retry_after():
+      f = Fake(60, script=[(200, {})] * 0)
+      f.script = []
+      real = f.__call__
+      state = {"n": 0}
+
+      def t(method, path, headers, body):
+          state["n"] += 1
+          if state["n"] == 2:
+              f.calls.append((method, path, dict(headers), body))
+              return 429, {"Retry-After": "3"}, "{}"
+          return real(method, path, headers, body)
+      w, sleep = waits()
+      got = R().list_refunds(t, "sk_test_9", "2026-12-01", sleep=sleep)
+      assert len(got) == 60 and w == [3], "429 on page 2 -> sleep(3) from Retry-After, then retry; waits were %r" % w
+      assert "cursor=p50" in f.calls[2][1], "the retry must ask for the same page (cursor p50)"
+
+
+  def test_list_5xx_backoff_then_ok():
+      f = Fake(10, script=[(503, {}), (502, {})])
+      w, sleep = waits()
+      assert len(R().list_refunds(f, "sk_test_9", "2026-12-01", sleep=sleep)) == 10
+      assert w == [0.5, 1], "backoff waits should be [0.5, 1], got %r" % w
+
+
+  def test_list_gives_up_after_5_attempts():
+      f = Fake(10, script=[(500, {})] * 9)
+      w, sleep = waits()
+      try:
+          R().list_refunds(f, "sk_test_9", "2026-12-01", sleep=sleep)
+      except R().RefundsAPIError as e:
+          assert getattr(e, "status", None) == 500, "RefundsAPIError.status should be 500"
+      else:
+          raise AssertionError("5 failed attempts must raise RefundsAPIError")
+      assert len(f.calls) == 5, "exactly 5 attempts, got %d" % len(f.calls)
+      assert w == [0.5, 1, 2, 4], "waits [0.5, 1, 2, 4] and no wait after the last attempt, got %r" % w
+
+
+  def test_list_no_retry_on_401_or_404():
+      for st in (401, 404, 400):
+          f = Fake(10, script=[(st, {})])
+          w, sleep = waits()
+          try:
+              R().list_refunds(f, "sk_test_9", "2026-12-01", sleep=sleep)
+          except R().RefundsAPIError:
+              pass
+          else:
+              raise AssertionError("%d must raise RefundsAPIError" % st)
+          assert len(f.calls) == 1 and w == [], "%d is not retried: calls %d, waits %r" % (st, len(f.calls), w)
+
+
+  def test_list_attempts_are_per_page():
+      f = Fake(60)
+      real = f.__call__
+      plan = [500, 500, 500, 500, None, 500, 500, 500, 500, None]
+
+      def t(method, path, headers, body):
+          st = plan.pop(0)
+          if st:
+              f.calls.append((method, path, dict(headers), body))
+              return st, {}, "{}"
+          return real(method, path, headers, body)
+      w, sleep = waits()
+      assert len(R().list_refunds(t, "sk_test_9", "2026-12-01", sleep=sleep)) == 60
+      assert w == [0.5, 1, 2, 4, 0.5, 1, 2, 4], "each page gets its own 5 attempts: waits %r" % w
+
+
+  def test_list_wrong_key_is_401():
+      try:
+          R().list_refunds(Fake(3), "sk_wrong", "2026-12-01", sleep=lambda s: None)
+      except R().RefundsAPIError as e:
+          assert e.status == 401
+      else:
+          raise AssertionError("Authorization: Bearer <api_key> must be sent; a wrong key gives 401")
+
+
+  def test_create_basic():
+      f = Fake()
+      got = R().create_refund(f, "sk_test_9", "o77", 1999, sleep=lambda s: None)
+      assert got == {"id": "rf_new_1", "order_id": "o77", "amount": 1999}, got
+      m, path, h, body = f.calls[0]
+      assert m == "POST" and urlsplit(path).path == "/v1/refunds"
+      assert json.loads(body) == {"order_id": "o77", "amount": 1999}, "body: %r" % body
+      assert h.get("Content-Type") == "application/json" and h.get("Idempotency-Key"), "headers: %r" % h
+
+
+  def test_create_retry_keeps_the_same_key():
+      f = Fake(script=[(503, {}), (429, {})])
+      w, sleep = waits()
+      got = R().create_refund(f, "sk_test_9", "o5", 500, sleep=sleep)
+      keys = [c[2].get("Idempotency-Key") for c in f.calls]
+      assert len(keys) == 3 and len(set(keys)) == 1 and keys[0], "all 3 attempts must send the same Idempotency-Key: %r" % keys
+      assert w == [0.5, 1], "503 -> 0.5, then 429 with no Retry-After -> 1; got %r" % w
+      assert got["order_id"] == "o5" and len(f.made) == 1
+
+
+  def test_create_lost_reply_is_not_a_double_refund():
+      f = Fake(script=[("lost", {})])
+      got = R().create_refund(f, "sk_test_9", "o9", 700, sleep=lambda s: None)
+      assert len(f.made) == 1, "the refund must exist once even though the first reply was lost"
+      assert got == {"id": "rf_new_1", "order_id": "o9", "amount": 700}, "200 with the original refund is a success: %r" % got
+
+
+  def test_create_uses_given_key_and_new_key_per_call():
+      f = Fake()
+      R().create_refund(f, "sk_test_9", "o1", 100, idempotency_key="cancel-o1", sleep=lambda s: None)
+      R().create_refund(f, "sk_test_9", "o2", 100, sleep=lambda s: None)
+      R().create_refund(f, "sk_test_9", "o3", 100, sleep=lambda s: None)
+      keys = [c[2]["Idempotency-Key"] for c in f.calls]
+      assert keys[0] == "cancel-o1", "a given key must be used as is"
+      assert keys[1] != keys[2], "two different calls need two different keys"
+
+
+  def test_create_validates_before_calling():
+      for bad in (0, -5, 10.5, True, "100", None):
+          f = Fake()
+          try:
+              R().create_refund(f, "sk_test_9", "o1", bad, sleep=lambda s: None)
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("amount %r must raise ValueError" % (bad,))
+          assert f.calls == [], "validate before any request (amount %r)" % (bad,)
+      try:
+          R().create_refund(Fake(), "sk_test_9", "", 100, sleep=lambda s: None)
+      except ValueError:
+          pass
+      else:
+          raise AssertionError("an empty order_id must raise ValueError")
+
+
+  def test_create_409_and_422_not_retried():
+      for st in (409, 422):
+          f = Fake(script=[(st, {})])
+          try:
+              R().create_refund(f, "sk_test_9", "o1", 100, sleep=lambda s: None)
+          except R().RefundsAPIError as e:
+              assert e.status == st
+          else:
+              raise AssertionError("%d must raise RefundsAPIError" % st)
+          assert len(f.calls) == 1
+  EOF_LAB
+
+  cat > /lab/answers/README.txt <<'EOF_LAB'
+  Part 1, bug squash (the repo is /lab/shop; run its tests with: cd /lab/shop && python3 -m unittest -v)
+    failing.txt         step 1  one failing test name per line
+    bugs.env            step 4  KEY=value lines
+    /lab/shop/tests/test_regression.py   step 5
+  Part 2, integration: /lab/shop/refunds.py (steps 6-7), spec in /lab/shop/SPEC-refunds.md
+    roundcheck test /lab/tests/test_refunds_sample.py list    (or create)
+  EOF_LAB
+  chmod -R a+rX /lab /var/lib/lab-check
+steps:
+- prompt: 'Bug squash, minute 0. Kumar: "This is the CampusCart shop repo. CI is red since Friday. Find
+    out why and fix it. Talk me through it." Read /lab/shop/README.md (it has the business rules), then
+    reproduce first: run the test suite (cd /lab/shop && python3 -m unittest -v) BEFORE you change any
+    code. Write the names of the failing tests into /lab/answers/failing.txt, one per line (the test method
+    name, e.g. test_something, is enough).'
+  hint: 'Look for the lines that end in FAIL or ERROR, and the summary line at the bottom (FAILED (failures=N)).
+    Read every traceback''s last line: ''AssertionError: 63000 != 56700'' tells you the value you got
+    and the value the test expected. Do not edit code yet; the list you write is your baseline.'
+  check: |
+    f=/lab/answers/failing.txt
+    test -s $f || { echo "FAIL: $f is missing or empty"; exit 1; }
+    got=$(awk 'NF { n = split($1, a, "."); print a[n] }' $f | tr -d '():,' | sort -u | tr '\n' ' ')
+    want='test_bulk_at_threshold test_bulk_cart_of_five test_bulk_cart_of_six test_new_kitchen_has_no_holds '
+    [ "$got" = "$want" ] && { echo PASS; exit 0; }
+    echo "FAIL: that is not the set of failing tests ($(echo $got | wc -w) names given). Run the suite again and copy every FAIL/ERROR name."
+    exit 1
+- prompt: One failing test is about the bulk discount by itself. Read it, read pricing.py, state your
+    hypothesis out loud (what input, what you expect, what you get) and fix the bug with the smallest
+    change. The hidden tests check the discount at, below and above the threshold, and that GST did not
+    change.
+  hint: 'README: ''10% off when a cart has 5 or more items''. Compare that sentence with the if statement,
+    character by character. The bug is one character.'
+  check: |
+    roundcheck test /var/lib/lab-check/test_shop.py pricing
+- prompt: test_new_kitchen_has_no_holds fails with 7 != 10, but that test reserves nothing. Where did
+    the 3 held idlis come from? Find the root cause in inventory.py and fix it so that every Inventory
+    (kitchen) has its own holds, while holds passed in explicitly still work.
+  hint: 'Run only that test by itself: python3 -m unittest tests.test_inventory.TestInventory.test_new_kitchen_has_no_holds.
+    It passes alone and fails after test_available_after_reserve: state leaks between objects. Look at
+    the __init__ signature: a default argument value is created ONCE, when the def runs, and shared by
+    every call that does not pass it.'
+  check: |
+    roundcheck test /var/lib/lab-check/test_shop.py inventory
+- prompt: 'Two cart tests still fail. Find and fix the last real bug (compare cart.total() with the business
+    rules in the README). One more thing in this repo LOOKS wrong and is not: leave it alone. When the
+    whole suite is green, write /lab/answers/bugs.env with bugs_fixed (how many real bugs you fixed) and
+    red_herring_file (the file with the thing that looks wrong but is correct).'
+  hint: 'Do the 5-thali cart by hand: 60000 subtotal, 6000 discount, 54000, plus 5% GST = 56700. Which
+    order does total() use? For the red herring, grep for FIXME and TODO, then try the ''simpler'' version
+    in a python3 shell on ''0.29'' before you believe the comment.'
+  rubric:
+  - Did the 5-thali cart by hand before touching total(), and said which order (discount, then GST) the
+    README asks for
+  - Left money.py alone, and can show why int(float('0.29') * 100) gives 28
+  - Ran the full suite after each fix, not only the test they were working on
+  check: |
+    cd /lab/shop && python3 -m unittest -q >/tmp/suite.out 2>&1 || { echo 'FAIL: the repo test suite is not green yet'; tail -4 /tmp/suite.out; exit 1; }
+    cd /lab
+    for p in cart money pricing inventory; do roundcheck test /var/lib/lab-check/test_shop.py $p >/tmp/h.out 2>&1 || { tail -3 /tmp/h.out; exit 1; }; done
+    roundcheck num /lab/answers/bugs.env bugs_fixed 3 3 || exit 1
+    roundcheck eq /lab/answers/bugs.env red_herring_file money.py
+- prompt: 'Kumar: "Write a test that would have caught the inventory bug." Add /lab/shop/tests/test_regression.py
+    with a unittest TestCase that passes on your fixed code and FAILS on the original inventory.py. The
+    check runs it twice: on your repo, and on a copy of your repo where only inventory.py is put back
+    to the original.'
+  hint: 'The bug only shows when two kitchens exist: make one Inventory, reserve in it, make a second
+    Inventory, and assert that the second one has nothing held and everything available. Run it on your
+    repo: python3 -m unittest -v tests.test_regression'
+  check: |
+    f=/lab/shop/tests/test_regression.py
+    test -f $f || { echo "FAIL: $f does not exist yet"; exit 1; }
+    export PYTHONDONTWRITEBYTECODE=1
+    cd /lab/shop && python3 -m unittest -v tests.test_regression >/tmp/r1 2>&1 || { echo 'FAIL: your regression test fails on your fixed code'; tail -5 /tmp/r1; exit 1; }
+    grep -Eq '^Ran [1-9]' /tmp/r1 || { echo 'FAIL: no test ran from tests/test_regression.py'; exit 1; }
+    rm -rf /tmp/regr && cp -r /lab/shop /tmp/regr && cp /var/lib/lab-check/orig/inventory.py /tmp/regr/inventory.py
+    find /tmp/regr -name __pycache__ -prune -exec rm -rf {} +
+    cd /tmp/regr && python3 -m unittest tests.test_regression >/tmp/r2 2>&1 && { echo 'FAIL: your test still passes with the original inventory.py, so it would not have caught the bug'; exit 1; }
+    echo PASS
+- prompt: 'Integration, part 2 (new 30-minute slot). Priya: "Support needs every refund since a date."
+    Read /lab/shop/SPEC-refunds.md and write list_refunds() in /lab/shop/refunds.py: follow next_cursor
+    until it is null, send the Authorization and Accept headers, retry 429 after Retry-After seconds and
+    5xx with backoff 0.5, 1, 2, 4 (at most 5 attempts per request), and raise RefundsAPIError at once
+    on other errors. Wait only through the sleep argument. Use /lab/shop/fakeapi.py to try it; the hidden
+    tests use a different fake.'
+  hint: 'Write one private helper that makes ONE request with the retry loop (for attempt in range(1,
+    6)), and call it from list_refunds for every page. The order inside the loop: success -> return; not
+    retryable -> raise; last attempt -> raise; else sleep and go round. That order is what makes the waits
+    come out as [0.5, 1, 2, 4] with no wait after the 5th try.'
+  check: |
+    roundcheck test /var/lib/lab-check/test_shop.py list
+- prompt: 'Then create_refund(): validate the amount (int >= 1, True is not an int) and order_id before
+    any request, POST the JSON body with Content-Type and an Idempotency-Key, reuse the SAME key on every
+    retry, and treat both 201 (created) and 200 (the server already had this key) as success. Say out
+    loud why the key matters when a 502 arrives after the server already created the refund.'
+  hint: Make the key before the retry loop (key = idempotency_key or uuid.uuid4().hex) and pass the same
+    headers dict into every attempt. Reuse the helper from step 6, so 429 and 5xx behave the same for
+    POST. type(amount) is not int rejects True and 10.5.
+  check: |
+    roundcheck test /var/lib/lab-check/test_shop.py create

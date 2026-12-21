@@ -1,0 +1,28 @@
+direction: right
+
+q: "Interviewer's question\n'top rider per city?'" {shape: page}
+
+loop: "The SQL round loop (one question = 5-8 min)" {
+  look: "1. Look at the data\n\\d, TABLE, DISTINCT status" {style.fill: "#e7f5ff"}
+  ask: "2. Ask about traps\nties? NULLs? cancelled?\nduplicates?" {style.fill: "#e7f5ff"}
+  write: "3. Write it in steps\nFROM/JOIN -> WHERE ->\nGROUP BY -> window -> outer filter" {style.fill: "#fff3bf"}
+  run: "4. Run it and read rows\ncount them, check one by hand" {style.fill: "#d8f3dc"}
+  say: "5. Say why each row is there\n+ what the edge case does" {style.fill: "#d8f3dc"}
+  look -> ask -> write -> run -> say
+  run -> write: "wrong rows" {style.stroke-dash: 3}
+}
+
+traps: "Classic traps" {
+  shape: sql_table
+  NOT IN + NULL: "returns zero rows"
+  AVG ignores NULL: "average too high"
+  status case: "'SUCCESS' != 'success'"
+  ROW_NUMBER on ties: "drops a tied row"
+  "int / int": "66 instead of 66.7"
+  missing days: "gaps vanish without generate_series"
+}
+
+q -> loop.look
+loop.write -> traps: "check against"
+loop.say -> score: "scored on"
+score: "Scored with the dsa-oa dimensions:\ncorrectness, complexity, edge cases,\ncode quality, time management, communication" {shape: hexagon}

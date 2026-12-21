@@ -1,0 +1,55 @@
+questions:
+  - type: order
+    q: "Put the parts of a behavioural answer in the order this lesson uses."
+    options:
+      - "Situation"
+      - "Task"
+      - "Action"
+      - "Result"
+      - "What I learned"
+    answer: [0, 1, 2, 3, 4]
+    explain: "STAR plus one concrete change you made afterwards. Action is the biggest part, about half the answer."
+  - type: short
+    q: "People speak about 130 words a minute. About how many words is a 3-minute answer?"
+    answer: "390"
+    explain: "130 x 3 = 390. That is why the lab's range for a 2-3 minute answer is 260-390 words."
+  - type: mcq
+    q: "'Whenever there is a conflict, I usually listen to both sides and find a middle path.' Which dimension does this answer score 1 on first?"
+    options:
+      - "blameless framing"
+      - "learning"
+      - "specificity"
+      - "structure"
+    answer: 2
+    explain: "It is a hypothetical: no real event, so there is nothing specific to score. Start with a date and a place instead."
+  - type: mcq
+    q: "Which sentence is blameless framing of a cause?"
+    options:
+      - "The release script had no check for a missing config file, and we had no staging run before Friday deploys."
+      - "Ramesh deployed without testing, as usual."
+      - "It was nobody's fault, things just happen."
+      - "The intern broke production."
+    answer: 0
+    explain: "Blameless means systems and decisions: a missing check, a missing step. Naming a person blames; 'things just happen' avoids the cause altogether."
+  - type: mcq
+    q: "The behavioral mock in the learner kit runs in which mode?"
+    options:
+      - "AI-pair, so the assistant can improve your stories"
+      - "Always No-AI"
+      - "No-AI for campus roles, AI-pair for startups"
+      - "Whichever mode you ask for"
+    answer: 1
+    explain: "Your stories are evidence about you. An assistant can play the interviewer while you prepare, but it must never write or invent your stories."
+  - type: mcq
+    q: "Scores for one story: structure 4, specificity 3, ownership 3, blameless framing 1, impact 4, learning 3. What is the verdict?"
+    options:
+      - "pass, because the overall is 3.0"
+      - "not yet, because the overall is below 2.5"
+      - "pass, because impact is 4"
+      - "borderline: overall 3.0 but blameless framing is at 1"
+    answer: 3
+    explain: "Overall = 18 / 6 = 3.0, but a pass also needs no dimension at 1. Overall >= 2.5 makes it borderline. Blaming a person alone blocks the pass."
+  - type: short
+    q: "Which pronoun should start most sentences in the Action part of a STAR answer?"
+    answer: "I"
+    explain: "The interviewer is scoring what YOU did. Use 'we' only for real joint decisions, and then say what your part was."

@@ -1,0 +1,65 @@
+questions:
+  - type: order
+    q: "Put the stages of a typical big-company pipeline in the order a candidate meets them."
+    options:
+      - "Resume screen"
+      - "Recruiter screen or online assessment"
+      - "Technical rounds, one scorecard each"
+      - "Debrief"
+      - "HR round and offer"
+      - "Background verification"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "The CV is screened first, then a screen or OA, then the technical rounds, whose cards the debrief combines; HR and the offer come after the decision, and background verification after you accept."
+  - type: mcq
+    q: "According to the role emphasis table (Design Gurus, 2026-11-19, candidate-report based), which kind of round is weighted High for DevOps but only Medium for SRE?"
+    options:
+      - "Troubleshooting"
+      - "Tool depth (Kubernetes, Terraform, CI)"
+      - "Infra design"
+      - "SLOs, alerting and incidents"
+    answer: 1
+    explain: "Tool depth is High for DevOps and Platform, Medium for SRE. Troubleshooting, infra design and SLOs/incidents are High for SRE and Medium for DevOps."
+  - type: mcq
+    q: "Which statement about TCS NQT is correct (tcs.com, read 2026-12)?"
+    options:
+      - "It is an online test you can take from home with AI allowed."
+      - "It is 90 minutes in total, all coding."
+      - "It is in-centre only; the Advanced part (with 90 minutes of coding) is needed for the Digital and Prime bands."
+      - "It replaces the interview completely."
+    answer: 2
+    explain: "TCS NQT is 190 minutes at TCS iON centres: Foundation (75 min) plus Advanced (25 min quant/reasoning + 90 min coding). The Advanced part decides Digital (7.1-7.7 LPA UG) or Prime (9.1-9.7 LPA UG), and a skill interview follows."
+  - type: mcq
+    q: "Which of these company facts is labelled a small sample in this lesson?"
+    options:
+      - "Flipkart SDE-2's in-person 90-minute machine coding round"
+      - "Linear's paid 2-5 day work trial"
+      - "Amazon's ban on GenAI during interviews"
+      - "TCS NQT being in-centre only"
+    answer: 0
+    explain: "The Flipkart SDE-2 loop comes from one candidate's report (January 2026). Linear's trial is from Linear's own blog, Amazon's rule from Business Insider via ITPro, and TCS from tcs.com."
+  - type: short
+    q: "An onsite day has rounds of 45, 60, 60 and 45 minutes. How many hours of interviewing is that? (a decimal number)"
+    answer: "3.5"
+    explain: "45 + 60 + 60 + 45 = 210 minutes = 3.5 hours."
+  - type: mcq
+    q: "An AI interviewer runs your first round. What is it, in this track's terms?"
+    options:
+      - "An AI-pair round: you may ask it for the answers."
+      - "A screen run by software that records and scores you, and a human reads the result."
+      - "A proctoring tool that only watches your camera."
+      - "A replacement for the offer letter."
+    answer: 1
+    explain: "An AI interviewer is a judge, not your assistant. HackerRank's Chakra, for example, asks questions and follow-ups and humans make the final call (TechCrunch, 2026-10-05)."
+  - type: short
+    q: "Which practice command name from the learner kit do you use for a project deep-dive round? (one word with a hyphen)"
+    answer: "defend-project"
+    explain: "/mock-interview defend-project no-ai. It is always No-AI."
+  - type: mcq
+    q: "Your OA link arrives with a 48-hour window. What is the best first action?"
+    options:
+      - "Wait until the weekend so you can prepare more."
+      - "Ask the recruiter to extend it before you look at it."
+      - "Forward it to a friend who is good at DSA."
+      - "Put the deadline in your calendar now and plan a quiet 2-hour slot inside the window."
+    answer: 3
+    explain: "Windows close without a second chance. Plan the slot inside the window at once. Forwarding it is impersonation, the reason Infosys paused tests for 20,000+ candidates (People Matters, 2026-06-09)."

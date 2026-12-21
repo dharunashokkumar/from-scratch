@@ -1,0 +1,55 @@
+questions:
+  - type: order
+    q: "Put the incident order in sequence."
+    options:
+      - "Confirm the alert is real"
+      - "Scope the impact"
+      - "Mitigate with the fastest safe lever"
+      - "Investigate the root cause"
+      - "Blameless postmortem follow-ups"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Confirm, scope, mitigate, investigate, then follow-ups. Communication runs alongside from the moment you declare the incident."
+  - type: mcq
+    q: "Errors are 22% in one region and near 0% in the others. A feature flag was turned on in all regions at 19:30; a release went to only the bad region at 19:52; errors started at 19:53. What do you do first?"
+    options:
+      - "Turn the flag off"
+      - "Read the logs until you know why the release fails"
+      - "Roll back the release in the bad region"
+      - "Restart every server"
+    answer: 2
+    explain: "The change that matches the scope (one region) and the start time is the release. Rollback is fast and pre-approved; the flag is on everywhere and cannot explain one region."
+  - type: mcq
+    q: "Ravi spends 12 minutes explaining the root cause while users still fail and a pre-approved rollback exists. Then he rolls back. What is the most his mitigation score can be?"
+    options:
+      - "2"
+      - "3"
+      - "4"
+      - "1"
+    answer: 0
+    explain: "The kit's cap: investigating while a known rollback exists and users hurt caps mitigation at 2."
+  - type: short
+    q: "A region served 18,720 requests in 5 minutes and 4,147 were 5xx. What is its error percentage, to one decimal?"
+    answer: "22.2"
+    explain: "4,147 / 18,720 x 100 = 22.15, which is 22.2 to one decimal."
+  - type: mcq
+    q: "Which line does NOT belong in a public status page update?"
+    options:
+      - "Some customers in Chennai and Bengaluru cannot pay for orders."
+      - "Money deducted for a failed order will be refunded automatically."
+      - "Next update by 20:45 IST."
+      - "Release v7.3.1 is missing config key upi_timeout_ms on pod checkout-7f9c."
+    answer: 3
+    explain: "Release numbers, pods and config keys are internal words. Customers need what is broken for them, what to do, and when you will update again."
+  - type: mcq
+    q: "Zones a and c run at 45% CPU each. You drain zone b, which carried a third of the traffic, onto them. About how busy will a and c be?"
+    options:
+      - "45%"
+      - "About 68%"
+      - "90%"
+      - "135%"
+    answer: 1
+    explain: "Each zone goes from a third to half of the traffic, 1.5 times as much: 45% x 1.5 = 67.5%. Safe, so the shift is a good lever."
+  - type: short
+    q: "Name the role, in two words, of the person who coordinates the incident and makes the decisions."
+    answer: "incident commander"
+    explain: "The incident commander (IC) decides and coordinates; others type fixes and handle comms. The on-call is IC until someone takes over."

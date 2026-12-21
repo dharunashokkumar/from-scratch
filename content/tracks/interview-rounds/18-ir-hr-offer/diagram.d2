@@ -1,0 +1,28 @@
+direction: down
+
+hr: "HR round (20-30 min, No-AI)\nintro, why us, a story, relocation,\njoining date / notice, other offers, expectations" {style.fill: "#fff3bf"}
+letter: "Offer letter (or LOI first)\nCTC breakdown + deadline + small print" {shape: page}
+
+split: "Split the CTC" {
+  direction: right
+  cash: "Guaranteed cash in year 1\nfixed pay (basic + HRA + allowances)\n+ joining bonus (check clawback)" {style.fill: "#d8f3dc"}
+  notcash: "Not guaranteed cash in year 1\nvariable target, employer PF,\ngratuity, insurance, ESOP / RSU" {style.fill: "#ffe3e3"}
+}
+
+monthly: "Monthly gross = fixed / 12\nminus employee PF\n(tax: out of scope here)" {style.fill: "#e7f5ff"}
+rule: "Decide by a rule written BEFORE the offer\n(e.g. higher guaranteed year-1 cash wins)" {shape: hexagon}
+neg: "Negotiate? once, politely, in writing\nwhere offers are individual\n(rarely in mass campus bands)" {style.fill: "#f3d9fa"}
+accept: "Accept in writing\n(only what you will join)" {style.fill: "#d8f3dc"}
+bgv: "Background verification\n(CV, degree, identity must match)" {style.fill: "#fff3bf"}
+join: "Joining day\n(notice period served,\nclawbacks and bond start counting)" {shape: oval}
+renege: "Accept then back out\n= reneging: campus rules,\ncompany may not consider you again" {style.fill: "#ffe3e3"}
+
+hr -> letter
+letter -> split
+split.cash -> monthly
+split -> rule
+rule -> neg: "gap worth asking about"
+rule -> accept: "clear winner"
+neg -> accept: "revised letter"
+accept -> bgv -> join
+accept -> renege: "avoid" {style.stroke-dash: 3}

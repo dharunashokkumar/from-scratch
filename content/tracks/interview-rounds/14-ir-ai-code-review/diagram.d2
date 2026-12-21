@@ -1,0 +1,31 @@
+direction: right
+
+round: "30-45 minute code-review round (review the PR as a teammate)" {
+  grid-columns: 5
+  r: "0-5\nRead the PR\ndescription, what it\nclaims, how it runs" {style.fill: "#e7f5ff"}
+  t: "5-20\nTrace and test\none input per function,\nedge cases, attacks" {style.fill: "#fff3bf"}
+  c: "20-30\nClassify\nblocking vs\nnon-blocking" {style.fill: "#fff3bf"}
+  w: "30-40\nWrite comments\nwhat, why (failing input),\nfix, test" {style.fill: "#d8f3dc"}
+  v: "40-45\nVerdict\napprove / comment /\nrequest changes" {style.fill: "#f3d9fa"}
+}
+
+ai: "Where AI-written code hides bugs" {
+  shape: page
+  style.fill: "#ffe3e3"
+  a: "loops off by one at the edges"
+  b: "SQL / shell built from strings"
+  c: "network calls: no timeout, retry forever"
+  d: "happy path only, no error branch"
+  e: "plausible names, wrong behaviour"
+}
+ai -> round.t: "look here first"
+
+card: "Scorecard (code-review rubric)" {
+  shape: sql_table
+  correctness bugs: "finds it + failing input"
+  security: "explains the attack + fix"
+  performance ops: "impact + limit or timeout"
+  prioritisation: "blocking vs nits marked"
+  tone and fixes: "constructive, concrete"
+}
+round.v -> card: "scored on"

@@ -1,0 +1,54 @@
+questions:
+  - type: short
+    q: "Nearest-rank p95 of the 20 values 1, 2, ..., 20: what is it? (a number)"
+    answer: "19"
+    explain: "rank = ceil(0.95 x 20) = 19, and the 19th smallest value is 19. Linear interpolation would give 19.05; say which definition you use."
+  - type: mcq
+    q: "Three IPs are tied at 3 errors for the 5th place in a 'top 5' list. What should your script do?"
+    options:
+      - "Whatever Counter.most_common(5) returns"
+      - "Break the tie by a stated rule (e.g. ip ascending) so every run gives the same answer"
+      - "Print all three and call it a top 7"
+      - "Pick one at random"
+    answer: 1
+    explain: "most_common keeps the order it first saw each key, which changes with the file. A stated, stable tie rule makes the output reproducible and testable."
+  - type: mcq
+    q: "Your log tool is run by cron. Which interface is right?"
+    options:
+      - "Results on stderr, errors on stdout, always exit 0"
+      - "Print everything to stdout and let the reader sort it out"
+      - "Results on stdout; problems on stderr; exit 2 for bad usage, 1 when the file cannot be opened, 0 on success"
+      - "Raise a Python exception on every problem so the traceback explains it"
+    answer: 2
+    explain: "Machines read stdout and the exit code; humans read stderr. A traceback is not an interface, and exit 0 on failure hides errors from cron and pipelines."
+  - type: mcq
+    q: "Which line makes a Python log parser NOT stream?"
+    options:
+      - "lines = open(path).readlines()"
+      - "for line in open(path):"
+      - "yield parse_line(line)"
+      - "counter[ip] += 1"
+    answer: 0
+    explain: "readlines() builds a list of every line in memory: 10 GB of text becomes far more than 10 GB of Python strings. Iterating the file object reads one line at a time."
+  - type: short
+    q: "A log averages 120 bytes per line. About how many million lines does a 10 GB (10^10 bytes) file have? (a whole number of millions)"
+    answer: "83"
+    explain: "10^10 / 120 = about 83.3 million lines. At roughly 300,000 lines a second in Python that is about 4-5 minutes on one core."
+  - type: order
+    q: "Put the first minutes of a scripting round in a good order."
+    options:
+      - "Ask who runs it, how big it gets and how often"
+      - "Look at the data: head, tail, and grep -v for odd lines"
+      - "Write the parser and print the first few parsed records"
+      - "Add the aggregation, then the CLI and exit codes"
+    answer: [0, 1, 2, 3]
+    explain: "Questions shape the design, looking at the data finds the traps, and printing parsed records early catches a wrong regex while it is cheap."
+  - type: mcq
+    q: "In the scripting rubric, your script survives every malformed line but you never say how many it skipped. What is the most likely robustness score?"
+    options:
+      - "4: it did not crash"
+      - "1: it is the same as crashing"
+      - "n/a: robustness was not tested"
+      - "3 at most: skips silently; a 4 skips AND counts them so the user knows the numbers are complete"
+    answer: 3
+    explain: "The 4 anchor is 'skips/counts malformed lines'. A silent skip can hide a format change that makes every number wrong."

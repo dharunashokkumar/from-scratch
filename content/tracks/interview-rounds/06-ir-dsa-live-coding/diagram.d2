@@ -1,0 +1,28 @@
+direction: right
+
+round: "45-minute live DSA round (talk the whole time)" {
+  grid-columns: 4
+  c: "0-5\nClarify\nsize of n, ranges,\nduplicates, empty input" {style.fill: "#e7f5ff"}
+  e: "5-8\nExamples\n2-3 small ones,\none edge case" {style.fill: "#e7f5ff"}
+  b: "8-11\nBrute force\nsay it + its O()" {style.fill: "#fff3bf"}
+  o: "11-18\nOptimise\nbetter idea, agree\nbefore coding" {style.fill: "#fff3bf"}
+  k: "18-32\nCode\nclear names,\nnarrate" {style.fill: "#d8f3dc"}
+  d: "32-37\nDry-run\ntrace YOUR code\non an example" {style.fill: "#d8f3dc"}
+  t: "37-41\nTest + complexity\nedge cases, O(time),\nO(space)" {style.fill: "#d8f3dc"}
+  q: "41-45\nFollow-up or\nyour questions" {style.fill: "#f3d9fa"}
+}
+
+hint: "Interviewer hint\n(when you stall ~2-3 min)" {shape: diamond; style.fill: "#ffe3e3"}
+round.o -> hint: "stuck"
+hint -> round.o: "costs points on\ncomplexity / problem solving"
+
+card: "Scorecard (dsa-oa rubric, live)" {
+  shape: sql_table
+  correctness: "passes all tests"
+  complexity: "optimal + says why"
+  edge cases: "listed before coding"
+  code quality: "clear, idiomatic C++"
+  time management: "finishes, tests"
+  communication: "states plan, checks in"
+}
+round.t -> card: "scored on"

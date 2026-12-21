@@ -1,0 +1,54 @@
+questions:
+  - type: order
+    q: "Put the 90-minute machine coding plan in order."
+    options:
+      - "Clarify the spec and write the classes and who owns which rule"
+      - "Build the must-haves in thin slices, running the driver after each"
+      - "Add validation and errors, then nice-to-haves if time is left"
+      - "Demo on the interviewer's input, then the review"
+    answer: [0, 1, 2, 3]
+    explain: "Model first (0-10), build (10-70) with validation before extras, demo (70-80), review (80-90). The live extension comes after."
+  - type: mcq
+    q: "In a parking lot with classes Slot, Floor, Ticket, ParkingLot and CommandRunner, which class should answer 'is this ticket id already in use?'"
+    options:
+      - "CommandRunner, because it sees the input first"
+      - "Slot, because a ticket sits in a slot"
+      - "ParkingLot, because only it sees every ticket"
+      - "Ticket, because it holds its own id"
+    answer: 2
+    explain: "Put a rule in the class that already has the data it needs (information expert). Uniqueness needs all tickets, and only the lot holds them. In the runner, every new entry point would have to repeat the check."
+  - type: mcq
+    q: "Your buy() appends the new due, then checks the limit and raises LimitExceeded. What is wrong?"
+    options:
+      - "Nothing, the error is raised"
+      - "The rejected buy has already changed the state: validate everything first, then change"
+      - "It should return False instead of raising"
+      - "The limit check belongs in the report"
+    answer: 1
+    explain: "A rejected operation must change nothing. Check, then mutate; otherwise outstanding is wrong after the error and the next buy is refused too."
+  - type: short
+    q: "Late fee rule: 2% of the original amount, rounded UP to whole rupees, minimum 10. What is the fee on a due of 1251 rupees? (a number)"
+    answer: "26"
+    explain: "2% of 1251 = 25.02, rounded up = 26 (above the minimum of 10). Rounding down or int() would give 25: read every rounding word in the spec."
+  - type: mcq
+    q: "Python: which check correctly rejects True, 2.5 and '10' as an amount?"
+    options:
+      - "type(x) is not int"
+      - "isinstance(x, int)"
+      - "x > 0"
+      - "str(x).isdigit()"
+    answer: 0
+    explain: "bool is a subclass of int, so isinstance(True, int) is True. type(x) is not int rejects bools, floats and strings."
+  - type: mcq
+    q: "At minute 75 Kumar asks for late fees. Your solution has one 300-line service class. What will the extension most likely show?"
+    options:
+      - "Strong extensibility, because everything is in one place"
+      - "Nothing, the extension is not scored"
+      - "A strong review defence"
+      - "Low extensibility: the change touches many methods in the god class and risks breaking repay or the report"
+    answer: 3
+    explain: "The extension tests the model. With small classes the fee lands in Due in about 15 lines; in a god class it spreads across many places."
+  - type: short
+    q: "A machine-coding scorecard: demo 4, modelling 3, extensibility 4, code quality 3, validation 4, review defence 4. What is the overall, to one decimal?"
+    answer: "3.7"
+    explain: "(4 + 3 + 4 + 3 + 4 + 4) / 6 = 22 / 6 = 3.67, so 3.7. It is >= 3.0 with no dimension at 1: pass."

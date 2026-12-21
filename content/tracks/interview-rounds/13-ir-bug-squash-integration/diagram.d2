@@ -1,0 +1,37 @@
+direction: right
+
+title: "Bug squash (left) and integration (right): evidence before edits, retry only what waiting can fix" {
+  shape: text
+  near: top-center
+  style.font-size: 20
+}
+
+bug: "Bug squash loop (45-60 min)" {
+  direction: down
+  run: "1. run the WHOLE suite\nread each failure aloud\n(expected X, got Y)" {style.fill: "#e7f5ff"}
+  map: "2. map: README rules,\ngrep from the test\ninto the code" {style.fill: "#e7f5ff"}
+  hyp: "3. ONE hypothesis\n+ smallest check\n(print, one test)" {style.fill: "#fff3bf"}
+  fix: "4. fix at the root\nno collateral edits\n(leave the red herring)" {style.fill: "#d8f3dc"}
+  rerun: "5. rerun the whole suite" {style.fill: "#d8f3dc"}
+  reg: "6. regression test\nthat FAILS on the old code" {style.fill: "#f3d9fa"}
+  run -> map -> hyp -> fix -> rerun
+  rerun -> hyp: "still red"
+  rerun -> reg: "green"
+}
+
+api: "Integration: one request, many answers" {
+  direction: down
+  req: "request\n(Authorization, Accept;\nPOST: Idempotency-Key\ncreated ONCE)" {style.fill: "#e7f5ff"}
+  ok: "200 / 201\nuse the body\n(next_cursor? next page)" {style.fill: "#d8f3dc"}
+  busy: "429\nsleep(Retry-After)\nretry the SAME request" {style.fill: "#fff3bf"}
+  err5: "500 / 502 / 503 / 504\nsleep 0.5, 1, 2, 4\nmax 5 attempts" {style.fill: "#fff3bf"}
+  err4: "400 / 401 / 404 / 409 / 422\nraise now, never retry" {style.fill: "#ffe3e3"}
+  req -> ok
+  req -> busy
+  req -> err5
+  req -> err4
+  busy -> req: "same key"
+  err5 -> req: "same key"
+}
+
+bug -> api: "same temperament: small steps, run after each"

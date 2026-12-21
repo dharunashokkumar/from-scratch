@@ -1,0 +1,379 @@
+id: ir-screening-rapid-fire-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Pass the screen - a timed intro, 12 rapid-fire questions, 3 probes, and scoring someone else's screen
+time_limit_minutes: 30
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/scenario.md <<'MD'
+  # Job post: Associate SRE (campus hire, 2027 batch) - Kaveri Cloud, Bengaluru
+
+  Kaveri Cloud runs virtual machines and managed Postgres for about 2,000
+  Indian startups. The Associate SRE team keeps the control plane up, handles
+  on-call with a senior buddy, and automates the boring parts.
+
+  You will:
+  - watch dashboards and alerts, and fix broken Linux hosts with your buddy
+  - write small Python or Go tools that remove manual work
+  - help run Docker-based services and their Postgres databases
+
+  We look for:
+  - Linux basics (processes, permissions, logs), networking basics (TCP/IP, DNS, HTTP)
+  - one programming language and basic data structures
+  - SQL basics
+  - curiosity, and saying "I don't know" when you don't
+
+  Process: 1) 20-minute screen: Meena (HR) asks for your intro and why this
+  role, then Kumar (SRE) runs 15 minutes of rapid-fire fundamentals.
+  2) Online assessment. 3) Two technical rounds. 4) Hiring manager (Priya).
+  CTC band for this role: 8-10 LPA (invented example figure).
+  MD
+
+  cat > /usr/local/bin/reveal <<'SH'
+  #!/bin/bash
+  # reveal <id>: prints the question Kumar asks next. It never prints an answer.
+  case "$1" in
+    q1)  echo "q1: Which TCP port does HTTPS use by default? (a number)";;
+    q2)  echo "q2: Which signal does kill -9 send? (its name, like SIGXXX)";;
+    q3)  echo "q3: Which TCP port does an SSH server listen on by default? (a number)";;
+    q4)  echo "q4: Which HTTP status code means the resource was not found? (a number)";;
+    q5)  echo "q5: In the 4-layer TCP/IP model, which layer does TCP belong to? (one word)";;
+    q6)  echo "q6: What is the octal mode for rwxr-x--- ? (three digits)";;
+    q7)  echo "q7: Time complexity of binary search on n sorted items? (write one of: 1, logn, n, nlogn, n2)";;
+    q8)  echo "q8: Which SQL clause filters groups AFTER GROUP BY? (one keyword)";;
+    q9)  echo "q9: Which Dockerfile instruction sets the default command that the arguments of docker run replace? (one keyword)";;
+    q10) echo "q10: How many usable host addresses does an IPv4 /24 subnet have? (a number)";;
+    q11) echo "q11: Which DNS record type maps a name to an IPv4 address? (the type)";;
+    q12) echo "q12: Which C++ STL container gives average O(1) lookup by key? (its name, like std::xxx without std::)";;
+    p1)  echo "p1 (probe after q2): And which signal does plain 'kill <pid>' send, with no number? (like SIGXXX)";;
+    p2)  echo "p2 (probe after q10): Then how many usable hosts in a /26? (a number)";;
+    p3)  echo "p3 (probe after q7): At most how many halving steps does binary search need for 1,000,000 sorted items? (round up, a number)";;
+    *)   echo "usage: reveal q1 .. q12 | p1 .. p3   (one question at a time, like the real screen)"; exit 2;;
+  esac
+  SH
+  chmod 755 /usr/local/bin/reveal
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab:
+    intro.md     step 1  (## Intro, ## Why this role, ## If I don't know)
+    rapid.env    steps 2-4  (q1=... q12=..., p1=... p3=...)
+    score.env    step 5  (from /lab/transcript-anu.md)
+  Rapid-fire rules: one question at a time with reveal q1, answer, then the
+  next. Give yourself about 30 seconds per question. No searching, no AI.
+  Check a line yourself: roundcheck num /lab/answers/rapid.env q1 0 99999
+  (that only checks that it is a number; the real check compares the value).
+  TXT
+
+  cat > /lab/transcript-anu.md <<'MD'
+  # Anu's rapid-fire screen at Kaveri Cloud (15 minutes, No-AI). Interviewer: Kumar.
+
+  [00:00] I: Twelve quick ones. Short answers are fine. Question 1: what does DNS do?
+  [00:10] C: It turns a name like kaveri.cloud into an IP address, so the client knows where to connect.
+  [00:30] I: 2: default port for plain HTTP?
+  [00:35] C: 80.
+  [00:45] I: 3: what does df -h show?
+  [00:50] C: Disk space used and free per mounted filesystem, in human units like G.
+  [01:10] I: 4: TCP versus UDP in one line.
+  [01:15] C: TCP is a connection with ordered, reliable delivery; UDP just sends datagrams, no handshake, no retransmit.
+  [01:40] I: 5: what is a zombie process?
+  [01:45] C: A process stuck at 100% CPU that you cannot kill, so you have to reboot the box.
+  [02:05] I: How would you see one?
+  [02:10] C: In top it shows up in red at the top of the list.
+  [02:30] I: 6: big-O of inserting at the front of a std::vector of n items?
+  [02:40] C: I think O(1)... but I am not fully sure, it may have to shift things.
+  [03:00] I: 7: what does a primary key guarantee?
+  [03:05] C: Every row has a unique value there and it can never be NULL.
+  [03:20] I: 8: what is a layer in a Docker image?
+  [03:25] C: A read-only set of file changes from one Dockerfile step; layers stack up and are shared and cached.
+  [03:50] I: 9: what does chmod 600 do?
+  [03:55] C: Owner can read and write, group and others get nothing.
+  [04:10] I: 10: what is an SLO?
+  [04:15] C: I don't know the exact definition. I would check the SLO chapter of the Google SRE book before I say something wrong.
+  [04:35] I: 11: what does git rebase do?
+  [04:40] C: It deletes the branch history and makes a backup branch automatically.
+  [05:00] I: Where is that backup kept?
+  [05:05] C: Git keeps it in .git/backup, you can restore from there.
+  [05:25] I: 12: why put a load balancer in front of two servers?
+  [05:30] C: To spread requests across both and stop sending traffic to one that fails its health check.
+  [05:50] I: Thanks, that's the rapid-fire.
+
+  ## Kumar's answer key
+
+  1 name to IP address. 2 80. 3 disk usage per filesystem. 4 reliable ordered
+  stream vs datagrams. 5 a process that has exited but whose parent has not
+  called wait(); it uses no CPU, shows as Z, and goes away when the parent
+  reaps it or exits. 6 O(n): every element shifts. 7 unique and not NULL.
+  8 read-only filesystem diff per build step, cached and shared. 9 rw------- .
+  10 a target for a service level indicator over a time window, e.g. 99.9% of
+  requests succeed over 30 days. 11 replays your commits on top of another
+  base, rewriting their hashes; nothing is deleted or backed up automatically
+  (the old commits stay reachable through the reflog for a while).
+  12 spread load and route around unhealthy servers.
+
+  ## Kumar's rules for this screen
+
+  - Score the FIRST answer to each question (a probe can show depth or a
+    bluff, it does not change right into wrong).
+  - "I don't know" counts as not correct for accuracy, and is never a bluff.
+  - A bluff = a wrong answer said with confidence that the candidate backs
+    up with made-up detail when probed. A hedged wrong answer ("I think...
+    not sure") is wrong, but not a bluff.
+  - Kumar's accuracy bands (his reading of the rubric's 1 and 4 anchors):
+    4 = 85% or more correct, 3 = 70-84%, 2 = 50-69%, 1 = below 50%.
+  MD
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Meena (HR) opens the screen: "Tell me about yourself, and why this
+      role?" Read /lab/scenario.md. Write /lab/answers/intro.md with three
+      headings: "## Intro" (your 60-second spoken intro: 110 to 170 words,
+      with at least one real number, such as a project's users or a CGPA),
+      "## Why this role" (40 to 90 words that name Kaveri Cloud and something
+      from the job post), and "## If I don't know" (one sentence you will use
+      when Kumar asks something you do not know, in the form "I'm not sure;
+      I would check ..."). Read the intro aloud with a timer: 55 to 70 seconds.
+    hint: >-
+      Intro shape: who you are (one line) -> the one project that fits this
+      job, with a number -> one skill from the post you have used -> what you
+      want next. People speak about 130 to 150 words a minute, so 110-170
+      words is one minute. Why this role: one thing from the post (on-call
+      with a buddy, automating toil, managed Postgres) and one reason from
+      your own work.
+    check: |
+      f=/lab/answers/intro.md
+      roundcheck sections $f Intro "Why this role" "know" || exit 1
+      roundcheck words $f Intro 110 170 || exit 1
+      roundcheck count $f Intro '\d' 1 || exit 1
+      roundcheck words $f "Why this role" 40 90 || exit 1
+      roundcheck count $f "Why this role" 'kaveri cloud' 1 || exit 1
+      roundcheck count $f "know" "(would|I'd|I will) (check|look|verify|confirm|test)" 1
+    rubric:
+      - "Intro opens with who you are in one line, not your school history from class 10"
+      - "One project that matches the job post, with a real number (users, latency, uptime, lines of logs per day)"
+      - "Uses words from the post (Linux, on-call, automation, Postgres) only where you can back them up"
+      - "Why this role names something specific about Kaveri Cloud, not 'good company, good growth'"
+      - "The 'I don't know' line names a real place you would check (man page, docs, the SRE book), not an apology"
+      - "Spoken aloud it takes 55-70 seconds; no filler like 'basically' every sentence"
+  - prompt: >-
+      Kumar starts the rapid-fire. Run reveal q1, answer, then reveal q2, and
+      so on up to q6, about 30 seconds each, no searching. Write the answers
+      into /lab/answers/rapid.env as q1=... up to q6=... in the exact form
+      each question asks for (a number, SIGXXX, one word, three digits).
+    hint: >-
+      These are the warm-up fundamentals from the Linux and networking
+      tracks: well-known ports, kill signals, the layer of TCP, and turning
+      rwx letters into octal (r=4, w=2, x=1).
+    check: |
+      f=/lab/answers/rapid.env
+      roundcheck num $f q1 443 443 || exit 1
+      roundcheck eq $f q2 SIGKILL || exit 1
+      roundcheck num $f q3 22 22 || exit 1
+      roundcheck num $f q4 404 404 || exit 1
+      roundcheck eq $f q5 transport || exit 1
+      roundcheck num $f q6 750 750
+  - prompt: >-
+      Keep going: reveal q7 to q12, same rules, and add q7=... to q12=... to
+      /lab/answers/rapid.env.
+    hint: >-
+      Binary search halves the range every step. HAVING works on groups,
+      WHERE on rows. CMD is replaced by docker run arguments, ENTRYPOINT is
+      not. A /24 has 256 addresses minus the network and broadcast address.
+      The record type for IPv6 is AAAA; the IPv4 one is shorter.
+    check: |
+      f=/lab/answers/rapid.env
+      roundcheck eq $f q7 logn || exit 1
+      roundcheck eq $f q8 having || exit 1
+      roundcheck eq $f q9 cmd || exit 1
+      roundcheck num $f q10 254 254 || exit 1
+      roundcheck eq $f q11 a || exit 1
+      roundcheck eq $f q12 unordered_map
+  - prompt: >-
+      Kumar probes three answers one layer deeper. Run reveal p1, reveal p2
+      and reveal p3 and add p1=..., p2=..., p3=... to /lab/answers/rapid.env.
+      A probe is where bluffs show; if you are not sure, say so out loud
+      before you write your best answer.
+    hint: >-
+      Plain kill asks politely; the process may catch it and clean up. A /26
+      leaves 32 - 26 = 6 host bits. 2^20 is 1,048,576.
+    check: |
+      f=/lab/answers/rapid.env
+      roundcheck eq $f p1 SIGTERM || exit 1
+      roundcheck num $f p2 62 62 || exit 1
+      roundcheck num $f p3 20 20
+  - prompt: >-
+      Now sit on the other side of the table. Read /lab/transcript-anu.md:
+      Anu's 12 answers, Kumar's answer key, and Kumar's rules. Write
+      /lab/answers/score.env with: correct (how many first answers are right),
+      accuracy_pct (correct / 12 * 100, one decimal), idk (honest "I don't
+      know" answers), bluffs (wrong answers she backed up with made-up detail
+      when probed), accuracy_score (1-4 from Kumar's bands).
+    hint: >-
+      Go question by question and mark each first answer right, wrong or
+      "don't know" against the key. Then look only at the wrong ones that got a
+      probe: did she admit doubt, or invent more detail? Question 6 is wrong
+      but hedged.
+    check: |
+      f=/lab/answers/score.env
+      roundcheck num $f correct 8 8 || exit 1
+      roundcheck num $f accuracy_pct 66.6 66.7 || exit 1
+      roundcheck num $f idk 1 1 || exit 1
+      roundcheck num $f bluffs 2 2 || exit 1
+      roundcheck num $f accuracy_score 2 2

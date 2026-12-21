@@ -1,0 +1,43 @@
+direction: down
+
+title: "The scripting round: 45 minutes, one small tool, scored on the edges" {
+  shape: text
+  style.font-size: 20
+}
+
+plan: "Time plan (45 min)" {
+  grid-columns: 6
+  q: "00-03\nask: who runs it?\nhow big? how often?" {style.fill: "#e7f5ff"}
+  look: "03-06\nLOOK at the data\nhead, tail, grep -v" {style.fill: "#e7f5ff"}
+  build: "06-25\nparse + aggregate\nrun on the sample often" {style.fill: "#d8f3dc"}
+  cli: "25-32\nCLI: usage,\nexit codes, stderr" {style.fill: "#fff3bf"}
+  test: "32-38\na test you can\ndo by hand" {style.fill: "#fff3bf"}
+  fu: "38-45\nfollow-ups:\n10 GB, every minute" {style.fill: "#ffe3e3"}
+}
+
+pipe: "Every log tool is the same pipeline" {
+  direction: right
+  read: "read ONE line\n(for line in f)" {style.fill: "#e7f5ff"}
+  parse: "parse_line\n-> dict or None" {style.fill: "#d8f3dc"}
+  bad: "count as bad\n(never crash)" {style.fill: "#ffe3e3"}
+  agg: "aggregate\nCounter / lists" {style.fill: "#fff3bf"}
+  out: "stdout: results\nstderr: skipped N\nexit 0 / 1 / 2" {style.fill: "#f3d9fa"}
+  read -> parse
+  parse -> agg: "good"
+  parse -> bad: "None"
+  agg -> out
+}
+
+rubric: "What each follow-up scores (1-4)" {
+  shape: sql_table
+  "bad line on row 37": "robustness"
+  "two IPs tie at 5th": "correctness"
+  "which p95?": "correctness"
+  "file missing / bad args": "readability + errors"
+  "10 GB": "scale"
+  "awk or Python or Go?": "tool choice"
+  "show me a test": "testing"
+}
+
+plan -> pipe: "06-32 builds this"
+pipe -> rubric: "38-45 probes it"

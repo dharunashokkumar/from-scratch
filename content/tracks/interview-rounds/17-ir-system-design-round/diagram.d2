@@ -1,0 +1,21 @@
+direction: down
+
+plan: "60-minute NALSD round" {
+  grid-columns: 5
+  r: "0-10\nRequirements + SLOs\nscale, latency,\ndurability, scope" {style.fill: "#e7f5ff"}
+  e: "10-25\nEstimates\nQPS, bytes/s, Gbps,\nTB/day, show math" {style.fill: "#fff3bf"}
+  d: "25-45\nDesign + provisioning\ndata flow, servers\nper zone, headroom" {style.fill: "#d8f3dc"}
+  f: "45-55\nFailure modes\nzone loss, slow\ndependency, 10x spike" {style.fill: "#ffe3e3"}
+  w: "55-60\nOperations\nrollout, alerts,\ncapacity review" {style.fill: "#f3d9fa"}
+}
+
+numbers: "The numbers chain (each box feeds the next)" {
+  direction: right
+  n1: "50,000 servers\nx 100 lines/s"
+  n2: "5 M lines/s\nx 200 B = 1 GB/s"
+  n3: "peak 3 GB/s\n/ 100 MB/s each"
+  n4: "30 servers;\none zone down: 15/zone\n+2 = 17/zone"
+  n1 -> n2 -> n3 -> n4
+}
+plan.e -> numbers.n1: "start"
+numbers.n4 -> plan.f: "the follow-ups\ntest these numbers"

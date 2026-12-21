@@ -1,0 +1,445 @@
+id: ir-online-assessment-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Sit a 90-minute campus OA - plan, bank partial marks, then optimise
+time_limit_minutes: 90
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 g++ >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers /lab/problems
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/problems/README.md <<'MD'
+  # CampusCart + TiffinBox online assessment (practice)
+
+  Time: 90 minutes for both problems. Language: C++17 (g++ -O2 -std=c++17).
+  Scoring: every problem has hidden tests. Each hidden test you pass gives
+  marks; a wrong answer or a test slower than 2 seconds gives 0 for that test.
+  Your best submission per problem counts.
+
+  Problem 1 (easy):   problems/p1.md   write /lab/p1.cpp
+  Problem 2 (medium): problems/p2.md   write /lab/p2.cpp
+
+  Run the visible samples yourself (same command the checker uses):
+    g++ -O2 -std=c++17 -o /lab/p1 /lab/p1.cpp && roundcheck io /lab/tests/p1 2 /lab/p1
+    g++ -O2 -std=c++17 -o /lab/p2 /lab/p2.cpp && roundcheck io /lab/tests/p2 2 /lab/p2
+  The hidden tests also have edge cases and large inputs at the maximum limits.
+  MD
+
+  cat > /lab/problems/p1.md <<'MD'
+  # Problem 1: Canteen combos (easy)
+
+  The CampusCart canteen sells n snacks. Snack i costs price[i] rupees.
+  A "combo" is two DIFFERENT snacks (positions i < j) whose prices add up to
+  exactly k rupees. Two snacks with the same price at different positions
+  are different snacks.
+
+  Print how many combos cost exactly k.
+
+  Input
+    line 1: n k
+    line 2: price[1] price[2] ... price[n]
+
+  Output
+    one integer: the number of pairs (i, j) with i < j and price[i] + price[j] = k
+
+  Constraints
+    1 <= n <= 2 * 10^5
+    1 <= price[i] <= 10^9
+    2 <= k <= 2 * 10^9
+
+  Example 1
+    input:  5 10
+            2 8 5 5 3
+    output: 2          (2+8 and 5+5)
+
+  Example 2
+    input:  4 7
+            1 6 6 1
+    output: 4          (every 1 pairs with every 6)
+  MD
+
+  cat > /lab/problems/p2.md <<'MD'
+  # Problem 2: Lunch rush (medium)
+
+  TiffinBox has n riders. Rider i needs exactly t[i] minutes for one delivery
+  (pick up, ride, hand over, come back) and works without breaks, so in
+  T minutes rider i finishes floor(T / t[i]) deliveries. All riders start at
+  minute 0 and work at the same time.
+
+  m tiffins must be delivered. Print the smallest whole number of minutes T
+  such that all riders together finish at least m deliveries.
+
+  Input
+    line 1: n m
+    line 2: t[1] t[2] ... t[n]
+
+  Output
+    one integer: the minimum T
+
+  Constraints
+    1 <= n <= 10^5
+    1 <= m <= 10^9
+    1 <= t[i] <= 10^9
+
+  Example 1
+    input:  3 10
+            2 3 5
+    output: 10         (at T = 10: 5 + 3 + 2 = 10 deliveries; at T = 9 only 4 + 3 + 1 = 8)
+
+  Example 2
+    input:  1 1
+            7
+    output: 7
+  MD
+
+  for p in p1 p2; do
+  cat > /lab/$p.cpp <<'CPP'
+  #include <bits/stdc++.h>
+  using namespace std;
+
+  int main() {
+      ios::sync_with_stdio(false);
+      cin.tie(nullptr);
+      // TODO: read the input described in problems/README.md and print the answer.
+      cout << 0 << "\n";
+      return 0;
+  }
+  CPP
+  done
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Answers for this lab go in this folder:
+    plan.env    step 1   (KEY=value lines)
+    score.env   step 5   (KEY=value lines)
+  Code goes in /lab: p1.cpp (step 2), p2_brute.cpp (step 3), p2.cpp (step 4).
+  Check a value yourself: roundcheck num /lab/answers/plan.env read_min 3 10
+  TXT
+
+  cat > /lab/results-anu.txt <<'TXT'
+  Anu's OA, minute 78 of 90 (12 minutes left). The platform counts your BEST
+  submission per problem.
+
+  Problem 1: 50 marks = 5 hidden tests x 10 marks.
+    Her last submission passed 4 of 5. Test 5 failed with a wrong answer:
+    she stores the count in an int. Changing it to long long takes about
+    2 minutes and then all 5 pass.
+
+  Problem 2: 100 marks = 10 hidden tests x 10 marks.
+    She has a brute force that passes 6 of 10 on the custom run
+    (the other 4 time out). She has NOT submitted it yet.
+    Her binary-search version does not compile yet. She thinks there is a
+    50% chance she gets it working before time is up; if it works it passes
+    10 of 10. If it does not work, her best submission so far is what counts.
+  TXT
+
+  python3 - <<'PY'
+  import os, random
+  def put(d, name, text_in, text_out):
+      os.makedirs(d, exist_ok=True)
+      open(os.path.join(d, name + ".in"), "w").write(text_in)
+      open(os.path.join(d, name + ".out"), "w").write(str(text_out) + "\n")
+  def line(xs):
+      return " ".join(map(str, xs)) + "\n"
+  H = "/var/lib/lab-check"
+  # ---- Problem 1 (answers are known by construction, no solver here)
+  p1 = [
+      ("01-sample", "5 10\n2 8 5 5 3\n", 2),
+      ("02-sample", "4 7\n1 6 6 1\n", 4),
+      ("03-one-snack", "1 10\n5\n", 0),
+      ("04-all-same-small", "6 8\n4 4 4 4 4 4\n", 15),
+      ("05-no-pair", "3 100\n1 2 3\n", 0),
+  ]
+  for name, i, o in p1:
+      put(H + "/p1", name, i, o)
+  n = 200000
+  put(H + "/p1", "06-big-all-equal", "%d 1000000000\n" % n + line([500000000] * n), n * (n - 1) // 2)
+  xs = list(range(1, n + 1)); random.Random(7).shuffle(xs)
+  put(H + "/p1", "07-big-distinct", "%d %d\n" % (n, n + 1) + line(xs), n // 2)
+  ys = [10**9] * (n // 2) + [1] * (n // 2); random.Random(8).shuffle(ys)
+  put(H + "/p1", "08-big-values", "%d 2000000000\n" % n + line(ys), (n // 2) * (n // 2 - 1) // 2)
+  # ---- Problem 2
+  small = [
+      ("01-sample", "3 10\n2 3 5\n", 10),
+      ("02-sample", "1 1\n7\n", 7),
+      ("03-fast-and-slow", "2 5\n1 1000000000\n", 5),
+      ("04-equal-riders", "4 9\n3 3 3 3\n", 9),
+      ("05-mixed", "3 7\n4 6 9\n", 16),
+  ]
+  for name, i, o in small:
+      put(H + "/p2", name, i, o)
+      put(H + "/p2small", name, i, o)
+  r = 100000
+  put(H + "/p2", "06-big-many-riders", "%d 1000000000\n" % r + line([1000] * r), 1000 * (10**9 // r))
+  put(H + "/p2", "07-big-one-slow-rider", "1 1000000000\n1000000000\n", 10**18)
+  put(H + "/p2", "08-big-overflow", "%d 1000000000\n" % r + line([1] * r), 10**9 // r)
+  put(H + "/p2", "09-big-one-fast", "%d 1000000000\n" % r + line([1] + [10**9] * (r - 1)), 10**9)
+  put(H + "/p2", "10-big-one-slow", "%d 1000000000\n" % r + line([1] * (r - 1) + [10**9]), -(-10**9 // (r - 1)))
+  # visible samples
+  for p in ("p1", "p2"):
+      for s in ("01-sample", "02-sample"):
+          os.makedirs("/lab/tests/" + p, exist_ok=True)
+          for ext in (".in", ".out"):
+              open("/lab/tests/%s/%s%s" % (p, s, ext), "w").write(open("%s/%s/%s%s" % (H, p, s, ext)).read())
+  PY
+  chmod -R a+rX /lab /var/lib/lab-check
+steps:
+  - prompt: >-
+      Before you touch code, plan the 90 minutes. Read /lab/problems/README.md,
+      p1.md and p2.md (constraints included). Write /lab/answers/plan.env with
+      these KEY=value lines:
+      read_min (minutes to read both problems and their constraints),
+      p1_min (minutes for problem 1), p2_min (minutes for problem 2),
+      buffer_min (minutes kept at the end for edge cases and resubmits);
+      the four must add up to exactly 90.
+      Then the constraint math: p1_n2_seconds = how many seconds an O(n^2)
+      pair loop needs for problem 1 at the largest n, if the judge does about
+      10^8 simple steps per second;
+      p1_complexity = the complexity you will aim for in problem 1, written as
+      n or nlogn;
+      p2_rounds = how many rounds a binary search needs to shrink the range
+      1 .. 10^18 down to one number (round up).
+    hint: >-
+      A common plan is 5 minutes reading, the easy problem first (about 25),
+      the medium one next (about 50), and 10 at the end. n = 2 * 10^5, so
+      n^2 = 4 * 10^10 steps, divided by 10^8 per second. Each binary search
+      round halves the range: 2^60 is about 1.15 * 10^18.
+    check: |
+      f=/lab/answers/plan.env
+      roundcheck num $f read_min 3 10 || exit 1
+      roundcheck num $f p1_min 15 40 || exit 1
+      roundcheck num $f p2_min 30 55 || exit 1
+      roundcheck num $f buffer_min 5 15 || exit 1
+      python3 - <<'PY' || exit 1
+      import re, sys
+      v = {k: float(x) for k, x in re.findall(r"^\s*(\w+)\s*=\s*([0-9.]+)", open("/lab/answers/plan.env").read(), re.M)}
+      t = sum(v.get(k, 0) for k in ("read_min", "p1_min", "p2_min", "buffer_min"))
+      if abs(t - 90) > 0.01:
+          print("FAIL: read_min + p1_min + p2_min + buffer_min = %g, it must be 90" % t)
+          sys.exit(1)
+      PY
+      roundcheck num $f p1_n2_seconds 190 410 || exit 1
+      roundcheck count $f - '^\s*p1_complexity\s*=\s*(n|nlogn)\s*$' 1 >/dev/null || { echo "FAIL: p1_complexity must be n or nlogn"; exit 1; }
+      roundcheck num $f p2_rounds 59 61
+    rubric:
+      - "Reading time is planned (3-10 minutes), not skipped: you read both problems before coding either"
+      - "The easy problem goes first and does not get more time than the medium one"
+      - "A buffer is kept at the end for edge cases and resubmits"
+      - "The constraint math rules out O(n^2) for problem 1 (hundreds of seconds) and names the target"
+  - prompt: >-
+      Solve problem 1 in /lab/p1.cpp (a starter that prints 0 is there). The
+      checker compiles it with g++ -O2 -std=c++17 and runs it on hidden tests:
+      the samples, n = 1, no pair at all, and three inputs at n = 2 * 10^5.
+      Each test has a 2 second limit. Run the visible samples first with the
+      command in /lab/problems/README.md.
+    hint: >-
+      For each price x, the partner it needs is k - x. Walk left to right with
+      an unordered_map<long long, long long> count of the prices seen so far:
+      answer += count[k - x], then count[x]++. With 2 * 10^5 equal prices the
+      answer is about 2 * 10^10, which does not fit in an int: use long long.
+    check: |
+      g++ -O2 -std=c++17 -o /lab/p1 /lab/p1.cpp && roundcheck io /var/lib/lab-check/p1 2 /lab/p1
+  - prompt: >-
+      Problem 2, the partial-credit move. Before you think about the fast
+      idea, write the simplest correct program in /lab/p2_brute.cpp: try
+      T = 1, 2, 3, ... and stop at the first T where the riders finish at
+      least m deliveries. It is far too slow for the big tests, but in a real
+      OA you submit it first so the small tests bank marks. The checker runs
+      it on the 5 small hidden tests only.
+    hint: >-
+      Loop T from 1 upward; for each T add up T / t[i] over all riders (use
+      long long) and stop when the total reaches m. Copy the input reading
+      from the starter. Compile and run the samples:
+      g++ -O2 -std=c++17 -o /lab/p2_brute /lab/p2_brute.cpp && roundcheck io /lab/tests/p2 2 /lab/p2_brute
+    check: |
+      g++ -O2 -std=c++17 -o /lab/p2_brute /lab/p2_brute.cpp && roundcheck io /var/lib/lab-check/p2small 2 /lab/p2_brute
+  - prompt: >-
+      Now the real solution in /lab/p2.cpp. The hidden tests add four large
+      inputs: 10^5 riders, a single rider who needs 10^9 minutes for 10^9
+      tiffins (the answer is 10^18), and inputs where a careless running sum
+      overflows even a long long. 2 seconds per test.
+    hint: >-
+      "Can they finish m deliveries in T minutes?" is no for small T and yes
+      for every T after some point, so binary search on T. Low = 1, high =
+      m * (smallest t[i]) (that rider alone finishes m in that time, at most
+      10^18). In the count, stop adding as soon as the total reaches m: if
+      high starts at 10^18 and 10^5 riders have t = 1, the first middle value
+      gives a sum near 5 * 10^22, far past the long long limit (about 9.2 * 10^18).
+    check: |
+      g++ -O2 -std=c++17 -o /lab/p2 /lab/p2.cpp && roundcheck io /var/lib/lab-check/p2 2 /lab/p2
+  - prompt: >-
+      Partial-credit decisions under the clock. Read /lab/results-anu.txt
+      (Anu at minute 78). Write /lab/answers/score.env with:
+      p1_now (Problem 1 marks she has now),
+      p1_fixed (marks after the 2-minute long long fix),
+      p2_brute (marks the brute force banks if she submits it),
+      p2_gamble (EXPECTED Problem 2 marks if she skips the brute force and
+      only tries the binary search: 50% chance of 100, else nothing),
+      p2_bank_then_try (EXPECTED marks if she submits the brute force first
+      and then tries the binary search),
+      best_total (expected total of the best plan: fix P1, then bank and try).
+    hint: >-
+      Expected marks = chance x marks if it works + chance x marks if it does
+      not. If the brute force is already submitted, a failed attempt still
+      leaves her with its 60 marks, because the best submission counts.
+    check: |
+      f=/lab/answers/score.env
+      for kv in "p1_now 40" "p1_fixed 50" "p2_brute 60" "p2_gamble 50" "p2_bank_then_try 80" "best_total 130"; do
+        set -- $kv
+        roundcheck num $f $1 $2 $2 || exit 1
+      done
+      echo PASS

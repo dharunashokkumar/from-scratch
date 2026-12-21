@@ -1,0 +1,371 @@
+id: ir-incident-round-lab
+kind: design
+env: docker:ubuntu-24.04
+title: An incident round, talked through - checkout errors on a Saturday night, facts only when you ask
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /usr/local/bin/reveal <<'PY'
+  #!/usr/bin/env python3
+  """reveal <topic>: what Kumar (the interviewer) shows you when you ask for it.
+  It prints facts, never the answer. Run `reveal` alone for the list of topics."""
+  import sys
+
+  FACTS = {
+  "alert": """PagerDuty page, Saturday 2026-12-19, fired 20:04 IST, team: checkout-oncall (you)
+    [P2] checkout-api 5xx ratio > 5% for 5 minutes (all regions combined)
+    current value: 6.9%   threshold: 5%   runbook: wiki/checkout/5xx
+  The same alert fired once last month and auto-resolved in 3 minutes.""",
+
+  "dashboard": """Grafana 'checkout-api overview', last 5 minutes (20:00-20:05 IST), all regions:
+    requests            61,240
+    5xx responses        4,212
+    p99 latency          1.9 s   (normal Saturday dinner: 0.6 s)
+    orders placed/min    1,890   (same time last Saturday: 2,050)
+  The 5xx line was flat near 0.1% until 19:53, then jumped and stayed up.""",
+
+  "errors-by-region": """checkout-api, last 5 minutes (20:00-20:05 IST), per region:
+    region     requests   5xx
+    in-west      24,880     41
+    in-south     18,720  4,147
+    in-north     17,640     24
+  (5xx = HTTP 500-599 returned by checkout-api)""",
+
+  "regions": """TiffinBox regions (all on Kaveri Cloud):
+    in-west   Mumbai data centre    serves Maharashtra, Gujarat, Goa
+    in-south  Chennai data centre   serves Tamil Nadu, Karnataka, Kerala, Telangana, Andhra Pradesh
+    in-north  Delhi data centre     serves Delhi NCR, Punjab, UP, Rajasthan""",
+
+  "deploys": """Deploy log, today (IST):
+    18:30  checkout-api v7.3.0  all regions           finished 18:52   ok
+    19:52  checkout-api v7.3.1  in-south only         canary step 1 of 3, auto-promote to all regions at 20:30
+    19:58  search-api v2.14.0   all regions           finished 20:01   ok
+  Rollback of checkout-api in one region takes about 4 minutes and is pre-approved
+  for any release less than 24 hours old (see 'policy').""",
+
+  "flags": """Feature flags changed today (IST):
+    17:00  new_tip_screen     10% of users, all regions    (owner: growth team)
+    19:30  upi_autopay_v2     100% of users, all regions   (owner: payments team)
+  Turning a flag off takes effect in about 1 minute but needs the owning team's OK.""",
+
+  "logs": """One log line from checkout-api (sampled; most 5xx lines look like this):
+    2026-12-19T19:53:12+05:30 checkout-api v7.3.1 region=in-south pod=checkout-7f9c4-x2kq ERROR
+    PaymentClient init failed: missing config key 'upi_timeout_ms' -> 500 on POST /checkout/pay""",
+
+  "support": """Support queue, 19:55-20:05 IST: 37 new tickets tagged 'payment failed'.
+    Cities: Chennai 14, Bengaluru 9, Hyderabad 6, Kochi 4, Coimbatore 4.
+    Typical text: 'Payment failed but money got deducted?' / 'Pay button spins then error'.""",
+
+  "payment-gateway": """UPI gateway status page (external partner): all systems operational.
+  Their success rate for TiffinBox in the last 15 minutes: 99.4% (normal).""",
+
+  "status-page": """status.tiffinbox.in right now:
+    All systems operational   (last updated Saturday 18:00 IST)
+  Nobody has posted anything for this incident yet.""",
+
+  "policy": """TiffinBox incident policy (excerpt):
+    SEV1  checkout down or > 50% errors in 2+ regions, or data loss
+    SEV2  one region with > 10% checkout errors, or > 5% errors overall
+    SEV3  anything smaller that a customer can notice
+  SEV1/SEV2: the on-call engineer is the incident commander (IC) until someone takes over.
+    First customer-facing status update within 15 minutes of declaring the incident,
+    then at least every 30 minutes until resolved.
+  Rollback of a release less than 24 hours old: pre-approved, the on-call may do it.
+  Postmortem for every SEV1/SEV2 within 5 working days, blameless, every action item
+  has one owner, a due date and a way to measure that it worked.""",
+
+  "after-rollback": """(Only after you say you roll back in-south.)
+    20:11  rollback of checkout-api in-south to v7.3.0 started
+    20:15  rollback finished; in-south 5xx 0.2% by 20:17; overall 0.1%
+    20:16  the auto-promote of v7.3.1 to all regions at 20:30 is cancelled""",
+  }
+
+  if len(sys.argv) != 2 or sys.argv[1] not in FACTS:
+      print("usage: reveal <topic>\ntopics: " + ", ".join(FACTS))
+      sys.exit(0 if len(sys.argv) == 1 else 2)
+  print(FACTS[sys.argv[1]])
+  PY
+  chmod 755 /usr/local/bin/reveal
+
+  cat > /lab/README.md <<'MD'
+  # Incident round at TiffinBox (45 minutes, talked through, No-AI). Interviewer: Kumar.
+
+  "You are on call for checkout this Saturday. At 20:04 IST your phone goes
+  off. There is no box to log in to: ask me for what you would look at,
+  and I will tell you what you see."
+
+  How this lab simulates Kumar: run `reveal <topic>` for each thing you
+  would ask about, in the order you would ask (`reveal` alone lists the
+  topics). Keep a note of the order you used: the rubric scores it.
+
+  Your answers go in /lab/answers/:
+    incident.env        steps 1, 2, 4  (KEY=value lines)
+    incident.md         step 3
+    status-update.md    step 4
+    actions.md          step 5
+  Check a step yourself, e.g.: roundcheck order /lab/answers/incident.md Confirm Impact
+  Headings are matched by their words: a title line, if you add one, must not
+  reuse a required heading word ("# Checkout errors, Saturday" is fine).
+  MD
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Confirm the alert and scope the impact BEFORE you look for a cause.
+      Write /lab/answers/incident.env with: alert_real (yes or no: is this a
+      real problem for customers?), impacted_region (the one region that is
+      hurting), error_pct (that region's 5xx percentage over the last 5
+      minutes, one decimal), severity (sev1, sev2 or sev3, from the policy).
+    hint: >-
+      reveal alert, then reveal dashboard and reveal support: is it real?
+      reveal errors-by-region: error_pct = 5xx / requests * 100 for the bad
+      region. reveal policy for the severity table: one region above 10%, and
+      more than 5% overall.
+    check: |
+      f=/lab/answers/incident.env
+      roundcheck eq $f alert_real yes || exit 1
+      roundcheck eq $f impacted_region in-south || exit 1
+      roundcheck num $f error_pct 22.1 22.2 || exit 1
+      roundcheck eq $f severity sev2
+    rubric:
+      - "Confirmed with two independent signals (dashboard + support tickets) in under 2 minutes, instead of trusting or dismissing the page."
+      - "Scoped: which region, what % of requests, which user path (checkout pay), since when (19:53), roughly how many orders lost per minute (about 160)."
+      - "Declared the severity from the policy and named themselves incident commander."
+  - prompt: >-
+      Mitigate first, the fastest safe lever. Add to incident.env:
+      bad_release (the version you suspect), mitigation (rollback or
+      flag-off) and rollback_to (the version you go back to).
+    hint: >-
+      reveal deploys and reveal flags: which change touched ONLY the region
+      that hurts, and started right before 19:53? A flag that is on in all
+      regions cannot explain one region. The policy says what the on-call may
+      do without asking.
+    check: |
+      f=/lab/answers/incident.env
+      roundcheck eq $f bad_release v7.3.1 || exit 1
+      roundcheck eq $f mitigation rollback || exit 1
+      roundcheck eq $f rollback_to v7.3.0
+    rubric:
+      - "Picked the rollback within a few minutes of scoping, because v7.3.1 is the only change limited to in-south and it lines up with 19:53."
+      - "Said why NOT the flag (upi_autopay_v2 is on in all regions; the other regions are fine) and why not to wait for the root cause."
+      - "Remembered the 20:30 auto-promote: stopping it is part of the mitigation, or v7.3.1 breaks every region."
+  - prompt: >-
+      Write the round as you would talk it: /lab/answers/incident.md with the
+      headings, in this order, "## Confirm", "## Impact", "## Mitigate",
+      "## Investigate", "## Communicate", "## Follow-ups". Name the bad release
+      and the lever you pulled, and under Investigate say what you look at
+      AFTER the mitigation.
+    hint: >-
+      Investigate comes after Mitigate on purpose: once users are safe, read
+      the log line (reveal logs): v7.3.1 expects a config key that in-south
+      does not have. Confirm the fix with reveal after-rollback.
+    check: |
+      f=/lab/answers/incident.md
+      roundcheck order $f Confirm Impact Mitigate Investigate Communicate Follow-ups || exit 1
+      roundcheck has $f v7.3.1 rollback || exit 1
+      roundcheck count $f Investigate 'upi_timeout_ms|config' 1 || exit 1
+      roundcheck words $f - 150 1200
+    rubric:
+      - "Every section has a timestamp or a number from the reveals (19:53, 22.2%, 4 minutes, 0.2% by 20:17)."
+      - "Investigate is after Mitigate and uses the log line to explain the cause (missing config key upi_timeout_ms in in-south)."
+      - "Communicate covers internal updates (incident channel, roles: IC, comms) as well as the customer status page."
+  - prompt: >-
+      Communicate. Add first_update_min to incident.env (minutes after you
+      declare the incident by which the first customer-facing update must go
+      out, from the policy, at most). Then write the first update for the
+      status page in /lab/answers/status-update.md: 40 to 150 words, plain
+      words customers understand, which payments are affected, what you are
+      doing, and when the next update comes (a time). No internal names:
+      no release numbers, pods or config keys.
+    hint: >-
+      reveal policy: the first update within 15 minutes, then every 30.
+      reveal regions to turn in-south into places customers know. A good
+      update says: what is broken for whom, that money deducted is safe or
+      refunded, what you are doing, next update at 20:45 IST.
+    check: |
+      f=/lab/answers/status-update.md
+      roundcheck num /lab/answers/incident.env first_update_min 1 15 || exit 1
+      roundcheck words $f - 40 150 || exit 1
+      roundcheck has $f payment "next update" || exit 1
+      roundcheck count $f - '\b[0-2]?\d:[0-5]\d\b' 1 || exit 1
+      if grep -qiE 'v7\.3|pod|upi_timeout_ms|in-south|checkout-api|5xx' $f; then echo "FAIL: the status update uses internal names (release, pod, config key, region code or service name)"; exit 1; fi
+      echo PASS
+    rubric:
+      - "Customer words: places (Chennai, Bengaluru, Hyderabad, Kochi...), what fails (paying for an order), what to do (retry later, money deducted will be refunded)."
+      - "Honest: no root cause guesses, no promise of an exact fix time; gives the next update time."
+  - prompt: >-
+      Follow-ups: the blameless postmortem's action items. Write
+      /lab/answers/actions.md with at least three list items. Each one names
+      one owner (a team or role, "owner: ..."), and how you will know it
+      worked (a metric, an alert or a test).
+    hint: >-
+      Ask "how did a release that needs a new config key reach a region
+      without it, and why did the canary not stop itself?". Items like: config
+      validated at startup and in CI per region (owner: checkout team); the
+      canary auto-rolls back when 5xx > 2% (owner: platform team); a
+      per-region 5xx alert (owner: SRE). Name systems, not people.
+    check: |
+      f=/lab/answers/actions.md
+      roundcheck count $f - '^\s*([-*]|\d+[.)])\s+.*owner' 3 || exit 1
+      roundcheck count $f - 'metric|alert|test|measure|%' 3
+    rubric:
+      - "Blameless: about systems and missing guardrails, never 'X forgot to add the key'."
+      - "Fixes the class of problem: config checked per region before deploy, canary that rolls itself back, a per-region alert, not only 'add the missing key'."
+      - "Every item has one owner, a due date and a measure of done."

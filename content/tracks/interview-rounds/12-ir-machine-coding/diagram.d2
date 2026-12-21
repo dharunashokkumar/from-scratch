@@ -1,0 +1,39 @@
+direction: down
+
+title: "Machine coding: 90 minutes to a working system, then review and a live extension" {
+  shape: text
+  style.font-size: 20
+}
+
+plan: "Time plan" {
+  grid-columns: 5
+  model: "00-10\nclarify + model\nclasses and who owns\nwhich rule" {style.fill: "#e7f5ff"}
+  build: "10-70\nbuild in thin slices\ndriver runs every ~15 min\n(25: first flow, 45: all, 60: validation)" {style.fill: "#d8f3dc"}
+  demo: "70-80\ndemo on the\ninterviewer's input" {style.fill: "#fff3bf"}
+  review: "80-90\nreview:\n'why is this here?'" {style.fill: "#ffe3e3"}
+  ext: "+15\nlive extension\n(e.g. late fee)" {style.fill: "#f3d9fa"}
+}
+
+design: "Shape of a good solution, e.g. a parking lot (each rule lives with its data)" {
+  direction: right
+  runner: "CommandRunner\ntext -> calls -> text\nparsing, unknown commands" {style.fill: "#fff3bf"}
+  lot: "ParkingLot (service)\nfloors in order\nunique ticket ids" {style.fill: "#d8f3dc"}
+  floor: "Floor\nnearest free slot\nof a type" {style.fill: "#e7f5ff"}
+  ticket: "Ticket + FeeRule\ntype, entry time\nfee at exit" {style.fill: "#f3d9fa"}
+  runner -> lot -> floor
+  lot -> ticket
+}
+
+score: "Rubric (1-4)" {
+  shape: sql_table
+  "working demo": "all must-haves run from the driver"
+  "modelling / LLD": "clear entities, single responsibility"
+  "extensibility": "extension lands in minutes"
+  "code quality": "named constants, no duplication"
+  "validation": "check everything, then change state"
+  "review defence": "names own weak spot, fixes it"
+}
+
+plan.model -> design: "decides"
+design -> score
+plan.ext -> design.ticket: "EV slots: one new FeeRule"

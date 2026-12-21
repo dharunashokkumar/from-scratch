@@ -1,0 +1,64 @@
+questions:
+  - type: mcq
+    q: "Six round overalls: 3.4, 3.1, 2.9, 3.3, 3.2, 3.5 for an SRE loop where break-fix (2.9) is the must-have. What does this track's rule decide?"
+    options:
+      - "Hire: the mean is 3.23 and no round is below 2.0"
+      - "No hire: the must-have round is below 3.0"
+      - "No hire: the mean is below 3.0"
+      - "Hire, because only one round is below 3.0"
+    answer: 1
+    explain: "Mean = 19.4 / 6 = 3.23 and the minimum is fine, but the must-have round must be >= 3.0. 2.9 fails that part."
+  - type: short
+    q: "Round overalls 3.0, 2.8, 3.6, 3.2, 3.4 and 3.0. What is the loop mean (two decimals)?"
+    answer: "3.17"
+    explain: "Sum = 19.0, 19.0 / 6 = 3.1667, which rounds to 3.17."
+  - type: mcq
+    q: "In an online assessment with no interviewer, the card shows 'communication (live only): 1'. What do you do before averaging?"
+    options:
+      - "Keep the 1; silence is a weakness"
+      - "Change it to 2 to be fair"
+      - "Mark it n/a and leave it out of the mean"
+      - "Average it with the other rounds' communication scores"
+    answer: 2
+    explain: "A dimension the round never tested is n/a, not 1. With no interviewer there was nothing to communicate with."
+  - type: mcq
+    q: "Which DevOps round is the must-have in this track's loops, following the role emphasis table (Design Gurus, 2026-11-19)?"
+    options:
+      - "Tool depth (Kubernetes, Terraform, CI)"
+      - "Troubleshooting"
+      - "Coding and scripting"
+      - "SLOs, alerting and incidents"
+    answer: 0
+    explain: "Tool depth is the only row rated High for DevOps; troubleshooting, scripting and SLOs are Medium for DevOps (and High for SRE)."
+  - type: order
+    q: "Put a good one-day loop in order, following this lesson's scheduling advice."
+    options:
+      - "rapid-fire (warm-up)"
+      - "break-fix (the SRE must-have, best energy slot)"
+      - "lunch"
+      - "nalsd"
+      - "behavioral"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Warm up with rapid-fire, put the must-have where your energy is best (late morning for most people), take a real lunch, and end with behavioral, which tolerates tiredness better than design math."
+  - type: mcq
+    q: "Your loop said 'hire' but the incident round was 2.7 with mitigation capped at 2. What is the best next step?"
+    options:
+      - "Nothing; the loop passed"
+      - "Run another full loop tomorrow"
+      - "Drill behavioral, your strongest round, to raise the mean"
+      - "Drill mitigation-first incident handling for a week, then rerun /mock-interview incident no-ai"
+    answer: 3
+    explain: "The lowest card shows what to fix next whatever the decision. Drill it, then rerun that round about a week later (which is also what lets a skill reach level 4)."
+  - type: short
+    q: "What is the minimum gap after each round in this lesson's loop plan, in minutes?"
+    answer: "15"
+    explain: "At least 15 minutes after every round: about 10 to score it with quotes, the rest to reset. Lunch is at least 30."
+  - type: mcq
+    q: "Which real loop from the research is spread over several days rather than one?"
+    options:
+      - "TCS NQT (190 minutes in a test centre)"
+      - "Linear's paid 2-5 day work trial"
+      - "Flipkart SDE-2's offline drive (small sample)"
+      - "Meta's onsite with one AI-enabled coding round"
+    answer: 1
+    explain: "Linear runs a paid 2-5 day work trial with a kick-off, a check-in and a final presentation (Linear blog, 2023-12-13)."

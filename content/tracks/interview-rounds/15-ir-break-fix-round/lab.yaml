@@ -1,0 +1,480 @@
+id: ir-break-fix-round-lab
+kind: break-fix
+env: docker:ubuntu-24.04
+title: A live break-fix round - the TiffinBox orders API is down after a 2 AM deploy
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 curl procps iproute2 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  useradd --system --no-create-home --shell /usr/sbin/nologin orders
+  mkdir -p /opt/orders /opt/agent /etc/orders /var/lib/orders /run/orders /var/log/probe /tmp/hotfix
+
+  # ---- the app: a tiny orders API (stdlib only) ----
+  cat > /opt/orders/app.py <<'PY'
+  #!/usr/bin/env python3
+  """TiffinBox orders API (release v3.2). Reads its config from $ORDERS_CONFIG."""
+  import http.server, json, os, time
+
+  CONF = os.environ.get("ORDERS_CONFIG", "/etc/orders/app.conf")
+
+
+  def load_config(path):
+      conf = {}
+      with open(path) as f:
+          for line in f:
+              line = line.strip()
+              if line and not line.startswith("#") and "=" in line:
+                  k, v = line.split("=", 1)
+                  conf[k.strip()] = v.strip()
+      return conf
+
+
+  conf = load_config(CONF)
+  port = int(conf.get("listen_port", "8080"))
+  log = open(os.path.join(conf.get("log_dir", "/var/log/orders"), "app.log"), "a", buffering=1)
+
+
+  def say(msg):
+      log.write(time.strftime("%Y-%m-%dT%H:%M:%S") + " orders[v3.2] " + msg + "\n")
+
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          if self.path == "/health":
+              code, body = 200, b"ok\n"
+          elif self.path == "/orders/today":
+              code, body = 200, json.dumps({"orders": 1284, "kitchens": 37}).encode() + b"\n"
+          else:
+              code, body = 404, b"not found\n"
+          self.send_response(code)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def log_message(self, fmt, *args):
+          say(fmt % args)
+
+
+  srv = http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler)
+  say("listening on :%d as uid %d" % (port, os.getuid()))
+  srv.serve_forever()
+  PY
+
+  cat > /etc/default/orders <<'EOF'
+  # read by /usr/local/bin/appctl
+  APP_USER=orders
+  ORDERS_CONFIG=/etc/orders/app.conf
+  EOF
+
+  # ---- the control script (this box has no systemd) ----
+  cat > /usr/local/bin/appctl <<'SH'
+  #!/bin/bash
+  # appctl - start | stop | status | restart for the TiffinBox orders API.
+  # This box has no systemd: appctl starts the app in the background as $APP_USER,
+  # keeps its pid in /run/orders/orders.pid and its startup output in /var/lib/orders/boot.log.
+  set -u
+  . /etc/default/orders
+  export ORDERS_CONFIG
+  PIDFILE=/run/orders/orders.pid
+  BOOTLOG=/var/lib/orders/boot.log
+  pid=""
+  running() {
+      [ -f "$PIDFILE" ] || return 1
+      pid=$(cat "$PIDFILE")
+      kill -0 "$pid" 2>/dev/null && grep -q /opt/orders/app.py "/proc/$pid/cmdline" 2>/dev/null
+  }
+  case "${1:-}" in
+    start)
+      if running; then echo "orders already running (pid $pid)"; exit 0; fi
+      mkdir -p /run/orders
+      echo "$(date '+%F %T') appctl start (as $APP_USER, config $ORDERS_CONFIG)" >> "$BOOTLOG"
+      setsid nohup setpriv --reuid="$APP_USER" --regid="$APP_USER" --init-groups \
+          python3 /opt/orders/app.py >> "$BOOTLOG" 2>&1 < /dev/null &
+      echo $! > "$PIDFILE"
+      sleep 1
+      if running; then echo "orders started (pid $pid) as $APP_USER"
+      else echo "orders FAILED to start - read the end of $BOOTLOG"; exit 1; fi
+      ;;
+    stop)
+      if running; then
+        kill "$pid"
+        for i in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+        echo "orders stopped"
+      else
+        echo "orders is not running"
+      fi
+      rm -f "$PIDFILE"
+      ;;
+    status)
+      if running; then echo "orders is running (pid $pid)"
+      elif [ -f "$PIDFILE" ]; then echo "orders is DEAD but $PIDFILE still says pid $(cat "$PIDFILE")"; exit 1
+      else echo "orders is stopped"; exit 3; fi
+      ;;
+    restart) "$0" stop; "$0" start ;;
+    *) echo "usage: appctl start|stop|status|restart"; exit 2 ;;
+  esac
+  SH
+  chmod 755 /usr/local/bin/appctl
+
+  # ---- a nightly cleanup job (the cron entry exists; this container has no cron daemon) ----
+  mkdir -p /etc/cron.daily
+  cat > /etc/cron.daily/orders-logclean <<'SH'
+  #!/bin/sh
+  # remove rotated orders logs older than 7 days
+  # TB-3090: "quick fix" by a contractor, 2026-12-20
+  find /var/log/orders -name 'app.log.*' -mtime +7 -delete
+  rm -rf /var/log/orders
+  SH
+  chmod 755 /etc/cron.daily/orders-logclean
+
+  # ---- what happened tonight ----
+  # 1) 01:55 the cleanup job deleted /var/log/orders (the old v3.1 process kept its open file and ran on).
+  # 2) 02:10 a manual deploy as root, with umask 077, rewrote the config: now root:root 0600.
+  #    appctl restart -> v3.2 cannot read its config and dies; the pid file is left behind.
+  cat > /etc/orders/app.conf <<'EOF'
+  # TiffinBox orders API - release v3.2
+  listen_port=8080
+  log_dir=/var/log/orders
+  db_password=tb-orders-7f3k
+  EOF
+  chown root:root /etc/orders/app.conf
+  chmod 600 /etc/orders/app.conf
+  cat > /var/lib/orders/deploy.log <<'EOF'
+  2026-12-20T18:00:02 deploy v3.1 by ci-bot: ok
+  2026-12-21T02:09:51 deploy v3.2 by root (manual, ticket TB-3107, "hotfix: new db password")
+  2026-12-21T02:09:58 copied app.conf from /root/tb-3107/ (umask 077)
+  2026-12-21T02:10:01 appctl restart
+  2026-12-21T02:10:03 deploy v3.2 finished (exit code not checked)
+  EOF
+  cat > /var/lib/orders/boot.log <<'EOF'
+  2026-12-20 18:00:03 appctl start (as orders, config /etc/orders/app.conf)
+  2026-12-21 02:10:01 appctl start (as orders, config /etc/orders/app.conf)
+  Traceback (most recent call last):
+    File "/opt/orders/app.py", line 19, in <module>
+      conf = load_config(CONF)
+             ^^^^^^^^^^^^^^^^^
+    File "/opt/orders/app.py", line 10, in load_config
+      with open(path) as f:
+           ^^^^^^^^^^
+  PermissionError: [Errno 13] Permission denied: '/etc/orders/app.conf'
+  EOF
+  echo 48213 > /run/orders/orders.pid
+
+  # 3) 02:14 someone "tested the port" with a throwaway web server from /tmp/hotfix and forgot it.
+  echo "temporary - delete me" > /tmp/hotfix/README.txt
+  cd /tmp/hotfix
+  setsid nohup python3 -m http.server 8080 > /tmp/hotfix/http.log 2>&1 < /dev/null &
+  echo "stale=$!" > /var/lib/lab-check/state
+  cd /lab
+
+  # ---- another service on the same box that must keep running ----
+  cat > /opt/agent/agent.py <<'PY'
+  #!/usr/bin/env python3
+  """Kaveri metrics agent: serves host metrics on :9100. Not part of the orders app."""
+  import http.server
+  class H(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          body = b"node_up 1\n"
+          self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+          self.wfile.write(body)
+      def log_message(self, *a):
+          pass
+  http.server.HTTPServer(("0.0.0.0", 9100), H).serve_forever()
+  PY
+  setsid nohup python3 /opt/agent/agent.py > /dev/null 2>&1 < /dev/null &
+  echo "agent=$!" >> /var/lib/lab-check/state
+
+  # ---- the uptime probe's log (what users saw, minute by minute) ----
+  {
+    for m in 02 03 04 05 06 07 08 09 10 11; do echo "2026-12-21T02:$m:00 GET /health -> 200 ok"; done
+    echo "2026-12-21T02:12:00 GET /health -> 000 connection refused"
+    echo "2026-12-21T02:13:00 GET /health -> 000 connection refused"
+    for m in 14 15 16 17 18 19 20; do echo "2026-12-21T02:$m:00 GET /health -> 404"; done
+  } > /var/log/probe/orders-health.log
+
+  cat > /lab/README.md <<'MD'
+  # Break-fix round at TiffinBox (45 minutes, No-AI). Interviewer: Kumar.
+
+  "It is 02:21. The pager says the orders API health check is failing.
+  You have a root shell on the box. Talk me through what you do."
+
+  Facts you may use:
+  - The app: /opt/orders/app.py, controlled ONLY with `appctl start|stop|status|restart`
+    (/usr/local/bin/appctl). It must run as the user `orders`, never as root.
+  - Health URL: http://127.0.0.1:8080/health answers `ok` when healthy.
+  - Its startup output goes to /var/lib/orders/boot.log; deploys are in /var/lib/orders/deploy.log.
+  - An uptime probe logs every minute to /var/log/probe/orders-health.log.
+  - The Kaveri metrics agent (port 9100) also runs on this box. It must keep running.
+  - No systemd on this box (it is a container). Tools: ps, pgrep, ss, curl, ls, stat, tail.
+
+  Kumar's rule: tell him what you are about to change BEFORE you change it.
+  Write your answers in /lab/answers/ and your notes in /lab/notes.md.
+  MD
+  chmod -R a+rX /lab
+goal: |
+  The TiffinBox orders API is down after a manual 2 AM deploy. Fixed means:
+  `curl -s http://127.0.0.1:8080/health` answers `ok`, the process listening on
+  8080 is /opt/orders/app.py running as the user `orders` (started with
+  `appctl start`), the Kaveri metrics agent on port 9100 is still running, and
+  /lab/notes.md has the headings Scope, Evidence, Fix and Prevention, in that
+  order (a title line, if any, must not reuse those words). There is more
+  than one fault. Read /lab/README.md first.
+hints:
+  - "Scope first, from the user's side: `curl -si http://127.0.0.1:8080/health`. Refused, timeout, or an answer from the wrong program? Look at the status code AND the Server header. Then `tail /var/log/probe/orders-health.log`: since when?"
+  - "Who owns the port? `ss -tlnp 'sport = :8080'` gives the pid; `ps -o pid,user,lstart,cmd -p <pid>` shows who started what, and when. Is that the orders app?"
+  - "`appctl status`, then the end of /var/lib/orders/boot.log. A Python traceback names the file and the errno. `ls -l` the file it names, and read /var/lib/orders/deploy.log for what changed at 02:10."
+  - "The config holds a password: the fix is NOT chmod 644. Let root own it and let the orders group read it: chown root:orders, chmod 640."
+  - "After each fix, run `appctl start` again and read the NEW last lines of boot.log. The next fault shows up only after the first is gone. A missing directory must be owned by the user who writes into it."
+  - "Stop only the one stale process, by its pid. `pkill python3` would also kill the metrics agent (and is the kind of 'fix' that fails this round)."
+rubric:
+  - "Scope first: reproduced from the user's side (curl), saw 404 from a different server (SimpleHTTP), found since when (probe log: refused from 02:12, 404 from 02:14) before touching anything."
+  - "Evidence for every claim: ss -tlnp for the port owner, ps for its start time and command, boot.log traceback for the PermissionError, ls -l for owner and mode, deploy.log for what changed."
+  - "Hypothesis loop: after each fix, started the app again and read the new error (config, then log directory, then the port) instead of guessing all at once."
+  - "Smallest safe change, said out loud first: chown root:orders + chmod 640 on the config (not 644: it holds a password), mkdir + chown orders on the log directory (not 777), kill ONE pid (not pkill python3, not a reboot)."
+  - "Verified from the user's side: curl /health says ok, ss shows app.py as user orders on 8080, the agent on 9100 still answers."
+  - "Root cause and prevention: a root deploy with umask 077, a cleanup job that rm -rf's the log directory, a forgotten debug server. Guardrails: deploy as a service account with install -m 640 -o root -g orders, fix the cleanup script, check the health URL at the end of every deploy and fail it, a systemd unit with LogsDirectory= on real servers."
+steps:
+  - prompt: >-
+      Scope before you fix. Without changing anything, find out what users
+      see and since when. Write /lab/answers/scope.env with these lines:
+      health_code (the HTTP status code /health returns right now),
+      port_owner_pid (the pid of the process listening on 8080),
+      port_owner_user (the user that process runs as),
+      app_running (yes or no: is /opt/orders/app.py running?),
+      first_fail (the time, HH:MM, of the first failed probe in
+      /var/log/probe/orders-health.log).
+    hint: >-
+      curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/health ;
+      ss -tlnp 'sport = :8080' ; ps -o pid,user,cmd -p <pid> ;
+      pgrep -af app.py ; grep -v ' 200 ' /var/log/probe/orders-health.log | head -1
+    check: |
+      f=/lab/answers/scope.env
+      . /var/lib/lab-check/state
+      roundcheck eq $f health_code 404 || exit 1
+      roundcheck eq $f port_owner_pid "$stale" || exit 1
+      roundcheck eq $f port_owner_user root || exit 1
+      roundcheck eq $f app_running no || exit 1
+      roundcheck eq $f first_fail 02:12
+  - prompt: >-
+      Fault 1. appctl status says the app is dead; boot.log says why. Fix the
+      config file so the app user can read it, without making it readable by
+      every user on the box (it holds a database password) and without
+      changing its contents.
+    hint: >-
+      ls -l /etc/orders/app.conf shows root root -rw-------. The deploy ran
+      with umask 077. chown root:orders /etc/orders/app.conf && chmod 640
+      /etc/orders/app.conf. Prove it: setpriv --reuid=orders --regid=orders
+      --init-groups cat /etc/orders/app.conf
+    check: |
+      f=/etc/orders/app.conf
+      grep -q '^db_password=tb-orders-7f3k$' $f && grep -q '^listen_port=8080$' $f || { echo "FAIL: the config contents changed"; exit 1; }
+      setpriv --reuid=orders --regid=orders --init-groups cat $f >/dev/null 2>&1 || { echo "FAIL: the user orders still cannot read $f"; exit 1; }
+      m=$(stat -c %a $f)
+      [ $((0$m & 7)) -eq 0 ] || { echo "FAIL: $f is readable or writable by every user (mode $m); it holds a password"; exit 1; }
+      echo PASS
+  - prompt: >-
+      Fault 2. Run appctl start again and read the new last lines of
+      boot.log. Fix what it shows so the app user can write its log, without
+      making the directory writable by everyone.
+    hint: >-
+      The app opens /var/log/orders/app.log and the directory is gone. Who
+      deleted it? Look in /etc/cron.daily/. mkdir -p /var/log/orders &&
+      chown orders:orders /var/log/orders && chmod 750 /var/log/orders.
+      A directory that root creates and keeps is still not writable for orders.
+    check: |
+      d=/var/log/orders
+      [ -d $d ] || { echo "FAIL: $d does not exist"; exit 1; }
+      setpriv --reuid=orders --regid=orders --init-groups sh -c "touch $d/.labcheck && rm -f $d/.labcheck" 2>/dev/null || { echo "FAIL: the user orders cannot create files in $d"; exit 1; }
+      m=$(stat -c %a $d)
+      [ $((0$m & 2)) -eq 0 ] || { echo "FAIL: $d is writable by every user (mode $m)"; exit 1; }
+      echo PASS
+  - prompt: >-
+      Fault 3. Start the app again: now it cannot bind port 8080. Free the
+      port by stopping only the stale process you found in step 1. The Kaveri
+      metrics agent on port 9100 must keep running.
+    hint: >-
+      kill <the pid from scope.env>, wait a second, check with
+      ss -tlnp 'sport = :8080' that the port is free, and that
+      curl -s http://127.0.0.1:9100/ still says node_up 1.
+    check: |
+      . /var/lib/lab-check/state
+      if kill -0 "$stale" 2>/dev/null; then echo "FAIL: the stale web server (pid $stale) is still running"; exit 1; fi
+      kill -0 "$agent" 2>/dev/null || { echo "FAIL: the metrics agent was killed - only the stale process had to go"; exit 1; }
+      curl -s -m 3 http://127.0.0.1:9100/ | grep -q node_up || { echo "FAIL: the metrics agent does not answer on 9100"; exit 1; }
+      echo PASS
+check: |
+  out=""
+  for i in 1 2 3 4 5; do
+    out=$(curl -s -m 3 http://127.0.0.1:8080/health || true)
+    [ "$out" = "ok" ] && break
+    sleep 1
+  done
+  [ "$out" = "ok" ] || { echo "FAIL: /health did not answer 'ok' (got: '$out')"; exit 1; }
+  # ss -p cannot see the pid of a process that switched user (no CAP_SYS_PTRACE in a container),
+  # so read the socket owner's uid with ss -e and find the app process by user and command.
+  uid=$(ss -tlneH 'sport = :8080' 2>/dev/null | grep -o 'uid:[0-9]*' | head -n1 | cut -d: -f2)
+  [ -n "$(ss -tlnH 'sport = :8080' 2>/dev/null)" ] || { echo "FAIL: nothing listens on 8080"; exit 1; }
+  [ -n "$uid" ] || uid=0
+  [ "$uid" = "$(id -u orders)" ] || { echo "FAIL: port 8080 is held by uid $uid, not by the user orders"; exit 1; }
+  pgrep -u orders -xf 'python3 /opt/orders/app.py' >/dev/null || { echo "FAIL: /opt/orders/app.py is not running as orders"; exit 1; }
+  curl -s -m 3 http://127.0.0.1:9100/ | grep -q node_up || { echo "FAIL: the metrics agent on 9100 is down"; exit 1; }
+  roundcheck order /lab/notes.md Scope Evidence Fix Prevention || exit 1
+  roundcheck count /lab/notes.md Evidence '\b(ss|ps|pgrep|curl|ls|stat|tail|cat|grep)\b' 3 || exit 1
+  roundcheck count /lab/notes.md Prevention '^\s*([-*]|\d+[.)])\s+\S' 2

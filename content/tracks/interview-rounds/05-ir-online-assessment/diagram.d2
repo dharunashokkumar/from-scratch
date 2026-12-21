@@ -1,0 +1,37 @@
+direction: down
+
+title: "A 90-minute OA with 2 problems: the time plan and how marks are banked" {
+  shape: text
+  style.font-size: 20
+}
+
+plan: "Time plan (90 min)" {
+  grid-columns: 4
+  read: "0-5\nread BOTH problems\n+ constraints" {style.fill: "#e7f5ff"}
+  p1: "5-30\neasy problem\ncode, samples, submit" {style.fill: "#d8f3dc"}
+  p2: "30-80\nmedium problem\nbrute force first, submit,\nthen optimise" {style.fill: "#fff3bf"}
+  buf: "80-90\nedge cases,\nresubmit best" {style.fill: "#ffe3e3"}
+}
+
+constraints: "Read n, pick the complexity" {
+  shape: sql_table
+  "n <= 20": "O(2^n)"
+  "n <= 500": "O(n^3)"
+  "n <= 5000": "O(n^2)"
+  "n <= 10^6": "O(n log n) or O(n)"
+  "n <= 10^18": "O(log n) or math"
+}
+
+judge: "Hidden tests (each passed test = marks)" {
+  grid-columns: 4
+  s: "samples" {style.fill: "#d8f3dc"}
+  e: "edge cases\n(n = 1, all equal,\nno answer)" {style.fill: "#fff3bf"}
+  o: "overflow\n(answers > 2.1 * 10^9)" {style.fill: "#ffe3e3"}
+  big: "max-size inputs\n(O(n^2) times out)" {style.fill: "#ffe3e3"}
+}
+
+plan.read -> constraints: "before writing code"
+constraints -> plan.p1
+plan -> judge: "every submission runs on"
+judge -> score: "partial marks per test"
+score: "Score = sum of tests passed\n(best submission counts on many platforms)" {shape: hexagon}

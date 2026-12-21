@@ -1,0 +1,395 @@
+id: ir-full-loop-mock-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Debrief Ravi's six-round SRE loop with the decision rule, pick the drill, then plan and run your own loop day
+time_limit_minutes: 60
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers /lab/loop
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/loop/RULES.md <<'MD'
+  # Rules for this lab
+
+  ## Per round (learner kit, round-rubrics)
+  overall = mean of SCORED dimensions, one decimal
+  score   = round((overall - 1) / 3 * 100), using the one-decimal overall
+  verdict = pass if overall >= 3.0 and no dimension at 1; borderline if overall >= 2.5; else not-yet
+  - A dimension the round never tested is n/a, not 1: leave it out of the mean.
+  - dsa-oa: "communication (live only)" is only tested when an interviewer is present.
+  - break-fix caps: a fix without evidence caps "evidence" at 2; a destructive
+    action done without saying so caps "safe mitigation" at 1.
+  - incident cap: investigating while a known rollback exists and users hurt
+    caps "mitigation" at 2.
+
+  ## Loop decision (this track's rule)
+  loop mean = average of the six round overalls, rounded to two decimals
+  HIRE     if every round overall >= 2.0
+           and loop mean >= 3.0
+           and the must-have round overall >= 3.0
+  NO HIRE  otherwise. failed_rule = the FIRST part that fails, in this order:
+           minimum, mean, must-have (write none if HIRE)
+  Must-have round for this SRE role: break-fix (troubleshooting is High for SRE).
+
+  ## Planning your own loop (steps 4 and 5)
+  Window: one day, 09:30 to 17:00 (450 minutes), the six rounds of the
+  TiffinBox SRE loop. Allowed lengths (minutes):
+    rapid-fire 15-20 | dsa-oa 45-90 | break-fix 45-60 | incident 30-45 |
+    nalsd 60 | behavioral 30-45
+  After each of the first five rounds there is a gap. One gap is lunch, at
+  least 30 minutes. The other four gaps are equal, at least 15 minutes each
+  (score the round with quotes first, then rest).
+  Order rules: rapid-fire first (warm-up), break-fix (the must-have) before
+  lunch, behavioral last.
+  MD
+
+  cat > /lab/loop/1-rapid-fire.md <<'MD'
+  # Round 1 - rapid-fire - No-AI - Kumar - 20 min (16 questions)
+  accuracy          4   14 of 16 right = 88% (missed Q7 inode limit, Q12 /27 hosts)
+  depth on probe    4   SLO -> error budget -> release freeze (05:40)
+  honesty           3   "not sure, I'd check man 5 proc" (09:10); one half-guess hedged late (12:30)
+  concision         3   most answers 1-2 sentences; Q9 ran 50 s (10:05)
+  MD
+  cat > /lab/loop/2-dsa-oa.md <<'MD'
+  # Round 2 - dsa-oa - No-AI - 90 min
+  Format: online assessment on a test platform, 2 problems, proctored camera,
+  NO interviewer present (nobody to talk to).
+  correctness             3   P1 all hidden tests, P2 10 of 12
+  complexity              4   P2 O(n log n) with a heap, stated in a comment
+  edge cases              3   empty input and n = 1 handled; missed all-equal in P2
+  code quality            3   clear names, one 60-line function in P2
+  time management         3   P1 done at 28 min, partial P2 submitted at 70 min, final at 88
+  communication (live only) 1  Ravi never talked during the test
+  MD
+  cat > /lab/loop/3-break-fix.md <<'MD'
+  # Round 3 - break-fix - No-AI - Kumar - 60 min
+  Scenario: the TiffinBox order API returns 502 at lunch peak.
+  Transcript line Kumar flagged:
+  [05:12] C: Let me just restart orders-api and see. (systemctl restart orders-api; until then he had
+          only run the curl at 01:40, no logs, no ps, no df)
+  Kumar's RAW marks (written during the round, BEFORE caps):
+  scope first              2   ran curl from the user side (01:40) but never asked since when or who is hit
+  evidence                 3   after the restart: journalctl (08:30), ss -ltnp (10:15), df -h (11:00)
+  hypothesis loop          3   dropped "service crashed" when the restart did not help (07:00)
+  safe mitigation          3   rotated and compressed the log that filled /var, said so first (14:20)
+  verification             3   curl 200 and the checker (16:00); did not re-check after 5 minutes
+  root cause + prevention  2   "logs got big"; no logrotate unit or alert proposed until asked (19:30)
+  MD
+  cat > /lab/loop/4-incident.md <<'MD'
+  # Round 4 - incident - No-AI - 45 min
+  confirm alert    3   checked dashboard + order failure reports (00:50)
+  scope impact     3   payment step only, 22% of orders, since 13:41 (02:10)
+  mitigation       3   flag off for the new payment provider at 04:30, the fastest lever
+  investigation    3   tied it to the provider switch, read the provider's error codes (08:00)
+  communication    3   status update with next update time (05:00); roles named late (12:00)
+  follow-up        3   3 postmortem items with owners (30:00); no metric for one
+  MD
+  cat > /lab/loop/5-nalsd.md <<'MD'
+  # Round 5 - nalsd - No-AI - 60 min - "log ingestion for 2,000 servers"
+  requirements + SLOs   3   asked retention, latency, durability; SLO 99.9% ingest (04:00)
+  estimation            4   2,000 x 5 MB/min = 10 GB/min, ~14.4 TB/day, showed the math (12:00)
+  design                3   agents -> queue -> workers -> object storage + index (25:00)
+  provisioning          3   brokers and disks per zone with 30% headroom (33:00)
+  reliability           3   zone loss handled, retries at the agent with backoff (44:00)
+  operations            3   canary rollout of agents, lag alert (52:00)
+  trade-offs            4   compared Kafka vs a managed queue on cost and ops load (38:00)
+  MD
+  cat > /lab/loop/6-behavioral.md <<'MD'
+  # Round 6 - behavioral - No-AI - Priya - 45 min
+  structure          4   all four stories in STAR under 3 minutes
+  specificity        3   real dates and numbers in 3 of 4 stories
+  ownership          4   "I deployed it without a canary; that was my call" (14:20)
+  blameless framing  3   systems view in 3 stories; one "my teammate forgot" (31:00)
+  impact             3   numbers for 3 results
+  learning           4   added a pre-deploy checklist and showed it (22:40)
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab (all in /lab/answers/), key=value lines:
+    loop.env      steps 1-3   rapid_fire, dsa_oa, break_fix, incident, nalsd, behavioral;
+                              loop_mean, decision (hire / no-hire), failed_rule;
+                              drill_first, drill_cmd, second_drill
+    plan.env      step 4      rf_min, oa_min, bf_min, inc_min, nalsd_min, beh_min,
+                              gap_min, lunch_min, total_min
+    schedule.md   step 5      one heading per block, in time order, with its start time
+    reflection.md step 6      after you run (at least the first two rounds of) your loop
+  Round names in values: rapid-fire, dsa-oa, break-fix, incident, nalsd, behavioral
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/loop/RULES.md and the six round cards in /lab/loop/. Compute
+      each round's overall (one decimal) and write them to
+      /lab/answers/loop.env as rapid_fire=, dsa_oa=, break_fix=, incident=,
+      nalsd= and behavioral=. Two cards hide a rule you must apply before you
+      average: read every line, including the format line and the flagged
+      transcript line.
+    hint: >-
+      dsa-oa: was anyone there to talk to? A dimension the round never tested
+      is n/a and leaves the mean. break-fix: what did Ravi do at 05:12, and
+      what had he looked at before it? Apply the cap to the raw mark, then
+      average. nalsd has seven dimensions.
+    check: |
+      f=/lab/answers/loop.env
+      roundcheck num $f rapid_fire 3.5 3.5 || exit 1
+      roundcheck num $f dsa_oa 3.2 3.2 || exit 1
+      roundcheck num $f break_fix 2.5 2.5 || exit 1
+      roundcheck num $f incident 3.0 3.0 || exit 1
+      roundcheck num $f nalsd 3.3 3.3 || exit 1
+      roundcheck num $f behavioral 3.5 3.5
+  - prompt: >-
+      Run the debrief. Add to /lab/answers/loop.env: loop_mean (average of the
+      six overalls, two decimals), decision (hire or no-hire, using the rule in
+      RULES.md) and failed_rule (minimum, mean, must-have or none).
+    hint: >-
+      Add the six overalls and divide by 6. Then test the three parts in order:
+      is every round at least 2.0? Is the mean at least 3.0? Is the must-have
+      round (break-fix for this SRE role) at least 3.0?
+    check: |
+      f=/lab/answers/loop.env
+      roundcheck num $f loop_mean 3.17 3.17 || exit 1
+      roundcheck eq $f decision no-hire || exit 1
+      roundcheck eq $f failed_rule must-have
+  - prompt: >-
+      Decide what Ravi drills first and second. Add to /lab/answers/loop.env:
+      drill_first (the round to drill first), drill_cmd (the exact learner-kit
+      command for the mock rerun of that round, in No-AI mode) and
+      second_drill (the round with the next-lowest overall).
+    hint: >-
+      Drill the lowest card first; if it is also the must-have, there is no
+      doubt. The command form is /mock-interview <round> no-ai|ai-pair.
+    check: |
+      f=/lab/answers/loop.env
+      roundcheck eq $f drill_first break-fix || exit 1
+      roundcheck eq $f drill_cmd "/mock-interview break-fix no-ai" || exit 1
+      roundcheck eq $f second_drill incident
+  - prompt: >-
+      Now plan YOUR loop day for the same six rounds, inside the window in
+      RULES.md (09:30 to 17:00). Write /lab/answers/plan.env with the length
+      of each round in minutes (rf_min, oa_min, bf_min, inc_min, nalsd_min,
+      beh_min), gap_min (each of the four normal gaps), lunch_min, and
+      total_min (all six rounds + four gaps + lunch). Every length must be in
+      the allowed range, and the total must fit the window.
+    hint: >-
+      Start from the lengths you will really run (a 90-minute OA is realistic
+      but long). Four gaps of 15 minutes are 60 minutes, lunch at least 30.
+      total_min = the six rounds + 4 * gap_min + lunch_min, and it must be at
+      most 450.
+    check: |
+      f=/lab/answers/plan.env
+      roundcheck num $f rf_min 15 20 || exit 1
+      roundcheck num $f oa_min 45 90 || exit 1
+      roundcheck num $f bf_min 45 60 || exit 1
+      roundcheck num $f inc_min 30 45 || exit 1
+      roundcheck num $f nalsd_min 60 60 || exit 1
+      roundcheck num $f beh_min 30 45 || exit 1
+      roundcheck num $f gap_min 15 120 || exit 1
+      roundcheck num $f lunch_min 30 120 || exit 1
+      roundcheck num $f total_min 1 450 || exit 1
+      python3 - <<'PY' || exit 1
+      import re, sys
+      d = {}
+      for line in open("/lab/answers/plan.env"):
+          m = re.match(r"\s*(\w+)\s*=\s*(.*?)\s*$", line)
+          if m:
+              d[m.group(1)] = float(m.group(2))
+      rounds = sum(d[k] for k in ("rf_min", "oa_min", "bf_min", "inc_min", "nalsd_min", "beh_min"))
+      if abs(d["total_min"] - (rounds + 4 * d["gap_min"] + d["lunch_min"])) > 0.01:
+          sys.exit("FAIL: total_min is not the six rounds + 4 gaps + lunch")
+      print("PASS")
+      PY
+  - prompt: >-
+      Turn the plan into a timetable: /lab/answers/schedule.md with one
+      heading per block in time order, each heading starting with its start
+      time, like "## 09:30 rapid-fire" or "## 12:40 lunch" (the four short
+      gaps need no headings). Under each heading, one line: length, mode, and
+      what you will check first. Follow the order rules in RULES.md, and use
+      the lengths from your plan.env.
+    hint: >-
+      Seven headings: six rounds and lunch. rapid-fire first, break-fix
+      before lunch, behavioral last. Add each length plus the gap after it to
+      get the next start time.
+    check: |
+      f=/lab/answers/schedule.md
+      roundcheck order $f rapid-fire break-fix lunch behavioral || exit 1
+      roundcheck sections $f dsa-oa incident nalsd || exit 1
+      roundcheck count $f - '^#+\s*\d\d:\d\d' 7 || exit 1
+      last=$(grep -E '^#+ ' $f | tail -1)
+      echo "$last" | grep -qi behavioral || { echo "FAIL: behavioral must be the last block"; exit 1; }
+      first=$(grep -E '^#+\s*[0-9][0-9]:[0-9][0-9]' $f | head -1)
+      echo "$first" | grep -q '09:30' || { echo "FAIL: the first block must start at 09:30"; exit 1; }
+  - prompt: >-
+      Run your loop (or at least its first two rounds) with the learner kit,
+      one /mock-interview per round, in the order of your schedule. Then
+      write /lab/answers/reflection.md: "## Cards" (each round you ran, its
+      overall and one quote with a timestamp), "## Decision" (the rule applied
+      to your own cards, or to the rounds you ran so far), "## Energy" (when
+      your scores or focus dropped, and why), and "## Next two weeks" (the
+      first drill, the command, and the date of the rerun). Score yourself
+      with the rubric below.
+    hint: >-
+      Score each round right after it, in the first 10 minutes of the gap. No
+      quote, no score above 1, for yourself too. Pick the must-have before you
+      start, not after you see the scores.
+    rubric:
+      - "Every round you ran has an overall computed from dimension scores, each with a quote or timestamp from your own transcript"
+      - "Caps and n/a were applied where the round's rules say so, not skipped"
+      - "The decision uses the three-part rule and names the part that failed, if any"
+      - "Energy notes are concrete: which round, what time, what changed (slower answers, a skipped check)"
+      - "The first drill targets the lowest card (or the must-have if close), with a /quiz-me, /make-lab or /mock-interview command and a rerun date about a week later"
+      - "No round was scored from memory of 'what you would have done'"

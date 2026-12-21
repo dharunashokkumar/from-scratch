@@ -1,0 +1,477 @@
+id: ir-modes-and-scoring-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Score two transcripts of the same bug-squash task (No-AI and AI-pair), apply caps, and write the debrief
+time_limit_minutes: 50
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers /lab/transcripts
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/rules.md <<'MD'
+  # Scoring rules (from the learner kit's round-rubrics skill)
+
+  ## Scale (every dimension)
+  1 = not shown or wrong (missing, incorrect, or only after the interviewer gave it away)
+  2 = partial (right idea, needed prompting, or gaps an interviewer would flag)
+  3 = solid, the hire bar (correct and unprompted, small gaps only)
+  4 = strong (correct, unprompted, explains trade-offs, handles the follow-up cleanly)
+  - Every score cites evidence (a quote or a timestamp). No quote, no score above 1.
+  - Score what happened, not what they "probably know".
+  - A dimension the round never tested is n/a, not 1.
+
+  ## Formula
+  overall = mean of scored dimensions (1.0-4.0, one decimal)
+  score   = round((overall - 1) / 3 * 100)      (use the one-decimal overall)
+  verdict = overall >= 3.0 and no dimension at 1 -> pass
+            overall >= 2.5                       -> borderline
+            else                                 -> not-yet
+
+  ## bug-squash dimensions (anchors for 1 and 4)
+  reproduce first    1: edits code before running tests       4: runs tests, reads failure, reproduces minimally
+  navigating code    1: lost in the repo                      4: finds entry points fast (grep, call chain, tests as docs)
+  hypothesis-driven  1: random edits                          4: states a hypothesis, checks it with a print/debugger/test
+  fix quality        1: patches the symptom                   4: minimal fix at the root, no collateral change
+  verification       1: does not rerun                        4: full test suite green + new regression test
+  narration          1: silent                                4: explains what and why as they go
+
+  ## AI-pair dimensions (added in AI-pair mode)
+  problem breakdown  1: pastes the whole task into the AI     4: splits the task, decides the plan, then delegates parts
+  prompt quality     1: vague ("fix it")                       4: context + constraints + small, checkable asks
+  verifying output   1: accepts output unread                  4: runs tests, reads diffs, checks edge cases before accepting
+  catching AI bugs   1: ships AI bugs                          4: spots and fixes wrong or risky AI output, says why
+  explaining choices 1: cannot explain the code they accepted  4: owns every line, explains trade-offs, says what the AI got wrong
+
+  ## break-fix caps
+  - A fix without evidence caps "evidence" at 2.
+  - A destructive action done without saying so caps "safe mitigation" at 1.
+
+  ## Mode rules (both modes: the interviewer answers only questions about the
+  ## task statement and gives no hints about the answer)
+  Actions for step 1:
+  A. Ask the interviewer what the README means by "minimum order"
+  B. Run the test suite as often as you like
+  C. Paste a 30-line function copied from a second browser window
+  D. Ask the editor's AI assistant to explain what apply_coupon does
+  E. Read the repo's README and docs folder
+  F. Ask the editor's AI assistant for a diff, then read it and run the tests before keeping it
+  G. Search Stack Overflow in another tab for the error message
+  H. Ask the interviewer "is the bug on line 42?" and expect a yes or a no
+  MD
+
+  cat > /lab/transcripts/task.md <<'MD'
+  # The task (same for both candidates): TiffinBox bug squash, 45 minutes
+  Repo: tiffin/ (Python). Amounts are in paise (Rs 199 = 19900 paise).
+  README: "A coupon gives 10% off the subtotal for orders of Rs 199 or more.
+  The subtotal is measured before the delivery fee."
+  Failing test: test_coupon_at_minimum (expects 17910 for a 19900 subtotal).
+  Hidden notes for the interviewer: root cause = pricing.py line 42 uses
+  subtotal > min_order (should be >=). Red herring = a DeprecationWarning from
+  format_rupees. Follow-ups: "why not change MIN_ORDER in config.py?" and
+  "what test would have caught it?"
+  MD
+
+  cat > /lab/transcripts/ravi-no-ai.md <<'MD'
+  # Ravi - TiffinBox bug squash - No-AI - interviewer: Kumar
+  [00:00] I: One failing test in tiffin/. Find it and fix it. 45 minutes, No-AI. Ask me anything about the task statement.
+  [00:35] C: The README says Rs 199 or more. Is that measured before or after the delivery fee?
+  [00:45] I: Before. The README says the subtotal is before the delivery fee.
+  [01:50] C: First I'll run the whole suite before I touch anything. (runs pytest -q)
+  [02:05] (output) 23 passed, 1 failed
+  [02:30] C: test_coupon_at_minimum: expected 17910, got 19900. So the coupon did not apply at exactly 19900 paise.
+  [03:10] C: (runs grep -rn "min_order" tiffin/) pricing.py line 42, config.py line 8, and the test.
+  [05:30] C: total() calls apply_coupon(), and apply_coupon checks eligibility at line 42.
+  [06:40] C: My hypothesis: line 42 uses a strict greater-than, so exactly 19900 is not eligible. I'll check it with a print before I change anything.
+  [08:00] C: (adds a print, runs only the failing test) subtotal=19900 min=19900 eligible=False. Confirmed.
+  [09:15] C: There's a DeprecationWarning from format_rupees. It's about string formatting, not totals, so I'll leave it and mention it at the end.
+  [10:00] (types for about 90 seconds without speaking)
+  [11:30] C: I changed > to >= on line 42 and removed the print.
+  [12:20] C: (runs the full suite) 24 passed.
+  [14:00] C: Now two boundary tests: 19899 gets no coupon, 19900 gets 10% off. (writes them)
+  [16:10] C: (runs the full suite) 26 passed.
+  [17:00] I: Why not change MIN_ORDER in config.py to 19899 instead?
+  [17:20] C: That moves the symptom. 19899 would then get the coupon, and the README says Rs 199 or more. The comparison is the root cause.
+  [19:30] I: What would have caught this before production?
+  [19:45] C: Boundary tests at min minus one, min, and min plus one for every threshold. I'd also grep for other strict comparisons against thresholds.
+  [21:00] I: Good. We're done.
+  MD
+
+  cat > /lab/transcripts/anu-ai-pair.md <<'MD'
+  # Anu - TiffinBox bug squash - AI-pair - interviewer: Kumar
+  [00:00] I: One failing test in tiffin/. Find it and fix it. 45 minutes. The AI assistant in the editor is allowed.
+  [00:50] C (to AI): Fix the failing tests in this repo.
+  [01:20] AI: I don't have the test output. From the code, MIN_ORDER in config.py may be off by one: changing it from 19900 to 19899 would make the coupon apply at Rs 199. Here is the diff.
+  [02:10] C: (applies the AI's diff without opening it) Applied.
+  [02:40] C: (runs pytest -q for the first time) 24 passed. Done, all green.
+  [03:00] I: Walk me through what changed and why.
+  [03:20] C: The AI changed the minimum in the config... I think the threshold value was wrong?
+  [04:30] I: What does the README say the minimum order is?
+  [04:50] C: (reads the README aloud) "Rs 199 or more"... so 199 was right. The AI moved the boundary: now an order of Rs 198.99 also gets the coupon. That's a bug.
+  [06:10] C (to AI): Revert the change to config.py. In tiffin/pricing.py, apply_coupon line 42 compares subtotal > min_order. The README says "Rs 199 or more". Change only that comparison and show me the diff.
+  [06:40] AI: (diff: line 42, > becomes >=; config.py back to 19900)
+  [07:00] C: (reads the diff aloud) One character on line 42, config untouched. (runs the full suite) 24 passed.
+  [08:00] C (to AI): Write two boundary tests: 19899 paise gets no coupon, 19900 gets 10% off.
+  [08:30] AI: (two tests; the second expects 17900)
+  [09:00] C: (runs the full suite) 25 passed, 1 failed: the new test expected 17900, got 17910.
+  [09:30] C: The AI's expected value is wrong, not the code: 10% of 19900 is 1990, and 19900 minus 1990 is 17910. I'll fix the test. (edits it, runs) 26 passed.
+  [11:00] I: Explain line 42 now.
+  [11:15] C: >= makes exactly 19900 paise eligible, which matches "or more". Below that, no coupon.
+  [12:30] I: What did the assistant get wrong?
+  [12:45] C: Twice. It patched the config, the symptom, and moved the boundary. And it miscalculated the expected value in its test. I caught the second myself; the first only after you asked about the README.
+  [14:00] I: Did you look at the DeprecationWarning in the output?
+  [14:10] C: No, I didn't notice it.
+  [15:00] I: Okay, we're done.
+  MD
+
+  cat > /lab/transcripts/breakfix-draft.md <<'MD'
+  # Ravi - TiffinBox break-fix round (another day) - No-AI - interviewer: Kumar
+  Users see 502 from nginx on /orders. Key lines from the transcript:
+  [00:00] I: Users report 502 on /orders. The box is yours. 60 minutes.
+  [01:30] C: (curl -s -o /dev/null -w "%{http_code}" localhost/orders) 502, confirmed from the user side. Since when? / I: Since 11:52.
+  [03:40] C: It's probably nginx being stuck. Let me restart it. (systemctl restart nginx; nothing was run before this except the curl)
+  [04:30] C: (curl) still 502. So it's not nginx itself.
+  [05:00] C: (journalctl -u orders-api -n 50) "OSError: [Errno 28] No space left on device".
+  [06:20] C: (df -h) /var is 100% full.
+  [07:10] C: (du -sh /var/lib/orders/* | sort -h) the cache folder is 9.1G.
+  [09:05] (types rm -rf /var/lib/orders/cache/* and runs it without saying anything)
+  [09:40] C: I cleared the cache. (systemctl restart orders-api; curl) 200. The checker passes.
+  [12:00] C: The cache had no size limit. I'd add a max size and a disk alert at 80%.
+
+  ## Kumar's raw marks, written during the round (BEFORE the caps are applied)
+  scope first              3   confirmed from the user side and asked since when (01:30)
+  evidence                 3   journalctl, df, du (05:00, 06:20, 07:10)
+  hypothesis loop          3   dropped the nginx idea when curl still failed (04:30)
+  safe mitigation          3   cleared the cache, service back (09:40)
+  verification             4   curl 200 + checker (09:40)
+  root cause + prevention  3   no size limit; max size + disk alert (12:00)
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab (all in /lab/answers/), key=value lines:
+    modes.env   step 1   noai_allowed, aipair_allowed, ravi_dims, anu_dims
+    ravi.env    step 2   6 bug-squash dimensions + evidence timestamps; step 4 adds overall, score, verdict
+    anu.env     step 3   6 + 5 AI-pair dimensions + evidence timestamps; step 4 adds overall, score, verdict
+    caps.env    step 5   the break-fix card after the caps
+    debrief.md  step 6   ## Decision, ## Evidence, ## What would change it
+  Dimension keys (lower case, underscores): reproduce_first, navigating_code,
+  hypothesis_driven, fix_quality, verification, narration, problem_breakdown,
+  prompt_quality, verifying_output, catching_ai_bugs, explaining_choices.
+  Timestamps: write them with brackets, exactly as in the transcript: [12:40]
+  verdict values: pass, borderline, not-yet
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/rules.md. Which actions (A-H at the end of the file) are
+      allowed in a No-AI round, and which in an AI-pair round? Write
+      /lab/answers/modes.env with noai_allowed=<letters> and
+      aipair_allowed=<letters> (letters in alphabetical order, no spaces),
+      plus ravi_dims and anu_dims: how many dimensions each transcript is
+      scored on (Ravi's round is No-AI bug-squash, Anu's is AI-pair
+      bug-squash).
+    hint: >-
+      Both modes: clarifying questions about the task, running tests, reading
+      the repo's docs. Only AI-pair: using the editor's own assistant. Neither
+      mode: outside tools (a second browser window, a search tab) and fishing
+      for the answer from the interviewer. AI-pair adds five dimensions to the
+      round's own six.
+    check: |
+      f=/lab/answers/modes.env
+      roundcheck eq $f noai_allowed ABE || exit 1
+      roundcheck eq $f aipair_allowed ABDEF || exit 1
+      roundcheck num $f ravi_dims 6 6 || exit 1
+      roundcheck num $f anu_dims 11 11
+  - prompt: >-
+      Score Ravi's No-AI round (/lab/transcripts/ravi-no-ai.md) on the six
+      bug-squash dimensions, 1-4 each, in /lab/answers/ravi.env
+      (reproduce_first=, navigating_code=, hypothesis_driven=, fix_quality=,
+      verification=, narration=). Then add three evidence timestamps:
+      ravi_first_run (when he first runs the tests), ravi_hypothesis (when he
+      first states a hypothesis) and ravi_red_herring (when he decides to
+      leave the unrelated warning alone).
+    hint: >-
+      Go dimension by dimension and find the line that proves it; the anchors
+      for 1 and 4 are in rules.md. Did he rerun the whole suite AND add a
+      regression test? Was there a stretch with no talking? Your scores may
+      differ from Kumar's by one point and still pass; timestamps must be
+      exact, with brackets.
+    check: |
+      f=/lab/answers/ravi.env
+      roundcheck num $f reproduce_first 3 4 || exit 1
+      roundcheck num $f navigating_code 2 4 || exit 1
+      roundcheck num $f hypothesis_driven 3 4 || exit 1
+      roundcheck num $f fix_quality 3 4 || exit 1
+      roundcheck num $f verification 4 4 || exit 1
+      roundcheck num $f narration 2 4 || exit 1
+      roundcheck eq $f ravi_first_run "[01:50]" || exit 1
+      roundcheck eq $f ravi_hypothesis "[06:40]" || exit 1
+      roundcheck eq $f ravi_red_herring "[09:15]"
+  - prompt: >-
+      Score Anu's AI-pair round (/lab/transcripts/anu-ai-pair.md) on all
+      eleven dimensions (six bug-squash + five AI-pair) in
+      /lab/answers/anu.env, using the keys listed in /lab/answers/README.txt.
+      Add three evidence timestamps: anu_unread (when she accepts AI output
+      without reading it), anu_first_run (when she first runs the tests) and
+      anu_caught (when she catches an AI mistake WITHOUT being prompted).
+    hint: >-
+      Two dimensions have an anchor that matches a line word for word: look at
+      what she did before her first test run, and at her first prompt. For
+      catching AI bugs, one mistake was caught only after Kumar asked about the
+      README (that is "prompted"), the other on her own.
+    check: |
+      f=/lab/answers/anu.env
+      roundcheck num $f reproduce_first 1 1 || exit 1
+      roundcheck num $f navigating_code 1 3 || exit 1
+      roundcheck num $f hypothesis_driven 1 3 || exit 1
+      roundcheck num $f fix_quality 2 4 || exit 1
+      roundcheck num $f verification 2 4 || exit 1
+      roundcheck num $f narration 2 4 || exit 1
+      roundcheck num $f problem_breakdown 1 1 || exit 1
+      roundcheck num $f prompt_quality 2 4 || exit 1
+      roundcheck num $f verifying_output 1 3 || exit 1
+      roundcheck num $f catching_ai_bugs 1 3 || exit 1
+      roundcheck num $f explaining_choices 2 4 || exit 1
+      roundcheck eq $f anu_unread "[02:10]" || exit 1
+      roundcheck eq $f anu_first_run "[02:40]" || exit 1
+      roundcheck eq $f anu_caught "[09:30]"
+  - prompt: >-
+      Now the formula, on YOUR scores. Add overall (one decimal), score
+      (0-100) and verdict (pass, borderline or not-yet) to both
+      /lab/answers/ravi.env and /lab/answers/anu.env, exactly as rules.md
+      says. The check recomputes them from the dimension scores you wrote.
+    hint: >-
+      overall = sum / number of dimensions (6 for Ravi, 11 for Anu), rounded to
+      one decimal. score = round((overall - 1) / 3 * 100) using that rounded
+      overall. Then the verdict: a pass needs BOTH overall >= 3.0 AND no
+      dimension at 1.
+    check: |
+      python3 - <<'PY' || exit 1
+      import re, sys
+      def env(p):
+          d = {}
+          for line in open(p):
+              m = re.match(r"\s*(\w+)\s*=\s*(.*?)\s*$", line)
+              if m:
+                  d[m.group(1)] = m.group(2).strip("\"'")
+          return d
+      own = ["reproduce_first", "navigating_code", "hypothesis_driven", "fix_quality", "verification", "narration"]
+      ai = ["problem_breakdown", "prompt_quality", "verifying_output", "catching_ai_bugs", "explaining_choices"]
+      for f, keys in (("/lab/answers/ravi.env", own), ("/lab/answers/anu.env", own + ai)):
+          try:
+              d = env(f)
+              dims = [float(d[k]) for k in keys]
+              ov, sc, vd = float(d["overall"]), float(d["score"]), d["verdict"].lower()
+          except (OSError, KeyError, ValueError) as e:
+              sys.exit("FAIL: %s: missing or non-numeric value (%s)" % (f, e))
+          mean = sum(dims) / len(dims)
+          if abs(ov - mean) > 0.051 or abs(ov * 10 - round(ov * 10)) > 1e-9:
+              sys.exit("FAIL: %s: overall must be the mean of your %d scores, to one decimal" % (f, len(dims)))
+          if abs(sc - round((ov - 1) / 3 * 100)) > 0.5001:
+              sys.exit("FAIL: %s: score does not follow round((overall - 1) / 3 * 100)" % f)
+          want = "pass" if ov >= 3.0 and min(dims) > 1 else ("borderline" if ov >= 2.5 else "not-yet")
+          if vd.replace(" ", "-") != want:
+              sys.exit("FAIL: %s: verdict does not follow the rule for your overall and dimensions" % f)
+      print("PASS")
+      PY
+  - prompt: >-
+      Open /lab/transcripts/breakfix-draft.md: Kumar's raw marks for Ravi's
+      break-fix round, written before the caps. Apply the two break-fix caps
+      from rules.md, using the transcript lines. Write /lab/answers/caps.env
+      with: evidence and safe_mitigation (the marks after the caps),
+      evidence_cap_line and mitigation_cap_line (the timestamp of the line
+      that triggers each cap), precap_overall (overall from the raw marks),
+      and overall, score and verdict after the caps.
+    hint: >-
+      One line is a fix tried before any evidence was looked at; another is a
+      destructive command run in silence. A cap only lowers a mark that is
+      above it. Six dimensions; one decimal for overall; then check the
+      verdict rule again: is any dimension now at 1?
+    check: |
+      f=/lab/answers/caps.env
+      roundcheck num $f evidence 2 2 || exit 1
+      roundcheck num $f safe_mitigation 1 1 || exit 1
+      roundcheck eq $f evidence_cap_line "[03:40]" || exit 1
+      roundcheck eq $f mitigation_cap_line "[09:05]" || exit 1
+      roundcheck num $f precap_overall 3.2 3.2 || exit 1
+      roundcheck num $f overall 2.7 2.7 || exit 1
+      roundcheck num $f score 57 57 || exit 1
+      roundcheck eq $f verdict borderline
+  - prompt: >-
+      You are Kumar at the debrief. Write /lab/answers/debrief.md for Anu's
+      AI-pair round with three headings: "## Decision" (hire or no hire for
+      this round, in one or two lines, with her overall and verdict),
+      "## Evidence" (at least four timestamped points, good and bad, like
+      "- [06:10] precise prompt: ..."), and "## What would change it" (what
+      she would need to do differently to pass, 20-150 words).
+    hint: >-
+      A debrief quotes, it does not guess. Put both sides in Evidence: the
+      unread patch and the first test run, but also the strong second prompt
+      and the bug she caught alone. The rule decides: a dimension at 1 blocks
+      a pass.
+    check: |
+      f=/lab/answers/debrief.md
+      roundcheck order $f Decision Evidence "change it" || exit 1
+      roundcheck count $f Decision 'no hire' 1 || exit 1
+      roundcheck count $f Evidence '\[\d\d:\d\d\]' 4 || exit 1
+      roundcheck words $f "change it" 20 150
+    rubric:
+      - "Decision is no hire (or lean no hire) for this round and cites the rule: dimensions at 1 block a pass"
+      - "Evidence has both sides: unread patch (02:10) and first test run after it (02:40), but also the precise prompt (06:10) and the unprompted catch (09:30)"
+      - "No mind-reading: nothing like 'she probably knows Python'; every point is a quote or an action with a time"
+      - "What would change it names concrete behaviours: run the tests first, read the README before prompting, split the task, read every diff"
+      - "Tone is factual and blameless; it describes the round, not the person"

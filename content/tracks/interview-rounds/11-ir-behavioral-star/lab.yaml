@@ -1,0 +1,376 @@
+id: ir-behavioral-star-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Tell it in STAR - rewrite a rambling story, judge six answers, and build your own story bank
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /usr/local/bin/pronouns <<'PY'
+  #!/usr/bin/env python3
+  # pronouns FILE HEAD: counts "I" and "we" under the heading that contains HEAD.
+  # Passes when "I" appears more often than "we" (you say what YOU did).
+  import re, sys
+  path, head = sys.argv[1], sys.argv[2]
+  try:
+      text = open(path, encoding="utf-8").read()
+  except OSError:
+      print("FAIL: %s does not exist yet" % path); sys.exit(1)
+  parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+  body = "\n".join(parts[i + 1] for i in range(1, len(parts) - 1, 2) if head.lower() in parts[i].lower())
+  if not body.strip():
+      print("FAIL: no text under a heading with '%s'" % head); sys.exit(1)
+  i = len(re.findall(r"\bI\b", body))
+  w = len(re.findall(r"\bwe\b", body, re.I))
+  print("'%s': I = %d, we = %d" % (head, i, w))
+  if i <= w:
+      print("FAIL: say what YOU did: 'I' must appear more often than 'we'"); sys.exit(1)
+  print("PASS")
+  PY
+  chmod 755 /usr/local/bin/pronouns
+
+  cat > /lab/story-raw.md <<'MD'
+  # Anu's answer, as she said it (transcript, 6 minutes 40 seconds)
+
+  Question (Priya): "Tell me about a time something you were responsible for failed."
+
+  Okay so, our college had this hackathon in March, it was really big, there were teams
+  from like twelve other colleges, and the poster was very nice, our design club made it,
+  and there was a DJ on the last night, which was honestly the best part. So we had made
+  a registration site, we were five people, we first used Firebase but then we changed to
+  our own server because the seniors said Firebase is not real backend. It was Flask and
+  Postgres on a 2 GB cloud VM. I was doing the backend part mostly, the registration API
+  and the database, the others did the frontend and the emails and all.
+
+  So on the first day registrations opened at 9 in the morning and from like 9:05 it
+  became very slow, each page was taking around 9 seconds, people were messaging the
+  official group, and we were all very tense, we called each other, somebody said it is
+  the college Wi-Fi, so we restarted the server, then we restarted it again, it did not
+  help. Actually the main problem was one senior who had written the old queries without
+  thinking, he never tests anything, honestly. The participants table had like 52,000
+  rows because it had every year's signups and a lot of spam signups also.
+
+  Then around 11 I thought, okay, let me check the query itself, so I ran EXPLAIN ANALYZE
+  on the login lookup and it showed a sequential scan on participants, 8.7 seconds,
+  because there was no index on the email column, and the query used lower(email). So I
+  added an index on lower(email), I tested it on a copy of the database first, and then I
+  added it on the real one at 11:10, and the page time dropped to around 300 milliseconds.
+  Then I posted in the group that it was fixed. We were very happy.
+
+  By the evening 640 teams had registered, which was more than last year. After that, for
+  the next event, I made a rule in our review checklist that every new query must be run
+  with EXPLAIN on a copy of the real data, and I added an alert if any page takes more than
+  2 seconds. So yeah, overall it was a good learning experience, and the DJ was great.
+  MD
+
+  cat > /lab/snippets.md <<'MD'
+  # Six answers to "Tell me about a time you handled a problem"
+
+  Mark each one strong or weak, and give the ONE reason id that fits it best.
+
+  ## Reason ids
+  - R1: "we" only; you cannot tell what the speaker personally did
+  - R2: no measurable result (or a result with no number)
+  - R3: blames a person instead of describing the system and the decisions
+  - R4: hypothetical ("I usually / I would"), not one real event
+  - R5: strong: one real event, clear "I" actions, measured result
+  - R6: rambling: no structure, far over three minutes
+
+  ## A
+  "In such situations I usually stay calm and communicate with all the stakeholders. I
+  would first understand the problem, then make a plan, and I always make sure the whole
+  team is aligned before we act."
+
+  ## B
+  "In my third semester, our club's attendance bot sent every reminder twice to 300
+  students for a week. I owned the bot. I read its logs and found that a retry after a
+  timeout re-sent messages that had already gone out. I added a message id and skipped any
+  id already sent, and I wrote a test for a timeout. Duplicates went from 41 a day to zero
+  over the next 30 days."
+
+  ## C
+  "The outage happened because Vikram pushed untested code on a Friday evening. I had told
+  him many times to test. After that, I made sure he was not allowed to deploy, and we had
+  no more outages that month."
+
+  ## D
+  "We noticed the site was slow, so we discussed it in the group. We decided to add
+  caching, we tested it together, and we deployed it on Sunday. Pages became about four
+  times faster and the team did really well."
+
+  ## E
+  "Last year I led the move of our hostel mess app from Google Sheets to Postgres. I wrote
+  the migration scripts, I tested them on a copy of the data, and I ran them on a Sunday
+  night with a rollback plan. It went fine and everyone was happy with it."
+
+  ## F
+  "In March my home server's API went down twice for hours. I was the only person
+  running it. I found the process hung after a disk-full error, so I wrote a health check
+  that restarts it and alerts my phone, and I added log rotation. Downtime per incident
+  fell from about 3 hours to under 5 minutes, and there has been no disk-full since."
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab:
+    star.md       steps 1-2   Anu's story in STAR, in her own voice ("I ..."):
+                  ## Situation, ## Task, ## Action, ## Result, ## What I learned
+    answers.env   step 3      a=strong|weak, a_reason=R1..R6, ... f=, f_reason=
+    stories.md    step 4      YOUR stories: ## Conflict, ## Failure, ## Ownership
+  Helpers: roundcheck words /lab/answers/star.md - 260 390   (whole file, 2-3 min aloud)
+           pronouns /lab/answers/star.md Action              (I versus we)
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/story-raw.md: Anu's real story, told badly. Rewrite it as Anu, in the first
+      person, in /lab/answers/star.md with four headings in this order: "## Situation",
+      "## Task", "## Action", "## Result". Keep only what an interviewer needs: cut the
+      poster and the DJ, keep the facts. Action must say what Anu did, with "I" at least
+      three times. Result must contain a number.
+    hint: >-
+      Situation: when, where, what system, how big (March, hackathon, Flask + Postgres on a
+      2 GB VM, 52,000 rows). Task: what she owned (the registration backend). Action: her
+      steps in order (EXPLAIN ANALYZE, the index on lower(email), test on a copy, apply,
+      tell the group). Result: before and after numbers, and how many teams registered.
+    check: |
+      f=/lab/answers/star.md
+      roundcheck order $f Situation Task Action Result || exit 1
+      roundcheck count $f Action '\bI\b' 3 || exit 1
+      roundcheck count $f Action '(explain|index)' 1 || exit 1
+      roundcheck count $f Result '\d' 1
+    rubric:
+      - Situation is two or three sentences, with when, where and how big
+      - Task says what Anu herself owned, not what the team did
+      - Action is in time order and shows how she found the cause, not only the fix
+      - Result has before-and-after numbers (9 seconds to 300 ms) and the outcome (teams registered)
+  - prompt: >-
+      Make it interview-ready. Add "## What I learned" after Result (the concrete change she
+      made afterwards). Then fix three things the raw story got wrong: in Action, "I" must
+      appear more often than "we" (check with: pronouns /lab/answers/star.md Action); the
+      whole answer must take 2 to 3 minutes aloud, which is 260 to 390 words at about 130
+      words a minute; and it must be blameless: describe the missing index and the missing
+      query check, not the senior.
+    hint: >-
+      Blameless sounds like "the old login query had no index on lower(email), and we had no
+      step that ran EXPLAIN on new queries". The learning is her checklist rule and the
+      2-second alert. If you are over 390 words, cut Situation first, never Action.
+    check: |
+      f=/lab/answers/star.md
+      roundcheck order $f Situation Task Action Result "What I learned" || exit 1
+      pronouns $f Action || exit 1
+      roundcheck words $f - 260 390 || exit 1
+      roundcheck count "$f" "What I learned" '(checklist|explain|alert|rule|review)' 1 || exit 1
+      if grep -qiE "(never tests|without thinking|his fault|her fault|their fault|careless|stupid|useless|lazy)" "$f"; then
+        echo "FAIL: the story still blames a person; describe the system and the decisions instead"; exit 1
+      fi
+      echo PASS
+    rubric:
+      - Read aloud with a timer, it takes 2 to 3 minutes
+      - Every Action sentence starts with what Anu did, and "we" is used only for real joint moments
+      - Causes are systems and decisions (no index, no query check, restarts before measuring), not a person
+      - The learning is something she does now, which an interviewer could check
+  - prompt: >-
+      Now be the interviewer. Read /lab/snippets.md and write into /lab/answers/answers.env,
+      for each answer A to F, the verdict and the ONE reason id that fits best: a=strong or
+      a=weak, a_reason=R1..R6, and the same for b to f.
+    hint: >-
+      For each one ask: is it one real event? Whose actions are they? Is there a number in
+      the result? Does it blame a person? An answer can have more than one problem; pick
+      the reason id that best explains why it is weak. Strong answers get R5.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck eq $f a weak || exit 1
+      roundcheck eq $f a_reason R4 || exit 1
+      roundcheck eq $f b strong || exit 1
+      roundcheck eq $f b_reason R5 || exit 1
+      roundcheck eq $f c weak || exit 1
+      roundcheck eq $f c_reason R3 || exit 1
+      roundcheck eq $f d weak || exit 1
+      roundcheck eq $f d_reason R1 || exit 1
+      roundcheck eq $f e weak || exit 1
+      roundcheck eq $f e_reason R2 || exit 1
+      roundcheck eq $f f strong || exit 1
+      roundcheck eq $f f_reason R5
+  - prompt: >-
+      Your own story bank. Write /lab/answers/stories.md with three headings: "## Conflict",
+      "## Failure", "## Ownership", one REAL story of yours under each, in STAR order, 120 to
+      400 words each, with at least one number and at least two "I" in each. Then say each
+      one aloud with a timer.
+    hint: >-
+      Conflict: a disagreement about a tool, a plan or the work split, and how you settled
+      it. Failure: something you owned that broke or missed a deadline, and what you changed.
+      Ownership: something you started or fixed without being asked. Small true stories are
+      better than big invented ones.
+    check: |
+      f=/lab/answers/stories.md
+      roundcheck order $f Conflict Failure Ownership || exit 1
+      for h in Conflict Failure Ownership; do
+        roundcheck words $f "$h" 120 400 || exit 1
+        roundcheck count $f "$h" '\d' 1 || exit 1
+        roundcheck count $f "$h" '\bI\b' 2 || exit 1
+      done
+      for h in Conflict Failure Ownership; do pronouns $f "$h" || exit 1; done
+    rubric:
+      - "Structure: each story goes Situation, Task, Action, Result, learning, in under 3 minutes"
+      - "Specificity: a real date or term, real names or roles, real numbers"
+      - "Ownership: what YOU did is clear in every story"
+      - "Blameless framing: the conflict story treats the other person fairly"
+      - "Impact: each result has a number"
+      - "Learning: each story ends with a concrete change you made"

@@ -1,0 +1,46 @@
+direction: right
+
+ladder: "The probe ladder (interviewer)" {
+  direction: down
+  r1: "1. What is it? Who uses it? Why?"
+  r2: "2. Draw one request end to end"
+  r3: "3. Which parts did YOU write?\n(teammate? tutorial? AI?)"
+  r4: "4. Why X and not Y?"
+  r5: "5. Numbers: users, requests,\nlatency, size, uptime"
+  r6: "6. X goes down: what still works?"
+  r7: "7. 10x traffic? Security?\nWhat would you redo?" {style.fill: "#ffe3e3"}
+  r1 -> r2 -> r3 -> r4 -> r5 -> r6 -> r7
+}
+
+template: "Your 7-part answer (project.md)" {
+  direction: down
+  t1: "One-liner" {style.fill: "#d8f3dc"}
+  t2: "Architecture" {style.fill: "#d8f3dc"}
+  t3: "My part (I wrote ... / the AI drafted ...)" {style.fill: "#d8f3dc"}
+  t4: "A decision (chose, rejected, why)" {style.fill: "#d8f3dc"}
+  t5: "Numbers (and how measured)" {style.fill: "#d8f3dc"}
+  t6: "Failure" {style.fill: "#d8f3dc"}
+  t7: "What I would change" {style.fill: "#d8f3dc"}
+}
+
+ladder.r1 -> template.t1
+ladder.r2 -> template.t2
+ladder.r3 -> template.t3
+ladder.r4 -> template.t4
+ladder.r5 -> template.t5
+ladder.r6 -> template.t6
+ladder.r7 -> template.t7
+
+weak: "Most weak answers fall off at rung 2-4:\n'frontend, backend, database'\n'we did everything'\n'the tutorial used it'" {style.fill: "#fff3bf"}
+ladder.r3 -> weak: "falls off" {style.stroke-dash: 3}
+
+score: "defend-project scorecard (1-4 each)" {
+  shape: sql_table
+  problem_why: "one sentence, users, why = 4"
+  architecture: "draws it, data flow = 4"
+  decisions: "alternatives + why rejected = 4"
+  depth_on_probes: "failure, scale, security = 4"
+  ownership_honesty: "what I built vs AI = 4"
+  results: "real numbers = 4"
+}
+template -> score: "scored on"

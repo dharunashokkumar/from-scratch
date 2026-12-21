@@ -1,0 +1,348 @@
+id: ir-hr-offer-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Read two offer letters - fixed pay, guaranteed year-1 cash, PF, ESOPs - pick one by a rule, and negotiate politely
+time_limit_minutes: 40
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers /lab/offers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/offers/tiffinbox.md <<'MD'
+  # TiffinBox Technologies - offer letter (INVENTED EXAMPLE for practice)
+
+  Dear Ravi,
+
+  We are happy to offer you the role of Backend Engineer I in Bengaluru.
+  Your annual Cost to Company (CTC) is Rs 12,00,000, made up as follows.
+
+  | Component                                  | Per year (Rs) |
+  |--------------------------------------------|---------------|
+  | Basic                                      | 4,20,000      |
+  | House rent allowance (HRA)                 | 1,68,000      |
+  | Special allowance                          | 2,52,000      |
+  | Employer PF contribution (12% of basic)    | 50,400        |
+  | Gratuity (4.81% of basic)                  | 20,202        |
+  | Group health insurance premium             | 9,398         |
+  | Performance bonus (target)                 | 1,00,000      |
+  | Joining bonus (one time)                   | 50,000        |
+  | ESOP value (see below)                     | 1,30,000      |
+  | **Total CTC**                              | **12,00,000** |
+
+  - Basic, HRA and special allowance are paid in 12 equal monthly instalments.
+  - Your PF contribution (12% of basic) is deducted from your monthly salary.
+  - Performance bonus: paid after the April review; 0% to 150% of target
+    depending on your rating and company results. Not guaranteed.
+  - Joining bonus: paid with your first salary; repayable in full if you
+    resign within 12 months of joining.
+  - ESOP: 8,000 options at a strike price of Rs 10 per share, vesting over 4
+    years: nothing vests before your first anniversary, then 25% (2,000
+    options) vests on it, then 25% each following year. The CTC line shows
+    one year's share of the paper value at the company's latest internal
+    fair value of Rs 75 per share: 8,000 x (75 - 10) / 4 = Rs 1,30,000.
+    Options can be sold only in a company buyback or after a listing.
+  - Notice period: 30 days. No service agreement.
+
+  Please accept by 18 December.
+  Meena, People team, TiffinBox
+  MD
+
+  cat > /lab/offers/kaveri-cloud.md <<'MD'
+  # Kaveri Cloud - offer letter (INVENTED EXAMPLE for practice)
+
+  Dear Ravi,
+
+  We are pleased to offer you the role of Associate SRE in Bengaluru.
+  Your annual Cost to Company (CTC) is Rs 11,00,000.
+
+  | Component                                        | Per year (Rs) |
+  |--------------------------------------------------|---------------|
+  | Basic                                            | 5,00,000      |
+  | House rent allowance (HRA)                       | 2,00,000      |
+  | Special allowance                                | 2,60,000      |
+  | Employer PF contribution (capped, Rs 1,800/month) | 21,600        |
+  | Gratuity (4.81% of basic)                        | 24,050        |
+  | Group health insurance premium                   | 14,350        |
+  | Variable pay (target)                            | 50,000        |
+  | Joining bonus (one time)                         | 30,000        |
+  | **Total CTC**                                    | **11,00,000** |
+
+  - Basic, HRA and special allowance are paid in 12 equal monthly instalments.
+  - Your PF contribution is also capped at Rs 1,800 per month and deducted
+    from your monthly salary.
+  - Variable pay: paid quarterly, based on company results. Not guaranteed.
+  - Joining bonus: paid with your first salary. Service agreement: if you
+    resign within 12 months of joining, you repay the joining bonus.
+  - Relocation: actual moving costs reimbursed against bills, up to
+    Rs 25,000. This is not part of CTC.
+  - Notice period: 60 days.
+
+  Please accept by 20 December.
+  HR team, Kaveri Cloud
+  MD
+
+  cat > /lab/offers/ravi-rule.md <<'MD'
+  # Ravi's decision rule (written BEFORE the offers came)
+
+  1. Compare guaranteed cash in year 1 = fixed pay (basic + HRA + special
+     allowance) + joining bonus. Do NOT count variable pay or performance
+     bonus, ESOPs, employer PF, gratuity, insurance or relocation.
+  2. If one offer's guaranteed year-1 cash is higher by Rs 50,000 or more,
+     pick that offer.
+  3. If the gap is under Rs 50,000, pick TiffinBox (he liked the team more).
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab:
+    answers.env       steps 1-4   KEY=value lines, plain numbers in rupees (no commas
+                                  needed; 840000 and 8,40,000 both work)
+    negotiation.md    step 5      ## Subject and ## Body
+  Tax is out of scope: no income tax or professional tax anywhere in this lab.
+  Check a value yourself: roundcheck num /lab/answers/answers.env tb_fixed 0 99999999
+  (that only checks it is a number; the real check compares the value).
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/offers/tiffinbox.md and /lab/offers/kaveri-cloud.md. Write into
+      /lab/answers/answers.env: tb_fixed and kc_fixed (fixed pay per year = basic + HRA +
+      special allowance), and tb_monthly_gross and kc_monthly_gross (fixed pay / 12).
+    hint: >-
+      Fixed pay is only the parts paid every month. Leave out PF, gratuity, insurance,
+      bonuses and ESOPs. Write plain numbers, for example 123456.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck num $f tb_fixed 840000 840000 || exit 1
+      roundcheck num $f kc_fixed 960000 960000 || exit 1
+      roundcheck num $f tb_monthly_gross 70000 70000 || exit 1
+      roundcheck num $f kc_monthly_gross 80000 80000
+  - prompt: >-
+      Now the year-1 view. Add tb_y1_cash and kc_y1_cash (guaranteed cash in year 1 = fixed
+      pay + joining bonus, before tax and before your own PF), and tb_not_cash and kc_not_cash
+      (the part of each CTC that is NOT guaranteed cash in year 1 = CTC - guaranteed year-1
+      cash).
+    hint: >-
+      The variable pay and the performance bonus may come, but they are not guaranteed.
+      Employer PF goes to your PF account, gratuity is paid only years later, insurance is a
+      cover, ESOPs cannot be sold in year 1. Relocation is outside CTC, so it is in neither number.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck num $f tb_y1_cash 890000 890000 || exit 1
+      roundcheck num $f kc_y1_cash 990000 990000 || exit 1
+      roundcheck num $f tb_not_cash 310000 310000 || exit 1
+      roundcheck num $f kc_not_cash 110000 110000
+  - prompt: >-
+      Two more numbers HR will not show you directly. Add tb_monthly_after_pf and
+      kc_monthly_after_pf (monthly gross minus YOUR monthly PF contribution, as each letter
+      describes it; no tax), and tb_esop_y1 (the value of the TiffinBox options that have
+      vested by the end of year 1, if the share is worth Rs 40 at that time instead of the
+      Rs 75 in the letter: vested options x (share value - strike price)).
+    hint: >-
+      TiffinBox: 12% of the monthly basic (4,20,000 / 12). Kaveri Cloud: the letter caps your
+      PF too. ESOPs: how many options vest on the first anniversary? Each one is worth the
+      share value minus the Rs 10 you pay for it.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck num $f tb_monthly_after_pf 65800 65800 || exit 1
+      roundcheck num $f kc_monthly_after_pf 78200 78200 || exit 1
+      roundcheck num $f tb_esop_y1 60000 60000
+  - prompt: >-
+      Read /lab/offers/ravi-rule.md and decide. Add headline (the offer with the bigger
+      CTC: tiffinbox or kaveri), gap (guaranteed year-1 cash of the higher offer minus the
+      lower one, in rupees), and pick (the offer Ravi's rule chooses: tiffinbox or kaveri).
+    hint: >-
+      The headline and the rule can disagree; that is the point of writing the rule first.
+      Use only the guaranteed year-1 cash numbers from step 2.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck eq $f headline tiffinbox || exit 1
+      roundcheck num $f gap 100000 100000 || exit 1
+      roundcheck eq $f pick kaveri
+  - prompt: >-
+      Ravi would still rather join TiffinBox (he liked the team), so before accepting
+      Kaveri Cloud he asks TiffinBox once. Write /lab/answers/negotiation.md to Meena with
+      "## Subject" (3 to 14 words) and "## Body" (90 to 200 words). Thank her, say he wants to
+      join TiffinBox, state the competing offer honestly with a real number from the letters
+      (do not forward the letter), ask whether the joining bonus or the fixed pay can move to
+      close part of the gap, and mention his decision date. No ultimatum.
+    hint: >-
+      Shape: thanks and enthusiasm -> the fact (the other offer's guaranteed year-1 cash or
+      fixed pay, and the gap) -> one specific, answerable question (joining bonus or fixed
+      pay) -> the date he must decide by -> thanks. Polite and short beats clever.
+    check: |
+      f=/lab/answers/negotiation.md
+      roundcheck order $f Subject Body || exit 1
+      roundcheck words $f Subject 3 14 || exit 1
+      roundcheck words $f Body 90 200 || exit 1
+      roundcheck count $f Body 'tiffinbox' 1 || exit 1
+      roundcheck count $f Body 'thank' 1 || exit 1
+      roundcheck count $f Body '\?' 1 || exit 1
+      roundcheck count $f Body '(joining bonus|fixed pay|fixed)' 1 || exit 1
+      roundcheck count $f Body '(other offer|another offer|other company|another company|competing|kaveri)' 1 || exit 1
+      roundcheck count $f Body '(9,90,000|990000|9\.9 ?l|9,60,000|960000|9\.6 ?l|1,00,000|100000|1 lakh)' 1 || exit 1
+      roundcheck count $f Body '(december|\b20\b|\b18\b|date|deadline|by )' 1 || exit 1
+      if grep -qiE "(match (it|this|the offer)|otherwise i will|or else|final offer|last chance|i will have to decline)" "$f"; then
+        echo "FAIL: that reads as an ultimatum; ask, do not threaten"; exit 1
+      fi
+      echo PASS
+    rubric:
+      - Opens with thanks and real enthusiasm for TiffinBox, not with the money
+      - States the other offer's number honestly and does not attach or forward the letter
+      - Asks one specific question HR can answer (joining bonus or fixed pay), not "can you do better?"
+      - Gives his decision date so HR can act, without pressure words
+      - Would read well if forwarded to the hiring manager

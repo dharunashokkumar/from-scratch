@@ -1,0 +1,55 @@
+questions:
+  - type: mcq
+    q: "No-AI live coding round. You pasted your own saved input template, and Kumar asks 'Did you paste that?' What is the best answer?"
+    options:
+      - "Yes, I pasted my own template; I'm sorry, I'll delete it and type it."
+      - "No, I typed it fast."
+      - "It's my own code, so it doesn't count."
+      - "Say nothing and keep coding."
+    answer: 0
+    explain: "Owning it in one sentence turns it into a noted rule break. Denying it when the editor log shows a paste turns it into a lie, which is what ends rounds. 'My own code' is still a paste in a No-AI round."
+  - type: mcq
+    q: "AI-pair round: the invite allows 'the AI assistant built into the editor'. You want to use a different AI tool in another tab. What do you do?"
+    options:
+      - "Use it; AI is allowed, so any AI is allowed."
+      - "Use it, but close the tab before the interviewer looks."
+      - "Ask before you use it; only the named tool is covered."
+      - "Never use any AI, even the built-in one."
+    answer: 2
+    explain: "AI-pair allows the tool the company named. Anything else is not covered, so you ask first. Hiding a tab is the worst option."
+  - type: mcq
+    q: "Which of these is reported with a named source and date in this lesson, rather than a weak, unsourced claim?"
+    options:
+      - "Campus recruiters are shifting back to pen-and-paper tests."
+      - "Every Indian company now runs only offline rounds."
+      - "Proctoring software is used by most interviewers."
+      - "Infosys postponed tests for 20,000+ applicants after impersonation cases."
+    answer: 3
+    explain: "Infosys: People Matters, 2026-06-09. The pen-and-paper shift is from a CareerIndia article with unnamed sources and no data (weak). The research says only 11% of FAANG interviewers use proctoring software, and nothing supports 'every company'."
+  - type: mcq
+    q: "Your Wi-Fi drops for three minutes during a No-AI video round. What should you do when you rejoin?"
+    options:
+      - "Say nothing; it was not your fault."
+      - "Say at once what happened, how long, and where you were in the problem; email the recruiter if it lasted minutes."
+      - "Ask for a new round straight away."
+      - "Explain only if the interviewer asks."
+    answer: 1
+    explain: "A drop you report is nothing; a drop you hide is a gap where anything could have happened. Report it at once, and in writing if it was long."
+  - type: short
+    q: "A proctoring log shows face_absent events of 6 s, 12 s and 9 s. How many seconds was the candidate away in total?"
+    answer: "27"
+    explain: "6 + 12 + 9 = 27 seconds. A reviewer sees totals like this, so anything you looked at off-screen should have been said out loud."
+  - type: order
+    q: "Put the steps before a proctored remote round in order."
+    options:
+      - "Read the invite: mode and allowed items"
+      - "Ask in writing about anything unclear"
+      - "Test link, camera, mic and internet the day before"
+      - "Clear the desk, phone off and out of the room, ID ready"
+      - "Show face, ID and desk; share the whole screen"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Rules first, questions while there is time to get an answer, then the tech test, then the room, then the check at the start of the call."
+  - type: short
+    q: "Name the one thing that, in the trace at the start of this lesson, turned Anu's rule break into an integrity concern (one word)."
+    answer: "denial"
+    explain: "The paste was a rule break; denying it ('No, I typed it') when the editor log showed a paste is what ended the round. Accept also 'denying it' or 'lying'."

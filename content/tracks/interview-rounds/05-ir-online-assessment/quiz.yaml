@@ -1,0 +1,54 @@
+questions:
+  - type: mcq
+    q: "A problem says n <= 10^5 and the time limit is 1 second. Which approach is the safe target?"
+    options:
+      - "O(2^n): try every subset"
+      - "O(n^3): three nested loops"
+      - "O(n log n) or O(n): sort and scan, a hash map, two pointers"
+      - "O(n^2): every pair, it is only 10^5"
+    answer: 2
+    explain: "n^2 = 10^10 steps, about 100 seconds at ~10^8 steps per second. O(n log n) is about 1.7 * 10^6 steps."
+  - type: mcq
+    q: "Your solution passes every test except one large test, which says Wrong Answer (not TLE). What do you check first?"
+    options:
+      - "Overflow: a count or sum stored in an int"
+      - "Switching to a faster algorithm"
+      - "Removing ios::sync_with_stdio(false)"
+      - "Resubmitting the same code in case the judge was busy"
+    answer: 0
+    explain: "Slow code gives TLE, not Wrong Answer. A wrong answer only on big inputs usually means a value passed about 2.1 * 10^9 in an int."
+  - type: short
+    q: "How many minutes long is the advanced coding section of the TCS NQT (per tcs.com, read 2026-12)?"
+    answer: "90"
+    explain: "The Advanced part is advanced quant and reasoning (25 min) plus advanced coding (90 min), on top of the 75-minute Foundation part: 190 minutes in total."
+  - type: mcq
+    q: "At minute 60 of 90 your brute force for problem 2 passes the samples, and your fast idea is half written. The platform counts your best submission. What do you do?"
+    options:
+      - "Delete the brute force and focus on the fast one"
+      - "Keep both unsubmitted until the fast one works"
+      - "Go back and polish problem 1's variable names"
+      - "Submit the brute force now, then keep working on the fast version in a new file"
+    answer: 3
+    explain: "With best-submission scoring, the brute force's marks can never be lost. Banking them costs one click."
+  - type: short
+    q: "Anu has a 50% chance to finish a fast solution worth 100 marks. Her already submitted brute force scores 60. What are her expected marks for the problem if she keeps trying (best submission counts)?"
+    answer: "80"
+    explain: "0.5 x 100 + 0.5 x 60 = 80. Without the brute force submitted it would be 0.5 x 100 + 0.5 x 0 = 50."
+  - type: order
+    q: "Put the first minutes of an OA in a good order."
+    options:
+      - "Read both problem statements"
+      - "Write each problem's largest n and the target complexity"
+      - "List edge cases for the first problem"
+      - "Start coding the easier problem"
+    answer: [0, 1, 2, 3]
+    explain: "Read everything, let the constraints pick the method, think of the edge cases, and only then write code."
+  - type: mcq
+    q: "In the dsa-oa rubric, how is 'communication' scored for a pure online assessment where nobody watches you think?"
+    options:
+      - "1, because you said nothing"
+      - "n/a: the round never tested it"
+      - "4, because silence means confidence"
+      - "the same as correctness"
+    answer: 1
+    explain: "A dimension the round never tested is n/a, not 1. The overall is the mean of the dimensions that were scored."

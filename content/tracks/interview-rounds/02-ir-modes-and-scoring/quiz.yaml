@@ -1,0 +1,59 @@
+questions:
+  - type: short
+    q: "A round has five scored dimensions: 3, 3, 4, 2, 3. What is the overall (one decimal)?"
+    answer: "3.0"
+    explain: "15 / 5 = 3.0. Score = round((3.0 - 1) / 3 * 100) = 67, and with no dimension at 1 the verdict is pass (hire bar)."
+  - type: mcq
+    q: "Scores 4, 4, 4, 1, 4 give overall 3.4. What is the verdict?"
+    options:
+      - "pass (hire bar), because 3.4 >= 3.0"
+      - "borderline, because a dimension at 1 blocks a pass"
+      - "not yet, because any 1 means not yet"
+      - "n/a, the round must be rerun"
+    answer: 1
+    explain: "A pass needs overall >= 3.0 AND no dimension at 1. Overall 3.4 >= 2.5, so the verdict is borderline."
+  - type: mcq
+    q: "In an online assessment with no interviewer, how do you mark the dsa-oa dimension 'communication (live only)'?"
+    options:
+      - "1, because the candidate never talked"
+      - "2, partial"
+      - "Same as the average of the others"
+      - "n/a, and leave it out of the mean"
+    answer: 3
+    explain: "A dimension the round never tested is n/a, not 1. Marking it 1 would pull the overall down unfairly."
+  - type: mcq
+    q: "Which of these is one of the five AI-pair dimensions?"
+    options:
+      - "verifying output"
+      - "time management"
+      - "blameless framing"
+      - "concision"
+    answer: 0
+    explain: "The five are problem breakdown, prompt quality, verifying output, catching AI bugs and explaining choices. The others belong to dsa-oa, behavioral and rapid-fire."
+  - type: mcq
+    q: "In a break-fix round the candidate restarts the service before looking at any log, and their raw 'evidence' mark was 3. What does the cap make it?"
+    options:
+      - "1"
+      - "3, caps only apply to incident rounds"
+      - "2"
+      - "4, because the restart worked"
+    answer: 2
+    explain: "Break-fix: a fix without evidence caps evidence at 2. The other break-fix cap (unannounced destructive action) caps safe mitigation at 1."
+  - type: short
+    q: "Overall is 2.8. What is the 0-100 score?"
+    answer: "60"
+    explain: "round((2.8 - 1) / 3 * 100) = round(60.0) = 60."
+  - type: order
+    q: "Put a strong AI-pair workflow in order."
+    options:
+      - "Read the task and run the tests yourself"
+      - "Say your plan and decide the approach"
+      - "Ask the AI one small, checkable thing with context"
+      - "Read the diff and run the tests before keeping it"
+      - "Explain every accepted line, including what the AI got wrong"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Reproduce and plan first (your own dimensions and problem breakdown), then precise prompts, then verification, then ownership."
+  - type: short
+    q: "Name one of the three round types that are always No-AI in the learner kit."
+    answer: "rapid-fire"
+    explain: "rapid-fire, behavioral and defend-project are always No-AI; any of the three is correct."

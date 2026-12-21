@@ -1,0 +1,571 @@
+id: ir-ai-code-review-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: Review an AI-written pull request like a teammate - find the blockers, write the review, fix it, prove it with a test
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers /lab/pr/base/jobs /lab/pr/head/jobs /lab/jobs
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/pr/PR-418.md <<'MD'
+  # PR #418  Add daily refund report for restaurant partners  (TB-2291)
+
+  Author: Arjun (backend team). "Most of this was generated with our AI coding
+  assistant from the ticket. I ran it once on my laptop against a copy of the
+  DB and the numbers looked fine. Please review, I'd like to merge before
+  the 6 PM release train."
+
+  What it does:
+  - refunds_report.py prints a JSON report per restaurant per day: refunds
+    by status, total refunded, and the commission TiffinBox gives back.
+  - jobs/nightly.sh runs it at 01:00 for every active restaurant (about
+    4,000 of them), one after another.
+  - The commission rate comes from the internal rates service
+    (http://commission.internal/v1/rates). That service is restarted every
+    night between 01:00 and 01:20 for backups.
+
+  Tests: none yet ("will add in a follow-up").
+
+  Files: pr-418.diff (the whole change), refunds_report.py (the new file,
+  with line numbers: use `cat -n /lab/pr/refunds_report.py`).
+  MD
+
+  cat > /lab/pr/base/jobs/nightly.sh <<'SH'
+  #!/bin/bash
+  # nightly jobs for the partners service (01:00 IST, cron)
+  set -u
+  python3 /srv/partners/settle_payouts.py
+  SH
+
+  cat > /lab/pr/head/jobs/nightly.sh <<'SH'
+  #!/bin/bash
+  # nightly jobs for the partners service (01:00 IST, cron)
+  set -u
+  python3 /srv/partners/settle_payouts.py
+  for r in $(cat /srv/partners/active_restaurants.txt); do
+    python3 /srv/partners/refunds_report.py /srv/partners/partners.db "$r" "$(date -d yesterday +%F)" > "/srv/reports/$r.json"
+  done
+  SH
+
+  cat > /lab/pr/head/refunds_report.py <<'PY'
+  """Daily refund report for TiffinBox restaurant partners.
+
+  Written with an AI coding assistant from ticket TB-2291, then lightly edited.
+  Usage: python3 refunds_report.py DB_PATH RESTAURANT_ID DAY
+  """
+  import json
+  import os
+  import sqlite3
+  import sys
+  import time
+  import urllib.error
+  import urllib.request
+
+  COMMISSION_URL = "http://commission.internal/v1/rates"
+
+
+  def connect(db_path):
+      conn = sqlite3.connect(db_path)
+      conn.row_factory = sqlite3.Row
+      return conn
+
+
+  def refunds_for(conn, restaurant_id, day):
+      """All refunds of one restaurant on one day (day is YYYY-MM-DD)."""
+      sql = ("SELECT id, order_id, amount_paise, status FROM refunds "
+             f"WHERE restaurant_id = '{restaurant_id}' AND day = '{day}' "
+             "ORDER BY id")
+      return conn.execute(sql).fetchall()
+
+
+  def total_refunded(rows):
+      """Sum of amount_paise over the refunds whose status is 'done'."""
+      total = 0
+      for i in range(1, len(rows)):
+          if rows[i]["status"] == "done":
+              total += rows[i]["amount_paise"]
+      return total
+
+
+  def count_by_status(rows):
+      """How many refunds are in each status, e.g. {'done': 3, 'pending': 1}."""
+      counts = {}
+      for r in rows:
+          counts[r["status"]] = counts.get(r["status"], 0) + 1
+      return counts
+
+
+  def fetch_commission_rate(restaurant_id, url=COMMISSION_URL):
+      """Commission rate (percent) for one restaurant, from the rates service."""
+      while True:
+          try:
+              with urllib.request.urlopen(f"{url}?restaurant={restaurant_id}") as resp:
+                  return json.load(resp)["rate_percent"]
+          except urllib.error.URLError:
+              time.sleep(2)
+
+
+  def paise_to_rupees(paise):
+      return "Rs %.2f" % (paise / 100)
+
+
+  def build_report(conn, restaurant_id, day, rate_percent):
+      """The report as a dict, ready for json.dumps."""
+      rows = refunds_for(conn, restaurant_id, day)
+      total = total_refunded(rows)
+      l = count_by_status(rows)
+      commission_back = total * rate_percent // 100
+      return {
+          "restaurant_id": restaurant_id,
+          "day": day,
+          "refunds": len(rows),
+          "by_status": l,
+          "total_refunded_paise": total,
+          "total_refunded": paise_to_rupees(total),
+          "commission_back_paise": commission_back,
+      }
+
+
+  def main(argv):
+      if len(argv) != 4:
+          print("usage: refunds_report.py DB_PATH RESTAURANT_ID DAY", file=sys.stderr)
+          return 2
+      conn = connect(argv[1])
+      rate = fetch_commission_rate(argv[2])
+      report = build_report(conn, argv[2], argv[3], rate)
+      print(json.dumps(report, indent=2))
+      return 0
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv))
+  PY
+
+  cd /lab/pr
+  diff -ruN base head > /lab/pr/pr-418.diff || true
+  cp head/refunds_report.py /lab/pr/refunds_report.py
+  cp head/refunds_report.py /lab/refunds_report.py
+  cp head/refunds_report.py /var/lib/lab-check/original_refunds_report.py
+  cp head/jobs/nightly.sh /lab/jobs/nightly.sh
+  rm -rf base head
+  cd /lab
+
+  cat > /var/lib/lab-check/test_hidden.py <<'PY'
+  """Hidden tests for the refunds_report review lab (run by roundcheck test)."""
+  import io, json, sqlite3, urllib.error
+  import refunds_report as rr
+
+
+  def _db():
+      conn = sqlite3.connect(":memory:")
+      conn.row_factory = sqlite3.Row
+      conn.execute("CREATE TABLE refunds (id INTEGER PRIMARY KEY, order_id TEXT, restaurant_id TEXT, day TEXT, amount_paise INTEGER, status TEXT)")
+      rows = [
+          (1, "o1", "R7", "2026-12-20", 12000, "done"),
+          (2, "o2", "R7", "2026-12-20", 4550, "pending"),
+          (3, "o3", "R7", "2026-12-20", 30000, "done"),
+          (4, "o4", "R9", "2026-12-20", 99900, "done"),
+          (5, "o5", "R7", "2026-12-19", 7000, "done"),
+          (6, "o6", "Annapoorna's", "2026-12-20", 2500, "done"),
+      ]
+      conn.executemany("INSERT INTO refunds VALUES (?,?,?,?,?,?)", rows)
+      return conn
+
+
+  def test_core_total_one_row():
+      assert rr.total_refunded([{"status": "done", "amount_paise": 500}]) == 500, "one done refund of 500 paise must total 500"
+
+
+  def test_core_total_mixed():
+      rows = [{"status": "done", "amount_paise": 100}, {"status": "pending", "amount_paise": 50},
+              {"status": "done", "amount_paise": 25}]
+      assert rr.total_refunded(rows) == 125, "done refunds 100 + 25 must total 125"
+      assert rr.total_refunded([]) == 0, "no refunds must total 0"
+
+
+  def test_core_query_normal():
+      got = [r["id"] for r in rr.refunds_for(_db(), "R7", "2026-12-20")]
+      assert got == [1, 2, 3], "R7 on 2026-12-20 must return ids [1, 2, 3], got %s" % got
+
+
+  def test_core_query_quote_in_name():
+      got = [r["id"] for r in rr.refunds_for(_db(), "Annapoorna's", "2026-12-20")]
+      assert got == [6], "a restaurant id with a quote in it must work, got %s" % got
+
+
+  def test_core_injection_or_true():
+      got = list(rr.refunds_for(_db(), "R7' OR '1'='1", "2026-12-20"))
+      assert got == [], "SQL injection: \"R7' OR '1'='1\" must match no rows, got %d rows" % len(got)
+
+
+  def test_core_injection_comment():
+      got = list(rr.refunds_for(_db(), "R9' --", "2026-12-19"))
+      assert got == [], "SQL injection: \"R9' --\" must match no rows, got %d rows" % len(got)
+
+
+  def test_core_report():
+      rep = rr.build_report(_db(), "R7", "2026-12-20", 20)
+      assert rep["total_refunded_paise"] == 42000, "R7 total must be 42000 paise, got %s" % rep["total_refunded_paise"]
+      assert rep["commission_back_paise"] == 8400, "20%% of 42000 is 8400, got %s" % rep["commission_back_paise"]
+      assert rep["refunds"] == 3
+
+
+  class _Down(Exception):
+      pass
+
+
+  def _patched(fake):
+      real_open, real_sleep = rr.urllib.request.urlopen, rr.time.sleep
+      rr.urllib.request.urlopen = fake
+      rr.time.sleep = lambda s: None
+      return real_open, real_sleep
+
+
+  def _restore(saved):
+      rr.urllib.request.urlopen, rr.time.sleep = saved
+
+
+  def test_ops_gives_up_when_service_is_down():
+      calls = []
+
+      def fake(*a, **k):
+          calls.append(1)
+          if len(calls) > 50:
+              raise _Down("still retrying after 50 attempts")
+          raise urllib.error.URLError("connection refused")
+
+      saved = _patched(fake)
+      try:
+          try:
+              rr.fetch_commission_rate("R7")
+          except _Down:
+              pass
+          except Exception:
+              pass
+      finally:
+          _restore(saved)
+      assert len(calls) <= 10, "rates service down: made %d attempts (unbounded retry); give up after a few" % len(calls)
+
+
+  def test_ops_sets_a_timeout():
+      seen = []
+
+      def fake(*a, **k):
+          seen.append(k.get("timeout", a[2] if len(a) > 2 else None))
+          return io.BytesIO(json.dumps({"rate_percent": 20}).encode())
+
+      saved = _patched(fake)
+      try:
+          rate = rr.fetch_commission_rate("R7")
+      finally:
+          _restore(saved)
+      assert rate == 20, "must still return the rate (20), got %r" % (rate,)
+      assert seen and seen[0] is not None, "urlopen is called without a timeout (it can hang forever)"
+      assert 0 < float(seen[0]) <= 10, "timeout must be between 0 and 10 seconds, got %r" % (seen[0],)
+  PY
+
+  cat > /lab/tests/test_sample.py <<'PY'
+  """Visible sample tests. Run: roundcheck test /lab/tests/test_sample.py core"""
+  import sqlite3
+  import refunds_report as rr
+
+
+  def test_core_total_one_row():
+      assert rr.total_refunded([{"status": "done", "amount_paise": 500}]) == 500, "one done refund of 500 paise must total 500"
+
+
+  def test_core_query_normal():
+      conn = sqlite3.connect(":memory:")
+      conn.row_factory = sqlite3.Row
+      conn.execute("CREATE TABLE refunds (id INTEGER PRIMARY KEY, order_id TEXT, restaurant_id TEXT, day TEXT, amount_paise INTEGER, status TEXT)")
+      conn.execute("INSERT INTO refunds VALUES (1, 'o1', 'R7', '2026-12-20', 12000, 'done')")
+      conn.execute("INSERT INTO refunds VALUES (2, 'o2', 'R9', '2026-12-20', 5000, 'done')")
+      got = [r["id"] for r in rr.refunds_for(conn, "R7", "2026-12-20")]
+      assert got == [1], "R7 on 2026-12-20 must return [1], got %s" % got
+  PY
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab:
+    /lab/answers/review.env    step 1  (KEY=value lines)
+    /lab/answers/review.md     step 2  (your review comments)
+    /lab/refunds_report.py     steps 3 and 4 (fix the code here; /lab/pr/ stays as the PR was)
+    /lab/tests/test_review.py  step 5  (your regression test)
+  Line numbers always mean lines of /lab/pr/refunds_report.py: cat -n /lab/pr/refunds_report.py
+  Run the visible tests like the checker does:
+    roundcheck test /lab/tests/test_sample.py core
+  TXT
+  chmod -R a+rX /lab /var/lib/lab-check
+steps:
+  - prompt: >-
+      Read the PR as a reviewer: /lab/pr/PR-418.md, then the diff
+      /lab/pr/pr-418.diff and the new file with line numbers
+      (cat -n /lab/pr/refunds_report.py). Three issues must block the merge.
+      Write /lab/answers/review.env with one line per BLOCKING issue,
+      line_<N>=<category>, where N is the line in /lab/pr/refunds_report.py
+      where the problem is and category is one of correctness, security, ops.
+      Exactly three line_ entries: nits do not go here. Add a last line
+      verdict=approve, comment or request-changes.
+    hint: >-
+      Read each function and ask: what input breaks it? Trace
+      total_refunded with ONE refund. Look at how the SQL text is built: what
+      if restaurant_id contains a quote? Read fetch_commission_rate next to
+      the PR note about the rates service restarting at 01:00: what happens
+      to 4,000 runs in a row? Unused imports and short names are nits.
+    check: |
+      f=/lab/answers/review.env
+      [ -f $f ] || { echo "FAIL: $f does not exist yet"; exit 1; }
+      n=$(grep -cE '^\s*line_[0-9]+\s*=' $f)
+      [ "$n" = 3 ] || { echo "FAIL: expected exactly 3 blocking line_<N>= entries, found $n"; exit 1; }
+      roundcheck eq $f verdict request-changes || exit 1
+      roundcheck eq $f line_34 correctness || exit 1
+      if grep -qE '^\s*line_26\s*=' $f; then roundcheck eq $f line_26 security || exit 1; else roundcheck eq $f line_28 security || exit 1; fi
+      if grep -qE '^\s*line_50\s*=' $f; then roundcheck eq $f line_50 ops || exit 1; else roundcheck eq $f line_52 ops || exit 1; fi
+  - prompt: >-
+      Write the review the author will read: /lab/answers/review.md with two
+      headings in this order, "## Blocking" and "## Non-blocking". Under
+      Blocking, one list item per blocking issue (at least 3), each naming its
+      line ("line 34: ...") with the failing input or the attack and a
+      concrete fix. Under Non-blocking, at least 2 list items (nits), marked
+      as optional. Write it so Arjun is glad to get it.
+    hint: >-
+      One comment = what, why it matters (a failing input, an attack string,
+      the 01:00 restart), and the fix (a ? placeholder with parameters,
+      range(len(rows)) or a plain for loop, a timeout plus a retry limit).
+      Start nits with "nit:" or "optional:". Comment on the code, never on
+      the person or on "the AI".
+    check: |
+      f=/lab/answers/review.md
+      roundcheck order $f Blocking Non-blocking || exit 1
+      b=$(mktemp)
+      awk '/^#+[ \t]*Blocking/{f=1;next} /^#+[ \t]/{f=0} f' $f > $b
+      roundcheck count $b - '^\s*([-*]|\d+[.)])\s+\S' 3 || exit 1
+      roundcheck count $b - 'line\s*\d+' 3 || exit 1
+      roundcheck count $b - 'placeholder|parameteri[sz]|bind' 1 || exit 1
+      roundcheck count $b - 'timeout' 1 || exit 1
+      roundcheck words $b - 60 600 || exit 1
+      roundcheck count $f Non-blocking '^\s*([-*]|\d+[.)])\s+\S' 2
+    rubric:
+      - "Every blocking comment shows the failing input or the attack (one refund of 500 totals 0; restaurant_id \"R7' OR '1'='1\" returns every restaurant's refunds; rates service down at 01:00 hangs the nightly job forever)."
+      - "Every blocking comment has a concrete fix the author can apply in minutes, and a test to add."
+      - "Blocking and non-blocking are clearly separated; nits are marked optional and kept short."
+      - "Tone: about the code, not the person; no 'this is wrong' or 'the AI wrote garbage'; asks questions where unsure ('is 10 s enough for the rates service?')."
+      - "Says what is good about the PR too (small functions, clear docstrings) and what it checked (ran it, read the diff, traced the loop)."
+  - prompt: >-
+      The author asks you to push the fixes. Fix the correctness bug and the
+      SQL injection in /lab/refunds_report.py (not in /lab/pr/). Keep the
+      function names and signatures. The checker runs hidden tests: one
+      refund, an empty list, a restaurant name with a quote in it, and two
+      injection strings. Visible: roundcheck test /lab/tests/test_sample.py core
+    hint: >-
+      for row in rows: (no index games). For SQL, never build the text with
+      the values: conn.execute("... WHERE restaurant_id = ? AND day = ? ORDER
+      BY id", (restaurant_id, day)). sqlite3 sends the values separately, so
+      a quote is just a character.
+    check: |
+      roundcheck test /var/lib/lab-check/test_hidden.py core
+  - prompt: >-
+      Fix the ops issue in fetch_commission_rate: every call to the rates
+      service must have a timeout of at most 10 seconds, and when the service
+      stays down the function must give up after a few attempts (raise an
+      error or return None) instead of retrying forever. Keep calling
+      urllib.request.urlopen and time.sleep through their modules (the tests
+      replace them).
+    hint: >-
+      for attempt in range(3): try urllib.request.urlopen(full_url,
+      timeout=5) ... except urllib.error.URLError: time.sleep(2 ** attempt).
+      After the loop: raise RuntimeError("rates service unavailable").
+      A timeout without a retry limit, or a limit without a timeout, still
+      hangs the nightly job.
+    check: |
+      roundcheck test /var/lib/lab-check/test_hidden.py ops
+  - prompt: >-
+      "Write the test that would have caught it." Create
+      /lab/tests/test_review.py with at least one function named
+      test_injection_... that imports refunds_report, builds a small
+      in-memory sqlite3 table, and asserts that an injection string returns
+      no rows. It must PASS on your fixed code and FAIL on the original PR
+      code (the checker runs it against both).
+    hint: >-
+      Copy the table setup from /lab/tests/test_sample.py, insert rows for
+      two restaurants, then assert
+      list(rr.refunds_for(conn, "R7' OR '1'='1", "2026-12-20")) == [].
+      Run it: roundcheck test /lab/tests/test_review.py injection
+    check: |
+      f=/lab/tests/test_review.py
+      [ -f $f ] || { echo "FAIL: $f does not exist yet"; exit 1; }
+      roundcheck test $f injection || exit 1
+      d=$(mktemp -d)
+      cp /var/lib/lab-check/original_refunds_report.py $d/refunds_report.py
+      cp $f $d/test_review.py
+      cd $d && timeout 30 python3 - <<'PY'
+      import sys
+      sys.path.insert(0, ".")
+      import test_review as t
+      names = sorted(n for n in dir(t) if n.startswith("test_injection"))
+      failed = 0
+      for n in names:
+          try:
+              getattr(t, n)()
+          except Exception:
+              failed += 1
+      if not failed:
+          print("FAIL: your test_injection tests also pass on the ORIGINAL PR code, so they would not have caught the bug")
+          sys.exit(1)
+      print("PASS: %d of %d injection tests fail on the original code" % (failed, len(names)))
+      PY

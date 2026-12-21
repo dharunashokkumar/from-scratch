@@ -1,0 +1,41 @@
+direction: right
+
+title: "The networking deep-dive: walk the path, then go one layer deeper where the interviewer points" {
+  shape: text
+  near: top-center
+  style.font-size: 20
+}
+
+path: "One HTTPS request (typical cost)" {
+  direction: right
+  dns: "DNS\nname -> IP\ncached for TTL s\n(0 if cached, else ~1 RTT to resolver)" {style.fill: "#e7f5ff"}
+  tcp: "TCP\nSYN, SYN-ACK, ACK\n1 RTT" {style.fill: "#d8f3dc"}
+  tls: "TLS\ncertificate + keys\n1 RTT (1.3), 2 RTT (1.2)" {style.fill: "#fff3bf"}
+  http: "HTTP\nGET /menu -> 200\nheaders: cache-control" {style.fill: "#ffe3e3"}
+  edge: "CDN edge / LB\nHIT: answer here\nMISS: go to origin" {style.fill: "#f3d9fa"}
+  app: "Server\nnginx -> app -> DB\nserver wait = TTFB - setup" {style.fill: "#e9ecef"}
+  dns -> tcp -> tls -> http -> edge -> app
+}
+
+probes: "Probes (how exactly?)" {
+  grid-columns: 3
+  p1: "DNS: who sets the TTL?\nwhy a CNAME?" {style.fill: "#e7f5ff"}
+  p2: "TCP: lost SYN? (retry ~1 s)\nwhere is TIME_WAIT?" {style.fill: "#d8f3dc"}
+  p3: "TLS: what is checked?\n1.2 vs 1.3, SNI, ALPN" {style.fill: "#fff3bf"}
+  p4: "HTTP/2: streams on one\nconnection; HTTP/3 = QUIC" {style.fill: "#ffe3e3"}
+  p5: "LB: L4 vs L7, health checks,\nwhere TLS ends" {style.fill: "#f3d9fa"}
+  p6: "Why slow? split curl -w phases,\nthen one layer deeper inside" {style.fill: "#e9ecef"}
+}
+
+score: "Scorecard (rapid-fire + nalsd dimensions, 1-4)" {
+  shape: sql_table
+  accuracy: ">= 85% right = 4"
+  depth: "one layer deeper unprompted = 4"
+  honesty: "bluff = 1; 'not sure, I'd check X' = 4"
+  concision: "1-3 sentences per probe"
+  design: "data flow drawn, time located with numbers"
+  tradeoffs: "two fixes compared"
+}
+
+path -> probes: "interviewer picks 2-3 layers"
+probes -> score: "every probe is scored"

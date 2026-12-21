@@ -1,0 +1,394 @@
+id: ir-project-deep-dive-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Defend a project - take the probes on Ravi's URL shortener, compute its real numbers, then fill the template for your own
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers /lab/project
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/project/README.md <<'MD'
+  # linkdrop - short links for college club posters (Ravi's homelab project)
+
+  Clubs at Ravi's college print QR codes and short links on posters, like
+  ld.example/fest26. linkdrop turns a long Google Form or event URL into a short
+  code and redirects anyone who opens it. 14 clubs use it.
+
+  ## How it is built
+  - A single Go binary (net/http). GET /r/<code> looks up the code and answers
+    302 with the long URL. POST /api/links (admin form) creates a code.
+    GET /healthz answers 200 for the monitor.
+  - Postgres 17, one table: links(code text primary key, url text, created_at, hits).
+  - An in-memory LRU cache (5,000 entries) of code -> url inside the Go process,
+    so most redirects never touch Postgres.
+  - Runs in a Proxmox LXC container (1 vCPU, 512 MB RAM) on Ravi's home server.
+    Reached from the internet through a Cloudflare Tunnel (no open ports at home).
+  - Uptime Kuma calls /healthz every 5 minutes (those calls are in the access log too).
+
+  ## Who wrote what
+  - Ravi: the Go handlers, the Postgres schema, the LRU cache, the tunnel and container setup.
+  - Anu: the HTML admin form for club coordinators.
+  - An AI assistant drafted the short-code generator (6 random base62 characters).
+    It used math/rand with a fixed seed, so after every restart it produced the same
+    codes again and inserts failed on the primary key. Ravi rewrote it with
+    crypto/rand and a retry when the insert hits a duplicate code.
+
+  ## Decisions
+  - Cache: considered Redis. Chose an in-process LRU instead: one instance, 512 MB
+    of RAM, and one less service to run and monitor. Cost: the cache is empty after
+    a restart, and a second instance would not share it.
+
+  ## Data you can use
+  - access.log: three full days (1-3 Dec 2026), one line per request:
+    time method path status latency. Health checks, 404s for unknown codes,
+    the browser's favicon request and admin POSTs are all in there.
+  - latency_ms.txt: 20 redirects timed end to end from a phone on campus Wi-Fi,
+    in milliseconds. Ravi reports p95 by nearest rank: sort the 20 values and take
+    value number ceil(0.95 x 20).
+  - Cache stats for the same three days: 2,040 of the 2,400 redirects were served
+    from the in-memory cache; the rest needed a Postgres lookup.
+  - The busiest hour is 19:00-20:00 (posters go up at 7 pm). It carries 12% of a
+    day's redirects; you can confirm that from the log.
+
+  ## Incidents
+  - Oct 2026: the LXC disk filled up with logs, Postgres stopped, and new links
+    could not be created for 3 hours. Ravi found out from a club coordinator.
+  MD
+
+  cat > /lab/project/latency_ms.txt <<'TXT'
+  12
+  9
+  15
+  11
+  30
+  8
+  10
+  14
+  13
+  9
+  45
+  12
+  11
+  10
+  16
+  9
+  120
+  13
+  12
+  18
+  TXT
+
+  cat > /tmp/gen-access-log.py <<'PY'
+  codes = ["fest26", "hackx", "nss-camp", "robo", "drama", "music", "photo", "quiz", "ecell", "gdg", "sports", "lit", "dance", "art"]
+  bad = ["fest25", "hack", "robot", "quizz", "ecel", "musc"]
+  lines = []
+  for d, day in enumerate(["2026-12-01", "2026-12-02", "2026-12-03"]):
+      ev = []
+      for k in range(96):
+          ev.append((19 * 3600 + (k * 37 + d * 11) % 3600, "GET /r/%s 302 %dms" % (codes[(k + d) % 14], 2 + (k * 7) % 9)))
+      hours = [h for h in range(24) if h != 19]
+      for k in range(704):
+          ev.append((hours[k % 23] * 3600 + (k * 131 + d * 17) % 3600, "GET /r/%s 302 %dms" % (codes[(k * 5 + d) % 14], 2 + (k * 3) % 11)))
+      for k in range(32):
+          ev.append(((k * 2671 + d * 97) % 86400, "GET /r/%s 404 1ms" % bad[(k + d) % 6]))
+      for k in range(6):
+          ev.append(((k * 14011 + 500) % 86400, "GET /favicon.ico 404 0ms"))
+      for k in range(10):
+          ev.append(((k * 8123 + d * 61 + 3000) % 86400, "POST /api/links 201 14ms"))
+      for k in range(288):
+          ev.append((k * 300 + 2, "GET /healthz 200 0ms"))
+      ev.sort()
+      for t, rest in ev:
+          lines.append("%sT%02d:%02d:%02d+05:30 %s" % (day, t // 3600, t % 3600 // 60, t % 60, rest))
+  open("/lab/project/access.log", "w").write("\n".join(lines) + "\n")
+  PY
+  python3 /tmp/gen-access-log.py
+  rm -f /tmp/gen-access-log.py
+
+  cat > /usr/local/bin/reveal <<'SH'
+  #!/bin/bash
+  # reveal <n>: prints the next probe Kumar asks about linkdrop. It never prints an answer.
+  case "$1" in
+    1) echo "probe 1: In one sentence: what is linkdrop, and who uses it?";;
+    2) echo "probe 2: Draw one click on a short link, from the phone to the long URL. Which parts does it pass through, and where does each lookup happen?";;
+    3) echo "probe 3: Which parts did you write yourself, which did Anu write, and which did an AI write? What did you change in the AI's part?";;
+    4) echo "probe 4: Why an in-memory cache and not Redis? What did that choice cost you?";;
+    5) echo "probe 5: How many redirects a day does it really serve - not counting health checks, 404s, favicon or admin calls? And what share of /r/ requests are 404s?";;
+    6) echo "probe 6: What is the p95 redirect latency in your sample? Why do you report p95 and not the average?";;
+    7) echo "probe 7: Postgres is down for an hour. What happens to redirects and to new links? Going by your cache numbers, what share of redirects still work?";;
+    8) echo "probe 8: Traffic goes 10x after the fest goes viral. How many redirects per minute in the busiest hour then? What breaks first?";;
+    9) echo "probe 9: If you started linkdrop again, what would you change first?";;
+    *) echo "usage: reveal 1 .. 9   (one probe at a time, like the real round)"; exit 2;;
+  esac
+  SH
+  chmod 755 /usr/local/bin/reveal
+
+  cat > /lab/answers/README.txt <<'TXT'
+  You are Ravi. Kumar (SRE) is interviewing you about linkdrop. No AI, no search.
+  Files for this lab:
+    project.md     steps 1 and 4   the seven-part answer, headings in this order:
+                   ## One-liner, ## Architecture, ## My part, ## A decision,
+                   ## Numbers, ## Failure, ## What I would change
+    answers.env    steps 2 and 3   redirects_per_day=, not_found_pct=, p95_ms=, db_down_pct=, peak_rpm_10x=
+    my-project.md  step 5          the same seven headings, for YOUR own project
+  Tools that help: grep -c, awk, sort -n, wc -l.
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/project/README.md, then take probes 1 to 4 one at a time (reveal 1, answer
+      out loud, reveal 2, ...). Write the first four parts of /lab/answers/project.md as
+      Ravi, in this order: "## One-liner" (8 to 40 words: what it does and who uses it),
+      "## Architecture" (one click, hop by hop, naming the real components), "## My part"
+      (in the first person: what I wrote, what Anu wrote, what the AI drafted and what I
+      changed), "## A decision" (what was chosen, what was rejected, why, and the cost).
+    hint: >-
+      Architecture: follow one GET /r/fest26 from the phone through the tunnel to the Go
+      service, the cache, and Postgres on a miss. My part: use "I" for Ravi's own work and
+      name the AI's part honestly; the bug it had is in the README. Decision: the README's
+      cache choice, with its alternative and its cost.
+    check: |
+      f=/lab/answers/project.md
+      roundcheck order $f "One-liner" "Architecture" "My part" "A decision" || exit 1
+      roundcheck words $f "One-liner" 8 40 || exit 1
+      roundcheck count $f "Architecture" '(tunnel|cloudflare|go |go binary|cache|lru|postgres|lxc)' 4 || exit 1
+      roundcheck count $f "My part" '\bI\b' 3 || exit 1
+      roundcheck count $f "My part" '\b(ai|assistant)\b' 1 || exit 1
+      roundcheck count $f "A decision" '(instead of|rather than|considered|over|versus|vs\b|not redis)' 1 || exit 1
+      roundcheck count $f "A decision" 'redis' 1
+    rubric:
+      - The one-liner says what it does and for whom; no feature list, no "like bit.ly"
+      - The architecture follows one real request and says where the state lives (cache first, Postgres on a miss)
+      - My part separates Ravi, Anu and the AI clearly, and says what was changed in the AI's code and why
+      - The decision names the alternative (Redis), the reason, and the honest cost (cold cache after restart, no sharing)
+  - prompt: >-
+      Kumar asks for numbers (reveal 5, reveal 6). Work them out from /lab/project/access.log
+      and /lab/project/latency_ms.txt, and write into /lab/answers/answers.env:
+      redirects_per_day (successful 302 redirects per day, averaged over the three days),
+      not_found_pct (404s on /r/ paths as a percentage of all /r/ requests, one decimal),
+      p95_ms (p95 of the latency sample by nearest rank, as the README defines it).
+    hint: >-
+      Count only lines for /r/ paths: grep ' /r/' then split by status. Health checks,
+      favicon and POSTs are not redirects. Divide the 302 count by 3 days. For p95:
+      sort -n latency_ms.txt and take line ceil(0.95 x 20) = 19, for example with sed -n 19p.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck num $f redirects_per_day 800 800 || exit 1
+      roundcheck num $f not_found_pct 3.8 3.9 || exit 1
+      roundcheck num $f p95_ms 45 45
+  - prompt: >-
+      Kumar turns off the main valve (reveal 7) and then scales you up (reveal 8). Add to
+      /lab/answers/answers.env: db_down_pct (share of redirects that still work while
+      Postgres is down, in percent, assuming the cache hit rate stays as in the README),
+      and peak_rpm_10x (redirects per minute in the busiest hour if daily traffic grows 10x
+      and the busiest hour keeps its 12% share).
+    hint: >-
+      With Postgres down, only cache hits can be answered: hits / redirects x 100. For the
+      peak: redirects a day x 10 x 0.12 gives the busiest hour; divide by 60 for a minute.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck num $f db_down_pct 85 85 || exit 1
+      roundcheck num $f peak_rpm_10x 16 16
+  - prompt: >-
+      Finish /lab/answers/project.md with the last three parts, after the first four:
+      "## Numbers" (the redirects a day and the p95 you computed, each with how you got it),
+      "## Failure" (what happens when Postgres is down, with the share that still works,
+      and the October incident), "## What I would change" (30 to 120 words). Take
+      reveal 9 first.
+    hint: >-
+      Numbers are worth nothing without their source: "from three days of access logs,
+      health checks removed". Failure: redirects for cached codes keep working, new links
+      and uncached codes fail; nobody was alerted in October. What to change: put the
+      fixes for the failures you just described first, before new features.
+    check: |
+      f=/lab/answers/project.md
+      roundcheck order $f "One-liner" "Architecture" "My part" "A decision" "Numbers" "Failure" "What I would change" || exit 1
+      roundcheck count $f "Numbers" '\b800\b' 1 || exit 1
+      roundcheck count $f "Numbers" '\b45\b' 1 || exit 1
+      roundcheck count $f "Numbers" '(log|measured|sample|timed|counted)' 1 || exit 1
+      roundcheck count $f "Failure" '(postgres|database)' 1 || exit 1
+      roundcheck count $f "Failure" '\b85\b' 1 || exit 1
+      roundcheck words $f "What I would change" 30 120
+    rubric:
+      - Every number has its source and method next to it
+      - Failure says both what breaks and what keeps working, with the 85% and its assumption
+      - The October incident is told as a lesson (no alert, found out from a user), not hidden
+      - What I would change fixes the real weak spots first (disk and log rotation, alerting, backups) before new features
+  - prompt: >-
+      Now your own project. Write /lab/answers/my-project.md with the same seven headings in
+      the same order, about a project you really built. Use "I" for what you did (at least
+      three times in My part), and at least two real numbers in Numbers. If you have no
+      numbers yet, write how you will measure them this week. Then read it aloud: the
+      One-liner plus Architecture should take under two minutes.
+    hint: >-
+      Pick the project you can explain best, not the biggest one. A class assignment with
+      one real user, one decision you made yourself and one bug you fixed is enough.
+    check: |
+      f=/lab/answers/my-project.md
+      roundcheck order $f "One-liner" "Architecture" "My part" "A decision" "Numbers" "Failure" "What I would change" || exit 1
+      roundcheck words $f - 150 900 || exit 1
+      roundcheck count $f "My part" '\bI\b' 3 || exit 1
+      roundcheck count $f "Numbers" '\d' 2
+    rubric:
+      - "Problem + why: one sentence a stranger understands, with who uses it"
+      - "Architecture: one real request, hop by hop, and where the state lives"
+      - "Decisions: one choice with two alternatives and why each was rejected"
+      - "Ownership: exactly which parts are yours, a teammate's, a tutorial's, an AI's"
+      - "Results: real numbers with how you measured them (or a plan to measure)"
+      - "Depth: for every box in the drawing, one line on what happens when it dies"

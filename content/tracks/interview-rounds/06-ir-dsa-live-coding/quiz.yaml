@@ -1,0 +1,56 @@
+questions:
+  - type: order
+    q: "Put the phases of a 45-minute live DSA round in order."
+    options:
+      - "Clarify the input and output"
+      - "Work 2-3 small examples by hand"
+      - "State the brute force and its O()"
+      - "Explain the better idea and agree on it"
+      - "Code it, narrating"
+      - "Dry-run your own code and test edge cases"
+    answer: [0, 1, 2, 3, 4, 5]
+    explain: "Clarify, examples, brute force, optimise, code, dry-run and test. Skipping the early phases costs communication and edge cases even when the code works."
+  - type: mcq
+    q: "You are stuck. Kumar asks: 'What if you remembered every value you have already seen?' You then reach the O(n) hash map solution. On the kit's scale, what is the most your complexity score can be?"
+    options:
+      - "4, because you got there"
+      - "3, because it was only a small hint"
+      - "2: right idea, but it needed prompting"
+      - "1, because any hint means failure"
+    answer: 2
+    explain: "The scale defines 2 as 'right idea, needed prompting' and 1 as 'only after the interviewer gave it away'. A nudge costs points but keeps the round alive."
+  - type: mcq
+    q: "Which question is the most useful FIRST clarifying question for an array problem?"
+    options:
+      - "How big can n be, and what range do the values have?"
+      - "Which language do you like best?"
+      - "Can I use Python instead?"
+      - "Is this problem from LeetCode?"
+    answer: 0
+    explain: "The size and the value range decide the complexity you need and the types (int or long long, array index or hash map)."
+  - type: mcq
+    q: "During her dry run Anu says 'it looks up 40, finds nothing, stores 40', but her code stores before it looks up. What went wrong?"
+    options:
+      - "Nothing, the dry run proves the code"
+      - "The test case was too small"
+      - "She should have skipped the dry run to save time"
+      - "She dry-ran her plan, not her code; the bug stays hidden"
+    answer: 3
+    explain: "A dry run only finds bugs when you read what each line actually does. Point at each line and trace it."
+  - type: short
+    q: "A live scorecard reads 4, 3, 3, 2, 4, 3. What is the overall, to one decimal?"
+    answer: "3.2"
+    explain: "19 / 6 = 3.17, shown as 3.2. No dimension is at 1 and the overall is at least 3.0, so the verdict is pass."
+  - type: mcq
+    q: "Is an AI assistant normally allowed in a classic live DSA round in 2026?"
+    options:
+      - "Yes, everywhere since 2025"
+      - "No: classic live DSA rounds are No-AI almost everywhere; AI-pair is for practice or for separate codebase rounds"
+      - "Only at Amazon"
+      - "Only if you ask politely at the start"
+    answer: 1
+    explain: "Amazon may disqualify for GenAI use and Anthropic's live interviews are without AI unless stated. Meta's AI-enabled round is a different, codebase-style round."
+  - type: short
+    q: "You have stalled for 15 minutes on the optimal idea. In two words: what should you offer to code first?"
+    answer: "brute force"
+    explain: "Offer the brute force: some working code with a stated cost beats none, and the interviewer can still see your coding and testing."

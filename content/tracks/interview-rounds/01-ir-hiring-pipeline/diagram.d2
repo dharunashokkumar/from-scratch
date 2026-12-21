@@ -1,0 +1,53 @@
+direction: down
+
+title: "The hiring pipeline: one start, three roads, one end" {
+  shape: text
+  style.font-size: 20
+}
+
+apply: "You apply\n(campus portal, careers page, referral)" {shape: page}
+screen: "Resume screen\n(often AI: CV, projects, commits;\nCGPA cut-off on campus)" {style.fill: "#e7f5ff"}
+
+roads: "Three roads" {
+  grid-columns: 3
+  it: "Indian IT mass recruiter" {
+    style.fill: "#fff3bf"
+    a: "Big test, often in a centre\n(aptitude + coding;\nTCS NQT 190 min)"
+    b: "Technical + HR interview\n(often the same day)"
+    a -> b
+  }
+  st: "Startup" {
+    style.fill: "#d8f3dc"
+    a: "Recruiter / founder call"
+    b: "1-3 practical rounds\n(scripting, break-fix, build)"
+    c: "Sometimes a paid work trial\n(Linear 2-5 days, PostHog SuperDay)"
+    a -> b -> c
+  }
+  big: "Big product company" {
+    style.fill: "#f3d9fa"
+    a: "OA or recruiter screen\n(or an AI interviewer)"
+    b: "4-6 rounds, one card each\n(DSA, design, troubleshooting,\nbehavioral)"
+    c: "Debrief combines the cards"
+    a -> b -> c
+  }
+}
+
+hm: "Hiring manager\n(how you work, ownership)" {style.fill: "#e7f5ff"}
+hr: "HR\n(CTC in LPA, joining date,\nnotice period, documents)" {style.fill: "#e7f5ff"}
+offer: "Offer letter\n(accept by a deadline)" {shape: hexagon}
+bgv: "Background verification\n(degree, dates, ID, past jobs)" {style.fill: "#ffe3e3"}
+join: "Day 1" {shape: circle}
+
+apply -> screen
+screen -> roads.it.a
+screen -> roads.st.a
+screen -> roads.big.a
+roads.it.b -> offer
+roads.st.c -> hm
+roads.big.c -> hm
+hm -> hr -> offer -> bgv -> join
+
+scale: "Every technical round: 1-4 per dimension\n1 not shown | 2 partial | 3 hire bar | 4 strong" {
+  shape: text
+}
+roads.big.b -> scale: "scored on" {style.stroke-dash: 3}

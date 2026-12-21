@@ -1,0 +1,54 @@
+questions:
+  - type: mcq
+    q: "Bug squash, minute 0. You see '# TODO: not thread safe?' above the function a failing test calls. What do you do first?"
+    options:
+      - "Add a lock, it cannot hurt"
+      - "Delete the TODO, it is noise"
+      - "Rewrite the function in a cleaner style"
+      - "Run the whole test suite and read the failing assertions"
+    answer: 3
+    explain: "Reproduce first: editing before running is the 1 anchor on 'reproduce first'. A comment is an opinion from the past, not evidence; check it like any hypothesis."
+  - type: mcq
+    q: "Your new regression test passes on your fixed code. What else must be true for it to count?"
+    options:
+      - "It must fail when the original bug is put back"
+      - "It must be longer than the original tests"
+      - "It must use mocks"
+      - "Nothing; passing is enough"
+    answer: 0
+    explain: "A regression test that never failed proves nothing: it might not touch the bug at all. Put the bug back for a minute and watch it go red."
+  - type: short
+    q: "Backoff 0.5 s doubling, at most 5 attempts, every attempt returns 503. How many seconds does the client wait in total before it gives up? (a number)"
+    answer: "7.5"
+    explain: "Waits happen between attempts: 0.5 + 1 + 2 + 4 = 7.5 s. There is no wait after the 5th attempt; the client raises."
+  - type: mcq
+    q: "Which responses should an API client retry?"
+    options:
+      - "Every non-2xx response"
+      - "401 and 403, because the token may refresh"
+      - "429 (after Retry-After) and 500/502/503/504 (with backoff)"
+      - "Only 404, because the resource may appear soon"
+    answer: 2
+    explain: "Retry only what can get better by waiting. 400/401/403/404/409/422 are about your request; retrying them hammers the API and hides the real error."
+  - type: mcq
+    q: "create_refund retries a POST after a 502. The first request actually created the refund before the reply was lost. What prevents a second refund?"
+    options:
+      - "A longer timeout"
+      - "Sending the SAME Idempotency-Key on the retry, so the server returns the original refund"
+      - "A new uuid4() key on every attempt"
+      - "Retrying faster"
+    answer: 1
+    explain: "The server stores the result per key. The same key on the retry gets 200 with the original refund. A new key per attempt makes the server create a second one."
+  - type: order
+    q: "Put an integration round's build order in a good sequence."
+    options:
+      - "List the spec's requirements and ask about gaps"
+      - "Read the repo's existing client: error classes, config, how tests fake I/O"
+      - "Make one request work against the fake, then pagination"
+      - "Add retries and errors, then a test per error case"
+    answer: [0, 1, 2, 3]
+    explain: "Spec, then conventions, then the happy path in small steps, then the hard parts with tests. Big-bang code at the end scores 1 on incremental progress."
+  - type: short
+    q: "Bug-squash scorecard: reproduce first 1, navigating 2, hypothesis 2, fix quality 2, verification 3, narration 3. What is the overall, to one decimal?"
+    answer: "2.2"
+    explain: "(1 + 2 + 2 + 2 + 3 + 3) / 6 = 13 / 6 = 2.17, so 2.2: below 2.5, and a dimension at 1, so 'not yet'."

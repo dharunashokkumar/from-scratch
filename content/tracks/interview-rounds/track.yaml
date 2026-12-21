@@ -1,0 +1,33 @@
+id: interview-rounds
+title: Interview rounds from zero
+summary: >-
+  How the hiring loop really works, one round at a time: online assessments,
+  AI interviewer screens, DSA live coding, machine coding, bug squash, review
+  of AI-written code, SQL, networking, scripting, Linux break-fix, incident
+  and on-call scenarios, system design, project deep-dives, behavioural (STAR)
+  and HR and offers. For every round you learn what it tests, how it is scored
+  on a 1-4 rubric, how it runs with AI banned (No-AI) and with AI allowed
+  (AI-pair), the mistakes that sink most candidates, and a full worked round
+  traced minute by minute. Labs make you do the round for real, with
+  automatic checks plus a rubric to score yourself. Ends with a full mock loop.
+order:
+  - ir-hiring-pipeline
+  - ir-modes-and-scoring
+  - ir-integrity-proctoring
+  - ir-screening-rapid-fire
+  - ir-online-assessment
+  - ir-dsa-live-coding
+  - ir-sql-round
+  - ir-networking-deep-dive
+  - ir-scripting-round
+  - ir-project-deep-dive
+  - ir-behavioral-star
+  - ir-machine-coding
+  - ir-bug-squash-integration
+  - ir-ai-code-review
+  - ir-break-fix-round
+  - ir-incident-round
+  - ir-system-design-round
+  - ir-hr-offer
+  - ir-full-loop-mock
+prerequisites: []

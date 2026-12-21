@@ -1,0 +1,54 @@
+questions:
+  - type: mcq
+    q: "Kumar asks 'What does std::map lookup cost?' You answered O(1). He asks 'why?' and you are no longer sure. What is the best next line?"
+    options:
+      - "Because map uses hashing, so it is one step."
+      - "Repeat 'O(1)' more firmly so you sound confident."
+      - "Change the subject to a project you know well."
+      - "Actually I'm not sure; std::map may be a tree, so O(log n). I'd check cppreference."
+    answer: 3
+    explain: "Admitting doubt and naming where you would check keeps honesty high. The first option is a bluff: wrong plus invented detail, which costs far more than the wrong answer."
+  - type: mcq
+    q: "Which four dimensions score the rapid-fire round in this track?"
+    options:
+      - "accuracy, depth on probe, honesty, concision"
+      - "correctness, complexity, edge cases, code quality"
+      - "structure, specificity, ownership, impact"
+      - "scope first, evidence, hypothesis loop, verification"
+    answer: 0
+    explain: "Those are the rapid-fire dimensions. The others belong to dsa-oa, behavioral and break-fix."
+  - type: short
+    q: "A candidate gets 11 of 15 first answers right. What accuracy percentage is that, to one decimal?"
+    answer: "73.3"
+    explain: "11 / 15 = 0.7333, so 73.3%. With Kumar's bands (70-84%) that is an accuracy score of 3."
+  - type: mcq
+    q: "Scores are accuracy 4, depth on probe 3, honesty 1, concision 4. What is the verdict?"
+    options:
+      - "pass, because the overall is 3.0"
+      - "not yet, because the overall is below 2.5"
+      - "not a pass: overall 3.0 but a dimension is at 1, so at best borderline"
+      - "pass, because accuracy is 4"
+    answer: 2
+    explain: "Overall = 12 / 4 = 3.0, but a pass also needs no dimension at 1. Overall >= 2.5 makes it borderline. Honesty at 1 (bluffing) blocks the pass on its own."
+  - type: mcq
+    q: "Which statement about HackerRank's AI interviewer (Chakra) is a vendor claim rather than a reported fact?"
+    options:
+      - "It became generally available in October 2026."
+      - "It raises 70-80% fewer suspicious-activity flags than classic tests."
+      - "Humans still make the final hiring call."
+      - "It asks follow-ups like 'why this approach?'"
+    answer: 1
+    explain: "TechCrunch (2026-10-05) reports the launch, the follow-ups and the human final call; the lower cheating-flag figure comes from HackerRank itself."
+  - type: order
+    q: "Put the parts of a strong 60-second intro in order."
+    options:
+      - "Who you are, in one line"
+      - "The one project that fits this job, with a number"
+      - "A problem you hit in it and how you fixed it"
+      - "What you want next, tied to the job post"
+    answer: [0, 1, 2, 3]
+    explain: "Identity first, then the best evidence, then the moment that shows how you think, then why you are talking to them."
+  - type: short
+    q: "About how many spoken words fit into a 60-second intro? Give the lower and upper bound used in this lesson, like 100-200."
+    answer: "110-170"
+    explain: "People speak roughly 130-150 words a minute, so 110-170 words is about one minute out loud."

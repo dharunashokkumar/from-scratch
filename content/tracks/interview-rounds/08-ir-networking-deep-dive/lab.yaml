@@ -1,0 +1,485 @@
+id: ir-networking-deep-dive-lab
+kind: design
+env: docker:ubuntu-24.04
+title: The networking deep-dive - read real captures, answer each layer's probe, then explain "type a URL" and "why is it slow?"
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers /lab/captures
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/scenario.md <<'MD'
+  # Networking deep-dive at Kaveri Cloud (Associate SRE, 45 minutes, No-AI)
+
+  Kumar (SRE) opens: "Walk me through what happens when you type
+  https://api.tiffinbox.in/v1/menu?city=blr and press Enter. Then I will dig."
+
+  TiffinBox (a food-delivery startup in Bengaluru, a Kaveri Cloud customer)
+  says this call "sometimes takes more than a second". Kumar has put four
+  captures on the shared screen, all taken on Monday 21 Dec 2026 around
+  10:14 IST, and will point at them as he probes:
+
+    captures/dig.txt          dig from Ravi's laptop (TiffinBox office, Bengaluru)
+    captures/curl.txt         curl -v with a -w timing format, same laptop
+    captures/ss.txt           ss -tan on the API server tb-api-1 (10.0.1.15)
+    captures/traceroute.txt   traceroute -n from the same laptop
+
+  The API runs on tb-api-1: nginx on :443 proxies to the app on
+  127.0.0.1:8080; the app talks to Postgres on 10.0.2.20:5432 and Redis on
+  10.0.3.7:6379.
+
+  Read the captures yourself (cat, grep, wc are all you need). Every answer
+  is in them. Write numbers as plain numbers (no "ms", no units).
+  MD
+
+  cat > /lab/captures/dig.txt <<'TXT'
+  $ dig api.tiffinbox.in
+
+  ; <<>> DiG 9.18.30-0ubuntu0.24.04.2-Ubuntu <<>> api.tiffinbox.in
+  ;; global options: +cmd
+  ;; Got answer:
+  ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 40213
+  ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+  ;; OPT PSEUDOSECTION:
+  ; EDNS: version: 0, flags:; udp: 65494
+  ;; QUESTION SECTION:
+  ;api.tiffinbox.in.              IN      A
+
+  ;; ANSWER SECTION:
+  api.tiffinbox.in.       287     IN      CNAME   tb-api-lb.mum.kavericloud.net.
+  tb-api-lb.mum.kavericloud.net. 60 IN    A       203.0.113.42
+
+  ;; Query time: 38 msec
+  ;; SERVER: 127.0.0.53#53(127.0.0.53) (UDP)
+  ;; WHEN: Mon Dec 21 10:14:03 IST 2026
+  ;; MSG SIZE  rcvd: 104
+  TXT
+
+  cat > /lab/captures/curl.txt <<'TXT'
+  $ cat timing.fmt
+  time_namelookup:    %{time_namelookup}\n
+  time_connect:       %{time_connect}\n
+  time_appconnect:    %{time_appconnect}\n
+  time_pretransfer:   %{time_pretransfer}\n
+  time_starttransfer: %{time_starttransfer}\n
+  time_total:         %{time_total}\n
+
+  $ curl -sv -o /dev/null -w @timing.fmt 'https://api.tiffinbox.in/v1/menu?city=blr'
+  * Host api.tiffinbox.in:443 was resolved.
+  * IPv6: (none)
+  * IPv4: 203.0.113.42
+  *   Trying 203.0.113.42:443...
+  * Connected to api.tiffinbox.in (203.0.113.42) port 443
+  * ALPN: curl offers h2,http/1.1
+  * TLSv1.3 (OUT), TLS handshake, Client hello (1):
+  * TLSv1.3 (IN), TLS handshake, Server hello (2):
+  * TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+  * TLSv1.3 (IN), TLS handshake, Certificate (11):
+  * TLSv1.3 (IN), TLS handshake, CERT verify (15):
+  * TLSv1.3 (IN), TLS handshake, Finished (20):
+  * TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+  * TLSv1.3 (OUT), TLS handshake, Finished (20):
+  * SSL connection using TLSv1.3 / TLS_AES_128_GCM_SHA256 / X25519 / RSASSA-PSS
+  * ALPN: server accepted h2
+  * Server certificate:
+  *  subject: CN=api.tiffinbox.in
+  *  start date: Nov  2 00:00:00 2026 GMT
+  *  expire date: Jan 31 23:59:59 2027 GMT
+  *  subjectAltName: host "api.tiffinbox.in" matched cert's "api.tiffinbox.in"
+  *  issuer: C=IN; O=Kaveri Trust CA; CN=KTC R2
+  *  SSL certificate verify ok.
+  * using HTTP/2
+  * [HTTP/2] [1] OPENED stream for https://api.tiffinbox.in/v1/menu?city=blr
+  > GET /v1/menu?city=blr HTTP/2
+  > Host: api.tiffinbox.in
+  > User-Agent: curl/8.5.0
+  > Accept: */*
+  >
+  < HTTP/2 200
+  < server: nginx
+  < date: Mon, 21 Dec 2026 04:44:05 GMT
+  < content-type: application/json
+  < content-length: 18342
+  < cache-control: no-store
+  < x-upstream-time: 1.231
+  <
+  * Connection #0 to host api.tiffinbox.in left intact
+  time_namelookup:    0.038214
+  time_connect:       0.081377
+  time_appconnect:    0.133905
+  time_pretransfer:   0.134012
+  time_starttransfer: 1.372530
+  time_total:         1.397118
+  TXT
+
+  cat > /lab/captures/ss.txt <<'TXT'
+  tb-api-1$ date; ss -tan
+  Mon Dec 21 10:14:06 IST 2026
+  State       Recv-Q  Send-Q     Local Address:Port        Peer Address:Port
+  LISTEN      0       511              0.0.0.0:443              0.0.0.0:*
+  LISTEN      0       4096           127.0.0.1:8080             0.0.0.0:*
+  LISTEN      0       128              0.0.0.0:22               0.0.0.0:*
+  ESTAB       0       0              10.0.1.15:22              10.0.9.4:50122
+  ESTAB       0       0              10.0.1.15:443        198.51.100.23:51234
+  ESTAB       0       0              10.0.1.15:443        198.51.100.77:40418
+  ESTAB       0       0              10.0.1.15:443        203.0.113.200:61002
+  ESTAB       0       0              127.0.0.1:54410          127.0.0.1:8080
+  ESTAB       0       0              127.0.0.1:8080           127.0.0.1:54410
+  ESTAB       0       0              127.0.0.1:54412          127.0.0.1:8080
+  ESTAB       0       0              127.0.0.1:8080           127.0.0.1:54412
+  ESTAB       0       0              10.0.1.15:41096          10.0.2.20:5432
+  SYN-SENT    0       1              10.0.1.15:41098          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41060          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41064          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41066          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41070          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41074          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41078          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41084          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41088          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:41092          10.0.2.20:5432
+  TIME-WAIT   0       0              10.0.1.15:443        198.51.100.91:52011
+  TIME-WAIT   0       0              10.0.1.15:443        198.51.100.14:33870
+  CLOSE-WAIT  25      0              10.0.1.15:39922           10.0.3.7:6379
+  TXT
+
+  cat > /lab/captures/traceroute.txt <<'TXT'
+  $ traceroute -n api.tiffinbox.in
+  traceroute to api.tiffinbox.in (203.0.113.42), 30 hops max, 60 byte packets
+   1  192.168.1.1      1.112 ms   1.034 ms   0.987 ms
+   2  100.64.0.1       4.921 ms   5.210 ms   5.007 ms
+   3  10.45.8.1       88.402 ms   6.311 ms   6.120 ms
+   4  * * *
+   5  198.51.100.129  10.874 ms  11.202 ms  10.966 ms
+   6  198.51.100.161  37.915 ms  38.204 ms  38.011 ms
+   7  198.51.100.170  39.402 ms  39.118 ms  39.877 ms
+   8  203.0.113.1     41.033 ms  40.871 ms  41.290 ms
+   9  203.0.113.42    42.876 ms  43.011 ms  42.934 ms
+  TXT
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab (write them yourself):
+    net.env    steps 1-4  KEY=value lines, numbers without units
+    url.md     step 5     the layered "type a URL" answer (markdown headings)
+    slow.md    step 6     your answer to "why is it slow?"
+  Check a value the way the checker does, for example:
+    roundcheck eq /lab/answers/net.env http_status 200
+  TXT
+  chmod -R a+rX /lab /var/lib/lab-check
+steps:
+  - prompt: >-
+      Kumar starts at the top: "Before any packet leaves the laptop, what
+      happens?" Read /lab/scenario.md and /lab/captures/dig.txt, then
+      /lab/captures/curl.txt. Create /lab/answers/net.env with these KEY=value
+      lines: resolved_ip (the IPv4 address the name finally resolved to),
+      a_ttl (the TTL in seconds of the A record, which is how long a resolver
+      may cache that address), dns_query_ms (the query time dig reports),
+      tls_version (only the number, e.g. 1.2 or 1.3), http_version (the HTTP
+      version curl used: 1.1, 2 or 3) and http_status (the status code).
+    hint: >-
+      The answer section has two records: a CNAME (an alias, it points to
+      another name) and then the A record for that other name. Each record
+      has its own TTL; the address comes from the A record. For TLS look at
+      the "SSL connection using" line; for HTTP at the "using HTTP/..." and
+      "< HTTP/..." lines.
+    check: |
+      f=/lab/answers/net.env
+      roundcheck eq $f resolved_ip 203.0.113.42 || exit 1
+      roundcheck num $f a_ttl 60 60 || exit 1
+      roundcheck num $f dns_query_ms 38 38 || exit 1
+      roundcheck eq $f tls_version 1.3 || exit 1
+      roundcheck eq $f http_version 2 || exit 1
+      roundcheck num $f http_status 200 200
+  - prompt: >-
+      Kumar points at the bottom of curl.txt: "These six numbers. Where did
+      the 1.4 seconds go?" The curl -w times are CUMULATIVE: each one is
+      counted from the start of the request. Split them into phases, in
+      milliseconds, and add to /lab/answers/net.env: dns_ms (name lookup),
+      tcp_ms (TCP handshake: connect minus namelookup), tls_ms (TLS
+      handshake: appconnect minus connect), server_ms (waiting for the first
+      byte: starttransfer minus pretransfer), transfer_ms (downloading the
+      body: total minus starttransfer) and slowest_phase (one word: dns, tcp,
+      tls, server or transfer). Round to whole milliseconds.
+    hint: >-
+      Subtract neighbours, then multiply by 1000. For example tcp_ms =
+      (0.081377 - 0.038214) * 1000 = about 43. The classic mistake is to read
+      time_starttransfer (1.37 s) as "the server took 1.37 s": it also
+      contains DNS, TCP and TLS.
+    check: |
+      f=/lab/answers/net.env
+      roundcheck num $f dns_ms 37 39 || exit 1
+      roundcheck num $f tcp_ms 42 44 || exit 1
+      roundcheck num $f tls_ms 51 54 || exit 1
+      roundcheck num $f server_ms 1237 1240 || exit 1
+      roundcheck num $f transfer_ms 24 26 || exit 1
+      roundcheck eq $f slowest_phase server
+  - prompt: >-
+      Kumar goes one layer deeper into TCP, on the server: "Here is ss -tan on
+      tb-api-1. Read it to me." Add to /lab/answers/net.env: time_wait (how
+      many sockets are in TIME-WAIT), time_wait_db (how many of those have the
+      Postgres server 10.0.2.20:5432 as the peer), syn_sent (how many
+      connections are still waiting for the other side's SYN-ACK) and
+      close_wait_peer_port (the peer port of the CLOSE-WAIT socket).
+    hint: >-
+      grep -c counts matching lines: grep -c TIME-WAIT /lab/captures/ss.txt.
+      Combine two filters with a pipe: grep TIME-WAIT ... | grep -c
+      10.0.2.20:5432. Only the side that closes a connection first goes into
+      TIME-WAIT, so many TIME-WAIT sockets towards the database mean this
+      server keeps opening and closing database connections.
+    check: |
+      f=/lab/answers/net.env
+      roundcheck num $f time_wait 11 11 || exit 1
+      roundcheck num $f time_wait_db 9 9 || exit 1
+      roundcheck num $f syn_sent 1 1 || exit 1
+      roundcheck num $f close_wait_peer_port 6379 6379
+  - prompt: >-
+      Last probe on the path: "Where does the latency come from on the way
+      there?" Read /lab/captures/traceroute.txt. Add to /lab/answers/net.env:
+      jump_hop (the hop number where the round-trip time jumps AND stays high
+      for every later hop), jump_added_ms (roughly how many milliseconds that
+      jump adds, from the hop before it), hop4_loss (yes or no: do the stars
+      on hop 4 prove packets to the server are being lost?) and path_rtt_ms
+      (the round-trip time to the final hop, whole milliseconds).
+    hint: >-
+      A single high value on one hop that is followed by low values (hop 3)
+      is that router being slow to answer traceroute, not the path. Stars
+      mean that hop did not answer traceroute's probes; if later hops answer,
+      traffic is passing through it. Compare path_rtt_ms with tcp_ms from
+      step 2: a TCP handshake costs about one round trip.
+    check: |
+      f=/lab/answers/net.env
+      roundcheck num $f jump_hop 6 6 || exit 1
+      roundcheck num $f jump_added_ms 24 30 || exit 1
+      roundcheck eq $f hop4_loss no || exit 1
+      roundcheck num $f path_rtt_ms 42 44
+  - prompt: >-
+      Now the opening question, answered properly. Write /lab/answers/url.md:
+      your spoken answer to "what happens when you type
+      https://api.tiffinbox.in/v1/menu?city=blr and press Enter?", one
+      markdown heading per layer, in this order: "## DNS", "## TCP", "##
+      TLS", "## HTTP", "## Server", and no other headings (no title line starting
+      with #, because a title that contains "https" counts as an HTTP heading).
+      Under each heading write 40 to 150 words
+      in plain sentences and use the real values from the captures (the IP
+      and TTL, the handshake and its time, the TLS version and the
+      certificate check, the request line and the status, what happens behind
+      nginx). Total about one spoken minute per layer at most.
+    hint: >-
+      Shape for each layer: what is sent, what comes back, how long it took
+      here, and one thing that can go wrong at this layer. DNS: stub resolver
+      127.0.0.53, CNAME then A, TTL 60. TCP: SYN, SYN-ACK, ACK to
+      203.0.113.42:443, about one RTT. TLS: ClientHello with ALPN h2, server
+      certificate for api.tiffinbox.in checked, TLS 1.3 is one round trip.
+      HTTP: GET /v1/menu?city=blr over HTTP/2, 200. Server: nginx proxies to
+      the app on 8080, the app queries Postgres.
+    rubric:
+      - Five layers in order, each says what is sent and what comes back, not only the layer's name
+      - DNS names the CNAME then the A record, the 60 s TTL and who caches it
+      - TCP is described as SYN, SYN-ACK, ACK and tied to one round trip (about 43 ms here)
+      - TLS mentions the certificate check (name and chain) and that TLS 1.3 needs one round trip
+      - HTTP gives the request line, the Host header and the 200, and says HTTP/2 was chosen by ALPN
+      - Server goes past nginx to the app and the database, which is where the time went
+      - No layer is a wall of jargon; an interviewer could interrupt at any heading and dig
+    check: |
+      f=/lab/answers/url.md
+      roundcheck order $f DNS TCP TLS HTTP Server || exit 1
+      for h in DNS TCP TLS HTTP Server; do
+        roundcheck words $f "$h" 40 150 >/dev/null || { roundcheck words $f "$h" 40 150; exit 1; }
+      done
+      roundcheck count $f DNS '203\.0\.113\.42' 1 || exit 1
+      roundcheck count $f DNS 'ttl|60' 1 || exit 1
+      roundcheck count $f TCP 'syn' 1 || exit 1
+      roundcheck count $f TLS 'certificate|cert' 1 || exit 1
+      roundcheck count $f TLS '1\.3' 1 || exit 1
+      roundcheck count $f HTTP '200' 1 || exit 1
+      roundcheck count $f Server 'nginx|8080|upstream' 1 || exit 1
+      echo PASS
+  - prompt: >-
+      Kumar's real question: "TiffinBox says it is sometimes over a second.
+      Why is this one slow, and what would you check next?" Write
+      /lab/answers/slow.md with four headings: "## Evidence" (the numbers
+      from the captures that point at the slow part, at least three
+      numbers), "## Hypothesis" (your best explanation, one layer deeper than
+      "the server is slow"), "## Next check" (the commands you would run next
+      and what result would confirm or kill the hypothesis) and "## Fix" (the
+      change you would propose and how you would prove it worked).
+    hint: >-
+      Line up three facts. server_ms is about 1238 and nginx's
+      x-upstream-time header says 1.231, so the time is behind nginx, in the
+      app. ss shows a SYN-SENT and 9 TIME-WAIT sockets towards 5432: the app
+      opens a fresh Postgres connection per request and closes it. Linux
+      retransmits a SYN that got no answer after about 1 second. What would
+      one lost SYN to the database add to a request?
+    rubric:
+      - Evidence quotes numbers, not adjectives (1238 ms server phase, x-upstream-time 1.231, 9 TIME-WAIT to 5432, 1 SYN-SENT)
+      - Rules out the other layers with numbers (DNS 38, TCP 43, TLS 52, transfer 25 ms are all small)
+      - The hypothesis is one layer deeper than "server slow" - a new database connection per request and a SYN retransmit of about 1 s
+      - Next check names real commands (ss -tan state syn-sent, ss -s, nstat or netstat -s for retransmits, tcpdump on port 5432, Postgres max_connections and listen backlog, app timing logs)
+      - The fix is a connection pool or keep-alive (and why it removes both the TIME-WAIT pile and the handshake per request), with a metric to prove it (p95 or p99 latency before and after)
+      - Honest where the captures do not prove it ("I am inferring the SYN loss; this would confirm it")
+    check: |
+      f=/lab/answers/slow.md
+      roundcheck sections $f Evidence Hypothesis "Next check" Fix || exit 1
+      roundcheck count $f Evidence '\d' 3 || exit 1
+      roundcheck count $f Evidence '12[0-9][0-9]|1\.2[0-9]' 1 || exit 1
+      roundcheck count $f - '5432|postgres|database|\bdb\b' 1 || exit 1
+      roundcheck count $f Hypothesis 'syn|connection|connect|handshake' 1 || exit 1
+      roundcheck count $f "Next check" '\b(ss|tcpdump|nstat|netstat|strace|psql|curl)\b' 1 || exit 1
+      roundcheck count $f Fix 'pool|keep-?alive|reuse|pgbouncer|persistent' 1 || exit 1
+      roundcheck words $f - 120 600

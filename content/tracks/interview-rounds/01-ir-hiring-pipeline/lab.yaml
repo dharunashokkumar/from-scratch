@@ -1,0 +1,397 @@
+id: ir-hiring-pipeline-lab
+kind: design
+env: docker:ubuntu-24.04
+title: Map three hiring pipelines from their job posts, count the hours and days, and plan your preparation
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/answers /lab/jobs
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  cat > /lab/jobs/STAGES.txt <<'TXT'
+  Stage names to use as headings in your pipeline files (exact spelling):
+
+    Resume screen
+    AI interview
+    Recruiter screen
+    Online assessment
+    Rapid-fire
+    DSA live
+    Machine coding
+    Scripting
+    Break-fix
+    Incident
+    NALSD
+    Project deep-dive
+    Behavioral
+    Hiring manager
+    HR round
+    Offer
+    Background verification
+
+  One heading per stage, in the order the candidate meets them, for example:
+    ## 1. Resume screen
+    who: software + recruiter | length: - | mode: -
+  Every heading needs at least one line under it. Use only the stages the
+  post really has: a stage the post does not have is a mistake.
+  TXT
+
+  cat > /lab/jobs/tiffinbox-sre-intern.md <<'MD'
+  # TiffinBox - SRE Intern (6 months, Bengaluru, off-campus)
+
+  TiffinBox delivers home-style lunch boxes to offices in Bengaluru. About
+  40,000 orders a day go through our order API between 11:00 and 13:30, so a
+  10-minute outage at noon is a very bad day. Our SRE team is four people.
+
+  What you will do: keep the order API and its Postgres healthy with your
+  buddy Kumar, write Python or Go tools that remove manual work, and join
+  on-call shadowing from month two. Stipend: 40,000 INR a month (invented
+  example figure). A pre-placement offer is possible at the end.
+
+  How we hire (please read all of it):
+  - The last step is the offer, which comes within a week of your final round.
+  - Our behavioral round with Kumar (45 min, No-AI) is the final round: two
+    stories, one about something you broke.
+  - Before any of that, every application is read by a person on our team (we
+    do not use AI to read CVs). Projects with a README and real numbers help.
+  - The first technical round is scripting (45 min, No-AI, any language): you
+    get a log file and a question about it. It comes right after the recruiter
+    screen.
+  - Shortlisted CVs get a 20-minute recruiter screen with Meena (HR).
+  - Between scripting and behavioral there is a break-fix round (60 min,
+    No-AI): a broken Linux box, fix it and explain.
+  - We have no online assessment and no separate hiring-manager round for
+    interns. There is no background verification for interns: bring your ID
+    and a letter from your college on day 1.
+  MD
+
+  cat > /lab/jobs/kaveri-devops-engineer.md <<'MD'
+  # Kaveri Cloud - DevOps Engineer (0-2 years, Bengaluru or Chennai, off-campus)
+
+  Kaveri Cloud runs VMs and managed Postgres for about 2,000 Indian startups.
+  The DevOps team owns our CI/CD, Terraform, and the Kubernetes clusters the
+  control plane runs on. CTC band: 12-16 LPA (invented example figure).
+  Notice period: we can wait up to 60 days.
+
+  Our process:
+  - Every offer is subject to background verification after you accept:
+    degree, ID and past employment.
+  - Before any human talks to you, our system screens your CV and your public
+    GitHub. Shortlisted candidates get an AI interview link within 3 days.
+  - The AI interview (30 min, video) asks about your projects and basics; a
+    person on our team reviews every recording.
+  - After the AI interview: a 30-minute rapid-fire with an engineer on tool
+    depth (Kubernetes, Terraform state, CI pipelines). No-AI.
+  - The onsite day has two rounds: a break-fix round in the morning (60 min,
+    No-AI, a broken CI runner on Linux) and a NALSD round after lunch (60 min,
+    a build-artifact cache for 300 engineers, with real numbers).
+  - Finalists meet Priya, the hiring manager, the next week (45 min).
+  - After Priya, an HR round with Meena (45 min: CTC, notice period, joining
+    date), and then the offer letter.
+  - We have no online assessment and no scripting round for this role.
+
+  Schedule of interviewing time (for your calendar):
+    AI interview 30 min | rapid-fire 30 min | break-fix 60 min |
+    NALSD 60 min | hiring manager 45 min | HR round 45 min
+  MD
+
+  cat > /lab/jobs/campuscart-backend-sde.md <<'MD'
+  # CampusCart - Backend SDE (campus drive, 2028 batch, B.Tech CSE/IT)
+
+  CampusCart runs a marketplace where students buy and sell used books,
+  cycles and hostel gear on 60 campuses. Stack: Go, Postgres, Redis.
+  CTC: 14 LPA (invented example figure). Placement cell notice:
+
+  - 30 July 2027: pre-placement talk in the main auditorium. Register on the
+    placement portal by 1 August.
+  - Eligibility: CGPA 7.0 or more, no active backlogs. The placement cell and
+    CampusCart then shortlist from your uploaded resume (no AI is used).
+  - 7 August 2027: online assessment in the college computer labs, 90 minutes,
+    2 coding problems, proctored, No-AI.
+  - 20 August 2027: interview day, three technical rounds, in this order:
+    a DSA live round (45 min, No-AI), a machine coding round (90 min; the AI
+    assistant in the editor is allowed, but you must explain every part), and
+    a project deep-dive (30 min, No-AI) on a project from your resume.
+  - The same evening: an HR round (20 min) for candidates who clear the three
+    technical rounds.
+  - 3 September 2027: the placement cell publishes the offer list; offer
+    letters by email the same day.
+  - Background verification starts after you accept the offer; joining is
+    after graduation.
+  - There is no recruiter screen and no break-fix round in this drive.
+  MD
+
+  cat > /lab/answers/README.txt <<'TXT'
+  Files for this lab (all in /lab/answers/):
+    pipeline-tiffinbox.md    step 1   stages in order, as headings (see /lab/jobs/STAGES.txt)
+    pipeline-kaveri.md       step 2
+    pipeline-campuscart.md   step 3
+    answers.env              step 4   key=value lines
+    prep-plan.md             step 5   ## Target, ## Weeks, ## Mocks, ## Risks
+  The posts do NOT list the stages in order: read every line.
+  Check headings yourself:  grep '^#' /lab/answers/pipeline-tiffinbox.md
+  TXT
+  chmod -R a+rX /lab
+steps:
+  - prompt: >-
+      Read /lab/jobs/tiffinbox-sre-intern.md (the stages are NOT listed in
+      order) and /lab/jobs/STAGES.txt. Write /lab/answers/pipeline-tiffinbox.md:
+      one heading per stage the candidate meets, in order, from the first
+      screen to the last step, using the exact stage names from STAGES.txt.
+      Under each heading write one line: who runs it, length, and mode
+      (No-AI, AI-pair or "-").
+    hint: >-
+      Find the first and the last step first ("before any of that", "the last
+      step is"), then place the rest with the words "right after", "between"
+      and "final round". Read the last bullet too: it tells you three stages
+      this post does NOT have.
+    check: |
+      f=/lab/answers/pipeline-tiffinbox.md
+      roundcheck order $f "Resume screen" "Recruiter screen" "Scripting" "Break-fix" "Behavioral" "Offer" || exit 1
+      if grep -Eiq '^#+ .*(online assessment|hiring manager|background verification|ai interview)' $f; then
+        echo "FAIL: the TiffinBox intern post does not have one of the stages you listed"; exit 1
+      fi
+  - prompt: >-
+      Same for /lab/jobs/kaveri-devops-engineer.md: write
+      /lab/answers/pipeline-kaveri.md with every stage in order, from the CV
+      screen to background verification, exact names from STAGES.txt, one
+      line under each heading (who, length, mode).
+    hint: >-
+      The first bullet is about the LAST stage. Then follow "before any human",
+      "after the AI interview", "the onsite day... morning... after lunch",
+      "the next week", "after Priya". The tool-depth questions are a
+      rapid-fire. The HR stage is called "HR round" in STAGES.txt.
+    check: |
+      f=/lab/answers/pipeline-kaveri.md
+      roundcheck order $f "Resume screen" "AI interview" "Rapid-fire" "Break-fix" "NALSD" "Hiring manager" "HR round" "Offer" "Background verification" || exit 1
+      if grep -Eiq '^#+ .*(online assessment|scripting|recruiter screen|dsa live)' $f; then
+        echo "FAIL: the Kaveri post does not have one of the stages you listed"; exit 1
+      fi
+  - prompt: >-
+      Now the campus drive: /lab/jobs/campuscart-backend-sde.md. Write
+      /lab/answers/pipeline-campuscart.md with every stage in order (the
+      pre-placement talk and portal registration are not stages: start at the
+      resume screen). Write the date next to each stage that has one.
+    hint: >-
+      On a campus drive the CGPA filter plus the resume shortlist is the
+      resume screen. The interview day has three technical rounds "in this
+      order", then HR the same evening.
+    check: |
+      f=/lab/answers/pipeline-campuscart.md
+      roundcheck order $f "Resume screen" "Online assessment" "DSA live" "Machine coding" "Project deep-dive" "HR round" "Offer" "Background verification" || exit 1
+      if grep -Eiq '^#+ .*(recruiter screen|break-fix|ai interview|hiring manager)' $f; then
+        echo "FAIL: the CampusCart drive does not have one of the stages you listed"; exit 1
+      fi
+  - prompt: >-
+      Answer from the three posts in /lab/answers/answers.env, one key=value
+      per line. Posts are named by letter: T = TiffinBox, K = Kaveri,
+      C = CampusCart; for "which posts" answers write the letters in the
+      order T, K, C with nothing between them (for example TK).
+      breakfix_posts = which posts have a break-fix round;
+      ai_interview_posts = which posts have an AI interview stage;
+      aipair_posts = which posts have a round where you may use an AI
+      assistant yourself; human_cv_posts = which posts say a person (not AI)
+      reads or shortlists your CV;
+      kaveri_hours = total hours of interviewing at Kaveri, from its
+      schedule (all six sessions, as a decimal number);
+      campuscart_days = days from the CampusCart OA date to the offer date.
+    hint: >-
+      An AI interview is an AI judging you; AI-pair is you using an AI
+      assistant: different things. For the hours, add the six minutes and
+      divide by 60. For the days, count the days left in August after the 7th,
+      then add the days in September.
+    check: |
+      f=/lab/answers/answers.env
+      roundcheck eq $f breakfix_posts TK || exit 1
+      roundcheck eq $f ai_interview_posts K || exit 1
+      roundcheck eq $f aipair_posts C || exit 1
+      roundcheck eq $f human_cv_posts TC || exit 1
+      roundcheck num $f kaveri_hours 4.5 4.5 || exit 1
+      roundcheck num $f campuscart_days 27 27
+  - prompt: >-
+      Pick ONE of the three posts as your target and write
+      /lab/answers/prep-plan.md with four headings: "## Target" (which post
+      and why it fits the role you want, 30-120 words), "## Weeks" (a
+      week-by-week plan up to the first round, 80-400 words), "## Mocks" (at
+      least three practice commands, one per line, in the form
+      /mock-interview <round> no-ai|ai-pair, one for each interview round of
+      your target, with the mode the post states), and "## Risks" (what could
+      knock you out, and what you will do about it).
+    hint: >-
+      Round names for the command: dsa-oa, machine-coding, bug-squash,
+      integration, code-review, break-fix, incident, nalsd, scripting,
+      defend-project, behavioral, rapid-fire. A DSA live round is practised as
+      dsa-oa; a project deep-dive as defend-project. behavioral,
+      defend-project and rapid-fire are always no-ai. Plan the weakest,
+      highest-weighted round first.
+    check: |
+      f=/lab/answers/prep-plan.md
+      roundcheck order $f Target Weeks Mocks Risks || exit 1
+      roundcheck words $f Target 30 120 || exit 1
+      roundcheck words $f Weeks 80 400 || exit 1
+      roundcheck count $f Mocks '^\s*[-*]?\s*`?/mock-interview (dsa-oa|machine-coding|bug-squash|integration|code-review|break-fix|incident|nalsd|scripting|defend-project|behavioral|rapid-fire) (no-ai|ai-pair)' 3 || exit 1
+      if grep -Eiq '/mock-interview (behavioral|defend-project|rapid-fire) ai-pair' $f; then
+        echo "FAIL: behavioral, defend-project and rapid-fire are always no-ai"; exit 1
+      fi
+    rubric:
+      - "Target names one post and connects it to a role (SRE, DevOps, backend) and to something you have actually done"
+      - "Weeks are concrete: which lesson, which lab, which mock, on which days; not 'study DSA'"
+      - "The round the role weights High (break-fix for SRE, tool depth for DevOps, DSA and machine coding for backend) gets the most time"
+      - "There is one mock for every interview round of the target, in the mode the post states (machine coding at CampusCart in both modes)"
+      - "A second mock of the weakest round is planned about a week after the first"
+      - "Risks include a real one (OA window, a round type never practised, a CV line you cannot defend, BGV) with a concrete action"

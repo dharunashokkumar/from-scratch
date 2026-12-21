@@ -1,0 +1,18 @@
+direction: right
+
+page: "Page fires\n20:04" {shape: circle; style.fill: "#ffe3e3"}
+confirm: "1. Confirm\nis it real?\n2 signals, < 2 min" {style.fill: "#e7f5ff"}
+impact: "2. Scope impact\nwho, where, how many %,\nsince when, severity" {style.fill: "#e7f5ff"}
+mitigate: "3. Mitigate fastest\nrollback / traffic shift /\nflag off" {style.fill: "#d8f3dc"}
+investigate: "4. Investigate\nroot cause, AFTER\nusers are safe" {style.fill: "#fff3bf"}
+follow: "6. Follow-ups\nblameless postmortem,\nowners + metrics" {style.fill: "#f3d9fa"}
+
+page -> confirm -> impact -> mitigate -> investigate -> follow
+
+comms: "5. Communicate (runs the whole time)\ndeclare SEV + IC at once, first status update within 15 min,\nthen every 30 min, honest ETAs" {style.fill: "#f1f3f5"}
+impact -> comms: "declare"
+mitigate -> comms: "update"
+investigate -> comms: "update"
+
+cap: "Cap: debugging the root cause while users hurt\nand a rollback exists -> mitigation max 2" {shape: page; style.fill: "#ffe3e3"}
+investigate -> cap: "too early?"

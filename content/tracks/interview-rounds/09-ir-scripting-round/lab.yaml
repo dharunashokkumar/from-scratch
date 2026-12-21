@@ -1,0 +1,637 @@
+id: ir-scripting-round-lab
+kind: terminal
+env: docker:ubuntu-24.04
+title: The scripting round - a log-parsing CLI that survives bad lines, ties, percentiles and a 10 GB
+  follow-up
+time_limit_minutes: 45
+setup: |
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null
+  mkdir -p /var/lib/lab-check /lab/tests /lab/answers
+  cat > /usr/local/bin/roundcheck <<'ROUNDCHECK'
+  #!/usr/bin/env python3
+  """roundcheck: checker helper for Interview rounds labs (written to /usr/local/bin/roundcheck by setup).
+    roundcheck num FILE KEY MIN MAX        KEY=value line in FILE, value (number) within [MIN, MAX]
+    roundcheck eq FILE KEY VALUE           KEY=value line in FILE, value equals VALUE (case-insensitive)
+    roundcheck has FILE TEXT...            FILE contains every TEXT (case-insensitive)
+    roundcheck sections FILE HEAD...       FILE has a markdown heading containing each HEAD, with text under it
+    roundcheck order FILE HEAD...          those headings exist and appear in this order
+    roundcheck words FILE HEAD MIN MAX     words under the heading containing HEAD ("-" = whole file) within [MIN, MAX]
+    roundcheck count FILE HEAD REGEX MIN   at least MIN matches of REGEX (case-insensitive) under HEAD ("-" = whole file)
+    roundcheck io DIR TIMEOUT CMD...       for every DIR/*.in, run CMD with it as stdin; output must equal DIR/*.out
+    roundcheck test TESTFILE PREFIX        run every test_PREFIX* function in TESTFILE (code under test in /lab)
+  Exit 0 = pass. Prints the reason on failure."""
+  import glob, importlib.util, os, re, signal, subprocess, sys, traceback
+
+
+  def fail(msg):
+      print("FAIL: " + msg)
+      sys.exit(1)
+
+
+  def read(path):
+      if not os.path.isfile(path):
+          fail(path + " does not exist yet")
+      return open(path, encoding="utf-8", errors="replace").read()
+
+
+  def heads(text):
+      parts = re.split(r"^#{1,6}\s+(.*)$", text, flags=re.M)
+      return [(parts[i].strip().lower(), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+
+
+  def match(hs, head):
+      """Indexes of headings for HEAD: those that start with it (after numbers/symbols) win over substring hits."""
+      h = head.lower()
+      start = [i for i, (k, b) in enumerate(hs) if re.sub(r"^[^a-z]+", "", k).startswith(h)]
+      return start or [i for i, (k, b) in enumerate(hs) if h in k]
+
+
+  def under(path, head):
+      text = read(path)
+      if head == "-":
+          return text
+      hs = heads(text)
+      hit = [hs[i][1] for i in match(hs, head)]
+      if not hit:
+          fail("%s has no heading with '%s'" % (path, head))
+      return "\n".join(hit)
+
+
+  def value(path, key):
+      m = re.search(r"^\s*" + re.escape(key) + r"\s*=\s*(.*?)\s*$", read(path), re.M)
+      if not m:
+          fail("no line '%s=...' in %s" % (key, path))
+      return m.group(1).strip().strip("\"'")
+
+
+  def main(a):
+      if not a:
+          fail(__doc__)
+      cmd = a[0]
+      if cmd == "num":
+          path, key, lo, hi = a[1], a[2], float(a[3]), float(a[4])
+          raw = value(path, key)
+          try:
+              v = float(raw.replace("_", "").replace(",", ""))
+          except ValueError:
+              fail("%s is not a number: %s" % (key, raw))
+          if not lo <= v <= hi:
+              fail("%s=%g is outside the expected range" % (key, v))
+      elif cmd == "eq":
+          path, key, want = a[1], a[2], a[3]
+          got = value(path, key)
+          if got.lower() != want.lower():
+              fail("%s=%s is not the expected answer" % (key, got))
+      elif cmd == "has":
+          text = read(a[1]).lower()
+          for t in a[2:]:
+              if t.lower() not in text:
+                  fail("%s does not mention '%s'" % (a[1], t))
+      elif cmd in ("sections", "order"):
+          hs = heads(read(a[1]))
+          pos = []
+          for h in a[2:]:
+              idx = match(hs, h)
+              if not idx:
+                  fail("%s has no heading with '%s'" % (a[1], h))
+              if not any(hs[i][1] for i in idx):
+                  fail("heading '%s' in %s is empty" % (h, a[1]))
+              pos.append((idx[0], h))
+          if cmd == "order":
+              for (p1, h1), (p2, h2) in zip(pos, pos[1:]):
+                  if p2 <= p1:
+                      fail("in %s, '%s' must come after '%s'" % (a[1], h2, h1))
+      elif cmd == "words":
+          n = len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'%.,-]*", under(a[1], a[2])))
+          lo, hi = int(a[3]), int(a[4])
+          if not lo <= n <= hi:
+              fail("'%s' in %s has %d words, expected %d to %d" % (a[2], a[1], n, lo, hi))
+      elif cmd == "count":
+          n = len(re.findall(a[3], under(a[1], a[2]), re.I | re.M))
+          if n < int(a[4]):
+              fail("'%s' in %s: found %d match(es) of %s, need at least %s" % (a[2], a[1], n, a[3], a[4]))
+      elif cmd == "io":
+          d, limit, run = a[1], float(a[2]), a[3:]
+          ins = sorted(glob.glob(os.path.join(d, "*.in")))
+          if not ins:
+              fail("no tests in " + d)
+          for f in ins:
+              name = os.path.basename(f)[:-3]
+              try:
+                  r = subprocess.run(run, stdin=open(f), capture_output=True, text=True, timeout=limit)
+              except subprocess.TimeoutExpired:
+                  fail("test %s: took longer than %gs (too slow)" % (name, limit))
+              except OSError as e:
+                  fail("cannot run %s: %s" % (" ".join(run), e))
+              want = open(f[:-3] + ".out").read().split()
+              if r.returncode != 0:
+                  fail("test %s: program exited with code %d\n%s" % (name, r.returncode, r.stderr[-400:]))
+              if r.stdout.split() != want:
+                  fail("test %s: wrong answer (expected %s, got %s)" % (name, " ".join(want)[:80], " ".join(r.stdout.split())[:80]))
+              print("ok   " + name)
+      elif cmd == "test":
+          sys.path.insert(0, "/lab")
+          os.chdir("/lab")
+          spec = importlib.util.spec_from_file_location("labtests", a[1])
+          mod = importlib.util.module_from_spec(spec)
+          signal.signal(signal.SIGALRM, lambda *_: fail("timed out (infinite loop or a sleep?)"))
+          signal.alarm(40)
+          n = "import"
+          try:
+              spec.loader.exec_module(mod)
+              names = sorted(x for x in dir(mod) if x.startswith("test_" + a[2]))
+              if not names:
+                  fail("no tests named test_" + a[2])
+              for n in names:
+                  getattr(mod, n)()
+                  print("ok   " + n)
+          except SystemExit:
+              raise
+          except NotImplementedError:
+              fail("not implemented yet (a function still raises NotImplementedError)")
+          except AssertionError as e:
+              fail("%s: %s" % (n, e or "assertion failed"))
+          except Exception:
+              fail("error in %s:\n%s" % (n, traceback.format_exc(limit=3)))
+      else:
+          fail("unknown command " + cmd)
+      print("PASS")
+
+
+  if __name__ == "__main__":
+      main(sys.argv[1:])
+  ROUNDCHECK
+  chmod 755 /usr/local/bin/roundcheck
+
+  # the access log: 420 lines, generated the same way every time (fixed seed)
+  cat > /tmp/gen.py <<'EOF_LAB'
+  import random, sys
+  out = sys.argv[1] if len(sys.argv) > 1 else "/lab/access.log"
+  r = random.Random(20261221)
+  ips = ["203.0.113.%d" % i for i in (7, 12, 25, 31, 44, 58, 63, 77, 81, 90)] + \
+        ["198.51.100.%d" % i for i in (5, 9, 23, 41, 66, 88)]
+  ipw = [9, 3, 6, 2, 5, 1, 4, 2, 7, 1, 3, 2, 6, 1, 2, 4]
+  eps = [("GET", "/v1/menu", 0.08, ["", "?city=blr", "?city=chn"]),
+         ("GET", "/v1/orders", 0.12, ["", "?page=2"]),
+         ("POST", "/v1/orders", 0.25, [""]),
+         ("GET", "/v1/riders/near", 0.30, ["?lat=12.97&lng=77.59"]),
+         ("POST", "/v1/pay", 0.60, [""]),
+         ("GET", "/health", 0.002, [""])]
+  epw = [30, 20, 12, 10, 8, 6]
+  uas = ["Mozilla/5.0 (Linux; Android 14) TiffinBox/3.2", "TiffinBox-iOS/3.2", "curl/8.5.0", "kube-probe/1.31"]
+  bad = {
+      37: "",
+      52: '203.0.113.7 - - [21/Dec/2026:10:03:11 +0530] "GET /v1/men',
+      101: "#### log rotated by logrotate ####",
+      140: '198.51.100.5 - - [21/Dec/2026:10:12:40 +0530] "GET /v1/menu HTTP/1.1" - 0 "-" "curl/8.5.0" 0.010',
+      188: '203.0.113.81 - - [21/Dec/2026:10:16:02 +0530] "POST /v1/pay HTTP/1.1" 502 166 "-" "TiffinBox-iOS/3.2"',
+      233: '203.0.113.25 - - [21/Dec/2026:10:20:19 +0530] "\\x16\\x03\\x01\\x02\\x00\\x01" 400 157 "-" "-" 0.000',
+      271: '203.0.113.44 - - [21/Dec/2026:10:24:55 +0530] "GET /v1/orders HTTP/1.1" 200 911 "-" "TiffinBox-iOS/3.2" -',
+      305: 'GET /v1/menu 200',
+      356: '203.0.113.90 - - [21/Dec/2026:10:31:30 +0530] "GET /v1/orders HTTP/1.1" 2OO 911 "-" "curl/8.5.0" 0.041',
+  }
+  t = 0
+  lines = []
+  for i in range(420):
+      if i in bad:
+          lines.append(bad[i]); continue
+      t += r.randint(0, 9)
+      ip = r.choices(ips, ipw)[0]
+      m, path, base, qs = r.choices(eps, epw)[0]
+      q = r.choice(qs)
+      roll = r.random()
+      if path == "/health":
+          st = 200
+      elif path == "/v1/pay":
+          st = 502 if roll < 0.15 else 503 if roll < 0.25 else 500 if roll < 0.30 else 201
+      elif m == "POST":
+          st = 500 if roll < 0.06 else 400 if roll < 0.10 else 201
+      else:
+          st = 504 if roll < 0.04 else 500 if roll < 0.07 else 404 if roll < 0.10 else 304 if roll < 0.18 else 200
+      if st >= 500 and ip in ("203.0.113.81", "198.51.100.23"):
+          pass
+      rt = round(base * (0.5 + r.random()) * (6 if st in (504, 502) else 1) + r.random() * 0.01, 3)
+      size = "-" if st == 304 and r.random() < 0.5 else str(0 if st == 304 else r.randint(120, 20000))
+      hh, mm, ss = 10 + t // 3600, (t // 60) % 60, t % 60
+      lines.append('%s - - [21/Dec/2026:%02d:%02d:%02d +0530] "%s %s%s HTTP/1.1" %d %s "-" "%s" %.3f'
+                   % (ip, hh, mm, ss, m, path, q, st, size, r.choice(uas), rt))
+  open(out, "w").write("\n".join(lines) + "\n")
+  EOF_LAB
+  python3 /tmp/gen.py /lab/access.log
+  rm /tmp/gen.py
+
+  cat > /lab/TASK.md <<'EOF_LAB'
+  # Scripting round at TiffinBox (45 minutes)
+
+  Kumar (SRE): "Our nginx access log is in /lab/access.log. Last night
+  /v1/pay was failing. I want a small tool, not a one-off command: something
+  the on-call person can run on any log, any size."
+
+  Write /lab/logstats.py (Python 3, standard library only). A starter with the
+  function names is there; every function raises NotImplementedError until
+  you write it.
+
+  ## The log format (one request per line)
+
+      203.0.113.7 - - [21/Dec/2026:10:00:01 +0530] "GET /v1/menu?city=blr HTTP/1.1" 200 512 "-" "curl/8.5.0" 0.123
+      ip          -   time                          request line                  status bytes referer user-agent  request_time (seconds)
+
+  A line is GOOD only if it has all of these: an ip, the [time], a request
+  line "METHOD TARGET HTTP/x.y" (METHOD in capital letters), a 3-digit
+  status, bytes (digits, or - meaning 0), a quoted referer, a quoted user
+  agent (it may contain spaces), and a request time like 0.123 at the end.
+  Anything else is MALFORMED: empty lines, rotation banners, cut-off lines,
+  a status of "-", a missing request time, garbage bytes in the request line.
+
+  ## Functions
+
+  1. parse_line(line) -> dict or None
+     Keys: ip (str), time (str, inside the brackets), method (str),
+     path (str: the target WITHOUT the ?query part), status (int),
+     bytes (int, - means 0), rt (float, seconds). A trailing "\n" is allowed.
+     MALFORMED -> return None. Never raise on bad input.
+  2. iter_records(lines, stats=None) -> a generator of dicts
+     lines is any iterable of strings (an open file, a list, a generator).
+     Yield parse_line() of every good line, skip malformed ones. If stats is a
+     dict, keep stats["good"] and stats["bad"] up to date (counts).
+     It must stream: never read ahead, never build a list of all lines.
+  3. top_ips_5xx(records, n=5) -> list of (ip, count)
+     Count records with status 500-599 per ip. Most first; ties broken by ip
+     as a plain string, ascending ("203.0.113.44" comes before "203.0.113.7").
+     At most n items. records may be a one-pass generator.
+  4. p95_by_endpoint(records) -> dict endpoint -> p95 seconds
+     endpoint = method + " " + path, e.g. "GET /v1/menu".
+     p95 uses the NEAREST-RANK definition: sort the endpoint's times
+     ascending, rank = ceil(0.95 * count), p95 = the value at that rank
+     (1-based). For 1..20 that is 19, not an interpolated 19.05.
+  5. main(argv) -> exit code   (argv without the program name)
+         logstats.py top5xx FILE [N]   print "IP COUNT" lines (N >= 1, default 5)
+         logstats.py p95 FILE          print "METHOD PATH P95" lines, sorted by endpoint,
+                                       p95 with 3 decimals (0.126)
+     FILE may be "-" for stdin (so it works in a pipe: zcat big.log.gz | ...).
+     Exit 0 on success. Bad usage (unknown command, wrong number of
+     arguments, N not a whole number >= 1): print a line containing "usage"
+     to stderr, nothing to stdout, exit 2. A file that cannot be opened: a
+     message on stderr, exit 1. If any lines were malformed, print
+     "skipped K malformed lines" to stderr (results stay on stdout).
+
+  ## Try it
+
+      python3 /lab/logstats.py top5xx /lab/access.log
+      roundcheck test /lab/tests/test_sample.py parse      (or stream, top, p95, cli)
+  EOF_LAB
+
+  cat > /lab/logstats.py <<'EOF_LAB'
+  #!/usr/bin/env python3
+  """logstats: stats over an nginx-style access log. The task is in /lab/TASK.md."""
+  import sys
+
+
+  def parse_line(line):
+      """One log line -> dict(ip, time, method, path, status, bytes, rt), or None if malformed."""
+      raise NotImplementedError
+
+
+  def iter_records(lines, stats=None):
+      """Yield parsed records from any iterable of lines, skipping malformed ones (streaming)."""
+      raise NotImplementedError
+
+
+  def top_ips_5xx(records, n=5):
+      """[(ip, count), ...] of 5xx responses, most first, ties by ip string ascending, at most n."""
+      raise NotImplementedError
+
+
+  def p95_by_endpoint(records):
+      """{"METHOD /path": nearest-rank p95 of rt}."""
+      raise NotImplementedError
+
+
+  def main(argv):
+      """CLI: top5xx FILE [N] | p95 FILE. Returns the exit code."""
+      raise NotImplementedError
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv[1:]))
+  EOF_LAB
+
+  cat > /lab/tests/test_sample.py <<'EOF_LAB'
+  # Visible sample tests: python3 -m roundcheck is not needed, run:
+  #   roundcheck test /lab/tests/test_sample.py parse     (or stream, top, p95, cli)
+  # The hidden tests use the same prefixes and also run on /lab/access.log.
+  import contextlib, io
+  import logstats as L
+
+  GOOD = '203.0.113.7 - - [21/Dec/2026:10:00:01 +0530] "GET /v1/menu?city=blr HTTP/1.1" 200 512 "-" "curl/8.5.0" 0.123'
+
+
+  def test_parse_sample():
+      r = L.parse_line(GOOD)
+      assert r["ip"] == "203.0.113.7" and r["path"] == "/v1/menu" and r["status"] == 200
+      assert r["bytes"] == 512 and abs(r["rt"] - 0.123) < 1e-9
+
+
+  def test_parse_bad_sample():
+      assert L.parse_line("#### log rotated ####") is None
+
+
+  def test_stream_sample():
+      stats = {}
+      got = [r["ip"] for r in L.iter_records([GOOD, "junk", GOOD], stats)]
+      assert got == ["203.0.113.7", "203.0.113.7"] and stats == {"good": 2, "bad": 1}, (got, stats)
+
+
+  def test_top_sample():
+      rs = [dict(ip="10.0.0.2", status=502), dict(ip="10.0.0.1", status=500), dict(ip="10.0.0.2", status=200)]
+      assert [tuple(x) for x in L.top_ips_5xx(iter(rs))] == [("10.0.0.1", 1), ("10.0.0.2", 1)]
+
+
+  def test_p95_sample():
+      rs = [dict(method="GET", path="/a", rt=v) for v in (0.1, 0.2, 0.3, 0.4)]
+      assert L.p95_by_endpoint(iter(rs)) == {"GET /a": 0.4}
+
+
+  def test_cli_sample():
+      err = io.StringIO()
+      with contextlib.redirect_stderr(err):
+          code = L.main([])
+      assert code == 2 and "usage" in err.getvalue().lower()
+  EOF_LAB
+
+  cat > /var/lib/lab-check/test_logstats.py <<'EOF_LAB'
+  # Hidden tests for /lab/logstats.py (run with: roundcheck test THIS_FILE <prefix>)
+  import contextlib, io, os, subprocess, sys
+  import logstats as L
+
+  LOG = "/lab/access.log"
+  GOOD = '203.0.113.7 - - [21/Dec/2026:10:00:01 +0530] "GET /v1/menu?city=blr HTTP/1.1" 200 512 "-" "curl/8.5.0" 0.123'
+
+
+  def test_parse_good_line():
+      r = L.parse_line(GOOD)
+      assert r is not None, "a good line returned None"
+      for k, v in (("ip", "203.0.113.7"), ("method", "GET"), ("path", "/v1/menu"), ("status", 200), ("bytes", 512)):
+          assert r.get(k) == v, "%s should be %r, got %r" % (k, v, r.get(k))
+      assert abs(r.get("rt", -1) - 0.123) < 1e-9, "rt should be the float 0.123"
+
+
+  def test_parse_types_and_newline():
+      r = L.parse_line(GOOD + "\n")
+      assert r is not None, "a line that still ends with \\n must parse (lines read from a file keep it)"
+      assert isinstance(r["status"], int) and isinstance(r["bytes"], int), "status and bytes must be int"
+      assert isinstance(r["rt"], float), "rt must be a float"
+
+
+  def test_parse_dash_bytes_and_post():
+      r = L.parse_line('198.51.100.9 - - [21/Dec/2026:10:05:00 +0530] "POST /v1/pay HTTP/1.1" 304 - "-" "TiffinBox-iOS/3.2" 0.700')
+      assert r is not None and r["bytes"] == 0, 'bytes "-" means 0'
+      assert r["method"] == "POST" and r["path"] == "/v1/pay" and r["status"] == 304
+
+
+  def test_parse_ua_with_spaces():
+      r = L.parse_line('203.0.113.44 - - [21/Dec/2026:10:05:09 +0530] "GET /v1/riders/near?lat=12.97&lng=77.59 HTTP/1.1" 504 88 "-" "Mozilla/5.0 (Linux; Android 14) TiffinBox/3.2" 1.950')
+      assert r is not None, "a user agent with spaces is still a good line"
+      assert r["path"] == "/v1/riders/near" and r["status"] == 504 and abs(r["rt"] - 1.95) < 1e-9
+
+
+  def test_parse_bad_lines_return_none():
+      bad = [
+          "", "\n", "#### log rotated by logrotate ####", "GET /v1/menu 200",
+          '203.0.113.7 - - [21/Dec/2026:10:03:11 +0530] "GET /v1/men',
+          '198.51.100.5 - - [21/Dec/2026:10:12:40 +0530] "GET /v1/menu HTTP/1.1" - 0 "-" "curl/8.5.0" 0.010',
+          '203.0.113.81 - - [21/Dec/2026:10:16:02 +0530] "POST /v1/pay HTTP/1.1" 502 166 "-" "TiffinBox-iOS/3.2"',
+          '203.0.113.25 - - [21/Dec/2026:10:20:19 +0530] "\\x16\\x03\\x01\\x02\\x00\\x01" 400 157 "-" "-" 0.000',
+          '203.0.113.44 - - [21/Dec/2026:10:24:55 +0530] "GET /v1/orders HTTP/1.1" 200 911 "-" "TiffinBox-iOS/3.2" -',
+          '203.0.113.90 - - [21/Dec/2026:10:31:30 +0530] "GET /v1/orders HTTP/1.1" 2OO 911 "-" "curl/8.5.0" 0.041',
+      ]
+      for b in bad:
+          try:
+              got = L.parse_line(b)
+          except Exception as e:
+              raise AssertionError("parse_line raised %s on a bad line %r: it must return None" % (type(e).__name__, b[:50]))
+          assert got is None, "this bad line must give None: %r" % b[:60]
+
+
+  def test_stream_counts_on_real_log():
+      stats = {}
+      n = sum(1 for _ in L.iter_records(open(LOG), stats))
+      assert n == 411, "expected 411 good records in access.log, got %d" % n
+      assert stats.get("bad") == 9 and stats.get("good") == 411, "stats should be bad=9 good=411, got %r" % stats
+
+
+  def test_stream_is_lazy():
+      def lines():
+          yield GOOD
+          yield "junk"
+          yield GOOD
+          raise AssertionError("iter_records read past the 3rd line before the caller asked: it is not streaming")
+      it = L.iter_records(lines(), {})
+      assert next(it)["ip"] == "203.0.113.7"
+      assert next(it)["ip"] == "203.0.113.7"
+
+
+  def test_stream_works_without_stats():
+      assert [r["status"] for r in L.iter_records([GOOD, "x", GOOD])] == [200, 200]
+
+
+  def _recs():
+      return L.iter_records(open(LOG), {})
+
+
+  def test_top_real_log():
+      got = [tuple(x) for x in L.top_ips_5xx(_recs())]
+      want = [("198.51.100.23", 6), ("203.0.113.44", 5), ("203.0.113.7", 5), ("198.51.100.5", 3), ("198.51.100.88", 3)]
+      assert got == want, "top 5 by 5xx: want %r, got %r" % (want, got)
+
+
+  def test_top_n_and_one_pass():
+      got = [tuple(x) for x in L.top_ips_5xx(_recs(), 7)]
+      assert got[5:] == [("203.0.113.25", 3), ("203.0.113.63", 2)], "n=7 tail wrong: %r" % got[5:]
+
+
+  def test_top_only_5xx_counts():
+      rs = [dict(ip="a", status=s) for s in (500, 599, 499, 600, 404)] + [dict(ip="b", status=503)] * 3
+      got = [tuple(x) for x in L.top_ips_5xx(iter(rs), 5)]
+      assert got == [("b", 3), ("a", 2)], "only 500..599 count: got %r" % got
+
+
+  def test_top_ties_by_ip_string():
+      rs = [dict(ip=ip, status=500) for ip in ("10.0.0.9", "10.0.0.10", "10.0.0.1")]
+      got = [tuple(x) for x in L.top_ips_5xx(iter(rs), 2)]
+      assert got == [("10.0.0.1", 1), ("10.0.0.10", 1)], "ties go by ip string ascending, not by first seen: got %r" % got
+
+
+  def test_top_empty():
+      assert list(L.top_ips_5xx(iter([]))) == []
+
+
+  def test_p95_real_log():
+      got = L.p95_by_endpoint(_recs())
+      want = {"GET /health": 0.010, "GET /v1/menu": 0.126, "GET /v1/orders": 0.183,
+              "GET /v1/riders/near": 2.008, "POST /v1/orders": 0.374, "POST /v1/pay": 5.251}
+      assert set(got) == set(want), "endpoints: want %s, got %s" % (sorted(want), sorted(got))
+      for k, v in want.items():
+          assert abs(got[k] - v) < 1e-9, "%s p95: want %.3f, got %r" % (k, v, got[k])
+
+
+  def test_p95_nearest_rank():
+      rs = [dict(method="GET", path="/x", rt=float(v)) for v in range(20, 0, -1)]
+      got = L.p95_by_endpoint(iter(rs))["GET /x"]
+      assert got == 19.0, "nearest-rank p95 of 1..20 is 19 (an interpolated one would be 19.05), got %r" % got
+      one = L.p95_by_endpoint(iter([dict(method="POST", path="/y", rt=0.5)]))
+      assert one == {"POST /y": 0.5}, "one sample: p95 is that sample"
+
+
+  def _main(args, stdin=None):
+      out, err = io.StringIO(), io.StringIO()
+      old = sys.stdin
+      if stdin is not None:
+          sys.stdin = stdin
+      try:
+          with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+              code = L.main(args)
+      finally:
+          sys.stdin = old
+      return code, out.getvalue(), err.getvalue()
+
+
+  def test_cli_top5xx():
+      code, out, err = _main(["top5xx", LOG, "3"])
+      assert code == 0, "exit code should be 0, got %r" % code
+      assert out.split("\n")[:3] == ["198.51.100.23 6", "203.0.113.44 5", "203.0.113.7 5"], "stdout was %r" % out[:200]
+      assert "skipped 9" in err, "stderr should say how many malformed lines were skipped (skipped 9 ...)"
+
+
+  def test_cli_p95_subprocess():
+      r = subprocess.run([sys.executable, "/lab/logstats.py", "p95", LOG], capture_output=True, text=True, timeout=30)
+      assert r.returncode == 0, "exit code %d: %s" % (r.returncode, r.stderr[-300:])
+      want = ["GET /health 0.010", "GET /v1/menu 0.126", "GET /v1/orders 0.183", "GET /v1/riders/near 2.008",
+              "POST /v1/orders 0.374", "POST /v1/pay 5.251"]
+      assert r.stdout.strip().split("\n") == want, "stdout was %r" % r.stdout[:300]
+
+
+  def test_cli_usage_errors():
+      for args in ([], ["p95"], ["nope", LOG], ["top5xx", LOG, "0"], ["top5xx", LOG, "x"], ["p95", LOG, "3"]):
+          code, out, err = _main(args)
+          assert code == 2, "%r should exit 2 (usage), got %r" % (args, code)
+          assert "usage" in err.lower(), "%r: print a usage line to stderr" % (args,)
+          assert out == "", "%r: nothing on stdout for a usage error" % (args,)
+
+
+  def test_cli_missing_file():
+      code, out, err = _main(["top5xx", "/lab/no-such.log"])
+      assert code == 1, "a missing file should exit 1, got %r" % code
+      assert err.strip(), "say what went wrong on stderr"
+
+
+  def test_cli_streams_stdin():
+      class Pipe:
+          def __init__(self, lines):
+              self.lines = lines
+          def __iter__(self):
+              return iter(self.lines)
+          def read(self, *a):
+              raise AssertionError("main called read() on the input: it must iterate line by line")
+          def readlines(self, *a):
+              raise AssertionError("main called readlines(): that loads the whole file")
+          def __enter__(self):
+              return self
+          def __exit__(self, *a):
+              return False
+          def close(self):
+              pass
+      data = [GOOD + "\n", GOOD.replace(" 200 ", " 503 ") + "\n", "bad\n"]
+      code, out, err = _main(["top5xx", "-"], stdin=Pipe(data))
+      assert code == 0 and out.strip() == "203.0.113.7 1", "FILE - must read stdin; got code %r out %r" % (code, out)
+  EOF_LAB
+
+  cat > /lab/answers/README.txt <<'EOF_LAB'
+  Code: /lab/logstats.py (steps 1-5). Step 6 answers: /lab/answers/scale.env and /lab/answers/scale.md.
+  Run the visible tests the way the checker runs the hidden ones:
+    roundcheck test /lab/tests/test_sample.py parse     (prefixes: parse stream top p95 cli)
+  EOF_LAB
+  chmod -R a+rX /lab /var/lib/lab-check
+steps:
+- prompt: 'Kumar starts the clock. Read /lab/TASK.md and look at the log first (head, tail, and grep -vc
+    for lines that do not end in a time). Then write parse_line(line) in /lab/logstats.py: a good line
+    becomes a dict with ip, time, method, path (no ?query), status (int), bytes (int, - is 0) and rt (float);
+    every malformed line returns None, without raising. The hidden tests feed it good lines with spaces
+    in the user agent and every kind of broken line that is in the log.'
+  hint: 'One anchored regular expression is the clearest tool: ^(\S+) \S+ \S+ \[([^\]]+)\] "([A-Z]+) (\S+)
+    HTTP/[0-9.]+" (\d{3}) (\d+|-) "[^"]*" "[^"]*" (\d+\.\d+)$ . Strip the trailing newline first. re.match
+    returns None for every malformed line, so ''if not m: return None'' covers all the bad cases without
+    try/except. path = target.split(''?'', 1)[0].'
+  check: |
+    roundcheck test /var/lib/lab-check/test_logstats.py parse
+- prompt: 'Now iter_records(lines, stats=None): a generator that yields parsed records from any iterable
+    of lines and skips malformed ones, counting them in stats[''good''] and stats[''bad''] when a dict
+    is given. It must stream: the hidden test hands it a generator that fails if you read one line more
+    than the caller asked for. On /lab/access.log it must give 411 good and 9 bad.'
+  hint: Use yield inside a for loop over lines. Do not call list(lines), read() or readlines(). stats.get('bad',
+    0) + 1 avoids a KeyError on the first bad line. A generator only runs up to the next yield when someone
+    asks for the next item; that is what makes it stream.
+  check: |
+    roundcheck test /var/lib/lab-check/test_logstats.py stream
+- prompt: 'The question Kumar actually asked: which clients got the most 5xx errors? Write top_ips_5xx(records,
+    n=5): count records with status 500 to 599 per ip and return a list of (ip, count), most first, ties
+    broken by the ip string ascending, at most n items. records may be a one-pass generator, so loop over
+    it once. Try it from /lab: python3 -c ''import logstats as L; print(L.top_ips_5xx(L.iter_records(open("access.log"))))'''
+  hint: 'collections.Counter counts in one pass. sorted(c.items(), key=lambda kv: (-kv[1], kv[0])) sorts
+    by count descending, then ip ascending. Counter.most_common(n) breaks ties by the order it first saw
+    each ip, not by the ip, so on a tie at the cut it can pick a different ip.'
+  check: |
+    roundcheck test /var/lib/lab-check/test_logstats.py top
+- prompt: 'Follow-up: "Which endpoint is slow?" Write p95_by_endpoint(records) -> {"METHOD /path": p95}.
+    Use the nearest-rank p95 from TASK.md (sort, rank = ceil(0.95 * count), take the value at that 1-based
+    rank). Before you code, say out loud which definition you use and why another tool''s p95 can differ.'
+  hint: 'Group with collections.defaultdict(list) keyed by method + '' '' + path, then for each list:
+    xs.sort(); xs[math.ceil(0.95 * len(xs)) - 1]. Watch the off-by-one: ranks are 1-based, Python lists
+    are 0-based. With 20 values the answer is the 19th smallest.'
+  check: |
+    roundcheck test /var/lib/lab-check/test_logstats.py p95
+- prompt: 'Make it a tool the on-call person can trust: write main(argv). ''top5xx FILE [N]'' prints ''IP
+    COUNT'' lines, ''p95 FILE'' prints ''METHOD PATH P95'' lines sorted by endpoint with 3 decimals. FILE
+    ''-'' reads stdin. Usage errors exit 2 with a usage line on stderr and nothing on stdout; a file that
+    cannot be opened exits 1 with a message on stderr; malformed lines are reported as ''skipped K malformed
+    lines'' on stderr. Read the input line by line (the hidden test gives you a stdin that fails on read()
+    and readlines()).'
+  hint: 'Validate argv before opening anything: the command, the number of arguments, and N with str.isdigit()
+    and N >= 1. Open inside try/except OSError and return 1. f = sys.stdin if path == ''-'' else open(path).
+    Pass the file object itself to iter_records: iterating a file reads one line at a time. Results go
+    to print(); problems go to print(..., file=sys.stderr).'
+  check: |
+    roundcheck test /var/lib/lab-check/test_logstats.py cli
+- prompt: 'Kumar''s last follow-up: "Now the log is 10 GB. What breaks, and what do you change?" First
+    the numbers, in /lab/answers/scale.env: avg_line_bytes (the average bytes per line of /lab/access.log:
+    its size in bytes divided by its number of lines, one decimal) and lines_10gb (about how many lines
+    a 10 GB log of the same kind has). Then write /lab/answers/scale.md with the headings "## Memory"
+    (what your tool keeps in memory for top5xx and for p95, and how that grows), "## Time" (a rough run
+    time and what dominates it), "## Exact or approximate p95" (the trade-off) and "## What I would change".'
+  hint: 'wc -c and wc -l give the size and the lines. 10 GB is about 10^10 bytes (or 10 x 2^30; either
+    is fine here). top5xx keeps one counter per ip: tiny. The exact p95 keeps every request time of every
+    endpoint: tens of millions of Python floats, gigabytes. Options: fixed latency buckets (a histogram,
+    like Prometheus), a sketch such as t-digest, or sort -n on disk; plus zcat into ''-'' and splitting
+    the file across cores.'
+  rubric:
+  - 'Memory separates top5xx (one counter per ip, kilobytes) from exact p95 (every rt kept: tens of millions
+    of floats, gigabytes in Python)'
+  - Time gives a number with its assumption (for example 'about 300,000 lines a second in Python, so about
+    5 minutes for 83 million lines') and names the regex parse as the cost
+  - 'Exact vs approximate is a real trade-off: histogram buckets or t-digest give bounded memory with
+    a small error; exact needs all values or an external sort'
+  - 'What I would change is concrete: stream with zcat into ''-'', buckets for p95, split the file by
+    byte ranges across processes, or move to awk or Go if it runs every minute'
+  - Mentions testing on the sample first and comparing the approximate p95 with the exact one on the small
+    log
+  check: |
+    f=/lab/answers/scale.env
+    roundcheck num $f avg_line_bytes 120.7 120.9 || exit 1
+    roundcheck num $f lines_10gb 78000000 92000000 || exit 1
+    m=/lab/answers/scale.md
+    roundcheck sections $m Memory Time "Exact or approximate" "What I would change" || exit 1
+    roundcheck count $m Memory 'p95|percentile' 1 || exit 1
+    roundcheck count $m Time '\d' 1 || exit 1
+    roundcheck count $m "Exact or approximate" 'bucket|histogram|digest|sketch|approx|sort' 1 || exit 1
+    roundcheck words $m - 120 600

@@ -1,0 +1,55 @@
+direction: down
+
+title: "A full mock loop: rounds, cards, the decision rule and the improvement loop" {
+  shape: text
+  style.font-size: 20
+}
+
+day: "One loop day (example window 09:30-17:00)" {
+  grid-columns: 7
+  r1: "09:30\nrapid-fire\n20 min\nwarm-up" {style.fill: "#e7f5ff"}
+  r2: "scripting\n45 min" {style.fill: "#e7f5ff"}
+  r3: "break-fix\n60 min\nmust-have (SRE)\nbest energy slot" {style.fill: "#fff3bf"}
+  l: "lunch\n>= 30 min" {style.fill: "#d8f3dc"}
+  r4: "incident\n45 min" {style.fill: "#e7f5ff"}
+  r5: "nalsd\n60 min" {style.fill: "#e7f5ff"}
+  r6: "behavioral\n45 min\nlast" {style.fill: "#e7f5ff"}
+}
+
+gap: "After every round: >= 15 min\n(score with quotes first, then rest)" {shape: text}
+day.r1 -> gap {style.stroke-dash: 3}
+
+cards: "One card per round" {
+  shape: sql_table
+  rapid-fire: "overall = mean of 4 dims"
+  scripting: "mean of 6 dims"
+  break-fix: "mean of 6 dims (caps apply)"
+  incident: "mean of 6 dims (cap: root cause before rollback)"
+  nalsd: "mean of 7 dims"
+  behavioral: "mean of 6 dims"
+}
+
+rule: "Debrief rule (this track)" {
+  shape: page
+  r: |md
+    **HIRE** if every round >= 2.0
+    and loop mean >= 3.0
+    and must-have round >= 3.0
+
+    otherwise **NO HIRE** (say which part failed)
+  |
+}
+
+improve: "Improvement loop" {
+  grid-columns: 4
+  a: "lowest card\n(must-have first\nif close)" {style.fill: "#ffe3e3"}
+  b: "drill 1-2 weeks\n/quiz-me, /make-lab" {style.fill: "#fff3bf"}
+  c: "rerun that round\n/mock-interview <round> no-ai" {style.fill: "#e7f5ff"}
+  d: "next full loop\nin 4-6 weeks" {style.fill: "#d8f3dc"}
+  a -> b -> c -> d
+}
+
+day -> cards: "score each round"
+cards -> rule: "combine"
+rule -> improve: "either way"
+improve.d -> day: "repeat" {style.stroke-dash: 3}

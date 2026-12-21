@@ -1,0 +1,55 @@
+questions:
+  - type: mcq
+    q: "A PR has an unused import, a variable named l, and a loop that skips the first row. Which comment is blocking?"
+    options:
+      - "The unused import"
+      - "The variable named l"
+      - "The loop that skips the first row"
+      - "All three, equally"
+    answer: 2
+    explain: "Only the loop changes the result (one refund of 500 paise totals 0). The other two are nits: real, optional, and marked as such."
+  - type: order
+    q: "Put the phases of a 45-minute code-review round in order."
+    options:
+      - "Read the PR description: what it claims and how it runs"
+      - "Trace each function with a real input, then the edges"
+      - "Sort findings into blocking and non-blocking"
+      - "Write the comments: line, what, why, fix, test"
+      - "Give the verdict with its reason"
+    answer: [0, 1, 2, 3, 4]
+    explain: "Read, trace, classify, write, verdict. Skipping the classify step gives one long unsorted list and costs prioritisation."
+  - type: mcq
+    q: "Which comment scores 4 on security for f-string SQL?"
+    options:
+      - "\"This looks unsafe.\""
+      - "\"line 26: values are pasted into the SQL; R7' OR '1'='1 returns every restaurant's refunds; use ? placeholders and pass (restaurant_id, day); add a test with that string.\""
+      - "\"SQL injection.\""
+      - "\"Please escape the quotes with replace().\""
+    answer: 1
+    explain: "A 4 names the attack, what it does, the fix and a test. Escaping by hand is not the fix; placeholders are."
+  - type: short
+    q: "The PR has at least one blocking issue. Which of the three verdicts do you give? (two words)"
+    answer: "request changes"
+    explain: "Approve = no blockers; comment = only nits or questions; request changes = at least one blocker."
+  - type: mcq
+    q: "In AI-pair mode the assistant says line 22 has a race condition, but it cannot give an input or interleaving that breaks it. What do you do?"
+    options:
+      - "Drop the claim and say why; a wrong blocker wastes the author's time"
+      - "Add it as a blocker to be safe"
+      - "Ask the assistant to fix it anyway"
+      - "Mark it as a nit"
+    answer: 0
+    explain: "Verifying output and catching AI bugs are scored. A claim you cannot show with an input does not go into the review."
+  - type: mcq
+    q: "Which question finds the most ops blockers in AI-written code?"
+    options:
+      - "Are the names consistent?"
+      - "Is there a docstring on every function?"
+      - "Does it follow PEP 8?"
+      - "For every call that leaves the process: is there a timeout, a retry limit, and how many times does this run?"
+    answer: 3
+    explain: "Database, HTTP and disk calls without timeouts or limits are where jobs hang and services melt. Style questions find nits."
+  - type: short
+    q: "A review scored correctness 4, security 3, performance/ops 2, prioritisation 3, tone 3. What is the overall, to one decimal?"
+    answer: "3.0"
+    explain: "15 / 5 = 3.0. No dimension is at 1 and the overall is at least 3.0, so the verdict is pass, just at the bar."

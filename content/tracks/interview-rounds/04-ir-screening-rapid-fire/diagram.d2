@@ -1,0 +1,40 @@
+direction: right
+
+apply: "You apply\n(CV + GitHub + projects)" {shape: page}
+
+gate1: "Screen 1: AI reads your CV\n(projects, commits, keywords)" {
+  style.fill: "#e7f5ff"
+}
+gate2: "Screen 2: a conversation" {
+  human: "Recruiter / HR call\n~30 min\nintro, why this role, logistics" {style.fill: "#fff3bf"}
+  ai: "AI interviewer\n(video or chat)\nsame questions, scored by a model" {style.fill: "#f3d9fa"}
+}
+rf: "Rapid-fire fundamentals\n15-20 min, 12-20 questions\nAlways No-AI" {
+  style.fill: "#d8f3dc"
+  plan: |md
+    - 0:00 intro (60 s)
+    - 1:00 why this role
+    - 3:00 rapid-fire: ~30 s per question
+    - each answer: 1-3 sentences
+    - probe: one layer deeper
+    - 18:00 your question for them
+  |
+}
+next: "Next: online assessment\nor technical rounds" {shape: hexagon}
+out: "Rejected\n(usually no feedback)" {style.fill: "#ffe3e3"}
+
+apply -> gate1
+gate1 -> gate2: "shortlisted"
+gate1 -> out: "filtered out"
+gate2 -> rf
+rf -> next: "accuracy >= 3 and\nno bluffs"
+rf -> out: "most answers wrong\nor caught bluffing"
+
+score: "Rapid-fire scorecard (1-4 each)" {
+  shape: sql_table
+  accuracy: ">= 85% right = 4"
+  depth on probe: "one layer deeper = 4"
+  honesty: "I don't know, I'd check X = 4"
+  concision: "1-3 sentences = 4"
+}
+rf -> score: "scored on"

@@ -1,0 +1,52 @@
+direction: right
+
+title: "Two modes, one scale: how a round becomes a verdict" {
+  shape: text
+  style.font-size: 20
+}
+
+modes: "Mode" {
+  grid-columns: 1
+  noai: "No-AI\nyou + plain editor\nno hints, no paste\n(OAs, Amazon, TCS NQT,\nmost onsites)" {style.fill: "#e7f5ff"}
+  aipair: "AI-pair\nyou + an AI assistant\nscored on how you use it\n(Meta, Google pilot,\nCanva, Chakra)" {style.fill: "#f3d9fa"}
+}
+
+dims: "Dimensions on the card" {
+  grid-columns: 1
+  own: "The round's own dimensions\n(bug-squash: reproduce first,\nnavigating, hypothesis, fix,\nverification, narration)" {style.fill: "#d8f3dc"}
+  extra: "+5 AI-pair dimensions\nproblem breakdown, prompt quality,\nverifying output, catching AI bugs,\nexplaining choices" {style.fill: "#f3d9fa"}
+}
+
+mark: "Each dimension: 1-4 with evidence" {
+  shape: sql_table
+  "1": "not shown / wrong / given away"
+  "2": "partial or prompted"
+  "3": "solid, unprompted (hire bar)"
+  "4": "strong + trade-offs + follow-up"
+  "n/a": "never tested: left out"
+}
+
+rules: "Rules that limit a mark" {
+  grid-columns: 1
+  q: "No quote or timestamp\n-> no score above 1" {style.fill: "#ffe3e3"}
+  c: "Caps: break-fix fix without evidence\n-> evidence max 2; unannounced\ndestructive step -> safe mitigation max 1;\nincident: root cause before rollback\n-> mitigation max 2" {style.fill: "#ffe3e3"}
+}
+
+formula: "Formula" {
+  shape: page
+  f: |md
+    **overall** = mean of scored dimensions (one decimal)
+
+    **score** = round((overall - 1) / 3 * 100)
+
+    **verdict**: pass if overall >= 3.0 and no 1;
+    borderline if overall >= 2.5; else not yet
+  |
+}
+
+modes.noai -> dims.own
+modes.aipair -> dims.own
+modes.aipair -> dims.extra
+dims -> mark: "mark each"
+rules -> mark: "limit"
+mark -> formula
