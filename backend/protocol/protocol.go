@@ -120,6 +120,8 @@ type LabSpec struct {
 	TimeLimitMinutes int      `json:"time_limit_minutes,omitempty"`
 	Needs            []string `json:"needs,omitempty"` // extra container capabilities, e.g. NET_ADMIN
 	MayPassEarly     bool     `json:"may_pass_early,omitempty"`
+	Tools            []string `json:"tools,omitempty"`
+	GoalAfterSteps   bool     `json:"goal_after_steps,omitempty"`
 }
 
 type LabStep struct {

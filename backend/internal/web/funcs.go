@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 
+	"github.com/dharunashokkumar/from-scratch/backend/internal/practice"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
@@ -72,6 +73,7 @@ func (s *Server) funcs(ts *tmplSet) template.FuncMap {
 			return many
 		},
 		"modeLabel": modeLabel,
+		"clockSecs": func(sec int) string { return practice.Clock(time.Duration(sec) * time.Second) },
 		"diagrams":  sizeDiagrams,
 	}
 }

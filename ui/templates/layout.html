@@ -14,6 +14,7 @@
 <script src="{{asset "sse.js"}}" defer></script>
 {{- end}}
 <script src="{{asset "app.js"}}" defer></script>
+{{- block "scripts" .}}{{end}}
 </head>
 <body hx-headers="{{csrfHeaders .CSRF}}">
 <a class="skip" href="#main">Skip to content</a>

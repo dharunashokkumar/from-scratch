@@ -1,0 +1,9 @@
+#!/bin/bash
+# Start the fake AWS (moto) on localhost:4566, wait until it answers, then run the command.
+mkdir -p /var/log
+moto_server -H 127.0.0.1 -p 4566 > /var/log/moto.log 2>&1 &
+for i in $(seq 1 120); do
+  curl -sf -o /dev/null http://127.0.0.1:4566/moto-api/ && break
+  sleep 0.25
+done
+exec "$@"

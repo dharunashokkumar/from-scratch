@@ -81,9 +81,16 @@
       <ol class="lab-steps">
         {{- range .Steps}}<li>{{.Prompt}}</li>{{end}}
       </ol>
+      {{- if .Practice}}
+      <p class="actions"><a class="btn" href="/lessons/{{$l.ID}}/practice">Practice in the browser</a><span class="small muted">Timed, {{len .Steps}} questions, no setup.</span></p>
+      <p class="small">Or run it in your terminal. It checks each answer for you:</p>
+      {{- else}}
       <p class="small">Run it in your terminal. It checks each step for you:</p>
+      {{- end}}
       {{template "copy-cmd" $.D.LabCmd}}
+      {{- if not $.D.PracticeRunning}}
       <p class="small"><a href="/lessons/{{$l.ID}}/lab">Full lab with hints</a></p>
+      {{- end}}
       <h4 class="small-h">Your recent runs</h4>
       {{template "lab-results" $.D.LabResults}}
     </div>
@@ -129,7 +136,15 @@
       <li><a href="#interview">Interview angle</a></li>
     </ol>
   </nav>
+  {{- if .D.PracticeRunning}}
+  <section class="ask-panel" aria-labelledby="ask-h">
+    <h2 id="ask-h">Tutor paused</h2>
+    <p>Your timed practice set for this lesson is running, so the tutor and the hints are off. They come back when you submit.</p>
+    <p><a href="/lessons/{{.D.L.ID}}/practice">Back to the practice set</a></p>
+  </section>
+  {{- else}}
   {{template "ask-panel" .D}}
+  {{- end}}
 </aside>
 </div>
 {{end}}

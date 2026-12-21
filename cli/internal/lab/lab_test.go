@@ -471,7 +471,7 @@ func TestBreakFixInteractive(t *testing.T) {
 	if !o.Passed || o.StepsPassed != 2 {
 		t.Fatalf("%+v\n%s", o, s)
 	}
-	for _, want := range []string{"A good fix:\n  - reads the evidence", "Time limit: 1 min, until 10:01", "Time is up", "Step 1/2: Make the counter reach 3.",
+	for _, want := range []string{"Self-review: a strong answer has\n    [ ] reads the evidence", "Time limit: 1 min, until 10:01", "Time is up", "Step 1/2: Make the counter reach 3.",
 		"hint 1/2: first hint", "hint 2/2: second hint", "No more hints (you have seen all 2)", "unlocks after 2 failed checks (0 so far)",
 		"show solution? [y/N]", "v solution", "solution:\n    echo 3 > c", "Step 2/2: after the fix"} {
 		if !strings.Contains(s, want) {
@@ -665,5 +665,116 @@ func TestStepRubricAfterPass(t *testing.T) {
 	rub := strings.Index(s, "names the bottleneck")
 	if pass < 0 || rub < pass {
 		t.Fatalf("rubric must appear only after PASS:\n%s", s)
+	}
+}
+
+func TestBuiltEnvRunArgs(t *testing.T) {
+	for env, want := range map[string]string{EnvGo: GoImage, EnvGoPG: GoPGImage, EnvCloud: CloudImage} {
+		if DockerImage(env) != want {
+			t.Errorf("DockerImage(%s) = %q", env, DockerImage(env))
+		}
+		b, _ := BuiltEnv(env)
+		a := strings.Join(builtRunArgs(b, RunSpec{Name: "fs-lab-x", LessonID: "x", WorkDir: "/w"}), " ")
+		for _, w := range []string{"--network none", "-v /w:/lab", "-w /lab " + want} {
+			if !strings.Contains(a, w) {
+				t.Errorf("%s args lack %q: %s", env, w, a)
+			}
+		}
+		if strings.Contains(a, "--privileged") || strings.HasSuffix(a, "sleep infinity") {
+			t.Errorf("%s: %s", env, a)
+		}
+		if got := strings.Contains(a, "--init"); got == b.Postgres {
+			t.Errorf("%s: --init must be off exactly when postgres is PID 1: %s", env, a)
+		}
+	}
+	if b, _ := BuiltEnv(EnvCloud); b.CheckTimeout != 90*time.Second || b.Ready == "" {
+		t.Error("cloud env: 90 s checks and a moto readiness probe")
+	}
+}
+
+// The CLI embeds a copy of content/tracks/cloud/.lab-env; fail when they drift.
+func TestCloudFilesMatchContent(t *testing.T) {
+	src := filepath.Join("..", "..", "..", "content", "tracks", "cloud", ".lab-env")
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		t.Skip("content/tracks/cloud/.lab-env not present")
+	}
+	for _, e := range ents {
+		want, _ := os.ReadFile(filepath.Join(src, e.Name()))
+		got, err := imageFiles.ReadFile("images/cloud/" + e.Name())
+		if err != nil || string(got) != string(want) {
+			t.Errorf("cli/internal/lab/images/cloud/%s differs from content/tracks/cloud/.lab-env/%s: copy it over", e.Name(), e.Name())
+		}
+	}
+}
+
+func TestK3sAndModes(t *testing.T) {
+	if !Privileged(EnvK3s) || DockerImage(EnvK3s) != K3sImage {
+		t.Fatal("k3s must be privileged and map to K3sImage")
+	}
+	a := strings.Join(K3sRunArgs(RunSpec{Name: "fs-lab-priv-k1", LessonID: "k1"}), " ")
+	for _, w := range []string{"--privileged", "--cgroupns=host", "--network " + LabInternalNet, "--hostname lab", "-v /var/lib/rancher/k3s", "--tmpfs /run"} {
+		if !strings.Contains(a, w) {
+			t.Errorf("k3s args lack %q: %s", w, a)
+		}
+	}
+	spec := &protocol.LabSpec{Kind: "break-fix", Check: "goal-check", Steps: []protocol.LabStep{{Prompt: "a", Check: "a"}, {Prompt: "b", Check: "b"}}}
+	names := func(st []step) string {
+		var s []string
+		for _, x := range st {
+			s = append(s, x.Check)
+		}
+		return strings.Join(s, ",")
+	}
+	if got := names(stepsMode(spec, false, "free")); got != "goal-check" {
+		t.Errorf("free: %s", got)
+	}
+	if got := names(stepsMode(spec, false, "guided")); got != "a,b,goal-check" {
+		t.Errorf("guided: %s", got)
+	}
+	if got := names(stepsMode(spec, false, "")); got != "goal-check,a,b" {
+		t.Errorf("default: %s", got)
+	}
+	if got := names(stepsMode(spec, true, "free")); got != "a,b,goal-check" {
+		t.Errorf("--check runs everything: %s", got)
+	}
+}
+
+// The CLI embeds a copy of content/tracks/kubernetes/.lab-env (minus build.sh); fail when they drift.
+func TestK3sFilesMatchContent(t *testing.T) {
+	src := filepath.Join("..", "..", "..", "content", "tracks", "kubernetes", ".lab-env")
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		t.Skip("content/tracks/kubernetes/.lab-env not present")
+	}
+	for _, e := range ents {
+		if e.Name() == "build.sh" {
+			continue // the CLI does build.sh's steps itself (k3s.go)
+		}
+		want, _ := os.ReadFile(filepath.Join(src, e.Name()))
+		got, err := imageFiles.ReadFile("images/k3s/" + e.Name())
+		if err != nil || string(got) != string(want) {
+			t.Errorf("cli/internal/lab/images/k3s/%s differs from content/tracks/kubernetes/.lab-env/%s: copy it over", e.Name(), e.Name())
+		}
+	}
+}
+
+func TestSelfScoredStepAndGoalAfterSteps(t *testing.T) {
+	f, c := newLabServer(t)
+	f.specs["ir"] = protocol.LabSpec{ID: "ir", Kind: "terminal", Env: "local", Tools: []string{"roundcheck"}, Steps: []protocol.LabStep{
+		{Prompt: "Score your loop", Rubric: []string{"every round >= 2.0"}}}}
+	var out bytes.Buffer
+	o, err := (&Runner{C: c, O: Options{LessonID: "ir", Dir: t.TempDir(), Yes: true, In: strings.NewReader("\ny\n"), Out: &out}}).Run(context.Background())
+	if err != nil || !o.Passed || !strings.Contains(out.String(), "Self-score") || !strings.Contains(out.String(), "Tools in this lab: roundcheck") {
+		t.Fatalf("%v %+v\n%s", err, o, out.String())
+	}
+	out.Reset()
+	o, err = (&Runner{C: c, O: Options{LessonID: "ir", Dir: t.TempDir(), Yes: true, In: strings.NewReader("\nn\n"), Out: &out}}).Run(context.Background())
+	if err != nil || o.Passed {
+		t.Fatalf("self-score no must not pass: %v %+v", err, o)
+	}
+	spec := &protocol.LabSpec{Kind: "break-fix", Check: "goal", GoalAfterSteps: true, Steps: []protocol.LabStep{{Prompt: "a", Check: "a"}}}
+	if got := stepsMode(spec, false, ""); len(got) != 2 || !got[1].Goal {
+		t.Fatalf("goal_after_steps: %+v", got)
 	}
 }

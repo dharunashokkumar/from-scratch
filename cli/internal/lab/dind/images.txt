@@ -1,0 +1,10 @@
+# Base images preloaded into every docker:dind lab (docker save -> images.tar,
+# loaded by lab-entrypoint from /lab-images/*.tar). Labs must not need the
+# internet: no apt/apk/pip inside Dockerfiles, no pulls from Docker Hub.
+alpine:3.20
+busybox:1.36
+nginx:1.27-alpine
+python:3.12-alpine
+golang:1.23-alpine
+redis:7-alpine
+registry:2

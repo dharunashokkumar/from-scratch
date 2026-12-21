@@ -1,0 +1,330 @@
+#!/opt/moto/bin/python3
+"""policy-eval: decide if an AWS-style request is allowed, the way IAM does.
+
+A teaching tool for the from-scratch Cloud track. It follows the real AWS
+evaluation order for one account (simplified, no cross-account trust, no
+session policies):
+
+  1. An explicit Deny in ANY policy wins             -> EXPLICIT_DENY
+  2. SCP given?      it must Allow, else              -> IMPLICIT_DENY
+  3. Boundary given? it must Allow, else              -> IMPLICIT_DENY
+  4. An identity policy OR the resource policy Allows -> ALLOW
+  5. Nothing allowed it                               -> IMPLICIT_DENY
+
+Policies come from JSON files (--policy, --resource-policy, --boundary, --scp)
+or from the fake AWS in this lab (--user, --role, --bucket), which reads every
+inline, attached and group policy plus the permissions boundary.
+
+Examples:
+  policy-eval --policy ravi.json --action s3:GetObject --resource arn:aws:s3:::shop-assets/logo.png
+  policy-eval --user ravi --action s3:PutObject --resource arn:aws:s3:::shop-assets/a.txt
+  policy-eval --user ravi --bucket shop-assets --action s3:GetObject --resource arn:aws:s3:::shop-assets/a.txt
+  policy-eval --policy p.json --action ec2:StartInstances --resource '*' --context aws:SourceIp=10.0.0.5
+
+Output: first line is the decision (ALLOW, IMPLICIT_DENY or EXPLICIT_DENY),
+then the reason. --quiet prints only the decision. Exit 0 when it evaluated,
+1 on bad input.
+"""
+import argparse
+import fnmatch
+import ipaddress
+import json
+import os
+import re
+import sys
+
+ACCOUNT = "123456789012"
+
+
+def die(msg):
+    print(f"policy-eval: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def as_list(v):
+    if v is None:
+        return []
+    return v if isinstance(v, list) else [v]
+
+
+def unwrap(doc):
+    """Accept a bare policy or AWS CLI output that wraps one."""
+    if isinstance(doc, str):
+        doc = json.loads(doc)
+    for key in ("PolicyDocument", "Document", "Policy"):
+        if isinstance(doc, dict) and key in doc and "Statement" not in doc:
+            doc = doc[key]
+            if isinstance(doc, str):
+                doc = json.loads(doc)
+    if isinstance(doc, dict) and "PolicyVersion" in doc:
+        return unwrap(doc["PolicyVersion"])
+    if not isinstance(doc, dict) or "Statement" not in doc:
+        die("not a policy document (no Statement)")
+    return doc
+
+
+def load_file(path):
+    try:
+        with open(path) as f:
+            return unwrap(json.load(f))
+    except json.JSONDecodeError as e:
+        die(f"{path}: invalid JSON: {e}")
+    except OSError as e:
+        die(f"{path}: {e}")
+
+
+def wild(pattern, value, case=False):
+    if case:
+        return fnmatch.fnmatchcase(value, pattern)
+    return fnmatch.fnmatchcase(value.lower(), pattern.lower())
+
+
+def subst(s, ctx):
+    return re.sub(r"\$\{([^}]+)\}", lambda m: ctx.get(m.group(1), m.group(0)), s)
+
+
+def principal_matches(pdef, principal):
+    if pdef is None:
+        return True  # identity policy: no Principal element
+    if pdef == "*":
+        return True
+    if isinstance(pdef, dict):
+        for kind, vals in pdef.items():
+            for v in as_list(vals):
+                if v == "*":
+                    return True
+                if kind == "AWS":
+                    if v in (ACCOUNT, f"arn:aws:iam::{ACCOUNT}:root"):
+                        return principal.startswith(f"arn:aws:iam::{ACCOUNT}:") if principal else False
+                    if principal and wild(v, principal, case=True):
+                        return True
+                elif kind == "Service" and principal == v:
+                    return True
+    return False
+
+
+def cond_ok(cond, ctx):
+    if not cond:
+        return True, ""
+    for op, kv in cond.items():
+        base = op
+        if_exists = base.endswith("IfExists")
+        if if_exists:
+            base = base[: -len("IfExists")]
+        for key, want in kv.items():
+            want = [subst(str(w), ctx) for w in as_list(want)]
+            have = ctx.get(key)
+            if have is None:
+                if if_exists or base.startswith("Not") or base == "Null":
+                    if base == "Null":
+                        ok = any(w.lower() == "true" for w in want)
+                        if not ok:
+                            return False, f"{key} is missing"
+                    continue
+                return False, f"condition {op} {key}: key not in request"
+            if base == "Null":
+                if any(w.lower() == "true" for w in want):
+                    return False, f"{key} is present"
+                continue
+            ok = check_op(base, have, want)
+            if ok is None:
+                die(f"unsupported condition operator {op}")
+            if not ok:
+                return False, f"condition {op} {key}={have} not met (wanted {want})"
+    return True, ""
+
+
+def check_op(base, have, want):
+    if base in ("StringEquals", "ArnEquals"):
+        return have in want
+    if base == "StringEqualsIgnoreCase":
+        return have.lower() in [w.lower() for w in want]
+    if base == "StringNotEquals" or base == "ArnNotEquals":
+        return have not in want
+    if base in ("StringLike", "ArnLike"):
+        return any(wild(w, have, case=True) for w in want)
+    if base in ("StringNotLike", "ArnNotLike"):
+        return not any(wild(w, have, case=True) for w in want)
+    if base == "Bool":
+        return have.lower() in [w.lower() for w in want]
+    if base in ("IpAddress", "NotIpAddress"):
+        ip = ipaddress.ip_address(have)
+        inside = any(ip in ipaddress.ip_network(w, strict=False) for w in want)
+        return inside if base == "IpAddress" else not inside
+    num = {"NumericEquals": lambda a, b: a == b, "NumericNotEquals": lambda a, b: a != b,
+           "NumericLessThan": lambda a, b: a < b, "NumericLessThanEquals": lambda a, b: a <= b,
+           "NumericGreaterThan": lambda a, b: a > b, "NumericGreaterThanEquals": lambda a, b: a >= b}
+    if base in num:
+        return any(num[base](float(have), float(w)) for w in want)
+    return None
+
+
+def stmt_matches(st, action, resource, principal, ctx, is_resource_policy):
+    if is_resource_policy and not principal_matches(st.get("Principal"), principal):
+        return False, "principal does not match"
+    if "Action" in st:
+        if not any(wild(a, action) for a in as_list(st["Action"])):
+            return False, "action does not match"
+    elif "NotAction" in st:
+        if any(wild(a, action) for a in as_list(st["NotAction"])):
+            return False, "action is in NotAction"
+    if "Resource" in st:
+        if not any(wild(subst(r, ctx), resource, case=True) for r in as_list(st["Resource"])):
+            return False, "resource does not match"
+    elif "NotResource" in st:
+        if any(wild(subst(r, ctx), resource, case=True) for r in as_list(st["NotResource"])):
+            return False, "resource is in NotResource"
+    ok, why = cond_ok(st.get("Condition"), ctx)
+    if not ok:
+        return False, why
+    return True, ""
+
+
+def evaluate(policies, action, resource, principal, ctx):
+    """policies: list of (kind, name, doc). Returns dict per kind of allow/deny hits."""
+    hits = {"deny": [], "allow": {}}
+    for kind, name, doc in policies:
+        for i, st in enumerate(as_list(doc.get("Statement"))):
+            sid = st.get("Sid") or f"#{i + 1}"
+            ok, _ = stmt_matches(st, action, resource, principal, ctx, kind == "resource")
+            if not ok:
+                continue
+            label = f"{kind} policy {name}, statement {sid}"
+            if st.get("Effect") == "Deny":
+                hits["deny"].append(label)
+            elif st.get("Effect") == "Allow":
+                hits["allow"].setdefault(kind, []).append(label)
+    return hits
+
+
+def fetch(principal_kind, name):
+    import boto3
+    iam = boto3.client("iam")
+    docs = []
+    boundary = None
+    try:
+        if principal_kind == "user":
+            u = iam.get_user(UserName=name)["User"]
+            arn = u["Arn"]
+            for pn in iam.list_user_policies(UserName=name)["PolicyNames"]:
+                docs.append(("identity", f"{name}/{pn} (inline)", unwrap(iam.get_user_policy(UserName=name, PolicyName=pn)["PolicyDocument"])))
+            attached = iam.list_attached_user_policies(UserName=name)["AttachedPolicies"]
+            for g in iam.list_groups_for_user(UserName=name)["Groups"]:
+                gn = g["GroupName"]
+                for pn in iam.list_group_policies(GroupName=gn)["PolicyNames"]:
+                    docs.append(("identity", f"group {gn}/{pn} (inline)", unwrap(iam.get_group_policy(GroupName=gn, PolicyName=pn)["PolicyDocument"])))
+                attached += [dict(p, via=gn) for p in iam.list_attached_group_policies(GroupName=gn)["AttachedPolicies"]]
+            pb = u.get("PermissionsBoundary")
+        else:
+            r = iam.get_role(RoleName=name)["Role"]
+            arn = r["Arn"]
+            for pn in iam.list_role_policies(RoleName=name)["PolicyNames"]:
+                docs.append(("identity", f"{name}/{pn} (inline)", unwrap(iam.get_role_policy(RoleName=name, PolicyName=pn)["PolicyDocument"])))
+            attached = iam.list_attached_role_policies(RoleName=name)["AttachedPolicies"]
+            pb = r.get("PermissionsBoundary")
+        for p in attached:
+            meta = iam.get_policy(PolicyArn=p["PolicyArn"])["Policy"]
+            v = iam.get_policy_version(PolicyArn=p["PolicyArn"], VersionId=meta["DefaultVersionId"])
+            via = f" via group {p['via']}" if p.get("via") else ""
+            docs.append(("identity", f"{p['PolicyName']}{via}", unwrap(v["PolicyVersion"]["Document"])))
+        if pb:
+            pa = pb["PermissionsBoundaryArn"]
+            meta = iam.get_policy(PolicyArn=pa)["Policy"]
+            v = iam.get_policy_version(PolicyArn=pa, VersionId=meta["DefaultVersionId"])
+            boundary = (pa.split("/")[-1], unwrap(v["PolicyVersion"]["Document"]))
+    except iam.exceptions.NoSuchEntityException as e:
+        die(f"{principal_kind} {name}: {e}")
+    return arn, docs, boundary
+
+
+def fetch_bucket(bucket):
+    import boto3
+    s3 = boto3.client("s3")
+    try:
+        return unwrap(s3.get_bucket_policy(Bucket=bucket)["Policy"])
+    except Exception as e:  # no policy on the bucket
+        if "NoSuchBucketPolicy" in str(e):
+            return None
+        die(f"bucket {bucket}: {e}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Evaluate an AWS request against IAM-style policies (teaching tool).",
+                                 epilog="Decisions: ALLOW, IMPLICIT_DENY (nothing allowed it), EXPLICIT_DENY (a Deny matched).")
+    ap.add_argument("--policy", action="append", default=[], help="identity policy JSON file (repeatable)")
+    ap.add_argument("--resource-policy", help="resource policy JSON file (for example a bucket policy)")
+    ap.add_argument("--boundary", help="permissions boundary JSON file")
+    ap.add_argument("--scp", action="append", default=[], help="service control policy JSON file (repeatable)")
+    ap.add_argument("--user", help="read every policy of this IAM user from the lab's AWS")
+    ap.add_argument("--role", help="read every policy of this IAM role from the lab's AWS")
+    ap.add_argument("--bucket", help="read this S3 bucket's policy from the lab's AWS")
+    ap.add_argument("--principal", help="caller ARN (default: from --user/--role, else user/learner)")
+    ap.add_argument("--action", required=True, help="for example s3:GetObject")
+    ap.add_argument("--resource", required=True, help="resource ARN, or *")
+    ap.add_argument("--context", action="append", default=[], help="condition key=value, for example aws:SourceIp=10.0.0.5")
+    ap.add_argument("--quiet", action="store_true", help="print only the decision")
+    a = ap.parse_args()
+
+    policies = []
+    boundary = None
+    principal = a.principal
+    if a.user and a.role:
+        die("use --user or --role, not both")
+    if a.user or a.role:
+        arn, docs, boundary_doc = fetch("user" if a.user else "role", a.user or a.role)
+        principal = principal or arn
+        policies += docs
+        if boundary_doc:
+            boundary = boundary_doc
+    for p in a.policy:
+        policies.append(("identity", os.path.basename(p), load_file(p)))
+    if a.resource_policy:
+        policies.append(("resource", os.path.basename(a.resource_policy), load_file(a.resource_policy)))
+    if a.bucket:
+        bp = fetch_bucket(a.bucket)
+        if bp:
+            policies.append(("resource", f"bucket {a.bucket}", bp))
+    if a.boundary:
+        boundary = (os.path.basename(a.boundary), load_file(a.boundary))
+    if boundary:
+        policies.append(("boundary", boundary[0], boundary[1]))
+    for s in a.scp:
+        policies.append(("scp", os.path.basename(s), load_file(s)))
+    if not policies and not (a.user or a.role):
+        die("no policies given (use --policy, --user, --role, --bucket ...)")
+
+    principal = principal or f"arn:aws:iam::{ACCOUNT}:user/learner"
+    ctx = {"aws:PrincipalArn": principal, "aws:PrincipalAccount": ACCOUNT}
+    m = re.match(r"arn:aws:iam::\d+:user/(?:.*/)?([^/]+)$", principal)
+    if m:
+        ctx["aws:username"] = m.group(1)
+    for kv in a.context:
+        if "=" not in kv:
+            die(f"--context needs key=value, got {kv}")
+        k, v = kv.split("=", 1)
+        ctx[k] = v
+
+    hits = evaluate(policies, a.action, a.resource, principal, ctx)
+    kinds = {k for k, _, _ in policies}
+
+    def out(decision, reason):
+        print(decision)
+        if not a.quiet:
+            print(f"  request : {principal} -> {a.action} on {a.resource}")
+            print(f"  reason  : {reason}")
+        sys.exit(0)
+
+    if hits["deny"]:
+        out("EXPLICIT_DENY", "a Deny matched: " + "; ".join(hits["deny"]) + " (Deny always wins)")
+    if "scp" in kinds and not hits["allow"].get("scp"):
+        out("IMPLICIT_DENY", "the SCP (organization guardrail) does not allow this action")
+    if "boundary" in kinds and not hits["allow"].get("boundary"):
+        out("IMPLICIT_DENY", "the permissions boundary does not allow this action (it caps what identity policies can grant)")
+    allow = hits["allow"].get("identity", []) + hits["allow"].get("resource", [])
+    if allow:
+        out("ALLOW", "allowed by " + "; ".join(allow))
+    out("IMPLICIT_DENY", "no statement allows this action on this resource (default is deny)")
+
+
+if __name__ == "__main__":
+    main()

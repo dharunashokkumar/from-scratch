@@ -552,6 +552,69 @@ code.cmd::before { content: "$ "; color: var(--ink-2); }
 .skill-note { font-weight: 600; }
 .changes { font-family: var(--mono); font-size: .8125rem; padding-left: 1.2rem; }
 
+/* ------------------------------------------------------------ practice sets */
+
+.pr-intro { max-width: var(--measure); }
+.pr-plan { max-width: 36rem; }
+.pr-rules { max-width: var(--measure); padding-left: 1.2rem; color: var(--ink); }
+.pr-rules li { margin: .35rem 0; }
+
+/* the clock bar stays in view while the learner scrolls a long question */
+.pr-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 2rem; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--radius); padding: .6rem 1rem; margin: 0 0 1.25rem; max-width: 52rem; }
+.pr-bar p { margin: 0; }
+.pr-clock .label { font-size: var(--t-small); color: var(--ink-2); font-weight: 600; margin-right: .35rem; }
+.pr-clock strong { font-size: var(--t-h3); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.pr-clock strong.low { color: var(--bad); }
+.pr-count { margin-left: auto !important; font-size: var(--t-ui); color: var(--ink-2); }
+
+.pr-sections { list-style: none; padding: 0; margin: 0 0 1.25rem; display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; font-size: var(--t-ui); max-width: 52rem; }
+.pr-sections li { margin: 0; display: flex; flex-direction: column; padding: .15rem 0 .2rem; border-bottom: 2px solid transparent; }
+.pr-sections .name { font-weight: 600; color: var(--ink-2); }
+.pr-sections .sec-now { border-bottom-color: var(--accent); }
+.pr-sections .sec-now .name { color: var(--ink); }
+.pr-sections .sec-done .name { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* question palette: number cells; filled = answer saved, ring = shown */
+.pr-nav ol { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+.pr-nav li { margin: 0; }
+.pr-nav a { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); text-decoration: none; font-size: var(--t-ui); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pr-nav a:hover { border-color: var(--ink); }
+.pr-nav a.answered { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pr-nav a[aria-current] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.pr-qs { max-width: 52rem; }
+.pr-q { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1.1rem 1.4rem .9rem; margin: 0 0 1.25rem; scroll-margin-top: 5rem; }
+.pr-run.js .pr-q { display: none; }
+.pr-run.js .pr-q.on { display: block; }
+.pr-qh { font-size: var(--t-body); margin: 0 0 .75rem; }
+.pr-qh .muted { font-weight: 400; font-size: var(--t-ui); }
+.pr-text { font-size: 1.125rem; line-height: 1.6; max-width: var(--measure); }
+.pr-text p { margin: 0 0 .85rem; }
+.pr-text pre { font-size: var(--t-ui); margin: 0 0 1rem; }
+.pr-answer { margin: .75rem 0 0; padding-top: .75rem; border-top: 1px solid var(--rule); max-width: var(--measure); }
+.pr-answer label[for] { margin-top: 0; }
+.pr-answer input[type=text] { max-width: 18rem; font-variant-numeric: tabular-nums; }
+.pr-answer .hint { margin: .35rem 0 0; }
+.pr-answer .actions { margin: .75rem 0 0; }
+.pr-opts { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pr-opts .opt { margin: 0 0 .15rem -.5rem; padding: .45rem .5rem; }
+.pr-opts .opt:has(input:checked) { background: var(--accent-bg); }
+.pr-opts .ol { font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pr-status:empty { display: none; }
+.pr-step { display: flex; gap: 1rem; margin: .9rem 0 0; font-size: var(--t-ui); }
+.pr-step .nx { margin-left: auto; }
+.pr-end { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 1.5rem 0 .75rem; max-width: 52rem; }
+.pr-end form { margin: 0; }
+.pr-end form[data-submit] { margin-left: auto; }
+
+.pr-result { max-width: 52rem; }
+.pr-result .score strong { font-size: var(--t-h1); line-height: 1; }
+.pr-result.pass .score strong { color: var(--ok); }
+.pr-result.fail .score strong { color: var(--bad); }
+.pr-result .facts { grid-template-columns: max-content max-content; }
+.qres .blank .mark { color: var(--ink-2); }
+.qres .blank .icon { background: var(--code-bg); color: var(--ink-2); }
+
 /* ------------------------------------------------------------ interview */
 
 .segmented { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius); margin: .4rem 0 1rem; overflow: hidden; }
@@ -646,6 +709,11 @@ pre.diff .meta { color: var(--ink-2); font-weight: 600; display: block; margin: 
   .track-top .count { margin-left: 0; width: 100%; }
   .foot .theme { margin-left: 0; }
   .cmd-row { flex-wrap: wrap; }
+  .pr-bar { gap: .2rem 1.25rem; padding: .5rem .75rem; }
+  .pr-count { margin-left: 0 !important; width: 100%; }
+  .pr-q { padding: 1rem var(--gutter) .8rem; margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-left: 0; border-right: 0; border-radius: 0; }
+  .pr-text { font-size: 1.0625rem; }
+  .pr-end form[data-submit] { margin-left: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -653,7 +721,7 @@ pre.diff .meta { color: var(--ink-2); font-weight: 600; display: block; margin: 
 }
 
 @media print {
-  header.site, footer.site, .rail, .toc-inline, .prevnext { display: none; }
+  header.site, footer.site, .rail, .toc-inline, .prevnext, .pr-bar, .pr-nav, .pr-end { display: none; }
   .lesson-grid { display: block; }
   body { background: #fff; color: #000; }
   pre { white-space: pre-wrap; }

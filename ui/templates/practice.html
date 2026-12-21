@@ -1,0 +1,182 @@
+{{define "scripts"}}<script src="{{asset "practice.js"}}" defer></script>{{end}}
+
+{{define "content"}}
+{{- $d := .D}}
+<header class="page-head">
+  <p class="crumbs">{{if eq $d.State "running"}}{{$d.L.Title}}{{else}}<a href="/lessons/{{$d.L.ID}}">{{$d.L.Title}}</a>{{end}} · practice set</p>
+  <h1>{{with $d.Lab.Title}}{{.}}{{else}}Practice set{{end}}</h1>
+  <p class="meta"><span>{{$d.N}} questions</span><span>{{$d.Minutes}} minutes</span>{{if $d.Plan.Named}}<span>{{len $d.Plan.Sections}} timed sections</span>{{end}}<span>Marking: {{$d.Marking}}</span></p>
+</header>
+{{- with $d.Flash}}<p class="notice warn" role="alert">{{.}}</p>{{end}}
+
+{{- if eq $d.State "running"}}
+{{template "practice-run" $d}}
+{{- else}}
+{{- with $d.Result}}{{template "practice-result" (dict "R" . "L" $d.L)}}{{end}}
+
+<section class="sec" aria-labelledby="start-h">
+  <div class="sec-h"><h2 id="start-h">{{if $d.Result}}Try it again{{else}}Before you start{{end}}</h2></div>
+  {{- if not $d.Result}}{{range $d.Intro}}<p class="pr-intro">{{.}}</p>{{end}}{{end}}
+  {{- if $d.Plan.Named}}
+  <div class="table-wrap pr-plan">
+  <table>
+    <thead><tr><th scope="col">Section</th><th scope="col">Questions</th><th scope="col">Time</th></tr></thead>
+    <tbody>
+    {{- range $d.Plan.Sections}}
+    <tr><td>{{.Name}}</td><td class="num">{{.From}} to {{.To}}</td><td class="num">{{.Minutes}} min</td></tr>
+    {{- end}}
+    </tbody>
+  </table>
+  </div>
+  {{- end}}
+  <ul class="pr-rules">
+    <li>The clock runs on the server from the moment you press Start. Closing the page does not stop it.</li>
+    {{- if $d.Plan.Named}}
+    <li>Sections run one after another. When a section's time ends it locks and the next one opens. You can finish a section early, but you cannot go back to it.</li>
+    {{- end}}
+    <li>When the time ends, your saved answers are submitted as they are.</li>
+    <li>Scoring: {{$d.Marking}}. A question with no saved answer is blank.</li>
+    <li>No hints and no tutor until you submit. Answers are marked only at the end.</li>
+  </ul>
+  <form method="post" action="/lessons/{{$d.L.ID}}/practice/start">
+    <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+    <button type="submit" class="primary">{{if $d.Result}}Start a new attempt{{else}}Start the {{$d.Minutes}}-minute timer{{end}}</button>
+  </form>
+</section>
+
+<section class="sec" aria-labelledby="cli-h">
+  <div class="sec-h"><h2 id="cli-h">Prefer the terminal?</h2></div>
+  <p>The same questions run in a lab container, with a check after each answer:</p>
+  {{template "copy-cmd" $d.Cmd}}
+</section>
+{{- end}}
+{{end}}
+
+{{define "practice-run"}}
+<div class="pr-run" data-practice data-remaining="{{.Remaining}}" data-section-remaining="{{.SecRemaining}}"{{if .IsLast}} data-last{{end}} data-total="{{.N}}">
+  <div class="pr-bar" role="timer" aria-label="Time left">
+    <p class="pr-clock"><span class="label">Time left</span> <strong data-clock="all">{{clockSecs .Remaining}}</strong></p>
+    {{- if .Plan.Named}}
+    <p class="pr-clock"><span class="label">{{.SecName}}</span> <strong data-clock="section">{{clockSecs .SecRemaining}}</strong></p>
+    {{- end}}
+    <p class="pr-count"><span data-answered>{{.Answered}}</span> of {{.N}} answered</p>
+  </div>
+
+  {{- if .Plan.Named}}
+  <ol class="pr-sections" aria-label="Sections">
+    {{- range .Windows}}
+    <li class="sec-{{.State}}"{{if eq .State "now"}} aria-current="step"{{end}}>
+      <span class="name">{{.Name}}</span>
+      <span class="small muted">{{if eq .State "done"}}locked, {{.Answered}} of {{.Total}} answered{{else if eq .State "now"}}open now{{else}}{{.Minutes}} min, opens later{{end}}</span>
+    </li>
+    {{- end}}
+  </ol>
+  {{- end}}
+
+  <nav class="pr-nav" aria-label="Questions in this section">
+    <ol>
+    {{- range .Questions}}
+      <li><a href="#q{{.N}}" data-goto="{{.N}}"{{if .Saved}} class="answered"{{end}} aria-label="Question {{.N}}{{if .Saved}}, answered{{end}}">{{.N}}</a></li>
+    {{- end}}
+    </ol>
+  </nav>
+
+  <div class="pr-qs">
+  {{- range .Questions}}{{$q := .}}
+  <section class="pr-q" id="q{{.N}}" data-n="{{.N}}" aria-labelledby="q{{.N}}-h">
+    <h2 id="q{{.N}}-h" class="pr-qh">Question {{.N}} <span class="muted">· {{.Pos}} of {{.Of}} in this {{if $.Plan.Named}}section{{else}}set{{end}}</span></h2>
+    <div class="pr-text">
+      {{- range .Parts}}
+      {{- if .Table}}<pre>{{join .Lines "\n"}}</pre>{{else}}<p>{{range $i, $ln := .Lines}}{{if $i}}<br>{{end}}{{$ln}}{{end}}</p>{{end}}
+      {{- end}}
+    </div>
+    <form method="post" action="/lessons/{{$.L.ID}}/practice/answer" class="pr-answer" data-save>
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="a" value="{{$.AttemptID}}">
+      <input type="hidden" name="n" value="{{.N}}">
+      {{- if .NextN}}<input type="hidden" name="next" value="{{.NextN}}">{{end}}
+      {{- if .Options}}
+      <fieldset class="pr-opts">
+        <legend class="sr-only">Options for question {{.N}}</legend>
+        {{- range .Options}}
+        <label class="opt"><input type="radio" name="answer" value="{{.Letter}}"{{if eq $q.SavedNorm .Letter}} checked{{end}}> <span class="ol">({{.Letter}})</span> <span>{{.Text}}</span></label>
+        {{- end}}
+      </fieldset>
+      {{- else}}
+      <label for="ans-{{.N}}">Your answer</label>
+      <input id="ans-{{.N}}" type="text" name="answer" value="{{.Saved}}" autocomplete="off" spellcheck="false" maxlength="{{.MaxInput}}">
+      {{- end}}
+      {{- with .Format}}<p class="hint">{{.}}</p>{{end}}
+      <div class="actions">
+        <button type="submit">{{if .NextN}}Save and next{{else}}Save{{end}}</button>
+        <button type="submit" name="clear" value="1" class="linkish small">Clear answer</button>
+        <span class="pr-status small" aria-live="polite">{{if .Saved}}<span class="ok-text">Saved</span>{{end}}</span>
+      </div>
+    </form>
+    <p class="pr-step" hidden>
+      {{- if .PrevN}}<a href="#q{{.PrevN}}" data-goto="{{.PrevN}}">Previous question</a>{{end}}
+      {{- if .NextN}}<a href="#q{{.NextN}}" data-goto="{{.NextN}}" class="nx">Next question</a>{{end}}
+    </p>
+  </section>
+  {{- end}}
+  </div>
+
+  <div class="pr-end">
+    {{- if and .Plan.Named (not .IsLast)}}
+    <form method="post" action="/lessons/{{.L.ID}}/practice/section" data-confirm="Finish this section now? You cannot come back to it.">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="a" value="{{.AttemptID}}">
+      <input type="hidden" name="section" value="{{.SecIndex}}">
+      <button type="submit">Finish this section</button>
+    </form>
+    {{- end}}
+    <form method="post" action="/lessons/{{.L.ID}}/practice/submit" data-submit data-confirm="Submit the whole set now? Questions with no saved answer count as blank.">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="a" value="{{.AttemptID}}">
+      <button type="submit" class="primary">Submit the set</button>
+    </form>
+  </div>
+  <p class="small muted">Hints and the tutor are off while the timer runs. The lesson page and its tutor are back after you submit.</p>
+</div>
+{{end}}
+
+{{define "practice-result"}}
+{{- $r := .R}}
+<section class="sec pr-result {{if $r.Passed}}pass{{else}}fail{{end}}" aria-labelledby="res-h">
+  <div class="sec-h"><h2 id="res-h">Your result</h2><span class="aside">Submitted {{timeago $r.When}}</span></div>
+  <p class="score"><strong>{{$r.Score}}</strong> <span>out of {{$r.Max}} ({{$r.Pct}}%)</span> <span class="badge {{if $r.Passed}}ok{{else}}no{{end}}">{{if $r.Passed}}passed{{else}}below 70%{{end}}</span></p>
+  <dl class="facts">
+    <dt>Correct</dt><dd class="num">{{$r.Correct}}</dd>
+    <dt>Wrong</dt><dd class="num">{{$r.Wrong}}</dd>
+    <dt>Blank</dt><dd class="num">{{$r.Blank}}</dd>
+    <dt>Accuracy</dt><dd>{{$r.Accuracy}}</dd>
+    <dt>Time taken</dt><dd class="num">{{$r.Taken}}</dd>
+  </dl>
+  {{- if $r.Named}}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Section</th><th scope="col">Attempted</th><th scope="col">Correct</th><th scope="col">Wrong</th><th scope="col">Score</th><th scope="col">Time used</th></tr></thead>
+    <tbody>
+    {{- range $r.Sections}}
+    <tr><td>{{.Name}}</td><td class="num">{{.Attempted}} of {{.Questions}}</td><td class="num">{{.Correct}}</td><td class="num">{{.Wrong}}</td><td class="num">{{.Score}} / {{.Max}}</td><td class="num">{{.Used}}{{if .Early}} <span class="small muted">(finished early)</span>{{end}}</td></tr>
+    {{- end}}
+    </tbody>
+  </table>
+  </div>
+  {{- end}}
+
+  <h3 class="small-h">Question by question</h3>
+  <ol class="qres">
+    {{- range $r.Rows}}
+    <li class="{{if eq .Status "correct"}}ok{{else if eq .Status "wrong"}}no{{else}}blank{{end}}">
+      {{if eq .Status "correct"}}{{template "icon-check"}}{{else if eq .Status "wrong"}}{{template "icon-cross"}}{{else}}{{template "icon-dash"}}{{end}}
+      <p><span class="mark">{{.Label}} {{if eq .Status "correct"}}correct{{else if eq .Status "wrong"}}wrong{{else}}blank{{end}}</span> {{.Excerpt}}</p>
+      <p class="small">Your answer: {{if .Raw}}<code>{{.Raw}}</code>{{else}}<span class="muted">none saved</span>{{end}} · time {{.Time}}</p>
+    </li>
+    {{- end}}
+  </ol>
+  <p class="small muted">Time per question is measured from your previous save to your first save of that answer.</p>
+  <p class="notice info">Worked solutions are not in the app yet. Hints and the tutor are back: ask about the ones you missed.</p>
+  <p class="actions"><a class="btn" href="/lessons/{{.L.ID}}#ask">Ask the tutor on the lesson page</a><a class="btn" href="/lessons/{{.L.ID}}/lab">See the hint for each question</a></p>
+</section>
+{{end}}

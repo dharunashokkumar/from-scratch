@@ -1,0 +1,6 @@
+# Images preloaded into the lab cluster (besides k3s's own system images).
+# Labs must use only these; there is no internet inside the lab.
+nginx:1.27-alpine
+nginx:1.28-alpine
+busybox:1.36
+python:3.12-alpine

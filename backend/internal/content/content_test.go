@@ -402,3 +402,12 @@ func TestShortAcceptField(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestSelfScoredStepValid(t *testing.T) {
+	lab := &Lab{ID: "x-lab", Kind: "terminal", Env: "docker:ubuntu-24.04", Steps: []LabStep{{Prompt: "score it", Rubric: []string{"a"}}}}
+	for _, p := range validateLab("x", t.TempDir(), lab) {
+		if p.Severity == SevError {
+			t.Fatalf("a step with a rubric and no check is self-scored, not an error: %s", p.Msg)
+		}
+	}
+}

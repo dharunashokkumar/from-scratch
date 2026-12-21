@@ -6,12 +6,33 @@
   <p class="meta"><span class="tag">{{$lab.Kind}}</span>{{with $lab.Env}}<span class="tag">{{.}}</span>{{end}}<span>{{len $lab.Steps}} {{plural (len $lab.Steps) "step" "steps"}}</span></p>
 </header>
 
+{{- if $lab.Practice}}
+<section class="sec" aria-labelledby="browser-h">
+  <div class="sec-h"><h2 id="browser-h">Practice in the browser</h2></div>
+  <p>Answer the {{len $lab.Steps}} questions here against the clock, like an online assessment. Nothing to install.</p>
+  <p><a class="btn primary" href="/lessons/{{.D.L.ID}}/practice">{{if .D.Running}}Back to your running set{{else}}Practice in the browser{{end}}</a></p>
+</section>
+{{- end}}
+
 <section class="sec" aria-labelledby="run-h">
-  <div class="sec-h"><h2 id="run-h">Run it</h2></div>
+  <div class="sec-h"><h2 id="run-h">{{if $lab.Practice}}Or run it in your terminal{{else}}Run it{{end}}</h2></div>
   <p>In your terminal, inside your prep workspace:</p>
   {{template "copy-cmd" .D.Cmd}}
   <p class="small muted">The CLI sets up the environment, checks each step and sends the result here.</p>
 </section>
+
+{{- if or (eq $lab.Kind "go") (eq $lab.Kind "cpp")}}
+<section aria-labelledby="edit-h">
+  <div class="sec-h"><h2 id="edit-h">Edit the code</h2></div>
+  <p>The lab's files live in a folder on your machine, shared with the lab container as <code>/lab</code>. Edit them in your own editor; each check sees your saved files.</p>
+  {{template "copy-cmd" (printf "code ~/.local/share/fromscratch/labs/%s" .D.L.ID)}}
+  <p class="small muted">Any editor works (the folder is the default; <code>--dir</code> changes it). Keep a terminal open for <code>go test -v</code>, <code>go run</code> and <code>curl</code> inside the lab.</p>
+</section>
+{{- end}}
+
+{{- with $lab.Tools}}
+<p class="small">Tools in this lab: {{range $i, $t := .}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}</p>
+{{- end}}
 
 {{- with $lab.Bugs}}
 <p class="callout">This program has <strong>{{.}}</strong> planted {{plural . "bug" "bugs"}}. Find and fix them all.</p>
@@ -27,11 +48,12 @@
 
 <section class="sec" aria-labelledby="steps-h">
   <div class="sec-h"><h2 id="steps-h">Steps</h2><span class="aside">{{len $lab.Steps}} {{plural (len $lab.Steps) "step" "steps"}}</span></div>
+  {{- if .D.Running}}<p class="notice warn">Hints are hidden while your timed practice set runs. They come back when you submit.</p>{{end}}
   <ol class="lab-steps big">
     {{- range $lab.Steps}}
     <li>
       <p>{{.Prompt}}</p>
-      {{- with .Hint}}<details><summary>Hint</summary><p>{{.}}</p></details>{{end}}
+      {{- if not $.D.Running}}{{with .Hint}}<details><summary>Hint</summary><p>{{.}}</p></details>{{end}}{{end}}
       {{- with .Rubric}}<details class="rubric"><summary>Self-review, after your check passes</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
     </li>
     {{- end}}

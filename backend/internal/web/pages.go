@@ -269,6 +269,9 @@ type lessonData struct {
 	AgentOnline bool
 	LabCmd      string
 	CSRF        string
+	// PracticeRunning: a timed practice set of this lesson is running, so
+	// the tutor panel is replaced by a note (No-AI mode).
+	PracticeRunning bool
 }
 
 func (s *Server) lessonPage(w http.ResponseWriter, r *http.Request) {
@@ -304,6 +307,8 @@ func (s *Server) lessonPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	s.settlePractice(ctx, u, l)
+	d.PracticeRunning = s.practiceRunning(u, l)
 	if l.Lab != nil {
 		if d.LabResults, err = s.d.Store.ListLabResults(ctx, u.ID, l.ID, 3); err != nil {
 			s.fail(w, r, err)
@@ -324,6 +329,7 @@ type labData struct {
 	Lab     *content.Lab
 	Cmd     string
 	Results []store.LabResult
+	Running bool // a timed practice set is running: hints stay hidden
 }
 
 func (s *Server) labPage(w http.ResponseWriter, r *http.Request) {
@@ -333,12 +339,13 @@ func (s *Server) labPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
+	s.settlePractice(r.Context(), u, l)
 	res, err := s.d.Store.ListLabResults(r.Context(), u.ID, l.ID, 10)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	d := &labData{L: l, Lab: l.Lab, Cmd: "fromscratch lab " + l.ID, Results: res}
+	d := &labData{L: l, Lab: l.Lab, Cmd: "fromscratch lab " + l.ID, Results: res, Running: s.practiceRunning(u, l)}
 	s.render(w, r, http.StatusOK, "lab", s.newView(r, "Lab: "+l.Title, d))
 }
 

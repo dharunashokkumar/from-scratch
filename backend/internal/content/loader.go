@@ -300,6 +300,7 @@ func loadLesson(root string, t *Track, dir, folderID string) (*Lesson, []Problem
 		lps := decodeYAML(data, lab, rp)
 		if !hasError(lps) {
 			lps = append(lps, validateLab(rp, dir, lab)...)
+			lps = append(lps, preparePractice(rp, lab)...)
 			if lab.Starter != "" && filepath.IsLocal(lab.Starter) {
 				if b, err := os.ReadFile(filepath.Join(dir, lab.Starter)); err == nil {
 					lab.StarterSource = string(b)

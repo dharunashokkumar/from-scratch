@@ -1,0 +1,26 @@
+#!/bin/bash
+# Start a single-node k3s cluster in the background, then run CMD.
+# Ready when: node "lab" is Ready and the default service account exists.
+set -e
+mkdir -p /var/lib/rancher/k3s/agent/images /lab
+# Offline labs have no default route, and k3s refuses to start without one.
+# Point a default route at eth0 (it leads nowhere; there is no internet).
+if ! ip route | grep -q '^default'; then
+  dev=$(ip -o -4 addr show scope global | awk '{print $2; exit}')
+  ip route add default dev "${dev:-lo}" || true
+fi
+# Some sandboxes (Firecracker VMs, rootless hosts) refuse negative oom_score_adj,
+# which the kubelet asks for on every pod sandbox. Tell containerd to clamp it.
+mkdir -p /var/lib/rancher/k3s/agent/etc/containerd
+cp /opt/lab-images/containerd-config-v3.toml.tmpl /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+cp -n /opt/lab-images/*.tar* /var/lib/rancher/k3s/agent/images/ 2>/dev/null || true
+# k3s, quiet: logs go to /var/log/k3s.log (useful in break-fix drills).
+nohup k3s server \
+  --node-name lab \
+  --write-kubeconfig-mode 644 \
+  --disable-cloud-controller \
+  --kubelet-arg=oom-score-adj=0 \
+  '--kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%' \
+  '--kubelet-arg=eviction-minimum-reclaim=imagefs.available=1%,nodefs.available=1%' \
+  >/var/log/k3s.log 2>&1 &
+exec "$@"

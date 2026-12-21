@@ -20,6 +20,7 @@ import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/practice"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 	"github.com/dharunashokkumar/from-scratch/ui"
 )
@@ -32,6 +33,8 @@ type Server struct {
 
 	mu   sync.Mutex
 	tmpl *tmplSet // parsed once (nil in dev mode: parsed per request)
+
+	practice *practice.Store // running browser practice sets (in memory, v0)
 }
 
 // tmplSet is one parse of ui/templates plus the static asset hashes.
@@ -53,6 +56,7 @@ func New(d Deps) (*Server, error) {
 	}
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
 	s := &Server{d: d, log: slog.Default().With("pkg", "web"), now: time.Now}
+	s.practice = practice.NewStore(func() time.Time { return s.now() })
 	if d.DevMode && d.UIDir == "" {
 		return nil, errors.New("web: DevMode needs UIDir")
 	}

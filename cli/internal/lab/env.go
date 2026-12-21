@@ -57,7 +57,7 @@ CMD ["/sbin/init"]
 const PrivilegedWarning = "WARNING: this lab runs a PRIVILEGED container (systemd or a Docker daemon inside needs it): it can access this machine's kernel and devices. Use a throwaway VM, not your main machine."
 
 // Privileged reports whether a lab env needs a privileged container.
-func Privileged(env string) bool { return env == EnvUbuntuSystemd || env == EnvDind }
+func Privileged(env string) bool { return env == EnvUbuntuSystemd || env == EnvDind || env == EnvK3s }
 
 // PrivContainerName is the container name for a privileged lab; the distinct
 // prefix keeps them easy to find (docker ps --filter name=fs-lab-priv-).

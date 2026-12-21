@@ -88,8 +88,43 @@ type Lab struct {
 	Rubric           []string `yaml:"rubric" json:"rubric,omitempty"`   // break-fix/design: what a good answer shows
 	Solution         string   `yaml:"solution" json:"-"`                // model solution; never serialised (do not leak before attempt)
 	TimeLimitMinutes int      `yaml:"time_limit_minutes" json:"time_limit_minutes,omitempty"`
-	Bugs             int      `yaml:"bugs" json:"bugs,omitempty"`                     // bug-squash labs: number of planted bugs
-	MayPassEarly     bool     `yaml:"may_pass_early" json:"may_pass_early,omitempty"` // checks may pass before the learner acts (setup-dependent)
+	Bugs             int      `yaml:"bugs" json:"bugs,omitempty"`                         // bug-squash labs: number of planted bugs
+	MayPassEarly     bool     `yaml:"may_pass_early" json:"may_pass_early,omitempty"`     // checks may pass before the learner acts (setup-dependent)
+	Tools            []string `yaml:"tools" json:"tools,omitempty"`                       // helper commands setup installs (shown on the lab page)
+	GoalAfterSteps   bool     `yaml:"goal_after_steps" json:"goal_after_steps,omitempty"` // break-fix with steps: run the steps first, then the goal check
+
+	// Optional practice-set fields (aptitude-style labs; see practice.go).
+	Sections []LabSection `yaml:"sections" json:"sections,omitempty"` // timed sections, run back to back in order
+	Marking  *Marking     `yaml:"marking" json:"marking,omitempty"`   // score per correct / wrong / blank answer
+
+	// Filled by the loader (never in YAML). Practice is true when every
+	// step's check compares a lab-hash fingerprint (see practice.go); then
+	// every step has Answers16 and Sections is set (from the YAML field, or
+	// derived from "[Section X: Name (N Qs, M min)]" prompt headers).
+	Practice      bool   `yaml:"-" json:"-"`
+	PracticeSalt  string `yaml:"-" json:"-"` // e.g. "fs-apt:<lab id>"
+	PracticeIntro string `yaml:"-" json:"-"` // intro text of /lab/questions.txt (no CLI instructions)
+}
+
+// LabSection is one timed block of a practice set. Steps is [from, to],
+// 1-based and inclusive.
+type LabSection struct {
+	Name    string `yaml:"name" json:"name"`
+	Steps   []int  `yaml:"steps" json:"steps"`
+	Minutes int    `yaml:"minutes" json:"minutes"`
+}
+
+// Marking is lab-level scoring for practice sets. A missing field takes the
+// default (correct 1, wrong 0, blank 0); see Lab.Scoring.
+type Marking struct {
+	Correct *float64 `yaml:"correct" json:"correct,omitempty"`
+	Wrong   *float64 `yaml:"wrong" json:"wrong,omitempty"`
+	Blank   *float64 `yaml:"blank" json:"blank,omitempty"`
+}
+
+// Scoring is Marking with the defaults applied.
+type Scoring struct {
+	Correct, Wrong, Blank float64
 }
 
 type LabStep struct {
@@ -100,6 +135,10 @@ type LabStep struct {
 	Solution string   `yaml:"solution" json:"-"`                  // model answer for this step; never serialised
 	Internet bool     `yaml:"internet" json:"internet,omitempty"` // step needs network access
 	Rubric   []string `yaml:"rubric" json:"rubric,omitempty"`     // what a strong answer has; shown after the step passes
+
+	// Practice sets only (filled by the loader): accepted answer
+	// fingerprints, first 16 hex chars of the salted SHA-256 (see practice.go).
+	Answers16 []string `yaml:"-" json:"-"`
 }
 
 type LabTest struct {

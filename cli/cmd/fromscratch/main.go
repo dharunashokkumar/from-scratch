@@ -595,7 +595,7 @@ func (a *app) agentCmd(ctx context.Context, args []string) int {
 
 func (a *app) labCmd(ctx context.Context, args []string) int {
 	fs := a.newFlags("lab", "lab <lesson-id> [--dir DIR] [--keep] [--check] [--shell] [--allow-privileged]",
-		"Run a lesson's lab. Terminal and break-fix labs run in a throwaway Docker\ncontainer as root in /lab (your work dir is mounted there). Setup runs with\nnetwork access, then the lab goes offline unless a step needs the internet.\nsystemd labs need a PRIVILEGED container: only with --allow-privileged (or a\ny/N question), and only on a throwaway VM. C++ labs compile main.cpp with\ng++ and run the tests. The result is sent to the server.\n")
+		"Run a lesson's lab. Terminal and break-fix labs run in a throwaway Docker\ncontainer as root in /lab (your work dir is mounted there). Setup runs with\nnetwork access, then the lab goes offline unless a step needs the internet.\nsystemd, Docker-in-Docker and Kubernetes labs need a PRIVILEGED container: only with --allow-privileged (or a\ny/N question), and only on a throwaway VM. C++ labs compile main.cpp with\ng++ and run the tests. The result is sent to the server.\n")
 	dir := fs.String("dir", "", "work dir (default ~/.local/share/fromscratch/labs/<lesson-id>)")
 	keep := fs.Bool("keep", false, "keep the lab container when the CLI exits")
 	check := fs.Bool("check", false, "non-interactive: run all checks once, report, exit 1 unless all pass")
@@ -603,7 +603,8 @@ func (a *app) labCmd(ctx context.Context, args []string) int {
 	yes := fs.Bool("yes", false, "do not ask before running checks of a local-env lab on this machine")
 	fresh := fs.Bool("fresh", false, "start a new container even if one is running")
 	noSubmit := fs.Bool("no-submit", false, "do not send the result to the server")
-	allowPriv := fs.Bool("allow-privileged", false, "allow labs that need a privileged container (systemd); use a throwaway VM")
+	allowPriv := fs.Bool("allow-privileged", false, "allow labs that need a privileged container (systemd, Docker-in-Docker, k3s); use a throwaway VM")
+	mode := fs.String("mode", "", "break-fix labs with steps: free (only the goal) or guided (the steps, then the goal); default: goal first, then the steps")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return flagExit(err)
@@ -612,7 +613,7 @@ func (a *app) labCmd(ctx context.Context, args []string) int {
 		fs.Usage()
 		return 2
 	}
-	opts := lab.Options{LessonID: pos[0], Dir: *dir, Keep: *keep, Check: *check, Yes: *yes, Fresh: *fresh, NoSubmit: *noSubmit, AllowPrivileged: *allowPriv, Out: a.stdout}
+	opts := lab.Options{LessonID: pos[0], Dir: *dir, Keep: *keep, Check: *check, Yes: *yes, Fresh: *fresh, NoSubmit: *noSubmit, AllowPrivileged: *allowPriv, Mode: *mode, Out: a.stdout}
 	if *shell {
 		r := &lab.Runner{O: opts}
 		if err := r.Shell(ctx); err != nil {

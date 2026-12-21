@@ -37,6 +37,7 @@ type Options struct {
 	Keep            bool   // keep the container at exit
 	Check           bool   // non-interactive: run all checks once
 	Yes             bool   // skip the local-env confirmation
+	Mode            string // break-fix with steps: "free" (goal only), "guided" (steps, then goal), "" (goal first, then steps)
 	Fresh           bool   // recreate the container even if one is running
 	AllowPrivileged bool   // allow privileged envs (systemd); else ask, or refuse with --check
 	NoSubmit        bool   // do not POST the result
@@ -97,6 +98,12 @@ var distros = map[string]bool{"ubuntu": true, "debian": true, "alpine": true, "f
 // DockerImage maps a lab env (docker:ubuntu-24.04) to an image (ubuntu:24.04).
 // It returns "" when env is not a docker env.
 func DockerImage(env string) string {
+	if b, ok := BuiltEnv(env); ok {
+		return b.Image
+	}
+	if env == EnvK3s {
+		return K3sImage
+	}
 	if !strings.HasPrefix(env, "docker:") {
 		return ""
 	}
@@ -108,6 +115,12 @@ func DockerImage(env string) string {
 	}
 	if env == EnvDind {
 		return DindImage
+	}
+	if env == EnvK3s {
+		return K3sImage
+	}
+	if b, ok := BuiltEnv(env); ok {
+		return b.Image
 	}
 	s := strings.TrimPrefix(env, "docker:")
 	if s == "" || strings.ContainsAny(s, ":/@") {
@@ -221,7 +234,7 @@ func steps(s *protocol.LabSpec, checkMode bool) []step {
 		if p == "" {
 			p = "Fix what is broken."
 		}
-		g := step{Prompt: p, Check: s.Check, Hints: nonEmpty(s.Hints), Solution: s.Solution, Goal: true}
+		g := step{Prompt: p, Check: s.Check, Hints: nonEmpty(s.Hints), Solution: s.Solution, Goal: true, Rubric: s.Rubric}
 		if checkMode {
 			out = append(out, g)
 		} else {
@@ -253,7 +266,7 @@ func (r *Runner) Run(ctx context.Context) (*Outcome, error) {
 	r.printf("Lab %s (%s, env %s)\nWork dir: %s\n\n", spec.ID, spec.Kind, orDash(spec.Env), r.O.Dir)
 	var out *Outcome
 	switch spec.Kind {
-	case "terminal", "break-fix", "sql", "design":
+	case "terminal", "break-fix", "sql", "design", "go":
 		if spec.Kind == "design" && spec.Env == "" {
 			// A design lab without a container is pen-and-paper work.
 			r.printSteps(spec)
@@ -335,18 +348,24 @@ const solutionAfter = 2
 
 // walkSteps is the shared interactive/--check loop.
 func (r *Runner) walkSteps(ctx context.Context, spec *protocol.LabSpec, run checkFunc) (*Outcome, error) {
-	st := steps(spec, r.O.Check)
+	switch r.O.Mode {
+	case "", "free", "guided":
+	default:
+		return nil, fmt.Errorf("--mode must be free or guided, not %q", r.O.Mode)
+	}
+	st := stepsMode(spec, r.O.Check, r.O.Mode)
 	out := &Outcome{StepsTotal: len(st)}
 	if len(st) == 0 {
 		r.printf("This lab has no checkable steps.\n")
 		return out, nil
 	}
-	if len(spec.Rubric) > 0 {
-		label := "A good fix:"
-		if spec.Kind == "design" {
-			label = "A strong answer has:"
-		}
-		r.printf("%s\n", label)
+	if len(spec.Tools) > 0 && !r.O.Check {
+		r.printf("Tools in this lab: %s\n\n", strings.Join(spec.Tools, ", "))
+	}
+	if len(spec.Rubric) > 0 && spec.Check == "" && !r.O.Check {
+		// A lab-level rubric without a goal check: show it up front. With a goal
+		// check it is shown after the goal passes (it would give the fix away).
+		r.printf("A strong answer has:\n")
 		for _, x := range spec.Rubric {
 			r.printf("  - %s\n", strings.TrimSpace(x))
 		}
@@ -422,6 +441,29 @@ stepLoop:
 					fmt.Fprintf(&out.Log, "quit at step %d\n", i+1)
 					return out, nil
 				}
+			}
+			if s.Check == "" && len(s.Rubric) > 0 {
+				// Self-scored step: show the rubric and let the learner tick it.
+				if r.O.Check {
+					r.printf("  (self-scored step: skipped in --check)\n\n")
+					out.StepsPassed++
+					fmt.Fprintf(&out.Log, "step %d: SELF-SCORED (skipped in --check)\n", i+1)
+					break
+				}
+				r.printf("  Self-score: does your answer have each of these?\n")
+				for _, x := range s.Rubric {
+					r.printf("    [ ] %s\n", strings.TrimSpace(x))
+				}
+				r.printf("  All of them? [y/N] ")
+				line, _ := r.readLine(ctx)
+				if l := strings.ToLower(strings.TrimSpace(line)); l == "y" || l == "yes" {
+					out.StepsPassed++
+					fmt.Fprintf(&out.Log, "step %d: SELF-SCORED yes\n", i+1)
+				} else {
+					fmt.Fprintf(&out.Log, "step %d: SELF-SCORED no\n", i+1)
+				}
+				r.printf("\n")
+				break
 			}
 			if s.Check == "" {
 				r.printf("  (no check for this step)\n\n")
@@ -501,3 +543,28 @@ func (r *Runner) setupScript(ctx context.Context, spec *protocol.LabSpec) (strin
 }
 
 var fileNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.(sh|bash)$`)
+
+// stepsMode applies --mode to a break-fix lab that has both a goal check and
+// guided steps (Kubernetes lesson 19). --check always runs everything.
+func stepsMode(s *protocol.LabSpec, checkMode bool, mode string) []step {
+	st := steps(s, checkMode)
+	if mode == "" && s.GoalAfterSteps {
+		mode = "guided"
+	}
+	if checkMode || s.Check == "" || len(s.Steps) == 0 || mode == "" {
+		return st
+	}
+	var goal []step
+	var rest []step
+	for _, x := range st {
+		if x.Goal {
+			goal = append(goal, x)
+		} else {
+			rest = append(rest, x)
+		}
+	}
+	if mode == "free" {
+		return goal
+	}
+	return append(rest, goal...) // guided
+}

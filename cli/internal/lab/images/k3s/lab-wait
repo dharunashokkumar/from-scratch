@@ -1,0 +1,22 @@
+#!/bin/bash
+# lab-wait [traefik] [metrics]
+# Block until the lab cluster is usable: node Ready, default service account,
+# CoreDNS available. Extra args also wait for the ingress controller (traefik)
+# or for the metrics API (metrics: kubectl top works). Max ~180 s.
+export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
+deadline=$((SECONDS + 180))
+ok() {
+  kubectl get node lab 2>/dev/null | grep -q ' Ready' || return 1
+  kubectl get sa default >/dev/null 2>&1 || return 1
+  kubectl -n kube-system rollout status deploy/coredns --timeout=2s >/dev/null 2>&1 || return 1
+  for extra in "$@"; do
+    case "$extra" in
+      traefik) kubectl -n kube-system rollout status deploy/traefik --timeout=2s >/dev/null 2>&1 || return 1 ;;
+      metrics) kubectl top node >/dev/null 2>&1 || return 1 ;;
+    esac
+  done
+}
+until ok "$@"; do
+  if [ $SECONDS -ge $deadline ]; then echo "lab-wait: cluster not ready after 180s" >&2; exit 1; fi
+  sleep 2
+done

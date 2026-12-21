@@ -256,7 +256,7 @@ func validateLab(rp, dir string, lab *Lab) []Problem {
 		if strings.TrimSpace(s.Prompt) == "" {
 			add(SevError, fmt.Sprintf("steps[%d]: missing prompt", i))
 		}
-		if lab.Kind != "cpp" && lab.Kind != "break-fix" && strings.TrimSpace(s.Check) == "" {
+		if lab.Kind != "cpp" && lab.Kind != "break-fix" && strings.TrimSpace(s.Check) == "" && len(s.Rubric) == 0 {
 			add(SevError, fmt.Sprintf("steps[%d]: missing check", i))
 		}
 	}

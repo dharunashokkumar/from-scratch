@@ -165,7 +165,19 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 		r.printf("Reusing running lab container %s (pass --fresh to start over).\n", name)
 	} else {
 		rs := RunSpec{Name: name, LessonID: r.O.LessonID, Image: image, Privileged: priv, Postgres: spec.Env == EnvPostgres, Dind: spec.Env == EnvDind, CapArgs: caps}
+		built, isBuilt := BuiltEnv(spec.Env)
 		switch {
+		case isBuilt:
+			if err := r.ensureBuilt(ctx, built); err != nil {
+				return nil, err
+			}
+		case spec.Env == EnvK3s:
+			if err := r.ensureK3s(ctx); err != nil {
+				return nil, err
+			}
+			if err := r.ensureInternalNet(ctx); err != nil {
+				return nil, err
+			}
 		case rs.Dind:
 			tar, err := r.ensureDind(ctx)
 			if err != nil {
@@ -184,7 +196,14 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 			rs.WorkDir = r.O.Dir
 		}
 		r.printf("Starting %s from %s...\n", name, image)
-		out, err := r.docker(ctx, "", DockerRunArgs(rs)...)
+		args := DockerRunArgs(rs)
+		if isBuilt {
+			args = builtRunArgs(built, rs)
+		}
+		if spec.Env == EnvK3s {
+			args = K3sRunArgs(rs)
+		}
+		out, err := r.docker(ctx, "", args...)
 		if err != nil {
 			return nil, fmt.Errorf("docker run: %s", strings.TrimSpace(out))
 		}
@@ -203,7 +222,14 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 	}()
 
 	if created {
-		if spec.Env == EnvDind {
+		if spec.Env == EnvK3s {
+			if err := r.waitK3s(ctx, name); err != nil {
+				return nil, err
+			}
+			if err := r.copyWorkDir(ctx, name); err != nil {
+				return nil, err
+			}
+		} else if spec.Env == EnvDind {
 			if err := r.waitDind(ctx, name); err != nil {
 				return nil, err
 			}
@@ -223,6 +249,11 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 				return nil, err
 			}
 		}
+		if b, ok := BuiltEnv(spec.Env); ok {
+			if err := r.waitBuilt(ctx, name, b); err != nil {
+				return nil, err
+			}
+		}
 		script, err := r.setupScript(ctx, spec)
 		if err != nil {
 			return nil, err
@@ -237,8 +268,20 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 				return nil, fmt.Errorf("lab setup failed: %v\n%s", err, clip(out, 4000))
 			}
 		}
-		if spec.Env == EnvDind {
-			r.printf("Setup done; this lab has no network (base images are preloaded).\n")
+		if b, ok := BuiltEnv(spec.Env); ok {
+			if b.ChownWorkDir && os.Getuid() > 0 {
+				// Setup ran as root: hand the files back so the learner can edit them on this machine.
+				own := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+				if out, err := r.docker(ctx, "", "exec", name, "chown", "-R", own, "/lab"); err != nil {
+					r.printf("warning: could not give %s back to you: %s\n", r.O.Dir, strings.TrimSpace(out))
+				}
+			}
+			r.printf("Setup done; this lab runs offline.\n")
+			if b.ChownWorkDir && !r.O.Check {
+				r.printf("Edit the lab's files on this machine in %s (for example: code %s); /lab in the container is the same folder.\n", r.O.Dir, r.O.Dir)
+			}
+		} else if spec.Env == EnvDind || spec.Env == EnvK3s {
+			r.printf("Setup done; this lab has no internet (its images are preloaded).\n")
 		} else if NeedsNetwork(spec) {
 			r.printf("The lab keeps network access (a step needs the internet).\n")
 		} else if out, err := r.docker(ctx, "", "network", "disconnect", "bridge", name); err != nil {
@@ -258,6 +301,12 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 		to := r.O.CheckTimeout
 		if spec.Env == EnvDind && to < 90*time.Second {
 			to = 90 * time.Second // some checks wait for a container to turn healthy
+		}
+		if spec.Env == EnvK3s && to < 120*time.Second {
+			to = 120 * time.Second // checks wait for rollouts and probes
+		}
+		if b, ok := BuiltEnv(spec.Env); ok && to < b.CheckTimeout {
+			to = b.CheckTimeout
 		}
 		cctx, cancel := context.WithTimeout(ctx, to)
 		defer cancel()

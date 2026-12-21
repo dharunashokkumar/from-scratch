@@ -118,6 +118,16 @@ func (s *Server) askPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
+	if s.practiceRunning(u, l) {
+		// No-AI mode: no tutor while this lesson's timed practice set runs.
+		msg := "Your timed practice set for this lesson is running. The tutor comes back when you submit it."
+		if isHX(r) {
+			s.fragment(w, r, http.StatusConflict, "notice", map[string]any{"Kind": "warn", "Text": msg})
+			return
+		}
+		s.errorPage(w, r, http.StatusConflict, "Tutor paused", msg)
+		return
+	}
 	a := askReq{Kind: r.PostFormValue("kind"), Text: strings.TrimSpace(r.PostFormValue("text"))}
 	evKind, ok := askKinds[a.Kind]
 	if !ok {
