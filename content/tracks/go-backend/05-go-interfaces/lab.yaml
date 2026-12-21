@@ -1,0 +1,367 @@
+id: go-interfaces-lab
+kind: go
+env: go:1.26
+title: Notifiers, a Stringer, a type switch, a Store and the nil-interface bug
+setup: |
+  # Module "example.com/notify": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notify
+
+  go 1.26
+  EOF
+  cat > notify.go <<'EOF'
+  // Package notify sends order messages through any Notifier.
+  // Fill in every TODO. Run `go test -v ./...` to see which parts still fail.
+  package notify
+
+  import "errors"
+
+  // Notifier is anything that can send a message to someone.
+  type Notifier interface {
+      Notify(to, msg string) error
+  }
+
+  // ErrTooLong is returned by SMSNotifier for messages longer than its Limit.
+  var ErrTooLong = errors.New("sms: message too long")
+
+  // EmailNotifier is a fake email sender: it records "to: msg" in Sent.
+  type EmailNotifier struct {
+      Sent []string
+  }
+
+  // Notify records the email. It never fails.
+  func (e *EmailNotifier) Notify(to, msg string) error {
+      // TODO: append to + ": " + msg to e.Sent
+      return nil
+  }
+
+  // SMSNotifier is a fake SMS sender with a length limit (in bytes).
+  type SMSNotifier struct {
+      Limit int
+      Sent  []string
+  }
+
+  // Notify records "to: msg" in Sent, or returns ErrTooLong (and records
+  // nothing) when len(msg) > Limit.
+  func (s *SMSNotifier) Notify(to, msg string) error {
+      // TODO
+      return nil
+  }
+
+  // Broadcast sends msg to `to` through every notifier in ns, in order.
+  // It keeps going after a failure. It returns how many sends worked and the
+  // errors of the ones that failed (nil or empty when all worked).
+  func Broadcast(ns []Notifier, to, msg string) (sent int, errs []error) {
+      // TODO: range over ns, call Notify, count or collect.
+      return 0, nil
+  }
+
+  // FindNotifier returns a ready notifier for kind "email" or "sms" (Limit 160),
+  // and nil for any other kind.
+  // BUG: callers do `if n := FindNotifier("fax"); n != nil { n.Notify(...) }`
+  // and the program crashes with a nil pointer dereference. Fix it.
+  func FindNotifier(kind string) Notifier {
+      var n *EmailNotifier
+      switch kind {
+      case "email":
+          n = &EmailNotifier{}
+      case "sms":
+          return &SMSNotifier{Limit: 160}
+      }
+      return n
+  }
+  EOF
+  cat > order.go <<'EOF'
+  package notify
+
+  import "fmt"
+
+  // Order is a shop order. Total is in paise (45050 = Rs 450.50).
+  type Order struct {
+      ID       int
+      Customer string
+      Total    int
+  }
+
+  // String makes Order a fmt.Stringer, so fmt.Println(o) prints:
+  //   Order #7 for Ravi: Rs 450.50
+  // Always two digits after the dot (5 paise -> Rs 0.05).
+  func (o Order) String() string {
+      // TODO: fmt.Sprintf with %d and %02d
+      return ""
+  }
+
+  // Describe says what is inside v, using ONE type switch:
+  //   nil              -> "nil"
+  //   int 5            -> "int 5"
+  //   string "hi"      -> "string \"hi\""   (use %q)
+  //   an error         -> "error: " + its message
+  //   a fmt.Stringer   -> "stringer: " + its String()
+  //   anything else    -> "other " + its type (%T), e.g. "other float64"
+  // Careful: check error BEFORE fmt.Stringer.
+  func Describe(v any) string {
+      // TODO: switch x := v.(type) { case nil: ... }
+      _ = fmt.Sprint
+      return ""
+  }
+  EOF
+  cat > store.go <<'EOF'
+  package notify
+
+  import "errors"
+
+  // ErrNotFound is returned by Load for an unknown id.
+  var ErrNotFound = errors.New("note not found")
+
+  // ErrEmptyID is returned by Save for an empty id.
+  var ErrEmptyID = errors.New("empty id")
+
+  // Store is what a notes service needs from storage.
+  type Store interface {
+      Save(id, note string) error
+      Load(id string) (string, error)
+  }
+
+  // MemStore keeps notes in a map. It satisfies Store.
+  type MemStore struct {
+      data map[string]string
+  }
+
+  // NewMemStore returns an empty, ready-to-use *MemStore.
+  func NewMemStore() *MemStore {
+      // TODO: make the map here
+      return nil
+  }
+
+  // Save stores note under id (replacing an old one). Empty id -> ErrEmptyID.
+  func (m *MemStore) Save(id, note string) error {
+      // TODO
+      return nil
+  }
+
+  // Load returns the note for id, or "" and ErrNotFound.
+  func (m *MemStore) Load(id string) (string, error) {
+      // TODO: use the comma-ok form of a map lookup
+      return "", nil
+  }
+  EOF
+  cat > notify_test.go <<'EOF'
+  package notify
+
+  import (
+      "errors"
+      "fmt"
+      "reflect"
+      "testing"
+  )
+
+  // Compile-time checks: the pointer types must satisfy the interfaces.
+  var (
+      _ Notifier     = (*EmailNotifier)(nil)
+      _ Notifier     = (*SMSNotifier)(nil)
+      _ Store        = (*MemStore)(nil)
+      _ fmt.Stringer = Order{}
+  )
+
+  func TestNotifiers(t *testing.T) {
+      e := &EmailNotifier{}
+      var n Notifier = e // used through the interface
+      if err := n.Notify("Ravi", "order 7 ready"); err != nil {
+          t.Fatalf("EmailNotifier.Notify returned %v, want nil", err)
+      }
+      n.Notify("Anu", "hi")
+      if want := []string{"Ravi: order 7 ready", "Anu: hi"}; !reflect.DeepEqual(e.Sent, want) {
+          t.Errorf("EmailNotifier.Sent = %q, want %q (did you use a pointer receiver and append?)", e.Sent, want)
+      }
+
+      s := &SMSNotifier{Limit: 10}
+      n = s
+      if err := n.Notify("Kumar", "ready"); err != nil {
+          t.Errorf("SMS of 5 bytes with Limit 10 returned %v, want nil", err)
+      }
+      err := n.Notify("Kumar", "your order is ready")
+      if !errors.Is(err, ErrTooLong) {
+          t.Errorf("SMS of 19 bytes with Limit 10 returned %v, want ErrTooLong", err)
+      }
+      if want := []string{"Kumar: ready"}; !reflect.DeepEqual(s.Sent, want) {
+          t.Errorf("SMSNotifier.Sent = %q, want %q (a failed SMS must not be recorded)", s.Sent, want)
+      }
+  }
+
+  // failing is a fake Notifier that always fails: a "test lamp".
+  type failing struct{ calls int }
+
+  func (f *failing) Notify(to, msg string) error {
+      f.calls++
+      return errors.New("gateway down")
+  }
+
+  func TestBroadcast(t *testing.T) {
+      e := &EmailNotifier{}
+      s := &SMSNotifier{Limit: 5}
+      f := &failing{}
+      ns := []Notifier{e, f, s, &EmailNotifier{}}
+      sent, errs := Broadcast(ns, "Meena", "ready!")
+      if sent != 2 {
+          t.Errorf("sent = %d, want 2 (two emails work; the failing fake and the too-long SMS fail)", sent)
+      }
+      if len(errs) != 2 {
+          t.Fatalf("got %d errors %v, want 2: keep going after a failure and collect every error", len(errs), errs)
+      }
+      if f.calls != 1 {
+          t.Errorf("the failing notifier was called %d times, want 1", f.calls)
+      }
+      if !errors.Is(errs[1], ErrTooLong) {
+          t.Errorf("second error = %v, want ErrTooLong (errors must stay in order)", errs[1])
+      }
+      if sent, errs := Broadcast(nil, "Meena", "x"); sent != 0 || len(errs) != 0 {
+          t.Errorf("Broadcast(nil) = %d, %v; want 0 and no errors", sent, errs)
+      }
+  }
+
+  func TestOrderStringer(t *testing.T) {
+      tests := []struct {
+          o    Order
+          want string
+      }{
+          {Order{7, "Ravi", 45050}, "Order #7 for Ravi: Rs 450.50"},
+          {Order{12, "Anu", 5}, "Order #12 for Anu: Rs 0.05"},
+          {Order{3, "Priya", 120000}, "Order #3 for Priya: Rs 1200.00"},
+      }
+      for _, tc := range tests {
+          if got := fmt.Sprint(tc.o); got != tc.want {
+              t.Errorf("fmt.Sprint(%#v) = %q, want %q", tc.o, got, tc.want)
+          }
+          p := &tc.o
+          if got := fmt.Sprintf("%v", p); got != tc.want {
+              t.Errorf("a *Order should print the same as an Order, got %q", got)
+          }
+      }
+  }
+
+  func TestDescribe(t *testing.T) {
+      tests := []struct {
+          in   any
+          want string
+      }{
+          {nil, "nil"},
+          {5, "int 5"},
+          {"hi", `string "hi"`},
+          {errors.New("out of stock"), "error: out of stock"},
+          {Order{7, "Ravi", 45050}, "stringer: Order #7 for Ravi: Rs 450.50"},
+          {4.5, "other float64"},
+          {[]int{1}, "other []int"},
+      }
+      for _, tc := range tests {
+          if got := Describe(tc.in); got != tc.want {
+              t.Errorf("Describe(%#v) = %q, want %q", tc.in, got, tc.want)
+          }
+      }
+  }
+
+  func TestMemStore(t *testing.T) {
+      m := NewMemStore()
+      if m == nil {
+          t.Fatal("NewMemStore returned nil: return &MemStore{data: map[string]string{}}")
+      }
+      var s Store = m // used through the interface
+      if err := s.Save("n1", "buy rice"); err != nil {
+          t.Fatalf("Save: %v", err)
+      }
+      s.Save("n2", "call Kumar")
+      s.Save("n1", "buy rice and dal") // replace
+      if got, err := s.Load("n1"); err != nil || got != "buy rice and dal" {
+          t.Errorf("Load(n1) = %q, %v; want %q, nil", got, err, "buy rice and dal")
+      }
+      if got, err := s.Load("nope"); !errors.Is(err, ErrNotFound) || got != "" {
+          t.Errorf("Load(nope) = %q, %v; want \"\", ErrNotFound", got, err)
+      }
+      if err := s.Save("", "x"); !errors.Is(err, ErrEmptyID) {
+          t.Errorf("Save(\"\") = %v, want ErrEmptyID", err)
+      }
+      if a, b := NewMemStore(), NewMemStore(); a != nil && b != nil {
+          a.Save("k", "v")
+          if _, err := b.Load("k"); !errors.Is(err, ErrNotFound) {
+              t.Error("two MemStores share data: make a NEW map in every NewMemStore call")
+          }
+      }
+  }
+
+  func TestFindNotifierNil(t *testing.T) {
+      if n, ok := FindNotifier("email").(*EmailNotifier); !ok || n == nil {
+          t.Errorf("FindNotifier(\"email\") should be a non-nil *EmailNotifier")
+      }
+      if n, ok := FindNotifier("sms").(*SMSNotifier); !ok || n == nil || n.Limit != 160 {
+          t.Errorf("FindNotifier(\"sms\") should be a *SMSNotifier with Limit 160")
+      }
+      n := FindNotifier("fax")
+      if n != nil {
+          t.Fatalf("FindNotifier(\"fax\") != nil: it holds (type %T, value %v). An interface is nil only when BOTH type and value are nil. Return a literal nil.", n, n)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp notify_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open notify.go. Write EmailNotifier.Notify and SMSNotifier.Notify. Both
+      record "to: msg" in Sent; the SMS one returns ErrTooLong (and records
+      nothing) when len(msg) > Limit. Notice that neither type says "implements
+      Notifier": the test file's `var _ Notifier = (*EmailNotifier)(nil)` line
+      proves they fit. Run `go test -run TestNotifiers -v`.
+    hint: >-
+      e.Sent = append(e.Sent, to+": "+msg); return nil. For SMS: if len(msg) > s.Limit { return ErrTooLong } first.
+    check: |
+      cp /var/lib/lab-check/notify_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestNotifiers$' .
+  - prompt: >-
+      Write Broadcast: send through every notifier in order, count the ones
+      that worked, and collect the errors of the ones that failed. Do not stop
+      at the first error. The test plugs in a fake that always fails, the way
+      you would fake a broken SMS gateway.
+    hint: >-
+      for _, n := range ns { if err := n.Notify(to, msg); err != nil { errs = append(errs, err); continue }; sent++ }; return sent, errs.
+    check: |
+      cp /var/lib/lab-check/notify_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestBroadcast$' .
+  - prompt: >-
+      Open order.go. Make Order a fmt.Stringer: String() returns
+      "Order #7 for Ravi: Rs 450.50" for ID 7, Customer Ravi, Total 45050.
+      Always two digits after the dot. Then fmt.Println(order) uses it.
+    hint: >-
+      fmt.Sprintf("Order #%d for %s: Rs %d.%02d", o.ID, o.Customer, o.Total/100, o.Total%100).
+      A value receiver means both Order and *Order print nicely.
+    check: |
+      cp /var/lib/lab-check/notify_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestOrderStringer$' .
+  - prompt: >-
+      Write Describe with ONE type switch (`switch x := v.(type)`). Put the
+      error case before the fmt.Stringer case: a value can be both, and the
+      first matching case wins. The default case prints the type with %T.
+    hint: >-
+      case nil: return "nil"; case int: return fmt.Sprintf("int %d", x);
+      case string: return fmt.Sprintf("string %q", x); case error: return "error: " + x.Error();
+      case fmt.Stringer: return "stringer: " + x.String(); default: return fmt.Sprintf("other %T", x).
+      Delete the `_ = fmt.Sprint` placeholder line.
+    check: |
+      cp /var/lib/lab-check/notify_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestDescribe$' .
+  - prompt: >-
+      Open store.go. Make *MemStore satisfy Store: NewMemStore makes the map,
+      Save rejects an empty id with ErrEmptyID, Load returns ErrNotFound for an
+      unknown id (use `note, ok := m.data[id]`). The test only talks to it
+      through the Store interface, exactly how a service would.
+    hint: >-
+      return &MemStore{data: map[string]string{}}. Save: if id == "" { return ErrEmptyID }; m.data[id] = note; return nil.
+      Load: note, ok := m.data[id]; if !ok { return "", ErrNotFound }; return note, nil.
+    check: |
+      cp /var/lib/lab-check/notify_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestMemStore$' .
+  - prompt: >-
+      Fix FindNotifier. For an unknown kind it returns `n`, a nil
+      *EmailNotifier, inside a Notifier interface. The interface then holds
+      (type *EmailNotifier, value nil), which is NOT equal to nil, so callers'
+      `if n != nil` passes and Notify crashes. Return a literal nil instead.
+      Then run the whole suite: `go test ./...` and `go vet ./...` must both pass.
+    hint: >-
+      case "email": return &EmailNotifier{}; case "sms": return &SMSNotifier{Limit: 160}; then `return nil` at the end.
+      Remove the `var n *EmailNotifier` variable.
+    check: |
+      cp /var/lib/lab-check/notify_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestFindNotifierNil$' . && go test -count=1 ./... >/dev/null && go vet ./...

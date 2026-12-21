@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: "Which struct tag keeps a field out of the JSON output completely, even though the field is exported?"
+  options:
+  - "`json:\"omitempty\"`"
+  - "`json:\"-\"`"
+  - "`json:\"secret,omitempty\"`"
+  - "`json:\",string\"`"
+  answer: 1
+  explain: A dash tells encoding/json to ignore the field for both encoding and decoding. omitempty only drops it when it holds the zero value.
+- type: mcq
+  q: "type Note struct { Title string `json:\"title\"`; owner string }. What does json.Marshal(Note{Title: \"a\", owner: \"Anu\"}) give?"
+  options:
+  - "{\"title\":\"a\",\"owner\":\"Anu\"}"
+  - "{\"Title\":\"a\"}"
+  - A compile error, unexported fields need a tag
+  - "{\"title\":\"a\"}"
+  answer: 3
+  explain: encoding/json can only see exported fields. owner starts with a lower-case letter, so it is silently skipped.
+- type: mcq
+  q: You decode {"id":7} into a map[string]any. What is the dynamic type of m["id"]?
+  options:
+  - float64
+  - int
+  - int64
+  - json.Number
+  answer: 0
+  explain: With no struct to guide it, encoding/json turns every JSON number into float64. Use dec.UseNumber() or a struct field to get other types.
+- type: mcq
+  q: "A list handler does var out []Note, appends nothing, and returns writeJSON(w, 200, out). What body does the client get?"
+  options:
+  - "[]"
+  - An empty body
+  - "null"
+  - "{}"
+  answer: 2
+  explain: A nil slice encodes as null. Make it []Note{} (an empty, non-nil slice) to send [].
+- type: mcq
+  q: "POST /notes gets well-formed JSON, but the title is an empty string. Which status fits best?"
+  options:
+  - 500 Internal Server Error
+  - 404 Not Found
+  - 409 Conflict
+  - 422 Unprocessable Entity
+  answer: 3
+  explain: The body could be parsed but its content breaks a rule. 422 says exactly that (some teams use 400). 500 is only for the server's own failures.
+- type: short
+  q: Which encoding/json Decoder method makes Decode return an error when the body has a key that matches no struct field?
+  answer: DisallowUnknownFields
+  explain: Call dec.DisallowUnknownFields() before Decode. Without it, misspelled or unexpected keys are silently ignored.
+- type: order
+  q: Put the steps of a safe readJSON helper in order.
+  options:
+  - Wrap r.Body with http.MaxBytesReader
+  - Create json.NewDecoder(r.Body) and call DisallowUnknownFields
+  - Decode the value into the destination
+  - Decode again and require io.EOF, so the body holds only one value
+  - Map each error kind to a client-friendly message
+  answer: [0, 1, 2, 3, 4]
+  explain: The size limit must be in place before anything reads the body; the decoder rules before Decode; the single-value check after it; then you translate errors for the 400 response.
+- type: mcq
+  q: "A PATCH body is {\"done\": false}. Why does the input struct use Done *bool instead of Done bool?"
+  options:
+  - Pointers decode faster
+  - "With a plain bool, a missing done and done: false both decode to false, so you cannot tell whether to change the field"
+  - encoding/json cannot decode into bool
+  - Pointers stop unknown fields
+  answer: 1
+  explain: A nil pointer means the key was absent; a pointer to false means the client explicitly sent false.
+- type: mcq
+  q: A client sends a 50 MB JSON body to POST /notes on a server with http.MaxBytesReader(w, r.Body, 1024). What does Decode return?
+  options:
+  - An error of type *http.MaxBytesError, once more than 1024 bytes are read
+  - nil, the decoder only reads what it needs
+  - A *json.SyntaxError
+  - It reads all 50 MB and then fails
+  answer: 0
+  explain: The limited reader fails as soon as the limit is passed, Decode returns that error, and the server closes the connection after replying.

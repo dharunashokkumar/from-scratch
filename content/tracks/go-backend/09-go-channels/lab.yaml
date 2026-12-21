@@ -1,0 +1,277 @@
+id: go-channels-lab
+kind: go
+env: go:1.26
+title: A channel pipeline, a worker pool, a fan-in merge and a deadlock fix
+setup: |
+  # Module "example.com/pipeline": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/pipeline
+
+  go 1.26
+  EOF
+  cat > pipeline.go <<'EOF'
+  // Package pipeline builds channel pipelines, a worker pool and a fan-in.
+  // Fill in every TODO. Run `go test -race ./...` to see which parts still fail.
+  package pipeline
+
+  // Gen sends every number in nums on the returned channel, in order, from its
+  // own goroutine, and then CLOSES the channel so the reader's range loop ends.
+  func Gen(nums ...int) <-chan int {
+      // TODO: out := make(chan int); go func() { defer close(out); for ... { out <- n } }(); return out
+      return nil
+  }
+
+  // Square reads every number from in, sends n*n on the returned channel, and
+  // closes it when in is closed and drained.
+  func Square(in <-chan int) <-chan int {
+      // TODO: same shape as Gen, but `for n := range in`.
+      return nil
+  }
+
+  // Sum reads numbers from in until in is closed and returns their total.
+  func Sum(in <-chan int) int {
+      // TODO: range over in.
+      return 0
+  }
+
+  // Pool runs f on every job using exactly `workers` goroutines that all read
+  // from one jobs channel. It returns the outputs in the SAME order as jobs:
+  // out[i] = f(jobs[i]). When Pool returns, every worker goroutine has exited.
+  // If workers < 1, use 1.
+  func Pool(jobs []int, workers int, f func(int) int) []int {
+      // TODO: a jobs channel of indexes, `workers` goroutines that range over it
+      // and write out[i] = f(jobs[i]); close the jobs channel after sending every
+      // index; wait for the workers (WaitGroup) before returning.
+      return nil
+  }
+
+  // Merge (fan-in) copies every value from all input channels onto one output
+  // channel. The output is closed only after EVERY input is closed and drained.
+  // Values from one input keep their order; values from different inputs may mix.
+  func Merge(ins ...<-chan int) <-chan int {
+      // TODO: one goroutine per input forwarding to out, a WaitGroup, and one more
+      // goroutine that waits and then closes out.
+      return nil
+  }
+
+  // CollectEvens returns the even numbers of nums, in order.
+  // It has a bug: call it and it never returns. Find and fix it.
+  func CollectEvens(nums []int) []int {
+      ch := make(chan int)
+      go func() {
+          for _, n := range nums {
+              if n%2 == 0 {
+                  ch <- n
+              }
+          }
+      }()
+      var out []int
+      for v := range ch {
+          out = append(out, v)
+      }
+      return out
+  }
+  EOF
+  cat > pipeline_test.go <<'EOF'
+  package pipeline
+
+  import (
+      "reflect"
+      "runtime"
+      "slices"
+      "sync/atomic"
+      "testing"
+      "time"
+  )
+
+  // within runs fn and fails the test if it does not finish in d.
+  // A channel program that never finishes is usually waiting for a close that
+  // never comes, or sending to a channel nobody reads.
+  func within(t *testing.T, d time.Duration, what string, fn func()) {
+      t.Helper()
+      done := make(chan struct{})
+      go func() {
+          defer close(done)
+          fn()
+      }()
+      select {
+      case <-done:
+      case <-time.After(d):
+          t.Fatalf("%s did not finish within %v: a goroutine is blocked. Is a channel never closed (range waits forever), or is it nil (Gen/Square returned nil)?", what, d)
+      }
+  }
+
+  // drain reads ch until it is closed.
+  func drain(ch <-chan int) []int {
+      var got []int
+      for v := range ch {
+          got = append(got, v)
+      }
+      return got
+  }
+
+  func settle(base int) int {
+      n := runtime.NumGoroutine()
+      for i := 0; i < 100 && n > base; i++ {
+          time.Sleep(10 * time.Millisecond)
+          n = runtime.NumGoroutine()
+      }
+      return n
+  }
+
+  func TestGen(t *testing.T) {
+      var got []int
+      within(t, 2*time.Second, "range over Gen(3, 1, 4)", func() { got = drain(Gen(3, 1, 4)) })
+      if !reflect.DeepEqual(got, []int{3, 1, 4}) {
+          t.Errorf("Gen(3, 1, 4) sent %v, want [3 1 4]", got)
+      }
+      within(t, 2*time.Second, "range over Gen()", func() { got = drain(Gen()) })
+      if len(got) != 0 {
+          t.Errorf("Gen() sent %v, want nothing (just close)", got)
+      }
+  }
+
+  func TestSquareSum(t *testing.T) {
+      var sq []int
+      within(t, 2*time.Second, "range over Square(Gen(1, 2, 3))", func() { sq = drain(Square(Gen(1, 2, 3))) })
+      if !reflect.DeepEqual(sq, []int{1, 4, 9}) {
+          t.Fatalf("Square(Gen(1, 2, 3)) sent %v, want [1 4 9]", sq)
+      }
+      var total int
+      within(t, 2*time.Second, "Sum(Square(Gen(1..10)))", func() {
+          total = Sum(Square(Gen(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)))
+      })
+      if total != 385 {
+          t.Errorf("Sum(Square(Gen(1..10))) = %d, want 385 (1+4+9+...+100)", total)
+      }
+  }
+
+  func TestPool(t *testing.T) {
+      base := runtime.NumGoroutine()
+      var inFlight, maxSeen atomic.Int64
+      slowDouble := func(n int) int {
+          now := inFlight.Add(1)
+          for {
+              old := maxSeen.Load()
+              if now <= old || maxSeen.CompareAndSwap(old, now) {
+                  break
+              }
+          }
+          time.Sleep(20 * time.Millisecond)
+          inFlight.Add(-1)
+          return n * 2
+      }
+      jobs := []int{5, 3, 8, 1, 9, 2, 7, 4, 6, 10, 11, 12}
+      var got []int
+      within(t, 3*time.Second, "Pool", func() { got = Pool(jobs, 3, slowDouble) })
+      want := make([]int, len(jobs))
+      for i, j := range jobs {
+          want[i] = j * 2
+      }
+      if !reflect.DeepEqual(got, want) {
+          t.Fatalf("Pool = %v, want %v (out[i] must be f(jobs[i]): send the INDEX as the job)", got, want)
+      }
+      if m := maxSeen.Load(); m != 3 {
+          t.Errorf("%d jobs ran at the same time with 3 workers, want exactly 3: start `workers` goroutines, not one per job", m)
+      }
+      if n := settle(base); n > base {
+          t.Errorf("%d goroutines alive after Pool returned (started with %d): close the jobs channel so the workers' range loops end", n, base)
+      }
+      within(t, 2*time.Second, "Pool(nil, 0, f)", func() { got = Pool(nil, 0, slowDouble) })
+      if len(got) != 0 {
+          t.Errorf("Pool(nil, 0, f) = %v, want empty", got)
+      }
+  }
+
+  func TestMerge(t *testing.T) {
+      base := runtime.NumGoroutine()
+      var got []int
+      within(t, 2*time.Second, "range over Merge(...)", func() {
+          got = drain(Merge(Gen(1, 2, 3), Gen(10, 20), Gen(), Gen(100)))
+      })
+      slices.Sort(got)
+      if !reflect.DeepEqual(got, []int{1, 2, 3, 10, 20, 100}) {
+          t.Fatalf("Merge sent %v (sorted), want [1 2 3 10 20 100]", got)
+      }
+      within(t, 2*time.Second, "range over Merge() with no inputs", func() { got = drain(Merge()) })
+      if len(got) != 0 {
+          t.Errorf("Merge() sent %v, want nothing", got)
+      }
+      if n := settle(base); n > base {
+          t.Errorf("%d goroutines alive after Merge's output closed (started with %d)", n, base)
+      }
+  }
+
+  func TestCollectEvens(t *testing.T) {
+      var got []int
+      within(t, 2*time.Second, "CollectEvens", func() { got = CollectEvens([]int{1, 2, 3, 4, 5, 6}) })
+      if !reflect.DeepEqual(got, []int{2, 4, 6}) {
+          t.Errorf("CollectEvens = %v, want [2 4 6]", got)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp pipeline_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open pipeline.go. Write Gen, the first stage of a pipeline (a
+      "generator"): it makes an unbuffered channel, starts a goroutine that
+      sends every number in order, and closes the channel when it is done. It
+      returns the channel as receive-only (<-chan int) right away, before any
+      number is sent. Run `go test -race -run TestGen -v`.
+    hint: >-
+      out := make(chan int); go func() { defer close(out); for _, n := range nums { out <- n } }(); return out.
+      The `defer close(out)` is what lets the reader's `for v := range ch` loop end.
+    check: |
+      cp /var/lib/lab-check/pipeline_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestGen$' .
+  - prompt: >-
+      Write the next two stages. Square reads from its input channel until it
+      is closed, sends n*n on its own output channel, and closes the output at
+      the end. Sum reads until the input is closed and returns the total.
+      Now Sum(Square(Gen(1, 2, 3))) is a 3-stage pipeline: three goroutines
+      passing numbers hand to hand. Run `go test -race -run TestSquareSum -v`.
+    hint: >-
+      Square has the same shape as Gen but loops with `for n := range in`.
+      Sum needs no goroutine: total := 0; for n := range in { total += n }; return total.
+    check: |
+      cp /var/lib/lab-check/pipeline_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestSquareSum$' .
+  - prompt: >-
+      Write Pool, a worker pool: start exactly `workers` goroutines that all
+      range over ONE channel of job indexes. Send every index 0..len(jobs)-1,
+      then close the channel so every worker's loop ends, then wait for the
+      workers with a WaitGroup. Each worker writes out[i] = f(jobs[i]), so the
+      output order matches the input. The test checks that exactly 3 jobs run
+      at once with 3 workers and that no goroutine is left over.
+    hint: >-
+      idx := make(chan int); for range workers { wg.Go(func() { for i := range idx { out[i] = f(jobs[i]) } }) };
+      for i := range jobs { idx <- i }; close(idx); wg.Wait(). Forgetting close(idx)
+      leaves the workers blocked forever on receive: wg.Wait() then never returns.
+    check: |
+      cp /var/lib/lab-check/pipeline_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestPool$' .
+  - prompt: >-
+      Write Merge (fan-in): many input channels, one output channel. Start one
+      goroutine per input that forwards every value to out. Close out only
+      when ALL inputs are finished: a WaitGroup counts the forwarders, and
+      one extra goroutine does wg.Wait() then close(out). Merge must return
+      out immediately (do not wait inside Merge itself).
+    hint: >-
+      for _, in := range ins { wg.Go(func() { for v := range in { out <- v } }) };
+      go func() { wg.Wait(); close(out) }(); return out. If you call wg.Wait() in
+      Merge before returning, nobody is reading out yet and the forwarders block forever.
+    check: |
+      cp /var/lib/lab-check/pipeline_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestMerge$' .
+  - prompt: >-
+      CollectEvens never returns. Read it and find out why (who is supposed to
+      close ch?), fix it with one line, then run the whole suite twice with the
+      race detector and vet: `go test -race -count=2 ./...` and `go vet ./...`.
+      Bonus: copy CollectEvens into a main package and run it: because main is
+      the only goroutine left waiting, Go prints "fatal error: all goroutines
+      are asleep - deadlock!".
+    hint: >-
+      The range loop ends only when the channel is closed, and only the sender
+      knows when it is done. Add `defer close(ch)` as the first line of the
+      sending goroutine.
+    check: |
+      cp /var/lib/lab-check/pipeline_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestCollectEvens$' . && go test -race -count=2 -timeout 60s ./... >/dev/null && go vet ./...

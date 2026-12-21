@@ -1,0 +1,23 @@
+direction: right
+
+app: "Go service (many goroutines)" {
+  h1: "handler: GET /notes"
+  h2: "handler: POST /notes"
+  h3: "handler: waiting..." {style.fill: "#ffe3e3"}
+}
+
+pool: "*sql.DB = the pool (max 10 open, 5 idle)" {
+  grid-columns: 3
+  c1: "conn 1\nIN USE (rows open)" {style.fill: "#fff3bf"}
+  c2: "conn 2\nIN USE" {style.fill: "#fff3bf"}
+  c3: "conn 3\nidle" {style.fill: "#d8f3dc"}
+}
+
+pg: "PostgreSQL :5432\ntables: notes, products" {shape: cylinder}
+
+app.h1 -> pool.c1: "QueryContext borrows"
+app.h2 -> pool.c2: "BeginTx keeps one conn"
+app.h3 -> pool: "no free conn: wait (ctx deadline)"
+pool.c1 -> pg: "SQL text and args sent separately"
+pool.c2 -> pg
+pool.c1 -> app.h1: "rows.Close() returns conn" {style.stroke-dash: 3}

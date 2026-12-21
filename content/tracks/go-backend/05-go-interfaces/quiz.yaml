@@ -1,0 +1,96 @@
+questions:
+  - type: mcq
+    q: "How does a Go type declare that it implements the Notifier interface?"
+    options:
+      - "It writes `implements Notifier` after the struct"
+      - "It embeds Notifier in the struct"
+      - "It registers itself in an init() function"
+      - "It does nothing special: having a Notify method with the right signature is enough"
+    answer: 3
+    explain: >-
+      Go interfaces are satisfied implicitly. The compiler checks the method set
+      wherever the value is used as a Notifier.
+  - type: mcq
+    q: "`var p *Push = nil; var n Notifier = p`. What is `n == nil`?"
+    options:
+      - "true, because p is nil"
+      - "false, because n holds the pair (type *Push, value nil)"
+      - "It does not compile"
+      - "It panics"
+    answer: 1
+    explain: >-
+      An interface value is nil only when both its type and its value are nil.
+      Here the type half is *Push, so the interface is not nil.
+  - type: mcq
+    q: "`var v any = \"Ravi\"; n, ok := v.(int)`. What are n and ok?"
+    options:
+      - "0 and false"
+      - "a panic"
+      - "4 and true"
+      - "\"Ravi\" and false"
+    answer: 0
+    explain: >-
+      The comma-ok form never panics: on a mismatch it gives the zero value of
+      the asked type and false. Without ok, v.(int) would panic.
+  - type: mcq
+    q: "`func (p *Push) Notify(...) error`. Which line compiles?"
+    options:
+      - "var n Notifier = Push{}"
+      - "var n Notifier = *Push{}"
+      - "var n Notifier = &Push{}"
+      - "var n Notifier = Push"
+    answer: 2
+    explain: >-
+      Notify has a pointer receiver, so only *Push has it in its method set.
+      The compiler says "Push does not implement Notifier (method Notify has
+      pointer receiver)".
+  - type: mcq
+    q: "In a type switch, a value is both an error and a fmt.Stringer. Which case runs?"
+    options:
+      - "Both cases run"
+      - "The fmt.Stringer case, because it is more general"
+      - "The default case"
+      - "Whichever of the two cases is written first"
+    answer: 3
+    explain: >-
+      Type switch cases are tried top to bottom and the first match wins, just
+      like a normal switch. Put the case you prefer first.
+  - type: short
+    q: "Which standard library interface has exactly one method: Write(p []byte) (n int, err error)?"
+    answer: "io.Writer"
+    explain: >-
+      os.Stdout, files, network connections, strings.Builder, bytes.Buffer and
+      http.ResponseWriter all satisfy io.Writer, so fmt.Fprintf works with all.
+  - type: mcq
+    q: "What does \"accept interfaces, return structs\" mean for NewNotes(s Store) and NewMemStore()?"
+    options:
+      - "NewNotes takes the small Store interface; NewMemStore returns the concrete *MemStore"
+      - "Both should return interfaces"
+      - "Both should take *MemStore"
+      - "Interfaces must always be defined in the package that implements them"
+    answer: 0
+    explain: >-
+      The consumer asks only for the methods it needs (easy to fake in tests);
+      the producer returns its real type so callers get all of it.
+  - type: order
+    q: "Put the lines of a correct 'no error' path in order for a function returning error."
+    options:
+      - "return nil"
+      - "func check(item string, qty int) error {"
+      - "if qty == 0 { return &StockError{Item: item} }"
+      - "}"
+    answer: [1, 2, 0, 3]
+    explain: >-
+      Return the concrete error only on the failing path and a literal nil
+      otherwise. Returning a nil *StockError variable would make err != nil true.
+  - type: mcq
+    q: "Why is `var _ Store = (*MemStore)(nil)` useful in a Go file?"
+    options:
+      - "It creates a global MemStore"
+      - "It makes the program faster"
+      - "It is a compile-time check that *MemStore still satisfies Store"
+      - "It registers MemStore with the Store interface"
+    answer: 2
+    explain: >-
+      If someone renames Load or changes its signature, the build fails right
+      there instead of somewhere far away. It costs nothing at run time.

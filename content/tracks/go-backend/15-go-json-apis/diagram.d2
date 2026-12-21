@@ -1,0 +1,32 @@
+direction: right
+
+client: "client\nPOST /notes\n{\"title\":\"buy milk\"}" {shape: person}
+
+read: "readJSON" {
+  grid-columns: 1
+  a: "1. MaxBytesReader (1 KB)"
+  b: "2. Decoder + DisallowUnknownFields"
+  c: "3. Decode(&in)"
+  d: "4. second Decode must be io.EOF"
+}
+
+validate: "validate\ntitle trimmed, 1..100 chars" {shape: diamond}
+store: "Store.Create\nunique title" {shape: cylinder}
+write: "writeJSON(w, 201, note)\nContent-Type: application/json\nLocation: /notes/1" {style.fill: "#d8f3dc"}
+
+errors: "errorJSON -> {\"error\": \"...\"}" {
+  grid-columns: 1
+  e400: "400 bad JSON / wrong type / unknown field / too large" {style.fill: "#ffe3e3"}
+  e422: "422 title blank or too long" {style.fill: "#fff3bf"}
+  e409: "409 title taken" {style.fill: "#fff3bf"}
+}
+
+client -> read
+read -> validate: "ok"
+read -> errors.e400: "error"
+validate -> store: "ok"
+validate -> errors.e422: "bad value"
+store -> write: "created"
+store -> errors.e409: "duplicate"
+write -> client: "201 + note JSON"
+errors -> client: "4xx + error JSON"

@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: "A store returns fmt.Errorf(\"get note 7: %v\", ErrNotFound). What does errors.Is(err, ErrNotFound) return?"
+    options:
+      - "true, because the message contains \"note not found\""
+      - "false, because %v copies only the text and drops the original error"
+      - "true, because errors.Is compares strings"
+      - "It panics"
+    answer: 1
+    explain: "%v formats the error as text. Only %w keeps the original inside the new error, so only %w lets errors.Is and errors.Unwrap find it."
+  - type: mcq
+    q: Which line is the right way to check for a sentinel error that may have been wrapped by other layers?
+    options:
+      - "if err == ErrNotFound"
+      - "if err.Error() == \"note not found\""
+      - "if strings.Contains(err.Error(), \"not found\")"
+      - "if errors.Is(err, ErrNotFound)"
+    answer: 3
+    explain: "== only matches the exact value, and wrapping creates a new value. String checks break when anyone changes a message. errors.Is walks the whole chain."
+  - type: mcq
+    q: ValidationError has the method func (e *ValidationError) Error() string. How do you get the Field out of a wrapped error?
+    options:
+      - "var ve *ValidationError; if errors.As(err, &ve) { use ve.Field }"
+      - "var ve ValidationError; if errors.As(err, ve) { use ve.Field }"
+      - "ve := err.(ValidationError)"
+      - "if errors.Is(err, ValidationError{}) { ... }"
+    answer: 0
+    explain: "The error value is a *ValidationError (pointer receiver), so the target variable is *ValidationError and you pass its address &ve. A plain type assertion does not look inside wrapped errors."
+  - type: mcq
+    q: "What does fmt.Println(errors.Join(errors.New(\"a\"), nil, errors.New(\"b\"))) print?"
+    options:
+      - "[a <nil> b]"
+      - "a; b"
+      - "a and b on two lines"
+      - "<nil>"
+    answer: 2
+    explain: "errors.Join skips nil errors and its Error() puts each message on its own line. errors.Join() with only nils returns nil."
+  - type: mcq
+    q: Where does recover() stop a panic?
+    options:
+      - Anywhere in the same function as the panic
+      - Only when called directly inside a deferred function, in the same goroutine that panics
+      - In main, for a panic in any goroutine
+      - Only in tests
+    answer: 1
+    explain: "recover returns nil unless it is called by a deferred function while the goroutine is panicking. A panic in another goroutine cannot be recovered from main: it kills the process."
+  - type: short
+    q: "A deferred func sets err after recover(). What must be true about the function's result list for that change to reach the caller? (two words)"
+    answer: named results
+    explain: "The deferred func runs after the return values are set. It can only change them if they have names, like func Safe(f func() int) (n int, err error)."
+  - type: mcq
+    q: Store, service and handler all log the error and then return it. What is wrong?
+    options:
+      - Nothing, more logs are better
+      - It is slower because errors are copied
+      - One failure produces three log lines, so it looks like three problems; handle an error once
+      - Go does not allow logging inside a function that returns an error
+    answer: 2
+    explain: "Either handle an error (log it, map it to a status, retry) or return it with context, not both. The edge of the service logs once, with the full wrapped message."
+  - type: order
+    q: "Handler gets err3 = fmt.Errorf(\"GET /notes/7: %w\", err2), err2 wraps err1, err1 wraps ErrNotFound. Put what errors.Is(err3, ErrNotFound) looks at in order."
+    options:
+      - "err1: get note 7: note not found"
+      - "err3: GET /notes/7: load title: get note 7: note not found"
+      - "ErrNotFound: note not found (match, stop)"
+      - "err2: load title: get note 7: note not found"
+    answer: [1, 3, 0, 2]
+    explain: "errors.Is starts with the outermost error and calls Unwrap until it finds a match or reaches nil."
+  - type: mcq
+    q: Which of these is a good reason to panic in a Go web service?
+    options:
+      - A user sent JSON with a missing field
+      - The database is down
+      - A note id was not found
+      - At startup, regexp.MustCompile gets a pattern hard-coded in the source that does not compile
+    answer: 3
+    explain: "Anything a user, a file or the network can cause is an error value. A panic is for programmer mistakes and impossible states, like a broken constant in the code."

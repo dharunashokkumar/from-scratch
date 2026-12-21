@@ -1,0 +1,69 @@
+questions:
+  - type: mcq
+    q: "type Cache struct { items map[string]int }; c := &Cache{}; v := c.items[\"a\"]; c.items[\"a\"] = 1. What happens?"
+    options:
+      - Both lines panic
+      - Both lines work
+      - The read returns 0; the write panics with "assignment to entry in nil map"
+      - It does not compile
+    answer: 2
+    explain: A nil map reads as empty but cannot be written. Make the map in a constructor.
+  - type: mcq
+    q: In a panic stack trace, where do you usually start reading to find the bug?
+    options:
+      - The last line of the output
+      - The first frame (from the top) that is in your own package, after the panic reason line
+      - The runtime.gopark frame
+      - The goroutine number
+    answer: 1
+    explain: Frames go newest to oldest. Skip runtime and testing frames; your first frame gives file:line where it blew up, the next one who called it.
+  - type: mcq
+    q: Which statement about the race detector is true?
+    options:
+      - It only reports races that actually happen while the program or tests run
+      - It proves a program has no races
+      - It works without running the code
+      - It makes the program faster
+    answer: 0
+    explain: It instruments memory accesses at run time. No concurrent test, no report. That is why tests must exercise parallel requests.
+  - type: mcq
+    q: "Without -race the service died with \"fatal error: concurrent map writes\". Can a recover() in middleware catch it?"
+    options:
+      - Yes, like any panic
+      - Only in Go 1.26
+      - Only if the map is a sync.Map
+      - No, a fatal error is not a panic and cannot be recovered
+    answer: 3
+    explain: The runtime throws a fatal error and exits. The only fix is to remove the race.
+  - type: short
+    q: In a goroutine dump, what state (in square brackets) does a goroutine stuck on `ch <- v` with no receiver show?
+    answer: chan send
+    explain: The dump shows "goroutine 79 [chan send]:" followed by its stack. Many goroutines with the same [chan send] stack is the classic leak signature.
+  - type: mcq
+    q: A worker sends exactly one result on ch, but the caller may give up on a timeout first. Which change stops the leak?
+    options:
+      - Add time.Sleep before the send
+      - Close ch in the caller
+      - ch := make(chan int, 1), so the single send never blocks
+      - Use runtime.Goexit in the caller
+    answer: 2
+    explain: With a buffer of one the send completes, the worker returns, and the unread channel is garbage collected. Closing ch in the caller would make the worker panic with "send on closed channel".
+  - type: mcq
+    q: How do you get a goroutine dump from a running Go service without restarting it first?
+    options:
+      - Read /proc/meminfo
+      - Open /debug/pprof/goroutine?debug=1 (net/http/pprof on an admin port), or send SIGQUIT (which also stops the process)
+      - Run go vet on the server
+      - Set GOMAXPROCS=1
+    answer: 1
+    explain: pprof gives a live grouped view; SIGQUIT prints every goroutine and exits. Both show where goroutines are blocked.
+  - type: order
+    q: Put the debugging steps in order.
+    options:
+      - Reproduce with go test -race -count=1 -run TestX
+      - Read the first error and find the first frame in your code
+      - State the cause in one sentence
+      - Make the smallest fix
+      - "Prove it: the whole suite passes under -race, twice"
+    answer: [0, 1, 2, 3, 4]
+    explain: Evidence first, then cause, then fix, then proof. Running twice catches flaky concurrency bugs.

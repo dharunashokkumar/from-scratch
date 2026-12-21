@@ -1,0 +1,30 @@
+direction: right
+
+client: "curl / browser\nGET /hello?name=Anu HTTP/1.1" {shape: person}
+
+server: "net/http server :8080" {
+  listen: "Listen + Accept loop\n(main goroutine)"
+  g1: "goroutine per connection\nreads request bytes -> *http.Request"
+  mux: "ServeMux (router)\npicks handler by path" {shape: hexagon}
+  listen -> g1: "new conn"
+  g1 -> mux: "mux.ServeHTTP(w, r)"
+}
+
+handlers: Handlers {
+  grid-columns: 1
+  h1: "/healthz -> Health"
+  h2: "/hello -> Hello"
+  h3: "/ -> NotFound (catch-all)"
+}
+
+writer: "ResponseWriter order" {
+  grid-columns: 3
+  a: "1. w.Header().Set\n(labels, nothing sent)" {style.fill: "#d8f3dc"}
+  b: "2. w.WriteHeader(code)\n(status + headers sent, once)" {style.fill: "#fff3bf"}
+  c: "3. w.Write(body)\n(implicit 200 if no WriteHeader)" {style.fill: "#ffe3e3"}
+}
+
+client -> server.listen: "TCP connect"
+server.mux -> handlers: "call ServeHTTP"
+handlers -> writer: "write the answer"
+writer -> client: "HTTP/1.1 200 OK ... hello, Anu"

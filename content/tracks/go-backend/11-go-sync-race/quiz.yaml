@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: Which situation is a data race?
+    options:
+      - Two goroutines read the same variable at the same time
+      - Two goroutines write different elements of a pre-sized slice
+      - "Two goroutines access the same variable, at least one writes, and no lock, channel, atomic or WaitGroup orders them"
+      - One goroutine writes a variable, then sends on a channel, and the receiver reads it
+    answer: 2
+    explain: "All three conditions are needed: same memory, at least one write, no synchronisation between them. Reads alone are fine; different slice elements are different memory; a channel send/receive orders the accesses."
+  - type: mcq
+    q: "Why can `counter++` from two goroutines lose updates?"
+    options:
+      - "It is three steps (load, add, store); both goroutines can load the same old value and both store old+1"
+      - Go rounds integers when two goroutines use them
+      - The garbage collector resets the variable
+      - It cannot; ++ is atomic in Go
+    answer: 0
+    explain: "Between the load and the store of one goroutine, the other can do its own load. Both write old+1, so two increments add only one."
+  - type: mcq
+    q: "In a race report, `Read at 0x...418 by goroutine 8` is followed by `Previous write at 0x...418 by goroutine 9`. What does the matching address tell you?"
+    options:
+      - The two goroutines were created on the same line
+      - The program crashed at that address
+      - Goroutine 9 is still running
+      - "Both accesses were to the SAME variable; the stacks under each line show the two code lines that collided"
+    answer: 3
+    explain: "The address identifies the variable. Under each heading is the stack of that access; the 'created at' sections say where each goroutine was started."
+  - type: mcq
+    q: "What is a real limit of the race detector (`go test -race`)?"
+    options:
+      - It only works on Windows
+      - "It only reports races that actually happen during that run, so concurrent code paths must be exercised"
+      - It reports false races on every mutex
+      - It cannot run tests
+    answer: 1
+    explain: "It watches real memory accesses at run time. Code that never runs concurrently in the test is never checked. It also costs about 2-20x time and 5-10x memory, so it is for tests and CI."
+  - type: mcq
+    q: "An in-memory cache is read 1000 times for every write. Which tool fits best?"
+    options:
+      - "sync.RWMutex: RLock for Get so readers run together, Lock for Set"
+      - atomic.Int64
+      - sync.Once
+      - No lock, maps are safe for readers and writers
+    answer: 0
+    explain: "RWMutex lets many readers in at once and gives a writer exclusive access. Maps are not safe for a concurrent writer; the runtime may stop with 'concurrent map writes'."
+  - type: mcq
+    q: "100 goroutines call `once.Do(load)` at the same time and load takes 20ms. What happens?"
+    options:
+      - load runs 100 times
+      - The first caller runs load, the other 99 return immediately with nothing loaded yet
+      - "load runs exactly once, and every caller waits until it has returned"
+      - It panics because Do was called concurrently
+    answer: 2
+    explain: "Once guarantees one call and that no caller of Do returns before that call has finished, so nobody sees a half-built value."
+  - type: short
+    q: "Which atomic.Int64 method reads the old value and sets a new one in ONE indivisible step (used to report-and-reset a counter)?"
+    answer: Swap
+    explain: "h.Swap(0) returns the old count and sets 0 atomically. Load() then Store(0) is two steps; a Hit between them is lost."
+  - type: mcq
+    q: "Goroutine 1 calls Transfer(ravi, anu) and goroutine 2 calls Transfer(anu, ravi) at the same time. Each locks `from` then `to`. What can happen and what is the fix?"
+    options:
+      - Nothing, mutexes cannot deadlock
+      - A data race; fix with atomic balances
+      - A panic; fix with recover
+      - "A deadlock (each holds one lock and waits for the other); fix by always locking accounts in the same order, e.g. lower ID first"
+    answer: 3
+    explain: "A cycle of waiting is a deadlock. A global lock order makes a cycle impossible. Atomics would not keep both balances consistent together."
+  - type: order
+    q: Put the steps of fixing a race found in CI in a sensible order.
+    options:
+      - Run go test -race and read the report
+      - "Find the variable: the two stacks with the same address"
+      - Decide who owns the data and pick the smallest tool (atomic, mutex, channel)
+      - Apply the fix and rerun go test -race -count=20
+    answer: [0, 1, 2, 3]
+    explain: "Reproduce with the detector, locate both accesses, choose the design, then prove it with many runs."

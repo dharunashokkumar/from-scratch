@@ -1,0 +1,614 @@
+id: go-logging-metrics-lab
+kind: go
+env: go:1.26
+title: "Anu's notes API, part 6: structured logs, request IDs, /metrics, /healthz and /readyz"
+setup: |
+  # Module "example.com/notesapi": logging, metrics and health stubs with TODOs, plus their tests.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notesapi
+
+  go 1.26
+  EOF
+  cat > recorder.go <<'EOF'
+  package notesapi
+
+  import "net/http"
+
+  // statusRecorder is the ResponseWriter wrapper from lesson 14. It is finished.
+  // Status is 0 until the handler writes; Code() reports 200 in that case,
+  // because that is what the client gets.
+  type statusRecorder struct {
+      http.ResponseWriter
+      Status int
+      Bytes  int
+  }
+
+  func (s *statusRecorder) WriteHeader(code int) {
+      if s.Status == 0 {
+          s.Status = code
+      }
+      s.ResponseWriter.WriteHeader(code)
+  }
+
+  func (s *statusRecorder) Write(b []byte) (int, error) {
+      if s.Status == 0 {
+          s.Status = http.StatusOK
+      }
+      n, err := s.ResponseWriter.Write(b)
+      s.Bytes += n
+      return n, err
+  }
+
+  // Code is the status the client received.
+  func (s *statusRecorder) Code() int {
+      if s.Status == 0 {
+          return http.StatusOK
+      }
+      return s.Status
+  }
+  EOF
+  cat > logging.go <<'EOF'
+  package notesapi
+
+  import (
+      "context"
+      "crypto/rand"
+      "encoding/hex"
+      "io"
+      "log/slog"
+      "net/http"
+  )
+
+  // NewLogger returns a JSON slog logger that writes to w, drops records below
+  // level, and adds "service":"notes-api" to EVERY line.
+  func NewLogger(w io.Writer, level slog.Level) *slog.Logger {
+      // TODO: slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})).With(...)
+      return slog.New(slog.NewTextHandler(io.Discard, nil))
+  }
+
+  // requestIDKey is the context key for the request ID. An unexported type
+  // means no other package can read or overwrite our value by accident.
+  type requestIDKey struct{}
+
+  // newID returns 16 random hex characters, for example "9f86d081884c7d65". Finished.
+  func newID() string {
+      b := make([]byte, 8)
+      rand.Read(b)
+      return hex.EncodeToString(b)
+  }
+
+  // validID reports whether an incoming X-Request-ID is safe to keep:
+  // 1 to 64 characters, only letters, digits and '-'. Finished.
+  func validID(id string) bool {
+      if len(id) == 0 || len(id) > 64 {
+          return false
+      }
+      for _, c := range id {
+          if !(c == '-' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+              return false
+          }
+      }
+      return true
+  }
+
+  // RequestID keeps a valid incoming X-Request-ID header or makes a new one
+  // with newID(), sets it as the X-Request-ID RESPONSE header, and stores it
+  // in the request context so handlers and AccessLog can read it.
+  func RequestID(next http.Handler) http.Handler {
+      // TODO: id := r.Header.Get("X-Request-ID"); if !validID(id) { id = newID() } ...
+      return next
+  }
+
+  // RequestIDFrom returns the request ID stored by RequestID, or "" if none.
+  func RequestIDFrom(ctx context.Context) string {
+      // TODO: id, _ := ctx.Value(requestIDKey{}).(string)
+      return ""
+  }
+
+  // AccessLog logs ONE line per request after the handler returns, with
+  // message "request" and these attributes:
+  //   method, path (r.URL.Path only: never the query string), status (int),
+  //   bytes (int), duration_ms (int64), request_id (from the context)
+  // Level INFO when status < 500, ERROR when status >= 500.
+  // Never log headers: they carry tokens.
+  func AccessLog(logger *slog.Logger) func(http.Handler) http.Handler {
+      return func(next http.Handler) http.Handler {
+          // TODO: start := time.Now(); rec := &statusRecorder{ResponseWriter: w}; next.ServeHTTP(rec, r); logger.LogAttrs(...)
+          return next
+      }
+  }
+  EOF
+  cat > metrics.go <<'EOF'
+  package notesapi
+
+  import (
+      "net/http"
+      "sync"
+      "sync/atomic"
+  )
+
+  // Metrics counts requests by status code and tracks requests in flight.
+  // It must be safe for many goroutines at once (go test -race checks it).
+  type Metrics struct {
+      mu       sync.Mutex
+      byCode   map[int]*atomic.Uint64 // status code -> counter
+      inFlight atomic.Int64
+  }
+
+  // NewMetrics returns empty metrics.
+  func NewMetrics() *Metrics {
+      return &Metrics{byCode: map[int]*atomic.Uint64{}}
+  }
+
+  // Inc adds 1 to the counter for code (creating it the first time).
+  func (m *Metrics) Inc(code int) {
+      // TODO: lock, get or create m.byCode[code], unlock, then c.Add(1).
+  }
+
+  // Count returns the counter for code (0 if never seen).
+  func (m *Metrics) Count(code int) uint64 {
+      // TODO
+      return 0
+  }
+
+  // InFlight returns how many requests are being served right now.
+  func (m *Metrics) InFlight() int64 {
+      return m.inFlight.Load()
+  }
+
+  // Middleware counts every request by the status the client got, and keeps
+  // inFlight at +1 while the request is inside next.
+  func (m *Metrics) Middleware(next http.Handler) http.Handler {
+      // TODO: m.inFlight.Add(1); defer m.inFlight.Add(-1); wrap w; next.ServeHTTP; m.Inc(rec.Code())
+      return next
+  }
+
+  // ServeHTTP is the GET /metrics endpoint in Prometheus text format, exactly:
+  //
+  //   # HELP http_requests_total Total HTTP requests by status code.
+  //   # TYPE http_requests_total counter
+  //   http_requests_total{code="200"} 3
+  //   http_requests_total{code="404"} 1
+  //   # HELP http_requests_in_flight HTTP requests being served right now.
+  //   # TYPE http_requests_in_flight gauge
+  //   http_requests_in_flight 0
+  //
+  // One counter line per code, codes sorted from low to high, every line ends
+  // with "\n". Content-Type: text/plain; version=0.0.4; charset=utf-8
+  func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+  EOF
+  cat > health.go <<'EOF'
+  package notesapi
+
+  import (
+      "context"
+      "log/slog"
+      "net/http"
+      "sync/atomic"
+  )
+
+  // Healthz is the LIVENESS probe: "is the process alive and able to answer?"
+  // It always replies 200 "ok\n" and checks nothing else.
+  func Healthz(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+
+  // Readiness is the READINESS probe: "should the load balancer send traffic here?"
+  type Readiness struct {
+      ready atomic.Bool
+      // Check tests a dependency (for example a database ping). nil means no check.
+      Check func(ctx context.Context) error
+  }
+
+  // SetReady flips readiness (true after startup, false when shutting down).
+  func (rd *Readiness) SetReady(v bool) { rd.ready.Store(v) }
+
+  // ServeHTTP replies:
+  //   not ready yet / shutting down  -> 503 "not ready: starting\n"
+  //   Check returns err              -> 503 "not ready: <err>\n"
+  //   otherwise                      -> 200 "ready\n"
+  // Give Check at most 1 second: context.WithTimeout(r.Context(), time.Second).
+  func (rd *Readiness) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+
+  // NewServer wires the whole service:
+  //   GET /healthz -> Healthz, GET /readyz -> rd, GET /metrics -> m,
+  //   GET /notes   -> 200 "[]\n" (a stand-in for the real notes handler)
+  // wrapped as RequestID(AccessLog(logger)(m.Middleware(mux))):
+  // RequestID outermost so AccessLog can log the id.
+  func NewServer(logger *slog.Logger, m *Metrics, rd *Readiness) http.Handler {
+      mux := http.NewServeMux()
+      // TODO
+      return mux
+  }
+  EOF
+  cat > obs_test.go <<'EOF'
+  package notesapi
+
+  import (
+      "bytes"
+      "context"
+      "encoding/json"
+      "errors"
+      "fmt"
+      "io"
+      "log/slog"
+      "net/http"
+      "net/http/httptest"
+      "regexp"
+      "strings"
+      "sync"
+      "testing"
+      "time"
+  )
+
+  // syncBuffer is a bytes.Buffer that server goroutines and the test can share.
+  type syncBuffer struct {
+      mu  sync.Mutex
+      buf bytes.Buffer
+  }
+
+  func (b *syncBuffer) Write(p []byte) (int, error) {
+      b.mu.Lock()
+      defer b.mu.Unlock()
+      return b.buf.Write(p)
+  }
+
+  func (b *syncBuffer) String() string {
+      b.mu.Lock()
+      defer b.mu.Unlock()
+      return b.buf.String()
+  }
+
+  // lines parses every JSON log line in buf.
+  func lines(t *testing.T, buf fmt.Stringer) []map[string]any {
+      t.Helper()
+      var out []map[string]any
+      for _, ln := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+          if ln == "" {
+              continue
+          }
+          var m map[string]any
+          if err := json.Unmarshal([]byte(ln), &m); err != nil {
+              t.Fatalf("log line is not JSON (use slog.NewJSONHandler): %q", ln)
+          }
+          out = append(out, m)
+      }
+      return out
+  }
+
+  func TestNewLogger(t *testing.T) {
+      var buf bytes.Buffer
+      lg := NewLogger(&buf, slog.LevelInfo)
+      lg.Info("server started", "port", 8080)
+      lg.Debug("config loaded", "db_pool", 10)
+      ls := lines(t, &buf)
+      if len(ls) != 1 {
+          t.Fatalf("got %d log lines, want 1 (Debug must be dropped at level Info):\n%s", len(ls), buf.String())
+      }
+      l := ls[0]
+      for k, want := range map[string]any{"level": "INFO", "msg": "server started", "service": "notes-api", "port": float64(8080)} {
+          if l[k] != want {
+              t.Errorf("log field %q = %v, want %v (line: %s)", k, l[k], want, strings.TrimSpace(buf.String()))
+          }
+      }
+      if _, ok := l["time"]; !ok {
+          t.Errorf("log line has no \"time\" field")
+      }
+      buf.Reset()
+      NewLogger(&buf, slog.LevelDebug).Debug("config loaded")
+      if !strings.Contains(buf.String(), `"level":"DEBUG"`) {
+          t.Errorf("with level Debug, Debug lines must appear; got %q", buf.String())
+      }
+  }
+
+  func TestRequestID(t *testing.T) {
+      var seen string
+      h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          seen = RequestIDFrom(r.Context())
+      }))
+      req := httptest.NewRequest("GET", "/notes", nil)
+      req.Header.Set("X-Request-ID", "abc-123")
+      rec := httptest.NewRecorder()
+      h.ServeHTTP(rec, req)
+      if seen != "abc-123" || rec.Header().Get("X-Request-ID") != "abc-123" {
+          t.Errorf("incoming X-Request-ID abc-123: handler saw %q, response header %q; want both abc-123", seen, rec.Header().Get("X-Request-ID"))
+      }
+
+      hexID := regexp.MustCompile(`^[0-9a-f]{16}$`)
+      ids := map[string]bool{}
+      for _, incoming := range []string{"", "has spaces\nand newline", strings.Repeat("x", 65)} {
+          req := httptest.NewRequest("GET", "/notes", nil)
+          if incoming != "" {
+              req.Header.Set("X-Request-ID", incoming)
+          }
+          rec := httptest.NewRecorder()
+          seen = ""
+          h.ServeHTTP(rec, req)
+          if !hexID.MatchString(seen) {
+              t.Errorf("incoming %q: handler saw id %q, want a fresh 16-hex-char id from newID()", incoming, seen)
+          }
+          if rec.Header().Get("X-Request-ID") != seen {
+              t.Errorf("incoming %q: response header %q differs from context id %q", incoming, rec.Header().Get("X-Request-ID"), seen)
+          }
+          ids[seen] = true
+      }
+      if len(ids) != 3 {
+          t.Errorf("generated ids are not unique: %v", ids)
+      }
+      if got := RequestIDFrom(context.Background()); got != "" {
+          t.Errorf("RequestIDFrom(empty context) = %q, want \"\"", got)
+      }
+  }
+
+  func TestAccessLog(t *testing.T) {
+      var buf bytes.Buffer
+      lg := NewLogger(&buf, slog.LevelInfo)
+      mux := http.NewServeMux()
+      mux.HandleFunc("GET /notes/{id}", func(w http.ResponseWriter, r *http.Request) {
+          time.Sleep(30 * time.Millisecond)
+          http.Error(w, "note not found", http.StatusNotFound)
+      })
+      mux.HandleFunc("GET /empty", func(w http.ResponseWriter, r *http.Request) {})
+      mux.HandleFunc("GET /boom", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "db down", 500) })
+      h := RequestID(AccessLog(lg)(mux))
+
+      req := httptest.NewRequest("GET", "/notes/7?token=query-secret-456", nil)
+      req.Header.Set("Authorization", "Bearer secret-token-123")
+      req.Header.Set("X-Request-ID", "req-1")
+      h.ServeHTTP(httptest.NewRecorder(), req)
+      h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/empty", nil))
+      h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/boom", nil))
+
+      if strings.Contains(buf.String(), "secret-token-123") || strings.Contains(buf.String(), "query-secret-456") {
+          t.Fatalf("a secret leaked into the logs (log r.URL.Path, never headers or the query):\n%s", buf.String())
+      }
+      ls := lines(t, &buf)
+      if len(ls) != 3 {
+          t.Fatalf("got %d log lines for 3 requests, want 3:\n%s", len(ls), buf.String())
+      }
+      l := ls[0]
+      for k, want := range map[string]any{"msg": "request", "level": "INFO", "method": "GET", "path": "/notes/7",
+          "status": float64(404), "bytes": float64(15), "request_id": "req-1", "service": "notes-api"} {
+          if l[k] != want {
+              t.Errorf("first line: %q = %v, want %v", k, l[k], want)
+          }
+      }
+      if d, ok := l["duration_ms"].(float64); !ok || d < 30 || d != float64(int64(d)) {
+          t.Errorf("duration_ms = %v, want a whole number >= 30 (time.Since(start).Milliseconds())", l["duration_ms"])
+      }
+      if ls[1]["status"] != float64(200) {
+          t.Errorf("a handler that wrote nothing: status = %v, want 200", ls[1]["status"])
+      }
+      if id, _ := ls[1]["request_id"].(string); len(id) != 16 {
+          t.Errorf("second line request_id = %v, want the generated id (is RequestID outside AccessLog?)", ls[1]["request_id"])
+      }
+      if ls[2]["level"] != "ERROR" || ls[2]["status"] != float64(500) {
+          t.Errorf("a 500: level=%v status=%v, want ERROR and 500", ls[2]["level"], ls[2]["status"])
+      }
+  }
+
+  func TestMetricsCount(t *testing.T) {
+      m := NewMetrics()
+      release := make(chan struct{})
+      entered := make(chan struct{}, 1)
+      mux := http.NewServeMux()
+      mux.HandleFunc("GET /ok", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+      mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
+          entered <- struct{}{}
+          <-release
+      })
+      srv := httptest.NewServer(m.Middleware(mux))
+      defer srv.Close()
+
+      var wg sync.WaitGroup
+      for i := range 100 {
+          wg.Go(func() {
+              path := "/ok"
+              if i%5 == 0 {
+                  path = "/missing"
+              }
+              if resp, err := http.Get(srv.URL + path); err == nil {
+                  io.Copy(io.Discard, resp.Body)
+                  resp.Body.Close()
+              }
+          })
+      }
+      wg.Wait()
+      if m.Count(200) != 80 || m.Count(404) != 20 {
+          t.Fatalf("after 80 x 200 and 20 x 404: Count(200)=%d Count(404)=%d (count by rec.Code() after next returns)", m.Count(200), m.Count(404))
+      }
+      if m.Count(500) != 0 {
+          t.Errorf("Count(500) = %d, want 0 for a code never seen", m.Count(500))
+      }
+
+      done := make(chan struct{})
+      go func() {
+          if resp, err := http.Get(srv.URL + "/slow"); err == nil {
+              resp.Body.Close()
+          }
+          close(done)
+      }()
+      <-entered
+      if got := m.InFlight(); got != 1 {
+          t.Errorf("while /slow is running InFlight() = %d, want 1", got)
+      }
+      close(release)
+      <-done
+      if got := m.InFlight(); got != 0 {
+          t.Errorf("after all requests InFlight() = %d, want 0 (defer the -1)", got)
+      }
+  }
+
+  func TestMetricsEndpoint(t *testing.T) {
+      m := NewMetrics()
+      for _, c := range []int{404, 200, 200, 500, 200} {
+          m.Inc(c)
+      }
+      rec := httptest.NewRecorder()
+      m.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+      want := "# HELP http_requests_total Total HTTP requests by status code.\n" +
+          "# TYPE http_requests_total counter\n" +
+          "http_requests_total{code=\"200\"} 3\n" +
+          "http_requests_total{code=\"404\"} 1\n" +
+          "http_requests_total{code=\"500\"} 1\n" +
+          "# HELP http_requests_in_flight HTTP requests being served right now.\n" +
+          "# TYPE http_requests_in_flight gauge\n" +
+          "http_requests_in_flight 0\n"
+      if rec.Body.String() != want {
+          t.Errorf("/metrics body =\n%s\nwant\n%s(codes sorted low to high: copy the keys into a slice and slices.Sort it)", rec.Body.String(), want)
+      }
+      if ct := rec.Header().Get("Content-Type"); ct != "text/plain; version=0.0.4; charset=utf-8" {
+          t.Errorf("Content-Type = %q, want %q", ct, "text/plain; version=0.0.4; charset=utf-8")
+      }
+      sample := regexp.MustCompile(`^[a-zA-Z_:][a-zA-Z0-9_:]*(\{[a-zA-Z_][a-zA-Z0-9_]*="[^"]*"(,[a-zA-Z_][a-zA-Z0-9_]*="[^"]*")*\})? [0-9.eE+-]+$`)
+      for _, ln := range strings.Split(strings.TrimSuffix(rec.Body.String(), "\n"), "\n") {
+          if !strings.HasPrefix(ln, "# ") && !sample.MatchString(ln) {
+              t.Errorf("not a valid Prometheus sample line: %q", ln)
+          }
+      }
+  }
+
+  func TestHealthAndServer(t *testing.T) {
+      rec := httptest.NewRecorder()
+      Healthz(rec, httptest.NewRequest("GET", "/healthz", nil))
+      if rec.Code != 200 || rec.Body.String() != "ok\n" {
+          t.Errorf("Healthz = %d %q, want 200 \"ok\\n\"", rec.Code, rec.Body.String())
+      }
+
+      var buf syncBuffer
+      m := NewMetrics()
+      var dbMu sync.Mutex // the server goroutines read dbErr, the test writes it
+      var dbErr error
+      setDB := func(err error) { dbMu.Lock(); dbErr = err; dbMu.Unlock() }
+      rd := &Readiness{Check: func(ctx context.Context) error { dbMu.Lock(); defer dbMu.Unlock(); return dbErr }}
+      srv := httptest.NewServer(NewServer(NewLogger(&buf, slog.LevelInfo), m, rd))
+      defer srv.Close()
+      get := func(path string) (int, string) {
+          resp, err := http.Get(srv.URL + path)
+          if err != nil {
+              t.Fatalf("GET %s: %v", path, err)
+          }
+          defer resp.Body.Close()
+          b, _ := io.ReadAll(resp.Body)
+          return resp.StatusCode, string(b)
+      }
+
+      if c, b := get("/readyz"); c != 503 || b != "not ready: starting\n" {
+          t.Errorf("/readyz before SetReady(true) = %d %q, want 503 \"not ready: starting\\n\"", c, b)
+      }
+      if c, b := get("/healthz"); c != 200 || b != "ok\n" {
+          t.Errorf("/healthz while not ready = %d %q, want 200: liveness must not depend on readiness, or the orchestrator restarts a healthy process", c, b)
+      }
+      rd.SetReady(true)
+      if c, b := get("/readyz"); c != 200 || b != "ready\n" {
+          t.Errorf("/readyz when ready = %d %q, want 200 \"ready\\n\"", c, b)
+      }
+      setDB(errors.New("db: connection refused"))
+      if c, b := get("/readyz"); c != 503 || b != "not ready: db: connection refused\n" {
+          t.Errorf("/readyz with a failing Check = %d %q, want 503 \"not ready: db: connection refused\\n\"", c, b)
+      }
+      setDB(nil)
+      if c, b := get("/notes"); c != 200 || b != "[]\n" {
+          t.Errorf("/notes = %d %q, want 200 \"[]\\n\"", c, b)
+      }
+      if c, _ := get("/nope"); c != 404 {
+          t.Errorf("/nope = %d, want 404", c)
+      }
+      _, metrics := get("/metrics")
+      for _, want := range []string{`http_requests_total{code="200"} 3`, `http_requests_total{code="503"} 2`, `http_requests_total{code="404"} 1`} {
+          if !strings.Contains(metrics, want) {
+              t.Errorf("/metrics is missing %q (is m.Middleware wrapping the mux?):\n%s", want, metrics)
+          }
+      }
+      if !strings.Contains(metrics, "http_requests_in_flight 1") {
+          t.Errorf("/metrics should show in_flight 1: the /metrics request itself is in flight while it renders")
+      }
+      ls := lines(t, &buf)
+      if len(ls) < 7 {
+          t.Fatalf("got %d access log lines for 7 requests, want at least 7 (is AccessLog wired?)", len(ls))
+      }
+      if id, _ := ls[0]["request_id"].(string); len(id) != 16 {
+          t.Errorf("access log request_id = %v: RequestID must be the OUTERMOST layer", ls[0]["request_id"])
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp obs_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open logging.go. Write NewLogger: a JSON slog handler writing to w with the
+      given minimum level, and "service":"notes-api" added to every line with
+      .With. Run `go test -run TestNewLogger -v`. The test parses each line as
+      JSON, so the format must be exact.
+    hint: >-
+      h := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level});
+      return slog.New(h).With("service", "notes-api").
+    check: |
+      cp /var/lib/lab-check/obs_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestNewLogger$' .
+  - prompt: >-
+      Write the RequestID middleware and RequestIDFrom. Keep a valid incoming
+      X-Request-ID (validID), otherwise use newID(). Put the id on the response
+      header and into the request context, then call next with the NEW request.
+    hint: >-
+      ctx := context.WithValue(r.Context(), requestIDKey{}, id);
+      w.Header().Set("X-Request-ID", id); next.ServeHTTP(w, r.WithContext(ctx)).
+      RequestIDFrom: id, _ := ctx.Value(requestIDKey{}).(string); return id.
+      Calling next with the OLD r is the classic bug: the handler never sees the id.
+    check: |
+      cp /var/lib/lab-check/obs_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestRequestID$' .
+  - prompt: >-
+      Write AccessLog: after the handler returns, log one "request" line with
+      method, path, status, bytes, duration_ms and request_id; level ERROR for
+      5xx, INFO otherwise. The test sends a bearer token and a ?token= query:
+      neither may reach the log.
+    hint: >-
+      start := time.Now(); rec := &statusRecorder{ResponseWriter: w}; next.ServeHTTP(rec, r);
+      level := slog.LevelInfo; if rec.Code() >= 500 { level = slog.LevelError };
+      logger.LogAttrs(r.Context(), level, "request", slog.String("method", r.Method), slog.String("path", r.URL.Path),
+      slog.Int("status", rec.Code()), slog.Int("bytes", rec.Bytes), slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+      slog.String("request_id", RequestIDFrom(r.Context()))).
+    check: |
+      cp /var/lib/lab-check/obs_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestAccessLog$' .
+  - prompt: >-
+      Open metrics.go. Write Inc, Count and Middleware. The map of counters is
+      guarded by the mutex; each counter is an atomic.Uint64. The middleware
+      raises inFlight while the request runs and counts the status afterwards.
+      The test fires 100 concurrent requests under -race.
+    hint: >-
+      Inc: m.mu.Lock(); c, ok := m.byCode[code]; if !ok { c = new(atomic.Uint64); m.byCode[code] = c }; m.mu.Unlock(); c.Add(1).
+      Count: lock, look up, unlock, return c.Load() (0 if missing).
+      Middleware: m.inFlight.Add(1); defer m.inFlight.Add(-1); rec := &statusRecorder{ResponseWriter: w}; next.ServeHTTP(rec, r); m.Inc(rec.Code()).
+    check: |
+      cp /var/lib/lab-check/obs_test.go /lab/ && go test -race -count=1 -timeout 60s -run '^TestMetricsCount$' .
+  - prompt: >-
+      Write Metrics.ServeHTTP: the /metrics endpoint in Prometheus text format
+      (HELP and TYPE lines, one labelled line per status code sorted low to high,
+      then the in-flight gauge) with Content-Type
+      text/plain; version=0.0.4; charset=utf-8.
+    hint: >-
+      Under the lock, copy codes and values into a slice; slices.Sort the codes.
+      Then fmt.Fprintf(w, "http_requests_total{code=\"%d\"} %d\n", code, n) for each,
+      and fmt.Fprintf(w, "http_requests_in_flight %d\n", m.inFlight.Load()).
+      Never write to w while holding the lock: a slow client would block every request.
+    check: |
+      cp /var/lib/lab-check/obs_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestMetricsEndpoint$' .
+  - prompt: >-
+      Open health.go. Write Healthz (always 200 "ok\n"), Readiness.ServeHTTP
+      (503 until SetReady(true), 503 when Check fails, else 200 "ready\n") and
+      NewServer, which wires /healthz, /readyz, /metrics and /notes and wraps
+      the mux as RequestID(AccessLog(logger)(m.Middleware(mux))). Finish with
+      `go test -race ./...` and `go vet ./...`.
+    hint: >-
+      Readiness: if !rd.ready.Load() { http.Error(w, "not ready: starting", 503); return };
+      if rd.Check != nil { ctx, cancel := context.WithTimeout(r.Context(), time.Second); defer cancel();
+      if err := rd.Check(ctx); err != nil { http.Error(w, "not ready: "+err.Error(), 503); return } };
+      fmt.Fprintln(w, "ready"). NewServer: mux.HandleFunc("GET /healthz", Healthz); mux.Handle("GET /readyz", rd);
+      mux.Handle("GET /metrics", m); then return RequestID(AccessLog(logger)(m.Middleware(mux))).
+    check: |
+      cp /var/lib/lab-check/obs_test.go /lab/ && go test -race -count=1 -timeout 60s -run '^TestHealthAndServer$' . && go test -count=1 ./... >/dev/null && go vet ./...

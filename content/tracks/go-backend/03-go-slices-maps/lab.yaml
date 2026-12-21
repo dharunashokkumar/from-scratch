@@ -1,0 +1,201 @@
+id: go-slices-maps-lab
+kind: go
+env: go:1.26
+title: Word counts, top words and the append trap
+setup: |
+  # Module "example.com/words": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/words
+
+  go 1.26
+  EOF
+  cat > words.go <<'EOF'
+  // Package words counts and ranks words. Fill in every TODO.
+  // Run `go test ./...` to see which parts still fail.
+  package words
+
+  // WordCount returns how many times each word appears in text.
+  // Words are split on spaces/newlines (strings.Fields) and lower-cased,
+  // so "Go go GO" counts as {"go": 3}. Empty text gives an empty, non-nil map.
+  func WordCount(text string) map[string]int {
+      // TODO: make the map, loop over strings.Fields(strings.ToLower(text)), add 1 per word.
+      return nil
+  }
+
+  // TopN returns the n most frequent words, highest count first.
+  // Ties are broken alphabetically (A before B). If n is bigger than the
+  // number of words, return all of them.
+  func TopN(counts map[string]int, n int) []string {
+      // TODO: copy the keys into a slice, sort it (sort.Slice or slices.SortFunc), cut to n.
+      return nil
+  }
+
+  // Dedupe returns xs without repeats, keeping the first time each value appears.
+  // Dedupe([]string{"b", "a", "b"}) == []string{"b", "a"}.
+  func Dedupe(xs []string) []string {
+      // TODO: use a map[string]bool as a "seen" list.
+      return nil
+  }
+
+  // CapSteps appends the numbers 0..n-1 one by one to a nil []int and records
+  // the capacity every time it CHANGES. For n = 10 you may see [1 2 3 4 8 16]
+  // or [4 8 16]: the exact numbers depend on the Go version and on where the
+  // slice lives. What matters: few changes, each one a jump, never one per append.
+  func CapSteps(n int) []int {
+      // TODO: var s []int; after each append compare cap(s) with the last cap you saw.
+      return nil
+  }
+
+  // WithExtra returns a NEW slice: all of base, then x. It must never write
+  // into base's backing array, even when base has spare capacity.
+  func WithExtra(base []int, x int) []int {
+      // TODO: a plain append(base, x) is the bug this lab is about. Copy first.
+      return append(base, x)
+  }
+  EOF
+  cat > words_test.go <<'EOF'
+  package words
+
+  import (
+      "reflect"
+      "testing"
+  )
+
+  func TestWordCount(t *testing.T) {
+      tests := []struct {
+          name string
+          in   string
+          want map[string]int
+      }{
+          {"empty", "", map[string]int{}},
+          {"one word", "go", map[string]int{"go": 1}},
+          {"mixed case", "Go go GO", map[string]int{"go": 3}},
+          {"spaces and lines", "ravi anu\n  ravi\tkumar ravi", map[string]int{"ravi": 3, "anu": 1, "kumar": 1}},
+      }
+      for _, tc := range tests {
+          t.Run(tc.name, func(t *testing.T) {
+              got := WordCount(tc.in)
+              if got == nil {
+                  t.Fatalf("WordCount(%q) returned a nil map; return an empty map instead", tc.in)
+              }
+              if !reflect.DeepEqual(got, tc.want) {
+                  t.Errorf("WordCount(%q) = %v, want %v", tc.in, got, tc.want)
+              }
+          })
+      }
+  }
+
+  func TestTopN(t *testing.T) {
+      counts := map[string]int{"ravi": 3, "anu": 5, "kumar": 3, "priya": 1}
+      tests := []struct {
+          n    int
+          want []string
+      }{
+          {1, []string{"anu"}},
+          {3, []string{"anu", "kumar", "ravi"}},
+          {10, []string{"anu", "kumar", "ravi", "priya"}},
+      }
+      for _, tc := range tests {
+          got := TopN(counts, tc.n)
+          if !reflect.DeepEqual(got, tc.want) {
+              t.Errorf("TopN(counts, %d) = %v, want %v", tc.n, got, tc.want)
+          }
+      }
+  }
+
+  func TestDedupe(t *testing.T) {
+      got := Dedupe([]string{"b", "a", "b", "c", "a"})
+      want := []string{"b", "a", "c"}
+      if !reflect.DeepEqual(got, want) {
+          t.Errorf("Dedupe = %v, want %v", got, want)
+      }
+      if got := Dedupe(nil); len(got) != 0 {
+          t.Errorf("Dedupe(nil) = %v, want empty", got)
+      }
+  }
+
+  func TestCapSteps(t *testing.T) {
+      got := CapSteps(1000)
+      if len(got) == 0 {
+          t.Fatal("CapSteps(1000) returned nothing")
+      }
+      for i := 1; i < len(got); i++ {
+          if got[i] <= got[i-1] {
+              t.Fatalf("caps must only go up, got %v", got)
+          }
+      }
+      if got[len(got)-1] < 1000 {
+          t.Errorf("last cap %d is smaller than 1000 elements", got[len(got)-1])
+      }
+      if len(got) > 25 {
+          t.Errorf("%d capacity changes for 1000 appends: record only when cap CHANGES", len(got))
+      }
+      if got := CapSteps(0); len(got) != 0 {
+          t.Errorf("CapSteps(0) = %v, want empty", got)
+      }
+  }
+
+  func TestWithExtra(t *testing.T) {
+      base := make([]int, 3, 10) // [0 0 0], room for 7 more
+      a := WithExtra(base, 1)
+      b := WithExtra(base, 2)
+      if !reflect.DeepEqual(a, []int{0, 0, 0, 1}) || !reflect.DeepEqual(b, []int{0, 0, 0, 2}) {
+          t.Fatalf("a = %v, b = %v; want [0 0 0 1] and [0 0 0 2] (did b overwrite a?)", a, b)
+      }
+      if full := base[:4]; full[3] != 0 {
+          t.Errorf("WithExtra wrote %d into base's spare capacity", full[3])
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp words_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open words.go. Implement WordCount: split the text into words with
+      strings.Fields, lower-case them, and count each word in a map. Return an
+      empty map (not nil) for empty text. Run `go test -run TestWordCount -v`.
+    hint: >-
+      counts := make(map[string]int), then
+      `for _, w := range strings.Fields(strings.ToLower(text)) { counts[w]++ }`.
+      Add "strings" to the imports.
+    check: |
+      cp /var/lib/lab-check/words_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestWordCount$' .
+  - prompt: >-
+      Implement TopN: the n most common words, biggest count first, ties in
+      alphabetical order. A map has no order, so you need a slice of keys that
+      you sort yourself.
+    hint: >-
+      keys := make([]string, 0, len(counts)); append every key; then
+      sort.Slice(keys, func(i, j int) bool { if counts[keys[i]] != counts[keys[j]] { return counts[keys[i]] > counts[keys[j]] }; return keys[i] < keys[j] }).
+      Finally cut with keys[:min(n, len(keys))].
+    check: |
+      cp /var/lib/lab-check/words_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestTopN$' .
+  - prompt: >-
+      Implement Dedupe: keep the first copy of each string, in the original
+      order. Use a map as a "seen" list.
+    hint: >-
+      seen := map[string]bool{}; out := []string{}; for each x: if !seen[x] { seen[x] = true; out = append(out, x) }.
+    check: |
+      cp /var/lib/lab-check/words_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestDedupe$' .
+  - prompt: >-
+      Implement CapSteps to SEE how append grows a slice: start from a nil
+      []int, append 0..n-1 one at a time, and record cap(s) every time it
+      changes. Print CapSteps(10) and CapSteps(1000) from a test or a main
+      package and look at the jumps: append does not grow by one each time.
+    hint: >-
+      var s []int; steps := []int{}; last := 0; for i := 0; i < n; i++ { s = append(s, i); if cap(s) != last { last = cap(s); steps = append(steps, last) } }.
+    check: |
+      cp /var/lib/lab-check/words_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestCapSteps$' .
+  - prompt: >-
+      Fix WithExtra. Right now it does append(base, x). When base has spare
+      capacity, two calls share the same backing array and the second call
+      overwrites the first result. Make it always build a new slice.
+      Then run the whole suite: `go test ./...` and `go vet ./...` must both pass.
+    hint: >-
+      out := make([]int, len(base), len(base)+1); copy(out, base); return append(out, x).
+      Or the one-liner: append(base[:len(base):len(base)], x) (a full slice
+      expression caps the capacity, so append must copy).
+    check: |
+      cp /var/lib/lab-check/words_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestWithExtra$' . && go test -count=1 ./... >/dev/null && go vet ./...

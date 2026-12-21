@@ -1,0 +1,25 @@
+direction: right
+
+files: "folder pricing/" {
+  grid-columns: 1
+  code: "slug.go  discount.go  format.go\n(the code)" {style.fill: "#e7f5ff"}
+  tests: "pricing_test.go\n(your tests, ignored by go build)" {style.fill: "#d8f3dc"}
+}
+
+gotest: "go test" {shape: hexagon}
+files -> gotest: "compiled together"
+
+kinds: "what go test runs" {
+  grid-columns: 2
+  t: "TestXxx(t)\ntable + t.Run subtests\nt.Errorf keeps going\nt.Fatalf stops" {style.fill: "#d8f3dc"}
+  e: "ExampleXxx()\nprinted text must equal\n// Output: lines" {style.fill: "#fff3bf"}
+  b: "BenchmarkXxx(b)\nfor b.Loop() { ... }\n-bench . -benchmem" {style.fill: "#f1f3f5"}
+  f: "FuzzXxx(f)\nf.Add seeds, f.Fuzz property\n-fuzz finds and saves inputs" {style.fill: "#ffe3e3"}
+}
+gotest -> kinds
+
+result: "PASS / FAIL\n+ coverage % (-cover)" {shape: rectangle}
+kinds -> result
+
+mut: "planted bug (mutant)\nslug.go with -- bug" {style.fill: "#ffe3e3"}
+mut -> gotest: "good tests must FAIL here" {style.stroke-dash: 4}

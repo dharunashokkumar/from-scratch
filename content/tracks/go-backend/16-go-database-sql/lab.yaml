@@ -1,0 +1,484 @@
+id: go-database-sql-lab
+kind: go
+env: go:1.26-postgres-17
+title: A NoteStore on PostgreSQL with database/sql
+setup: |
+  # Module "example.com/notes": two SQL migrations, a NoteStore with TODOs, and the tests.
+  mkdir -p /lab/migrations /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notes
+
+  go 1.26
+
+  require github.com/jackc/pgx/v5 v5.7.6
+
+  require (
+      github.com/jackc/pgpassfile v1.0.0 // indirect
+      github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+      github.com/jackc/puddle/v2 v2.2.2 // indirect
+      golang.org/x/crypto v0.37.0 // indirect
+      golang.org/x/sync v0.13.0 // indirect
+      golang.org/x/text v0.24.0 // indirect
+  )
+  EOF
+  cat > go.sum <<'EOF'
+  github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+  github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+  github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+  github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
+  github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxPj5JhEz+xB6uRky5eyVu/W2HEg=
+  github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
+  github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761/go.mod h1:5TJZWKEWniPve33vlWYSoGYefn3gLQRzjfDlhSJ9ZKM=
+  github.com/jackc/pgx/v5 v5.7.6 h1:rWQc5FwZSPX58r1OQmkuaNicxdmExaEz5A2DO2hUuTk=
+  github.com/jackc/pgx/v5 v5.7.6/go.mod h1:aruU7o91Tc2q2cFp5h4uP3f6ztExVpyVv88Xl/8Vl8M=
+  github.com/jackc/puddle/v2 v2.2.2 h1:PR8nw+E/1w0GLuRFSmiioY6UooMp6KJv0/61nB7icHo=
+  github.com/jackc/puddle/v2 v2.2.2/go.mod h1:vriiEXHvEE654aYKXXjOvZM39qJ0q+azkZFrfEOc3H4=
+  github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+  github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+  github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+  github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
+  github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
+  github.com/stretchr/testify v1.8.1 h1:w7B6lhMri9wdJUVmEZPGGhZzrYTPvgJArz7wNPgYKsk=
+  github.com/stretchr/testify v1.8.1/go.mod h1:w2LPCIKwWwSfY2zedu0+kehJoqGctiVI29o6fzry7u4=
+  golang.org/x/crypto v0.37.0 h1:kJNSjF/Xp7kU0iB2Z+9viTPMW4EqqsrywMXLJOOsXSE=
+  golang.org/x/crypto v0.37.0/go.mod h1:vg+k43peMZ0pUMhYmVAWysMK35e6ioLh3wB8ZCAfbVc=
+  golang.org/x/sync v0.13.0 h1:AauUjRAJ9OSnvULf/ARrrVywoJDy0YS2AwQ98I37610=
+  golang.org/x/sync v0.13.0/go.mod h1:1dzgHSNfp02xaA81J2MS99Qcpr2w7fw1gpm99rleRqA=
+  golang.org/x/text v0.24.0 h1:dd5Bzh4yt5KYA8f9CJHCP4FB4D51c2c6JvN37xJJkJ0=
+  golang.org/x/text v0.24.0/go.mod h1:L8rBsPeo2pSS+xqN0d5u2ikmjtmoJbDBT1b7nHvFCdU=
+  gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
+  gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+  gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+  gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+  EOF
+  # Migrations are plain SQL files, applied in name order.
+  cat > migrations/001_create_notes.sql <<'EOF'
+  CREATE TABLE IF NOT EXISTS notes (
+      id         BIGSERIAL PRIMARY KEY,
+      title      TEXT NOT NULL,
+      body       TEXT NOT NULL DEFAULT '',
+      tag        TEXT,                       -- NULL means "no tag"
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  EOF
+  cat > migrations/002_create_products.sql <<'EOF'
+  CREATE TABLE IF NOT EXISTS products (
+      id    BIGSERIAL PRIMARY KEY,
+      name  TEXT NOT NULL UNIQUE,
+      stock INT  NOT NULL CHECK (stock >= 0)
+  );
+  EOF
+  for f in migrations/*.sql; do psql -q -v ON_ERROR_STOP=1 -f "$f"; done
+  cat > store.go <<'EOF'
+  // Package notes stores Anu's notes (and Ravi's product stock) in PostgreSQL
+  // through database/sql. Fill in every TODO; run `go test -v ./...`.
+  package notes
+
+  import (
+      "context"
+      "database/sql"
+      "errors"
+      "time"
+
+      _ "github.com/jackc/pgx/v5/stdlib" // registers the driver named "pgx"
+  )
+
+  // ErrNotFound is what callers see when a row does not exist.
+  // Never leak sql.ErrNoRows out of the store: callers should not know it is SQL.
+  var ErrNotFound = errors.New("not found")
+
+  // ErrNotEnoughStock is returned by MoveStock when the source has too little.
+  var ErrNotEnoughStock = errors.New("not enough stock")
+
+  // Note is one row of the notes table. Tag is nil when the column is NULL.
+  type Note struct {
+      ID        int64
+      Title     string
+      Body      string
+      Tag       *string
+      CreatedAt time.Time
+  }
+
+  // Open opens the pool for dsn, sets the pool limits and checks the database
+  // answers. Limits: at most 10 open connections, 5 idle, each connection
+  // recycled after 30 minutes. The ping must give up after 2 seconds.
+  func Open(ctx context.Context, dsn string) (*sql.DB, error) {
+      // TODO: sql.Open("pgx", dsn); SetMaxOpenConns(10); SetMaxIdleConns(5);
+      // SetConnMaxLifetime(30 * time.Minute); PingContext with a 2s timeout.
+      // If the ping fails, close the pool and return the error.
+      return nil, nil
+  }
+
+  // NoteStore is the data layer for notes. It only holds the pool.
+  type NoteStore struct {
+      db *sql.DB
+  }
+
+  // NewNoteStore wraps a pool. The caller owns the pool and closes it.
+  func NewNoteStore(db *sql.DB) *NoteStore {
+      return &NoteStore{db: db}
+  }
+
+  // Create inserts a note and returns it with the ID and CreatedAt that
+  // PostgreSQL filled in. tag may be nil (stored as NULL).
+  func (s *NoteStore) Create(ctx context.Context, title, body string, tag *string) (Note, error) {
+      // TODO: INSERT ... VALUES ($1, $2, $3) RETURNING id, created_at
+      return Note{}, nil
+  }
+
+  // Get returns one note, or ErrNotFound.
+  func (s *NoteStore) Get(ctx context.Context, id int64) (Note, error) {
+      // TODO: QueryRowContext + Scan; map sql.ErrNoRows to ErrNotFound.
+      return Note{}, nil
+  }
+
+  // List returns every note, oldest (smallest id) first. Never nil.
+  func (s *NoteStore) List(ctx context.Context) ([]Note, error) {
+      // TODO: QueryContext, defer rows.Close(), loop rows.Next + Scan, check rows.Err().
+      return nil, nil
+  }
+
+  // Update changes title and body of note id, or returns ErrNotFound.
+  func (s *NoteStore) Update(ctx context.Context, id int64, title, body string) error {
+      // TODO: ExecContext, then RowsAffected() == 0 means ErrNotFound.
+      return nil
+  }
+
+  // Delete removes note id, or returns ErrNotFound.
+  func (s *NoteStore) Delete(ctx context.Context, id int64) error {
+      // TODO: ExecContext DELETE, RowsAffected() == 0 means ErrNotFound.
+      return nil
+  }
+
+  // FindByTitle returns notes whose title is exactly title (oldest first).
+  // The title comes from a user: it must never become part of the SQL text.
+  func (s *NoteStore) FindByTitle(ctx context.Context, title string) ([]Note, error) {
+      // TODO: WHERE title = $1. Never fmt.Sprintf user input into SQL.
+      return nil, nil
+  }
+
+  // MoveStock moves qty units from product fromID to product toID in ONE
+  // transaction: either both rows change or neither does.
+  // Missing product -> ErrNotFound. Too little stock -> ErrNotEnoughStock.
+  func (s *NoteStore) MoveStock(ctx context.Context, fromID, toID int64, qty int) error {
+      // TODO: BeginTx; defer tx.Rollback(); SELECT stock ... FOR UPDATE;
+      // UPDATE source; UPDATE target (0 rows -> ErrNotFound); tx.Commit().
+      return nil
+  }
+  EOF
+  cat > store_test.go <<'EOF'
+  package notes
+
+  import (
+      "context"
+      "database/sql"
+      "errors"
+      "os"
+      "testing"
+      "time"
+
+      _ "github.com/jackc/pgx/v5/stdlib"
+  )
+
+  // testDB opens its own pool (not your Open) and empties both tables.
+  func testDB(t *testing.T) *sql.DB {
+      t.Helper()
+      dsn := os.Getenv("DATABASE_URL")
+      if dsn == "" {
+          t.Fatal("DATABASE_URL is empty; the lab image sets it. Did you unset it?")
+      }
+      db, err := sql.Open("pgx", dsn)
+      if err != nil {
+          t.Fatal(err)
+      }
+      t.Cleanup(func() { db.Close() })
+      if _, err := db.Exec(`TRUNCATE notes, products RESTART IDENTITY`); err != nil {
+          t.Fatalf("cannot reset tables (did the migrations run?): %v", err)
+      }
+      return db
+  }
+
+  func strp(s string) *string { return &s }
+
+  func TestOpen(t *testing.T) {
+      ctx := context.Background()
+      db, err := Open(ctx, os.Getenv("DATABASE_URL"))
+      if err != nil {
+          t.Fatalf("Open(DATABASE_URL) failed: %v", err)
+      }
+      if db == nil {
+          t.Fatal("Open returned a nil *sql.DB and no error: call sql.Open(\"pgx\", dsn) and return the pool")
+      }
+      defer db.Close()
+      st := db.Stats()
+      if st.MaxOpenConnections != 10 {
+          t.Errorf("MaxOpenConnections = %d, want 10 (db.SetMaxOpenConns(10))", st.MaxOpenConnections)
+      }
+      if st.OpenConnections < 1 {
+          t.Errorf("no connection was opened: sql.Open is lazy, so Open must call db.PingContext to fail fast on a bad DSN")
+      }
+      start := time.Now()
+      bad, err := Open(ctx, "postgres://postgres@127.0.0.1:1/lab?sslmode=disable&connect_timeout=1")
+      if err == nil {
+          if bad != nil {
+              bad.Close()
+          }
+          t.Fatal("Open with a dead address (port 1) returned no error: you must PingContext and return its error")
+      }
+      if d := time.Since(start); d > 3*time.Second {
+          t.Errorf("Open on a dead address took %v; the ping should time out after about 2s", d)
+      }
+  }
+
+  func TestCreateGet(t *testing.T) {
+      db := testDB(t)
+      s := NewNoteStore(db)
+      ctx := context.Background()
+      n, err := s.Create(ctx, "groceries", "milk, rice", strp("home"))
+      if err != nil {
+          t.Fatalf("Create: %v", err)
+      }
+      if n.ID != 1 {
+          t.Fatalf("first note ID = %d, want 1: use RETURNING id, created_at and Scan into n.ID", n.ID)
+      }
+      if n.CreatedAt.IsZero() {
+          t.Errorf("CreatedAt is zero: scan created_at from RETURNING too")
+      }
+      got, err := s.Get(ctx, 1)
+      if err != nil {
+          t.Fatalf("Get(1): %v", err)
+      }
+      if got.Title != "groceries" || got.Body != "milk, rice" || got.Tag == nil || *got.Tag != "home" {
+          t.Fatalf("Get(1) = %+v, want title groceries, body \"milk, rice\", tag home", got)
+      }
+      n2, err := s.Create(ctx, "untagged", "", nil)
+      if err != nil {
+          t.Fatalf("Create with nil tag: %v", err)
+      }
+      got2, err := s.Get(ctx, n2.ID)
+      if err != nil {
+          t.Fatalf("Get(%d) with NULL tag: %v (scan tag into a *string or sql.NullString, not a string)", n2.ID, err)
+      }
+      if got2.Tag != nil {
+          t.Errorf("Tag = %q, want nil for a NULL column", *got2.Tag)
+      }
+      _, err = s.Get(ctx, 999)
+      if !errors.Is(err, ErrNotFound) {
+          t.Errorf("Get(999) error = %v, want ErrNotFound (map sql.ErrNoRows to ErrNotFound)", err)
+      }
+      cctx, cancel := context.WithCancel(ctx)
+      cancel()
+      if _, err := s.Get(cctx, 1); !errors.Is(err, context.Canceled) {
+          t.Errorf("Get with a cancelled context: error = %v, want context.Canceled (use QueryRowContext(ctx, ...))", err)
+      }
+  }
+
+  func TestList(t *testing.T) {
+      db := testDB(t)
+      s := NewNoteStore(db)
+      ctx := context.Background()
+      empty, err := s.List(ctx)
+      if err != nil {
+          t.Fatalf("List on empty table: %v", err)
+      }
+      if empty == nil || len(empty) != 0 {
+          t.Errorf("List on empty table = %#v, want an empty non-nil slice ([]Note{})", empty)
+      }
+      for _, title := range []string{"Ravi", "Anu", "Kumar"} {
+          if _, err := s.Create(ctx, title, "", nil); err != nil {
+              t.Fatalf("Create(%s): %v", title, err)
+          }
+      }
+      got, err := s.List(ctx)
+      if err != nil {
+          t.Fatalf("List: %v", err)
+      }
+      if len(got) != 3 || got[0].Title != "Ravi" || got[1].Title != "Anu" || got[2].Title != "Kumar" {
+          t.Fatalf("List = %+v, want Ravi, Anu, Kumar in that order (ORDER BY id)", got)
+      }
+      if inUse := db.Stats().InUse; inUse != 0 {
+          t.Errorf("%d connection(s) still borrowed after List: defer rows.Close()", inUse)
+      }
+  }
+
+  func TestUpdateDelete(t *testing.T) {
+      db := testDB(t)
+      s := NewNoteStore(db)
+      ctx := context.Background()
+      n, err := s.Create(ctx, "draft", "v1", nil)
+      if err != nil {
+          t.Fatalf("Create: %v", err)
+      }
+      if err := s.Update(ctx, n.ID, "final", "v2"); err != nil {
+          t.Fatalf("Update: %v", err)
+      }
+      got, err := s.Get(ctx, n.ID)
+      if err != nil || got.Title != "final" || got.Body != "v2" {
+          t.Fatalf("after Update, Get = %+v, %v; want title final, body v2", got, err)
+      }
+      if err := s.Update(ctx, 999, "x", "y"); !errors.Is(err, ErrNotFound) {
+          t.Errorf("Update(999) = %v, want ErrNotFound (check res.RowsAffected())", err)
+      }
+      if err := s.Delete(ctx, n.ID); err != nil {
+          t.Fatalf("Delete: %v", err)
+      }
+      if _, err := s.Get(ctx, n.ID); !errors.Is(err, ErrNotFound) {
+          t.Errorf("Get after Delete = %v, want ErrNotFound", err)
+      }
+      if err := s.Delete(ctx, n.ID); !errors.Is(err, ErrNotFound) {
+          t.Errorf("second Delete = %v, want ErrNotFound (0 rows affected)", err)
+      }
+  }
+
+  func TestSQLInjection(t *testing.T) {
+      db := testDB(t)
+      s := NewNoteStore(db)
+      ctx := context.Background()
+      for _, title := range []string{"groceries", "secret plans", "Ravi's list"} {
+          if _, err := s.Create(ctx, title, "", nil); err != nil {
+              t.Fatalf("Create(%q): %v", title, err)
+          }
+      }
+      got, err := s.FindByTitle(ctx, "groceries")
+      if err != nil || len(got) != 1 || got[0].Title != "groceries" {
+          t.Fatalf("FindByTitle(groceries) = %+v, %v; want exactly 1 note", got, err)
+      }
+      got, err = s.FindByTitle(ctx, "Ravi's list")
+      if err != nil || len(got) != 1 {
+          t.Fatalf("FindByTitle(\"Ravi's list\") = %d notes, err %v; a title with a quote must work (placeholders handle quoting)", len(got), err)
+      }
+      got, err = s.FindByTitle(ctx, "x' OR '1'='1")
+      if err != nil {
+          t.Fatalf("FindByTitle(\"x' OR '1'='1\") error %v; with $1 it is just a strange title: 0 rows, no error", err)
+      }
+      if len(got) != 0 {
+          t.Fatalf("SQL INJECTION: FindByTitle(\"x' OR '1'='1\") returned %d notes. The input was pasted into the SQL text. Use WHERE title = $1 and pass title as an argument", len(got))
+      }
+      _, _ = s.FindByTitle(ctx, "'; DROP TABLE notes; --")
+      var count int
+      if err := db.QueryRow(`SELECT count(*) FROM notes`).Scan(&count); err != nil || count != 3 {
+          t.Fatalf("after FindByTitle(\"'; DROP TABLE notes; --\"): count = %d, err = %v; the notes table must survive", count, err)
+      }
+  }
+
+  func TestMoveStock(t *testing.T) {
+      db := testDB(t)
+      s := NewNoteStore(db)
+      ctx := context.Background()
+      if _, err := db.Exec(`INSERT INTO products (name, stock) VALUES ('pens', 10), ('books', 2)`); err != nil {
+          t.Fatal(err)
+      }
+      stock := func(id int64) int {
+          var n int
+          if err := db.QueryRow(`SELECT stock FROM products WHERE id = $1`, id).Scan(&n); err != nil {
+              t.Fatalf("read stock of %d: %v", id, err)
+          }
+          return n
+      }
+      if err := s.MoveStock(ctx, 1, 2, 3); err != nil {
+          t.Fatalf("MoveStock(pens -> books, 3): %v", err)
+      }
+      if a, b := stock(1), stock(2); a != 7 || b != 5 {
+          t.Fatalf("after moving 3: pens=%d books=%d, want 7 and 5", a, b)
+      }
+      err := s.MoveStock(ctx, 1, 2, 50)
+      if !errors.Is(err, ErrNotEnoughStock) {
+          t.Errorf("moving 50 of 7 pens: error = %v, want ErrNotEnoughStock", err)
+      }
+      if a, b := stock(1), stock(2); a != 7 || b != 5 {
+          t.Fatalf("a failed move changed stock: pens=%d books=%d, want 7 and 5", a, b)
+      }
+      err = s.MoveStock(ctx, 1, 999, 2)
+      if !errors.Is(err, ErrNotFound) {
+          t.Errorf("moving to product 999: error = %v, want ErrNotFound", err)
+      }
+      if a := stock(1); a != 7 {
+          t.Fatalf("pens = %d after moving to a missing product, want 7: the first UPDATE was kept. Do both UPDATEs in one tx and return before Commit so the deferred Rollback undoes it", a)
+      }
+      if err := s.MoveStock(ctx, 999, 1, 1); !errors.Is(err, ErrNotFound) {
+          t.Errorf("moving from product 999: error = %v, want ErrNotFound", err)
+      }
+      if inUse := db.Stats().InUse; inUse != 0 {
+          t.Errorf("%d connection(s) still borrowed: every BeginTx needs a Commit or Rollback", inUse)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp store_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open store.go. Implement Open: sql.Open("pgx", dsn) gives you a POOL, not
+      a connection, and it does not even connect yet. Set the pool limits (10
+      open, 5 idle, 30 minute lifetime), then PingContext with a 2 second
+      timeout so a wrong DSN fails at startup, not on the first user request.
+      If the ping fails, close the pool and return the error.
+      Run `go test -v -run TestOpen .`
+    hint: >-
+      db, err := sql.Open("pgx", dsn); if err != nil { return nil, err };
+      db.SetMaxOpenConns(10); db.SetMaxIdleConns(5); db.SetConnMaxLifetime(30 * time.Minute);
+      pctx, cancel := context.WithTimeout(ctx, 2*time.Second); defer cancel();
+      if err := db.PingContext(pctx); err != nil { db.Close(); return nil, err }; return db, nil.
+    check: |
+      cp /var/lib/lab-check/store_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestOpen$' .
+  - prompt: >-
+      Implement Create and Get. Create uses INSERT ... RETURNING id, created_at
+      with placeholders $1 $2 $3. Get uses QueryRowContext + Scan, scans the
+      nullable tag column into a *string (or sql.NullString), and turns
+      sql.ErrNoRows into ErrNotFound. Always pass ctx down (the test cancels it).
+    hint: >-
+      Create: err := s.db.QueryRowContext(ctx, `INSERT INTO notes (title, body, tag) VALUES ($1, $2, $3) RETURNING id, created_at`, title, body, tag).Scan(&n.ID, &n.CreatedAt).
+      Get: err := s.db.QueryRowContext(ctx, `SELECT id, title, body, tag, created_at FROM notes WHERE id = $1`, id).Scan(&n.ID, &n.Title, &n.Body, &n.Tag, &n.CreatedAt);
+      if errors.Is(err, sql.ErrNoRows) { return Note{}, ErrNotFound }.
+    check: |
+      cp /var/lib/lab-check/store_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestCreateGet$' .
+  - prompt: >-
+      Implement List: QueryContext, defer rows.Close() right after the error
+      check, loop with rows.Next() and Scan every row, then check rows.Err()
+      (an error in the middle of the stream only shows up there). Start from
+      notes := []Note{} so an empty table gives an empty slice, not nil.
+      The test also checks that no connection is still borrowed afterwards.
+    hint: >-
+      rows, err := s.db.QueryContext(ctx, `SELECT id, title, body, tag, created_at FROM notes ORDER BY id`);
+      if err != nil { return nil, err }; defer rows.Close();
+      for rows.Next() { var n Note; if err := rows.Scan(...); err != nil { return nil, err }; notes = append(notes, n) };
+      return notes, rows.Err(). A small helper scanNotes(rows) is reused in step 5.
+    check: |
+      cp /var/lib/lab-check/store_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestList$' .
+  - prompt: >-
+      Implement Update and Delete with ExecContext. An UPDATE or DELETE that
+      matches no row is NOT an error in SQL, so read res.RowsAffected() and
+      return ErrNotFound when it is 0.
+    hint: >-
+      res, err := s.db.ExecContext(ctx, `UPDATE notes SET title = $1, body = $2 WHERE id = $3`, title, body, id);
+      if err != nil { return err }; n, err := res.RowsAffected(); if err != nil { return err };
+      if n == 0 { return ErrNotFound }; return nil. Delete is the same with DELETE FROM notes WHERE id = $1.
+    check: |
+      cp /var/lib/lab-check/store_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestUpdateDelete$' .
+  - prompt: >-
+      Implement FindByTitle safely. The test sends titles like
+      x' OR '1'='1 and '; DROP TABLE notes; -- . If you build the SQL with
+      fmt.Sprintf or + the attacker's text becomes SQL. With WHERE title = $1
+      and title passed as an argument, the database treats it as plain data.
+    hint: >-
+      rows, err := s.db.QueryContext(ctx, `SELECT id, title, body, tag, created_at FROM notes WHERE title = $1 ORDER BY id`, title)
+      then the same Next/Scan/Err loop as List (reuse a helper).
+    check: |
+      cp /var/lib/lab-check/store_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestSQLInjection$' .
+  - prompt: >-
+      Implement MoveStock as ONE transaction: BeginTx, then immediately
+      defer tx.Rollback() (it does nothing after a Commit). Lock and read the
+      source row with SELECT stock ... FOR UPDATE (no row -> ErrNotFound, too
+      little -> ErrNotEnoughStock), subtract, add to the target (0 rows
+      affected -> ErrNotFound), and only then tx.Commit(). Every query inside
+      uses tx, not s.db. Finally run the whole suite: `go test ./...` and
+      `go vet ./...`.
+    hint: >-
+      tx, err := s.db.BeginTx(ctx, nil); if err != nil { return err }; defer tx.Rollback();
+      var have int; err = tx.QueryRowContext(ctx, `SELECT stock FROM products WHERE id = $1 FOR UPDATE`, fromID).Scan(&have);
+      errors.Is(err, sql.ErrNoRows) -> ErrNotFound; have < qty -> ErrNotEnoughStock;
+      tx.ExecContext(ctx, `UPDATE products SET stock = stock - $1 WHERE id = $2`, qty, fromID);
+      res, _ := tx.ExecContext(ctx, `UPDATE products SET stock = stock + $1 WHERE id = $2`, qty, toID); RowsAffected 0 -> ErrNotFound;
+      return tx.Commit().
+    check: |
+      cp /var/lib/lab-check/store_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestMoveStock$' . && go test -count=1 -timeout 60s ./... >/dev/null && go vet ./...

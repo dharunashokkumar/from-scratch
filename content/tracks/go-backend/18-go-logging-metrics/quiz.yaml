@@ -1,0 +1,86 @@
+questions:
+- type: mcq
+  q: Why do production services log JSON lines with key-value fields instead of free-form sentences?
+  options:
+  - JSON is smaller than text
+  - Log systems can index and query fields like status and path, so you can filter and count without regexes
+  - The Go runtime requires it
+  - Sentences cannot hold numbers
+  answer: 1
+  explain: Structured logs make every attribute searchable. "All 5xx on /notes for request_id X" becomes a field query.
+- type: mcq
+  q: A logger is built with HandlerOptions{Level slog.LevelWarn}. Which calls produce output?
+  options:
+  - Only Error
+  - All of them
+  - Warn and Error
+  - Info, Warn and Error
+  answer: 2
+  explain: The level is a minimum. Debug and Info are below Warn and are dropped.
+- type: mcq
+  q: Which of these is safe to put in an access log line?
+  options:
+  - The Authorization header
+  - The full URL including the query string ?token=abc
+  - The request body of POST /login
+  - The path, the status code and the duration
+  answer: 3
+  explain: Headers, query strings and bodies can carry tokens, passwords and personal data. Path, status and timing are what you need for debugging.
+- type: mcq
+  q: http_requests_in_flight goes up when a request starts and down when it ends. What kind of metric is it?
+  options:
+  - Gauge
+  - Counter
+  - Histogram
+  - Summary of a counter
+  answer: 0
+  explain: A gauge can go up and down. A counter only increases (or resets to 0 on restart).
+- type: short
+  q: The RED method lists three things to measure for every request-driven service. Rate, Errors and what?
+  answer: Duration
+  explain: Rate (requests per second), Errors (failed requests per second) and Duration (latency distribution, usually a histogram for p50/p99).
+- type: mcq
+  q: "A histogram has buckets le=0.05 -> 4, le=0.25 -> 5, le=+Inf -> 7. How many requests took MORE than 0.25 seconds?"
+  options:
+  - 7
+  - 5
+  - 2
+  - 3
+  answer: 2
+  explain: Buckets are cumulative. 5 requests were at most 0.25 s out of 7 in total, so 7 - 5 = 2 were slower.
+- type: mcq
+  q: A teammate adds a label user_id to http_requests_total. Why is that a problem?
+  options:
+  - Labels cannot hold numbers
+  - Every distinct user creates a new time series, so memory and storage in Prometheus explode
+  - Counters cannot have labels
+  - It makes the counter go down
+  answer: 1
+  explain: Each unique label combination is its own series. Keep label values to small fixed sets like method, route pattern and status code.
+- type: mcq
+  q: The database is down for 30 seconds. What should /healthz (liveness) and /readyz (readiness) return?
+  options:
+  - healthz 200 and readyz 503, so the pod stops getting traffic but is not restarted
+  - Both 503, so the pod is restarted and fixed
+  - Both 200, the database is not our problem
+  - healthz 503 and readyz 200
+  answer: 0
+  explain: Liveness failing restarts the container, which does not fix a database outage and can restart every pod at once. Readiness failing just takes the pod out of rotation until it recovers.
+- type: order
+  q: "Order the layers of this lab's server from OUTERMOST to the handler."
+  options:
+  - RequestID
+  - AccessLog
+  - Metrics middleware
+  - ServeMux and the route handler
+  answer: [0, 1, 2, 3]
+  explain: RequestID must run first so AccessLog can read the id from the context; AccessLog and Metrics wrap the mux so they see every status code.
+- type: mcq
+  q: Where should net/http/pprof endpoints be served?
+  options:
+  - On the public API port, under /debug, so on-call can reach them
+  - Nowhere, pprof only works in tests
+  - On a separate private address such as localhost:6060, never exposed to the internet
+  - Only behind the same bearer token as the API
+  answer: 2
+  explain: pprof exposes internals and profiling costs CPU. The import registers on DefaultServeMux, so serve that mux privately and keep the API on its own mux.

@@ -1,0 +1,263 @@
+id: go-structs-methods-lab
+kind: go
+env: go:1.26
+title: Ravi's shop cart with pointer receivers and embedding
+setup: |
+  # Module "example.com/shop": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/shop
+
+  go 1.26
+  EOF
+  cat > cart.go <<'EOF'
+  // Package shop models Ravi's shop cart. Fill in every TODO.
+  // Run `go test -v ./...` to see which parts still fail.
+  package shop
+
+  // Item is one line in a cart. Price is in paise for ONE unit (4500 = Rs 45.00).
+  type Item struct {
+      Name  string
+      Price int
+      Qty   int
+  }
+
+  // Cart belongs to one customer.
+  type Cart struct {
+      Owner       string
+      Items       []Item
+      DiscountPct int // 0..100, applied by Total
+  }
+
+  // NewCart returns a pointer to an empty cart for owner.
+  // Items must be an empty, non-nil slice. DiscountPct starts at 0.
+  func NewCart(owner string) *Cart {
+      // TODO: return &Cart{...}
+      return nil
+  }
+
+  // AddItem puts qty units of name in the cart. If an item with the same name
+  // is already there, add qty to it (keep the first price). qty <= 0 does nothing.
+  func (c *Cart) AddItem(name string, price, qty int) {
+      // TODO: loop with an index (for i := range c.Items) so you change the REAL item,
+      // not the copy that `for _, it := range` gives you. If not found, append.
+  }
+
+  // Total is the sum of Price*Qty for every item, minus DiscountPct percent,
+  // in whole paise: sum * (100 - DiscountPct) / 100.
+  func (c *Cart) Total() int {
+      // TODO
+      return 0
+  }
+
+  // Remove deletes the item called name, keeping the order of the others.
+  // It returns true if something was removed, false if name was not in the cart.
+  func (c *Cart) Remove(name string) bool {
+      // TODO: find the index i, then c.Items = append(c.Items[:i], c.Items[i+1:]...)
+      return false
+  }
+
+  // SetDiscount sets DiscountPct. Values outside 0..100 are ignored.
+  // BUG: callers say the discount never sticks. Find out why and fix it.
+  func (c Cart) SetDiscount(pct int) {
+      if pct < 0 || pct > 100 {
+          return
+      }
+      c.DiscountPct = pct
+  }
+  EOF
+  cat > customer.go <<'EOF'
+  package shop
+
+  // Address is where a customer lives.
+  type Address struct {
+      City string
+      Pin  string
+  }
+
+  // Label returns "City - Pin", for example "Chennai - 600001".
+  func (a Address) Label() string {
+      // TODO
+      return ""
+  }
+
+  // Customer has a name and an address.
+  // TODO: EMBED Address (write just `Address` with no field name) so that
+  // c.City, c.Pin and c.Label() work directly on a Customer.
+  type Customer struct {
+      Name string
+      Home Address
+  }
+
+  // NewCustomer builds a Customer.
+  func NewCustomer(name, city, pin string) Customer {
+      // TODO: after embedding, the field is called Address: Customer{Name: name, Address: Address{...}}
+      return Customer{Name: name}
+  }
+  EOF
+  cat > shop_test.go <<'EOF'
+  package shop
+
+  import (
+      "reflect"
+      "testing"
+  )
+
+  func TestNewCart(t *testing.T) {
+      c := NewCart("Ravi")
+      if c == nil {
+          t.Fatal("NewCart returned nil: return &Cart{...}")
+      }
+      if c.Owner != "Ravi" {
+          t.Errorf("Owner = %q, want %q", c.Owner, "Ravi")
+      }
+      if c.Items == nil || len(c.Items) != 0 {
+          t.Errorf("Items = %#v, want an empty non-nil slice ([]Item{})", c.Items)
+      }
+      if c.DiscountPct != 0 {
+          t.Errorf("DiscountPct = %d, want 0", c.DiscountPct)
+      }
+      if d := NewCart("Anu"); d == c {
+          t.Error("two NewCart calls returned the same pointer: each call must build a new cart")
+      }
+  }
+
+  func TestAddItemTotal(t *testing.T) {
+      c := &Cart{Owner: "Ravi"}
+      c.AddItem("Rice", 4500, 2)
+      c.AddItem("Dal", 12000, 1)
+      c.AddItem("Rice", 9999, 1) // same name: qty goes up, first price stays
+      c.AddItem("Salt", 2000, 0) // qty 0: ignored
+      c.AddItem("Oil", 15000, -2) // negative: ignored
+      want := []Item{{"Rice", 4500, 3}, {"Dal", 12000, 1}}
+      if !reflect.DeepEqual(c.Items, want) {
+          t.Fatalf("Items = %+v\nwant  %+v\n(same name adds to Qty: change c.Items[i].Qty, not a range copy)", c.Items, want)
+      }
+      if got := c.Total(); got != 25500 {
+          t.Errorf("Total() = %d, want 25500 (4500*3 + 12000*1)", got)
+      }
+      empty := &Cart{}
+      if got := empty.Total(); got != 0 {
+          t.Errorf("empty cart Total() = %d, want 0", got)
+      }
+  }
+
+  func TestRemove(t *testing.T) {
+      c := &Cart{Owner: "Anu"}
+      c.AddItem("Rice", 4500, 1)
+      c.AddItem("Dal", 12000, 1)
+      c.AddItem("Tea", 30000, 1)
+      if !c.Remove("Dal") {
+          t.Fatal("Remove(\"Dal\") = false, want true (Dal is in the cart)")
+      }
+      want := []Item{{"Rice", 4500, 1}, {"Tea", 30000, 1}}
+      if !reflect.DeepEqual(c.Items, want) {
+          t.Errorf("after Remove(\"Dal\") Items = %+v, want %+v (keep the order)", c.Items, want)
+      }
+      if c.Remove("Sugar") {
+          t.Error("Remove(\"Sugar\") = true, want false: it was never in the cart")
+      }
+      if !c.Remove("Tea") || !c.Remove("Rice") || len(c.Items) != 0 {
+          t.Errorf("removing the rest should leave 0 items, got %+v", c.Items)
+      }
+  }
+
+  func TestSetDiscount(t *testing.T) {
+      if _, ok := reflect.TypeOf(Cart{}).MethodByName("SetDiscount"); ok {
+          t.Error("SetDiscount has a VALUE receiver (c Cart): it changes a copy that is thrown away. Use (c *Cart)")
+      }
+      c := &Cart{Owner: "Kumar"}
+      c.AddItem("Rice", 4500, 3)
+      c.AddItem("Dal", 12000, 1)
+      c.SetDiscount(10)
+      if c.DiscountPct != 10 {
+          t.Fatalf("after SetDiscount(10), DiscountPct = %d, want 10 (the method changed a copy)", c.DiscountPct)
+      }
+      if got := c.Total(); got != 22950 {
+          t.Errorf("Total() with 10%% off = %d, want 22950 (25500 * 90 / 100): does Total use DiscountPct?", got)
+      }
+      c.SetDiscount(150)
+      c.SetDiscount(-5)
+      if c.DiscountPct != 10 {
+          t.Errorf("SetDiscount(150) and SetDiscount(-5) must be ignored, DiscountPct = %d, want 10", c.DiscountPct)
+      }
+  }
+
+  func TestCustomerEmbedsAddress(t *testing.T) {
+      if got := (Address{City: "Chennai", Pin: "600001"}).Label(); got != "Chennai - 600001" {
+          t.Fatalf("Address.Label() = %q, want %q", got, "Chennai - 600001")
+      }
+      f, ok := reflect.TypeOf(Customer{}).FieldByName("Address")
+      if !ok || !f.Anonymous {
+          t.Fatal("Customer must EMBED Address: write just `Address` inside the struct, with no field name")
+      }
+      c := NewCustomer("Priya", "Madurai", "625001")
+      v := reflect.ValueOf(c)
+      if got := v.FieldByName("Name").String(); got != "Priya" {
+          t.Errorf("Name = %q, want Priya", got)
+      }
+      if got := v.FieldByName("City").String(); got != "Madurai" {
+          t.Errorf("promoted field c.City = %q, want Madurai (did NewCustomer fill Address?)", got)
+      }
+      m := v.MethodByName("Label")
+      if !m.IsValid() {
+          t.Fatal("c.Label() is not available on Customer: embedding should promote it")
+      }
+      if got := m.Call(nil)[0].String(); got != "Madurai - 625001" {
+          t.Errorf("c.Label() = %q, want %q", got, "Madurai - 625001")
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp shop_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open cart.go. Write NewCart: return a POINTER to a new Cart with Owner
+      set and Items an empty, non-nil slice. Run `go test -run TestNewCart -v`.
+    hint: >-
+      return &Cart{Owner: owner, Items: []Item{}}. Returning the address of a
+      new value is safe in Go: it lives on as long as someone points to it.
+    check: |
+      cp /var/lib/lab-check/shop_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestNewCart$' .
+  - prompt: >-
+      Write AddItem and Total (both already have pointer receivers). AddItem
+      adds to the Qty of an existing item with the same name, else appends;
+      qty <= 0 does nothing. Careful: in `for _, it := range c.Items`, `it` is
+      a COPY, so `it.Qty += qty` changes nothing. Total sums Price*Qty and
+      applies DiscountPct: sum * (100 - DiscountPct) / 100.
+    hint: >-
+      for i := range c.Items { if c.Items[i].Name == name { c.Items[i].Qty += qty; return } }
+      then c.Items = append(c.Items, Item{Name: name, Price: price, Qty: qty}).
+    check: |
+      cp /var/lib/lab-check/shop_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestAddItemTotal$' .
+  - prompt: >-
+      Write Remove(name): delete that item, keep the others in order, and
+      return whether something was removed.
+    hint: >-
+      for i, it := range c.Items { if it.Name == name { c.Items = append(c.Items[:i], c.Items[i+1:]...); return true } }; return false.
+      (Or slices.Delete(c.Items, i, i+1).)
+    check: |
+      cp /var/lib/lab-check/shop_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestRemove$' .
+  - prompt: >-
+      Bug report from Kumar: "I call cart.SetDiscount(10) and the total does
+      not change." Read SetDiscount. Its body looks right. Find the real
+      problem (look at the receiver) and fix it with a one-character change.
+      Make sure Total uses DiscountPct.
+    hint: >-
+      (c Cart) gives the method a copy of the cart; the copy gets the discount
+      and is thrown away. Change it to (c *Cart).
+    check: |
+      cp /var/lib/lab-check/shop_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestSetDiscount$' .
+  - prompt: >-
+      Open customer.go. Write Address.Label ("Chennai - 600001"). Then change
+      Customer so it EMBEDS Address (no field name) instead of the named field
+      Home, and fix NewCustomer. Now c.City and c.Label() work on a Customer.
+      Finally run the whole suite: `go test ./...` and `go vet ./...` must
+      both pass.
+    hint: >-
+      type Customer struct { Name string; Address } and
+      return Customer{Name: name, Address: Address{City: city, Pin: pin}}.
+      Label: return a.City + " - " + a.Pin.
+    check: |
+      cp /var/lib/lab-check/shop_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestCustomerEmbedsAddress$' . && go test -count=1 ./... >/dev/null && go vet ./...

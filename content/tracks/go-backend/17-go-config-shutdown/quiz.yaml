@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "NOTES_ADDR is set to the empty string. What do os.Getenv(\"NOTES_ADDR\") and os.LookupEnv(\"NOTES_ADDR\") return?"
+    options:
+      - "Getenv: \"\" ; LookupEnv: \"\", false"
+      - "Getenv: an error ; LookupEnv: \"\", true"
+      - "Getenv: \"\" ; LookupEnv: \"\", true"
+      - "Both panic"
+    answer: 2
+    explain: "Getenv cannot tell \"set to nothing\" from \"not set\". LookupEnv returns ok = true because the variable exists. That is how LoadConfig can reject an empty NOTES_ADDR instead of silently using the default."
+  - type: mcq
+    q: "time.ParseDuration(\"5\") returns what?"
+    options:
+      - "5 seconds"
+      - "5 nanoseconds"
+      - "5 milliseconds"
+      - "An error: missing unit in duration \"5\""
+    answer: 3
+    explain: "A duration string needs a unit: 5s, 250ms, 1m30s. Reject the bad value at startup with a message that names the variable."
+  - type: mcq
+    q: A client opens a connection, sends half of the request headers, and then sends one byte every 10 seconds. Which http.Server field stops it?
+    options:
+      - ReadHeaderTimeout
+      - IdleTimeout
+      - WriteTimeout
+      - MaxHeaderBytes
+    answer: 0
+    explain: "This is a slowloris attack. ReadHeaderTimeout limits how long the server waits for the complete request headers. A zero http.Server has no timeouts at all."
+  - type: mcq
+    q: Which signal can a Go program NOT catch with signal.NotifyContext?
+    options:
+      - SIGINT
+      - SIGTERM
+      - SIGKILL
+      - SIGHUP
+    answer: 2
+    explain: "SIGKILL (kill -9) is handled by the kernel: the process is removed at once and no Go code runs. That is why graceful shutdown must finish before the grace period ends."
+  - type: mcq
+    q: "In Run, ctx was cancelled by SIGTERM. Which call gives in-flight requests up to 10 seconds to finish?"
+    options:
+      - "srv.Shutdown(ctx)"
+      - "srv.Close()"
+      - "srv.Shutdown(context.Background()) with no deadline"
+      - "sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second); defer cancel(); srv.Shutdown(sctx)"
+    answer: 3
+    explain: "ctx is already done, so Shutdown(ctx) gives up at once (context canceled). Close cuts connections. Background with no deadline could wait forever and get SIGKILLed. A fresh context with a deadline is right."
+  - type: short
+    q: "What error value does srv.Serve(ln) return after srv.Shutdown has been called? (write the package-qualified name)"
+    answer: http.ErrServerClosed
+    explain: "ErrServerClosed means \"I was told to stop\". It is not a failure: check it with errors.Is and return nil. log.Fatal on it is a classic bug."
+  - type: order
+    q: Kubernetes deletes a pod running notesd while a request is in flight. Put the events in order.
+    options:
+      - "Shutdown closes the listener: new connections are refused"
+      - "The kubelet sends SIGTERM to the process"
+      - "The in-flight request finishes and gets its response"
+      - "signal.NotifyContext cancels ctx and Run calls srv.Shutdown"
+      - "Shutdown returns nil and the process exits with code 0"
+    answer: [1, 3, 0, 2, 4]
+    explain: "SIGTERM cancels the context; Shutdown first stops accepting, then waits for active requests, then returns; main exits 0. If this took longer than the grace period, SIGKILL would end it."
+  - type: mcq
+    q: Why does LoadConfig take a lookup func(string) (string, bool) instead of calling os.LookupEnv itself?
+    options:
+      - os.LookupEnv is deprecated
+      - So tests can pass a fake environment from a map without changing the real process environment
+      - Because Go does not allow calling os functions outside main
+      - It makes parsing faster
+    answer: 1
+    explain: "Passing the dependency in makes LoadConfig a pure function of its input: easy to test, safe to run tests in parallel, and main still passes the real os.LookupEnv."
+  - type: mcq
+    q: NOTES_SHUTDOWN_TIMEOUT is 60s and the pod's terminationGracePeriodSeconds is 30. What happens when a request takes 45 seconds during a deploy?
+    options:
+      - The request finishes at 45 seconds and the process exits 0
+      - Kubernetes waits 60 seconds because the app asked for it
+      - The request is cut immediately at SIGTERM
+      - At 30 seconds the kubelet sends SIGKILL, the request is cut and no shutdown log is written
+    answer: 3
+    explain: "The grace period wins. Keep ShutdownTimeout below it (for example 10s of 30s) so your own code times out first, logs why, and exits."

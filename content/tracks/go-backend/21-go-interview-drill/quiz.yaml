@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "a := make([]int, 2, 3); b := append(a, 1); c := append(a, 2); fmt.Println(b[2]). What is printed?"
+    options:
+      - "1"
+      - "0"
+      - "2"
+      - It panics
+    answer: 2
+    explain: a has spare capacity, so both appends write index 2 of the same backing array. The second write (2) overwrites the first, and b sees it.
+  - type: mcq
+    q: "x := 1; defer fmt.Println(x); x = 5. What does the deferred call print when the function returns?"
+    options:
+      - "1, because defer evaluates its arguments when the defer line runs"
+      - "5, because defer runs at the end"
+      - Nothing, defer only runs on panic
+      - It does not compile
+    answer: 0
+    explain: The arguments are evaluated immediately and saved. Only the call is delayed. A deferred closure that reads x would print 5.
+  - type: mcq
+    q: "func f() error { var p *MyErr = nil; return p }. What is f() == nil?"
+    options:
+      - "true"
+      - It panics
+      - It does not compile
+      - "false"
+    answer: 3
+    explain: The interface holds (type *MyErr, value nil). An interface is nil only when both parts are nil. Return a literal nil instead.
+  - type: mcq
+    q: In Go 1.22 and later, three closures are created in `for i := 0; i < 3; i++` and each returns i. Called after the loop, what do they return?
+    options:
+      - 3, 3, 3
+      - 0, 1, 2
+      - 2, 2, 2
+      - It depends on GOMAXPROCS
+    answer: 1
+    explain: Since Go 1.22 each iteration has its own i. Before 1.22 all three shared one variable and returned 3.
+  - type: mcq
+    q: Which is the best short answer to "goroutine vs OS thread"?
+    options:
+      - They are the same thing
+      - A goroutine is a process
+      - A goroutine is scheduled by the Go runtime onto a few OS threads, starts with a stack of a few KB that grows, and blocking parks it without blocking a thread
+      - Goroutines run only on one CPU
+    answer: 2
+    explain: The M:N scheduler runs many goroutines on GOMAXPROCS threads. That is why 100 000 goroutines are cheap and 100 000 threads are not.
+  - type: short
+    q: In an LRU cache with O(1) Get and Put, which standard library package gives the doubly linked list (path as you would import it)?
+    answer: container/list
+    explain: A map from key to *list.Element finds the entry; the list keeps use order (MoveToFront on access, remove Back() on eviction).
+  - type: mcq
+    q: "err := fmt.Errorf(\"handler: %w\", fmt.Errorf(\"get note 7: %w\", ErrNotFound)). Which check is true?"
+    options:
+      - errors.Is(err, ErrNotFound)
+      - err == ErrNotFound
+      - errors.Unwrap(err) == ErrNotFound
+      - None of them
+    answer: 0
+    explain: errors.Is walks the whole %w chain. == compares only the outer error; one Unwrap gives the middle error, not ErrNotFound.
+  - type: mcq
+    q: When is a mutex a better choice than a channel?
+    options:
+      - Never, channels are always better in Go
+      - When you hand a job to another goroutine
+      - When you signal that work is done
+      - When several goroutines update one shared piece of state, like a counter or a cache
+    answer: 3
+    explain: Use a mutex to guard state, channels to pass ownership or signal events.
+  - type: order
+    q: Put the steps of a strong live-coding answer in order.
+    options:
+      - Ask clarifying questions about inputs and limits
+      - Work a small example by hand
+      - State the approach and its complexity
+      - Write the code while narrating
+      - Trace the code with the example and add tests and edge cases
+    answer: [0, 1, 2, 3, 4]
+    explain: Clarify, example, plan, code, verify. Interviewers grade the process as much as the final code.
+  - type: mcq
+    q: go build -gcflags=-m prints "moved to heap n" for a function that returns &n. What does it mean?
+    options:
+      - A bug, the pointer will dangle
+      - The compiler's escape analysis put n on the heap because it outlives the function; it is safe but costs GC work
+      - n is copied twice
+      - The function was inlined
+    answer: 1
+    explain: Go never leaves a dangling pointer to a stack variable; escape analysis moves such values to the heap.

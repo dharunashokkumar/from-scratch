@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: What belongs in cmd/notes-api/main.go?
+    options:
+      - The handlers, so they are easy to find
+      - Reading config, creating the store and the API, starting the server and shutting it down
+      - The SQL queries
+      - The validation rules
+    answer: 1
+    explain: main is the wiring point. It knows the concrete types and connects them; logic lives in internal packages where it can be tested.
+  - type: mcq
+    q: Why does the API struct hold a notes.Store interface instead of a *MemoryStore?
+    options:
+      - Interfaces are faster
+      - Go requires interfaces in structs
+      - So main can pass memory, Postgres or a test fake without changing any handler
+      - So the store can be nil
+    answer: 2
+    explain: Depending on the interface is what makes dependency injection useful. The lab's brokenStore fake tests the 500 path with no database.
+  - type: mcq
+    q: "The client sends {\"title\":\"x\",\"color\":\"red\"} and color is not a field. With DisallowUnknownFields, what does the API answer?"
+    options:
+      - 400 Bad Request
+      - 201 Created, ignoring color
+      - 422 Unprocessable Entity
+      - 500 Internal Server Error
+    answer: 0
+    explain: "The JSON does not match the expected shape, so decoding fails: 400. 422 is for well-formed JSON whose values break the rules (empty title)."
+  - type: mcq
+    q: The store returns "dial tcp 10.0.0.5:5432 connection refused". What should the client see?
+    options:
+      - The full error, it helps debugging
+      - 404 Not Found
+      - "An empty 200"
+      - "500 with {\"error\":\"internal error\"}, while the real error goes to the log"
+    answer: 3
+    explain: Internal errors leak hosts and structure. Log them with context, send a generic message.
+  - type: short
+    q: Which status code does a successful DELETE /notes/1 return in this API (a number)?
+    answer: "204"
+    explain: 204 No Content. A 204 response must not have a body.
+  - type: mcq
+    q: Routes returns Logging(log, Recover(log, mux)). A handler panics. What is logged?
+    options:
+      - Nothing, the process crashes
+      - A "panic" line from Recover and then a "request" line with status 500 from Logging
+      - Only the "request" line with status 200
+      - Only the panic, no request line
+    answer: 1
+    explain: Recover is inside Logging, so it turns the panic into a 500 first; Logging, the outer layer, then records status 500.
+  - type: mcq
+    q: What does http.Server.Shutdown do?
+    options:
+      - Kills all connections at once
+      - Closes the listener, waits for in-flight requests to finish (until its context expires), closes idle connections
+      - Sends SIGTERM to the process
+      - Restarts the server
+    answer: 1
+    explain: That is graceful shutdown. srv.Close() is the abrupt version. Serve then returns http.ErrServerClosed, which is normal.
+  - type: order
+    q: Put one POST /notes request's path through the service in order.
+    options:
+      - Logging middleware wraps the ResponseWriter
+      - Recover middleware arms its deferred recover
+      - The mux matches "POST /notes" and calls createNote
+      - readInput decodes and Validate checks the input
+      - store.Create saves the note and writeJSON sends 201
+    answer: [0, 1, 2, 3, 4]
+    explain: Outer middleware first, then routing, then decode and validate, then the store, then the response. On the way out Recover and Logging finish in reverse.
+  - type: mcq
+    q: Why use a multi-stage Dockerfile for a Go service?
+    options:
+      - The final image contains only the static binary, not the Go toolchain, so it is small and has less to attack
+      - Go cannot build in a single stage
+      - It makes the code run faster
+      - It is required by Kubernetes
+    answer: 0
+    explain: Stage 1 builds with golang:1.26; stage 2 copies only the binary (CGO_ENABLED=0 makes it static) onto a tiny base like distroless.

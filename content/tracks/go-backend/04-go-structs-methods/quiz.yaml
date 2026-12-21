@@ -1,0 +1,95 @@
+questions:
+  - type: mcq
+    q: "`a := Product{Stock: 10}; b := a; b.Stock = 1`. What is a.Stock?"
+    options:
+      - "10"
+      - "1"
+      - "0"
+      - "It does not compile"
+    answer: 0
+    explain: >-
+      Assigning a struct copies every field. a and b are separate values, so
+      changing b leaves a at 10.
+  - type: mcq
+    q: "`func (c Cart) Add(it Item) { c.Items = append(c.Items, it) }`. You call cart.Add(rice). What happens to cart?"
+    options:
+      - "rice is added to cart"
+      - "It does not compile: Add must use a pointer"
+      - "Nothing: Add appended to a copy of the cart that is thrown away"
+      - "It panics"
+    answer: 2
+    explain: >-
+      A value receiver gets a copy. The copy's Items grows, then the copy is
+      dropped when Add returns. Use func (c *Cart) Add.
+  - type: mcq
+    q: "Which line takes the ADDRESS of the variable rice?"
+    options:
+      - "p := *rice"
+      - "p := &rice"
+      - "p := rice.addr()"
+      - "p := ref(rice)"
+    answer: 1
+    explain: >-
+      & takes an address and gives a pointer (*Product). * follows a pointer to
+      the value. Go has no pointer arithmetic.
+  - type: mcq
+    q: "Counter has `func (c *Counter) Inc()`. Why does `m[\"ravi\"].Inc()` not compile for m of type map[string]Counter?"
+    options:
+      - "Maps cannot hold structs"
+      - "Inc must be exported"
+      - "Methods cannot be called on map values at all"
+      - "A map element is not addressable, so Go cannot take &m[\"ravi\"] for the pointer method"
+    answer: 3
+    explain: >-
+      Go only rewrites x.Inc() to (&x).Inc() when x is addressable. Store
+      *Counter in the map, or copy out, change, and store back.
+  - type: mcq
+    q: "Shop embeds Address (which has field City and method Label). Which call does NOT compile?"
+    options:
+      - "s.City"
+      - "s.Label()"
+      - "s.Address.City"
+      - "var a Address = s"
+    answer: 3
+    explain: >-
+      Embedding promotes fields and methods, but a Shop is not an Address.
+      Assign s.Address instead. That is composition, not inheritance.
+  - type: mcq
+    q: "Which struct can be compared with == ?"
+    options:
+      - "struct{ X, Y int }"
+      - "struct{ Items []string }"
+      - "struct{ Tags map[string]bool }"
+      - "struct{ F func() }"
+    answer: 0
+    explain: >-
+      == needs every field to be comparable. Slices, maps and funcs are not, so
+      structs containing them cannot use == (and cannot be map keys).
+  - type: short
+    q: "What is the conventional name of the function that builds a ready-to-use Cart in Go?"
+    answer: "NewCart"
+    explain: >-
+      Go has no constructor keyword. By convention NewX builds and returns an X
+      (usually *X). Inside a package named cart it is often just New.
+  - type: order
+    q: "Put these lines in order to show that a pointer receiver changes the caller's value."
+    options:
+      - "cart.SetDiscount(10)"
+      - "fmt.Println(cart.DiscountPct) // prints 10"
+      - "cart := NewCart(\"Kumar\")"
+      - "func (c *Cart) SetDiscount(p int) { c.DiscountPct = p }"
+    answer: [3, 2, 0, 1]
+    explain: >-
+      Define the method with *Cart, make the cart, call the method, then read
+      the field: the change is visible because the method had the address.
+  - type: mcq
+    q: "A struct contains a sync.Mutex. What does go vet say about `func (s Stock) Add(...)`?"
+    options:
+      - "Nothing, it is fine"
+      - "Add passes lock by value: the method gets a copy of the mutex"
+      - "Add is too long"
+      - "Mutex fields must be exported"
+    answer: 1
+    explain: >-
+      Copying a mutex gives each call its own lock, so nothing is protected.
+      vet's copylocks check catches it; use a pointer receiver.

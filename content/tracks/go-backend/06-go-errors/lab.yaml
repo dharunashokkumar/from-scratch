@@ -1,0 +1,368 @@
+id: go-errors-lab
+kind: go
+env: go:1.26
+title: Anu's notes store - sentinel errors, error types, wrapping and recover
+setup: |
+  # Module "example.com/notes": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notes
+
+  go 1.26
+  EOF
+  cat > notes.go <<'EOF'
+  // Package notes is a tiny notes store with three layers:
+  // Store (data) -> Service (rules) -> HandleTitle (the "HTTP" edge).
+  // Fill in every TODO. Run `go test -v` to see which parts still fail.
+  package notes
+
+  import "errors"
+
+  // ErrNotFound is the sentinel error for "no note with that id".
+  // Callers check it with errors.Is(err, ErrNotFound), never by comparing strings.
+  var ErrNotFound = errors.New("note not found")
+
+  // Note is one note.
+  type Note struct {
+      Title string
+      Body  string
+  }
+
+  // Store keeps notes in memory by id. Ids start at 1.
+  type Store struct {
+      notes  map[int]Note
+      nextID int
+  }
+
+  // NewStore returns an empty store.
+  func NewStore() *Store {
+      return &Store{notes: map[int]Note{}, nextID: 1}
+  }
+
+  // Add saves n and returns its new id.
+  func (s *Store) Add(n Note) int {
+      id := s.nextID
+      s.notes[id] = n
+      s.nextID++
+      return id
+  }
+
+  // Get returns the note with this id.
+  // If there is none it must return an error that WRAPS ErrNotFound and says
+  // which id was asked for, exactly: "get note 7: note not found".
+  func (s *Store) Get(id int) (Note, error) {
+      // TODO: use the comma-ok form `n, ok := s.notes[id]`, and when !ok
+      // return Note{}, fmt.Errorf("get note %d: %w", id, ErrNotFound).
+      return s.notes[id], nil
+  }
+
+  // ValidationError says which field of a note is bad and why.
+  type ValidationError struct {
+      Field  string
+      Reason string
+  }
+
+  // Error makes *ValidationError an error. Format: "invalid title: is empty".
+  func (e *ValidationError) Error() string {
+      // TODO: return "invalid " + e.Field + ": " + e.Reason
+      return ""
+  }
+
+  // Validate checks a note before it is saved.
+  //   - empty Title              -> &ValidationError{Field: "title", Reason: "is empty"}
+  //   - Body longer than 200     -> &ValidationError{Field: "body", Reason: "is longer than 200 bytes"}
+  //   - both problems            -> errors.Join(titleErr, bodyErr)   (title first)
+  //   - no problem               -> nil
+  func Validate(n Note) error {
+      // TODO
+      return nil
+  }
+
+  // Service holds the business rules and sits on top of a Store.
+  type Service struct {
+      store *Store
+  }
+
+  // NewService returns a Service that uses st.
+  func NewService(st *Store) *Service {
+      return &Service{store: st}
+  }
+
+  // Create validates n, saves it and returns the new id.
+  // A validation error is wrapped: "create note: invalid title: is empty".
+  func (sv *Service) Create(n Note) (int, error) {
+      // TODO: if err := Validate(n); err != nil { return 0, fmt.Errorf("create note: %w", err) }
+      return 0, nil
+  }
+
+  // Title returns the title of note id.
+  // A store error is wrapped: "load title: get note 7: note not found".
+  func (sv *Service) Title(id int) (string, error) {
+      // TODO: call sv.store.Get(id) and wrap any error with "load title: %w".
+      return "", nil
+  }
+
+  // StatusFor maps an error to an HTTP status code:
+  //   nil                                -> 200
+  //   anything that wraps ErrNotFound    -> 404  (errors.Is)
+  //   anything that wraps *ValidationError -> 400 (errors.As)
+  //   anything else                      -> 500
+  func StatusFor(err error) int {
+      // TODO
+      return 0
+  }
+
+  // HandleTitle is the edge of the app (what an HTTP handler would do).
+  // It returns the status code and the body to send:
+  //   200 -> the title
+  //   404 -> "note not found"
+  //   400 -> the validation message, e.g. "invalid title: is empty"
+  //   500 -> "internal error"   (never show internal details to the client)
+  func HandleTitle(sv *Service, id int) (int, string) {
+      // TODO: call sv.Title(id), then use StatusFor(err).
+      return 0, ""
+  }
+
+  // Safe calls f and turns a panic inside f into an error, so one bad call
+  // cannot crash the whole server. If f returns normally, Safe returns its
+  // value and a nil error. If f panics with value v, Safe returns 0 and an
+  // error "recovered: <v>". If v is itself an error, wrap it with %w so that
+  // errors.As can still find it (for example a runtime.Error).
+  func Safe(f func() int) (n int, err error) {
+      // TODO: defer func() { if r := recover(); r != nil { ... set err ... } }()
+      return 0, nil
+  }
+  EOF
+  cat > notes_test.go <<'EOF'
+  package notes
+
+  import (
+      "errors"
+      "fmt"
+      "runtime"
+      "strings"
+      "testing"
+  )
+
+  func TestStoreGet(t *testing.T) {
+      st := NewStore()
+      id := st.Add(Note{Title: "Buy milk"})
+
+      n, err := st.Get(id)
+      if err != nil {
+          t.Fatalf("Get(%d) on an existing note returned error %v, want nil", id, err)
+      }
+      if n.Title != "Buy milk" {
+          t.Fatalf("Get(%d).Title = %q, want %q", id, n.Title, "Buy milk")
+      }
+
+      _, err = st.Get(7)
+      if err == nil {
+          t.Fatal("Get(7) on a missing note returned a nil error. Use `n, ok := s.notes[id]`: a plain map read returns the zero Note and hides the miss.")
+      }
+      if !errors.Is(err, ErrNotFound) {
+          t.Fatalf("errors.Is(err, ErrNotFound) = false for %q. Wrap with %%w (not %%v) or return ErrNotFound itself.", err)
+      }
+      if err.Error() != "get note 7: note not found" {
+          t.Errorf("message = %q, want %q (context first, then the wrapped error)", err.Error(), "get note 7: note not found")
+      }
+  }
+
+  func TestValidationError(t *testing.T) {
+      e := &ValidationError{Field: "title", Reason: "is empty"}
+      if e.Error() != "invalid title: is empty" {
+          t.Fatalf("Error() = %q, want %q", e.Error(), "invalid title: is empty")
+      }
+
+      if err := Validate(Note{Title: "ok", Body: "short"}); err != nil {
+          t.Fatalf("Validate(good note) = %v, want nil", err)
+      }
+
+      err := Validate(Note{Title: ""})
+      var ve *ValidationError
+      if !errors.As(err, &ve) {
+          t.Fatalf("Validate(empty title) = %v; errors.As(err, &ve) must find a *ValidationError", err)
+      }
+      if ve.Field != "title" || ve.Reason != "is empty" {
+          t.Errorf("got Field=%q Reason=%q, want title / is empty", ve.Field, ve.Reason)
+      }
+
+      err = Validate(Note{Title: "ok", Body: strings.Repeat("x", 201)})
+      if !errors.As(err, &ve) || ve.Field != "body" {
+          t.Fatalf("Validate(201-byte body) = %v, want a *ValidationError for field body", err)
+      }
+      if err := Validate(Note{Title: "ok", Body: strings.Repeat("x", 200)}); err != nil {
+          t.Errorf("a body of exactly 200 bytes is allowed, got %v (check > vs >=)", err)
+      }
+
+      err = Validate(Note{Title: "", Body: strings.Repeat("x", 201)})
+      want := "invalid title: is empty\ninvalid body: is longer than 200 bytes"
+      if err == nil || err.Error() != want {
+          t.Fatalf("Validate(both bad) = %q, want %q (errors.Join(titleErr, bodyErr) puts one per line)", err, want)
+      }
+      if !errors.As(err, &ve) || ve.Field != "title" {
+          t.Errorf("errors.As on the joined error should find the title error first")
+      }
+  }
+
+  func TestServiceWrapping(t *testing.T) {
+      sv := NewService(NewStore())
+
+      id, err := sv.Create(Note{Title: "Call Ravi"})
+      if err != nil || id != 1 {
+          t.Fatalf("Create(good note) = %d, %v; want 1, nil", id, err)
+      }
+      title, err := sv.Title(id)
+      if err != nil || title != "Call Ravi" {
+          t.Fatalf("Title(%d) = %q, %v; want \"Call Ravi\", nil", id, title, err)
+      }
+
+      _, err = sv.Create(Note{Title: ""})
+      if err == nil || err.Error() != "create note: invalid title: is empty" {
+          t.Fatalf("Create(empty title) error = %v, want \"create note: invalid title: is empty\"", err)
+      }
+      var ve *ValidationError
+      if !errors.As(err, &ve) {
+          t.Fatalf("errors.As cannot see the *ValidationError through %q: wrap with %%w, not %%v", err)
+      }
+      if _, err := sv.Title(1); err != nil {
+          t.Fatalf("a failed Create must not save anything, but Title(1) now fails: %v", err)
+      }
+
+      _, err = sv.Title(7)
+      if err == nil || err.Error() != "load title: get note 7: note not found" {
+          t.Fatalf("Title(7) error = %v, want \"load title: get note 7: note not found\"", err)
+      }
+      if !errors.Is(err, ErrNotFound) {
+          t.Fatalf("errors.Is(err, ErrNotFound) = false through two layers: every layer must use %%w")
+      }
+  }
+
+  func TestStatusFor(t *testing.T) {
+      sv := NewService(NewStore())
+      cases := []struct {
+          name string
+          err  error
+          want int
+      }{
+          {"nil", nil, 200},
+          {"sentinel itself", ErrNotFound, 404},
+          {"wrapped twice", func() error { _, e := sv.Title(42); return e }(), 404},
+          {"inside a join", errors.Join(errors.New("cache miss"), fmt.Errorf("get note 3: %w", ErrNotFound)), 404},
+          {"validation, wrapped", func() error { _, e := sv.Create(Note{}); return e }(), 400},
+          {"unknown", errors.New("db: connection refused"), 500},
+          {"wrapped with %v (chain broken)", fmt.Errorf("get note 3: %v", ErrNotFound), 500},
+      }
+      for _, c := range cases {
+          t.Run(c.name, func(t *testing.T) {
+              if got := StatusFor(c.err); got != c.want {
+                  t.Errorf("StatusFor(%v) = %d, want %d (use errors.Is / errors.As, never == or string matching)", c.err, got, c.want)
+              }
+          })
+      }
+  }
+
+  func TestHandleTitle(t *testing.T) {
+      st := NewStore()
+      sv := NewService(st)
+      id := st.Add(Note{Title: "Pay Kumar"})
+      if code, body := HandleTitle(sv, id); code != 200 || body != "Pay Kumar" {
+          t.Errorf("HandleTitle(existing) = %d %q, want 200 \"Pay Kumar\"", code, body)
+      }
+      if code, body := HandleTitle(sv, 99); code != 404 || body != "note not found" {
+          t.Errorf("HandleTitle(missing) = %d %q, want 404 \"note not found\" (the client must not see \"load title: get note 99\")", code, body)
+      }
+  }
+
+  func TestSafe(t *testing.T) {
+      n, err := Safe(func() int { return 42 })
+      if n != 42 || err != nil {
+          t.Fatalf("Safe(normal f) = %d, %v; want 42, nil (call f and return its value)", n, err)
+      }
+
+      n, err = Safe(func() int { panic("boom") })
+      if err == nil {
+          t.Fatal("Safe(f that panics) returned a nil error: recover() in a deferred func and set the named result err")
+      }
+      if n != 0 || err.Error() != "recovered: boom" {
+          t.Errorf("Safe(panic(\"boom\")) = %d, %q; want 0, \"recovered: boom\"", n, err)
+      }
+
+      _, err = Safe(func() int {
+          var m map[string]int
+          m["ravi"] = 1 // writing to a nil map panics with a runtime.Error
+          return 1
+      })
+      var re runtime.Error
+      if !errors.As(err, &re) {
+          t.Fatalf("Safe(nil map write) = %v; when the panic value is an error, wrap it with %%w so errors.As finds the runtime.Error", err)
+      }
+      if !strings.Contains(err.Error(), "assignment to entry in nil map") {
+          t.Errorf("message %q should include the runtime's text", err)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp notes_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open notes.go. Store.Get reads the map with a plain `s.notes[id]`, so a
+      missing id silently gives an empty Note and a nil error. Fix it: use the
+      comma-ok form, and for a missing id return an error that wraps the
+      sentinel ErrNotFound with the id as context, exactly
+      "get note 7: note not found". Run `go test -run TestStoreGet -v`.
+    hint: >-
+      n, ok := s.notes[id]; if !ok { return Note{}, fmt.Errorf("get note %d: %w", id, ErrNotFound) }; return n, nil.
+      Add "fmt" to the imports. %w keeps ErrNotFound inside the new error so errors.Is can find it.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestStoreGet$' .
+  - prompt: >-
+      Make *ValidationError a real error: Error() returns "invalid <field>: <reason>".
+      Then write Validate: an empty title gives a *ValidationError for "title",
+      a body longer than 200 bytes gives one for "body", and when both are bad
+      return errors.Join(titleErr, bodyErr). A good note gives nil.
+      Run `go test -run TestValidationError -v`.
+    hint: >-
+      Collect problems: var errs []error; if n.Title == "" { errs = append(errs, &ValidationError{"title", "is empty"}) };
+      if len(n.Body) > 200 { errs = append(errs, &ValidationError{"body", "is longer than 200 bytes"}) };
+      return errors.Join(errs...). errors.Join returns nil when it gets no non-nil errors.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestValidationError$' .
+  - prompt: >-
+      Now the middle layer. Service.Create validates first and, on failure,
+      returns fmt.Errorf("create note: %w", err) without saving anything.
+      Service.Title calls the store and wraps any error with "load title: %w".
+      The chain is now three layers deep: errors.Is and errors.As must still
+      see through it. Run `go test -run TestServiceWrapping -v`.
+    hint: >-
+      title: n, err := sv.store.Get(id); if err != nil { return "", fmt.Errorf("load title: %w", err) }; return n.Title, nil.
+      Create: if err := Validate(n); err != nil { return 0, fmt.Errorf("create note: %w", err) }; return sv.store.Add(n), nil.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestServiceWrapping$' .
+  - prompt: >-
+      The edge. Write StatusFor (nil 200, ErrNotFound anywhere in the chain 404,
+      a *ValidationError anywhere in the chain 400, anything else 500) using
+      errors.Is and errors.As, never string matching. Then HandleTitle: call
+      sv.Title, pick the status with StatusFor, and send a safe body: the
+      title, "note not found", the validation message, or "internal error".
+      Do not log here AND return: the edge is the one place that decides.
+      Run `go test -run 'TestStatusFor|TestHandleTitle' -v`.
+    hint: >-
+      switch { case err == nil: return 200; case errors.Is(err, ErrNotFound): return 404 };
+      var ve *ValidationError; if errors.As(err, &ve) { return 400 }; return 500.
+      In HandleTitle: switch StatusFor(err) { case 404: return 404, "note not found"; case 400: errors.As again and return ve.Error(); case 500: return 500, "internal error" }.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/ && go test -count=1 -timeout 30s -run '^(TestStatusFor|TestHandleTitle)$' .
+  - prompt: >-
+      Last: Safe(f) must call f and turn a panic into an error, so one bad call
+      cannot kill the whole server. Use a deferred func with recover() and a
+      NAMED result `err` (a deferred func can only change named results).
+      If the panic value is an error (like the runtime.Error from writing to a
+      nil map), wrap it with %w; otherwise format it with %v. Then run the
+      whole suite: `go test ./...` and `go vet ./...` must both pass.
+    hint: >-
+      defer func() { if r := recover(); r != nil { n = 0; if e, ok := r.(error); ok { err = fmt.Errorf("recovered: %w", e) } else { err = fmt.Errorf("recovered: %v", r) } } }();
+      return f(), nil.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestSafe$' . && go test -count=1 ./... >/dev/null && go vet ./...

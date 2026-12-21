@@ -1,0 +1,79 @@
+questions:
+- type: mcq
+  q: "Patterns \"GET /notes/{id}\" and \"GET /notes/latest\" are both registered. Which handler gets GET /notes/latest?"
+  options:
+  - "GET /notes/{id}, with id = \"latest\""
+  - Whichever was registered first
+  - "GET /notes/latest, because it is more specific"
+  - Neither, the mux panics at runtime
+  answer: 2
+  explain: Both match, but the literal pattern matches fewer paths, so it is more specific and wins. Registration order does not matter.
+- type: mcq
+  q: "Only \"GET /notes/{id}\" is registered. A client sends DELETE /notes/1. What does it get?"
+  options:
+  - 404 page not found
+  - 405 Method Not Allowed with header Allow listing GET and HEAD
+  - 200, the handler runs and must check r.Method itself
+  - 400 Bad Request
+  answer: 1
+  explain: The path matches a pattern but the method does not, so the Go 1.22 mux answers 405 by itself and fills in the Allow header.
+- type: mcq
+  q: What does the pattern "GET /{$}" match?
+  options:
+  - Only the path /
+  - Every path, it is the catch-all
+  - Every path with one segment, like /about
+  - Paths that end in a dollar sign
+  answer: 0
+  explain: "{$} anchors the end of the path. A plain \"/\" pattern is a catch-all subtree; \"/{$}\" is just the root."
+- type: short
+  q: "Pattern \"GET /files/{path...}\" receives GET /files/a/b/c.txt. What does r.PathValue(\"path\") return? (Write the value without quotes.)"
+  answer: a/b/c.txt
+  explain: A wildcard ending in ... matches the whole rest of the path, slashes included.
+- type: order
+  q: "app := Chain(h, Logging, Recover, Auth) and Chain makes the first middleware the outermost. Put the events for one good request in order."
+  options:
+  - Logging code before next.ServeHTTP
+  - Recover arms its deferred recover()
+  - Auth checks the token
+  - The handler h runs
+  - Auth returns
+  - Logging writes the log line
+  answer: [0, 1, 2, 3, 4, 5]
+  explain: A request walks in through Logging, Recover and Auth to the handler, then back out in reverse order. Logging's after-code runs last.
+- type: mcq
+  q: A Chain helper loops for i := 0; i < len(mws); i++ { h = mws[i](h) }. What is wrong with Chain(h, A, B)?
+  options:
+  - Nothing, it gives A(B(h))
+  - It skips the last middleware
+  - It calls the handler twice
+  - It builds B(A(h)), so B is the outermost layer, not A
+  answer: 3
+  explain: Each wrap goes around the previous result, so the last middleware wrapped ends up outermost. Loop from the last index down to 0.
+- type: mcq
+  q: Why does a logging middleware wrap the ResponseWriter in its own struct?
+  options:
+  - To make the response faster
+  - ResponseWriter has no method that tells you which status code was written, so the wrapper records it in WriteHeader and Write
+  - To compress the body
+  - Because http.Handler requires it
+  answer: 1
+  explain: The wrapper embeds the real writer, overrides WriteHeader (and Write for the implicit 200) and keeps the code for the log line.
+- type: mcq
+  q: A handler starts go func() { panic("bad") }(). Does a Recover middleware around the handler catch it?
+  options:
+  - Yes, recover catches every panic in the program
+  - Yes, but only if Recover is the outermost middleware
+  - No, recover only works in the goroutine that panicked, so the whole process crashes
+  - No, but net/http recovers it per connection
+  answer: 2
+  explain: A deferred recover only stops a panic unwinding its own goroutine. A goroutine started by a handler needs its own defer-recover.
+- type: mcq
+  q: A request without a token should be rejected. Which response is right?
+  options:
+  - 401 Unauthorized with WWW-Authenticate Bearer
+  - 403 Forbidden with an empty body
+  - 404 so attackers learn nothing
+  - 500 Internal Server Error
+  answer: 0
+  explain: 401 means the client is not authenticated and must say how to authenticate. 403 is for a known client that lacks permission.

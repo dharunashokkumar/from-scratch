@@ -1,0 +1,31 @@
+direction: right
+
+module: "module /lab/hello (the recipe box)" {
+  gomod: "go.mod\nmodule example.com/hello\ngo 1.26.12" {style.fill: "#fff3bf"}
+  main: "main.go\npackage main\nfunc main()" {style.fill: "#d8f3dc"}
+  greet: "greet.go\npackage main\nfunc greet()" {style.fill: "#d8f3dc"}
+}
+
+std: "standard library\nfmt, runtime\n(GOROOT /usr/local/go)" {style.fill: "#e7f5ff"}
+
+build: "go build (the oven)" {
+  grid-columns: 1
+  c: "1. compile each package\n(cached in GOCACHE)"
+  l: "2. link everything + runtime"
+  c -> l
+}
+
+module -> build: "your source"
+std -> build: "imports"
+
+out: Binaries (the lunchboxes) {
+  grid-columns: 1
+  amd: "hello\nELF, byte 18 = 3e\nruns on x86-64 Linux" {style.fill: "#d8f3dc"}
+  arm: "hello-arm64\nELF, byte 18 = b7\nruns on ARM64 Linux" {style.fill: "#ffe3e3"}
+}
+
+build -> out.amd: "go build -o hello"
+build -> out.arm: "GOOS=linux GOARCH=arm64"
+
+run: "go run .\nbuild to a temp dir,\nrun, delete" {shape: hexagon}
+module -> run

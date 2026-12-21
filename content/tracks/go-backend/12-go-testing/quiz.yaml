@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: A test calls t.Errorf on line 10 and t.Fatalf on line 12. Line 11 is t.Log("x") and line 13 is t.Log("y"). What is printed?
+    options:
+      - Only the line 10 message
+      - The messages from lines 10, 11 and 12, then the test stops
+      - All four lines
+      - Nothing, the test is skipped
+    answer: 1
+    explain: "t.Errorf marks the test failed and continues. t.Fatalf marks it failed and stops the test function at once, so line 13 never runs."
+  - type: mcq
+    q: "A subtest is created with t.Run(\"double space\", ...) inside TestSlug. Which command runs only that subtest?"
+    options:
+      - "go test -run 'double space'"
+      - "go test -sub TestSlug.double"
+      - "go test -run 'TestSlug/double_space'"
+      - "go test TestSlug/double space"
+    answer: 2
+    explain: "Spaces in subtest names become underscores, and -run takes a regular expression per level, split at /."
+  - type: mcq
+    q: Why do you call t.Helper() at the top of a helper like checkSlug(t, in, want)?
+    options:
+      - So a failure is reported at the line that called the helper, not at a line inside the helper
+      - So the helper runs in parallel
+      - So the helper is not counted in coverage
+      - It is required for any function that takes *testing.T
+    answer: 0
+    explain: "Without t.Helper, every failure points at the same line inside the helper. With it, you see which call (which case) failed."
+  - type: mcq
+    q: An ExampleFormatPaise function prints three lines but has no // Output comment. What does go test do with it?
+    options:
+      - Runs it and fails because there is no expected output
+      - Runs it and always passes
+      - Refuses to compile
+      - Compiles it but does not run it
+    answer: 3
+    explain: "Examples without an output comment are compiled (so they stay valid code for the docs) but not executed."
+  - type: order
+    q: "A test calls t.TempDir(), then t.Cleanup(A), then t.Cleanup(B), then logs \"body ends\". Put what happens in order."
+    options:
+      - "cleanup A runs"
+      - "\"body ends\" is logged"
+      - "the temp dir is removed"
+      - "cleanup B runs"
+    answer: [1, 3, 0, 2]
+    explain: "Cleanup functions run after the test body, last registered first. t.TempDir registered its removal first, so it runs last."
+  - type: short
+    q: "In BenchmarkSlug-4  5612172  211.2 ns/op  48 B/op  3 allocs/op, how many heap allocations does one Slug call make?"
+    answer: "3"
+    explain: "allocs/op is allocations per operation (one call of the loop body). B/op is bytes allocated per call."
+  - type: mcq
+    q: Your tests reach 100% statement coverage. What does that prove?
+    options:
+      - The code has no bugs
+      - Every statement ran at least once during the tests; not that any result was checked
+      - Every possible input was tested
+      - The tests are fast enough for CI
+    answer: 1
+    explain: "Coverage measures what ran, not what was asserted. A test that calls every function and checks nothing has 100% coverage. Planting a bug (mutation testing) shows whether the checks are real."
+  - type: mcq
+    q: go test -fuzz finds an input that breaks FuzzSlug. What happens to that input?
+    options:
+      - It is printed and forgotten
+      - It is sent to the Go team
+      - It is minimized and saved under testdata/fuzz/FuzzSlug/, and plain go test runs it as a seed from then on
+      - It replaces the seeds added with f.Add
+    answer: 2
+    explain: "The failing input is written to testdata/fuzz/<FuzzName>/<hash>. Commit it: it becomes a permanent regression test."
+  - type: mcq
+    q: "Which one is a good property to check in FuzzSlug, true for every input string s?"
+    options:
+      - "Slug(s) is never empty"
+      - "len(Slug(s)) == len(s)"
+      - "Slug(s) == strings.ToLower(s)"
+      - "Slug(Slug(s)) == Slug(s)"
+    answer: 3
+    explain: "Running Slug twice must not change anything (idempotence). The other three are false: \"!!!\" gives an empty slug, and spaces and punctuation are removed."

@@ -1,0 +1,20 @@
+direction: right
+
+flow: "Live coding: say each step out loud" {
+  grid-columns: 6
+  c: "1. clarify\ninputs, limits,\nper-user?"
+  e: "2. example\nwork it by hand"
+  p: "3. plan\nalgorithm +\ndata structures"
+  k: "4. code\nnarrate as you type"
+  t: "5. trace\nreal numbers,\nevery round"
+  v: "6. test\ntable tests,\n-race, edge cases"
+}
+
+rounds: "Round types" {
+  grid-columns: 3
+  noai: "no-AI live coding\nrate limiter, LRU,\nworker pool" {style.fill: "#e7f5ff"}
+  ai: "AI-pair\nsteer, review,\nprove with tests" {style.fill: "#fff3bf"}
+  concept: "concepts + predict output\nslices, defer, closures,\nnil interfaces, GC" {style.fill: "#d8f3dc"}
+}
+
+flow -> rounds: "same habits in every round"

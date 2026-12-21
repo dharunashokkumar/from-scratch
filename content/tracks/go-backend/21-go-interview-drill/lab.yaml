@@ -1,0 +1,691 @@
+id: go-interview-drill-lab
+kind: go
+env: go:1.26
+title: Timed Go interview drill
+setup: |
+  # Module "example.com/drill": four timed interview tasks with TODOs, six
+  # predict-the-output programs, and the tests.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  mkdir -p predict/p1 predict/p2 predict/p3 predict/p4 predict/p5 predict/p6
+  cat > go.mod <<'EOF'
+  module example.com/drill
+
+  go 1.26
+  EOF
+  cat > ratelimit.go <<'EOF'
+  // Package drill is a timed Go interview drill. Budget: 15 minutes per part.
+  // Talk out loud while you code (write your thinking in comments if alone).
+  package drill
+
+  import (
+      "sync"
+      "time"
+  )
+
+  // Clock lets tests control time. Production code passes RealClock.
+  type Clock interface {
+      Now() time.Time
+  }
+
+  type realClock struct{}
+
+  func (realClock) Now() time.Time { return time.Now() }
+
+  // RealClock is the wall clock.
+  var RealClock Clock = realClock{}
+
+  // TokenBucket is a rate limiter: a bucket holds at most burst tokens, it is
+  // refilled continuously at rate tokens per second, and every allowed request
+  // takes one token. It starts FULL. It must be safe for many goroutines.
+  type TokenBucket struct {
+      mu     sync.Mutex
+      rate   float64 // tokens added per second
+      burst  float64 // bucket size
+      tokens float64 // tokens now (may be fractional)
+      last   time.Time
+      clock  Clock
+  }
+
+  // NewTokenBucket returns a full bucket.
+  func NewTokenBucket(rate float64, burst int, clock Clock) *TokenBucket {
+      // TODO
+      return &TokenBucket{}
+  }
+
+  // Allow reports whether one request may go now, and takes a token if so.
+  func (b *TokenBucket) Allow() bool {
+      // TODO: lock; refill by elapsed seconds * rate (never above burst);
+      // remember now as last; if tokens >= 1 take one and return true.
+      return false
+  }
+  EOF
+  cat > lru.go <<'EOF'
+  package drill
+
+  import "container/list"
+
+  // LRU is a least-recently-used cache of string -> int with a fixed capacity.
+  // Get and Put must be O(1): a map finds the element, a doubly linked list
+  // (container/list) keeps the use order, most recent at the front.
+  type LRU struct {
+      capacity int
+      ll       *list.List               // front = most recently used
+      items    map[string]*list.Element // key -> element in ll
+  }
+
+  type entry struct {
+      key string
+      val int
+  }
+
+  // NewLRU returns an empty cache that holds at most capacity keys.
+  func NewLRU(capacity int) *LRU {
+      // TODO
+      return &LRU{}
+  }
+
+  // Get returns the value and marks key as most recently used.
+  func (c *LRU) Get(key string) (int, bool) {
+      // TODO
+      return 0, false
+  }
+
+  // Put inserts or updates key and marks it most recently used. When the cache
+  // is over capacity, it evicts the least recently used key (the back).
+  func (c *LRU) Put(key string, val int) {
+      // TODO
+  }
+
+  // Len returns the number of keys.
+  func (c *LRU) Len() int {
+      // TODO
+      return 0
+  }
+
+  // Keys returns the keys from most to least recently used.
+  func (c *LRU) Keys() []string {
+      // TODO: walk from c.ll.Front() with e.Next().
+      return nil
+  }
+  EOF
+  cat > pool.go <<'EOF'
+  package drill
+
+  import "context"
+
+  // RunPool runs fn on every job with at most `workers` calls running at the
+  // same time. results[i] is fn's result for jobs[i] (input order).
+  // The first error from fn cancels the context passed to the other calls, no
+  // new jobs start, and RunPool returns that error. If ctx is cancelled,
+  // RunPool stops early and returns ctx's error. It never leaks goroutines:
+  // every goroutine it starts has exited when it returns.
+  func RunPool(ctx context.Context, workers int, jobs []int, fn func(ctx context.Context, job int) (int, error)) ([]int, error) {
+      // TODO: context.WithCancelCause; a channel of job indexes; `workers`
+      // goroutines (sync.WaitGroup.Go) ranging over it; a feeder loop that
+      // selects between sending the next index and ctx.Done(); close; Wait;
+      // return context.Cause(ctx) if it is set.
+      return nil, nil
+  }
+  EOF
+  cat > predict/p1/main.go <<'EOF'
+  // p1: slices share backing arrays.
+  package main
+
+  import "fmt"
+
+  func main() {
+      s := make([]int, 2, 3)
+      t := append(s, 7)
+      u := append(s, 8)
+      fmt.Println(s, t, u)
+      s = append(s, 5)
+      fmt.Println(t[2], len(s), cap(s))
+      v := append(u, 9)
+      v[1] = 4
+      fmt.Println(s[1], u[1], v[1], len(v))
+  }
+  EOF
+  cat > predict/p2/main.go <<'EOF'
+  // p2: defer order, when defer arguments are evaluated, named results.
+  package main
+
+  import "fmt"
+
+  func g() (s string) {
+      defer func() { s += "!" }()
+      s = "hi"
+      return s + " there"
+  }
+
+  func main() {
+      for _, w := range []string{"a", "b", "c"} {
+          defer fmt.Println("bye", w)
+      }
+      n := 10
+      defer fmt.Println("n =", n)
+      defer func() { fmt.Println("closure n =", n) }()
+      n = 20
+      fmt.Println(g())
+  }
+  EOF
+  cat > predict/p3/main.go <<'EOF'
+  // p3: closures capture variables (Go 1.22+ loop variables are per iteration).
+  package main
+
+  import "fmt"
+
+  func main() {
+      var fs []func() string
+      for _, name := range []string{"Ravi", "Anu", "Kumar"} {
+          fs = append(fs, func() string { return name })
+      }
+      var out []string
+      for _, f := range fs {
+          out = append(out, f())
+      }
+      fmt.Println(out)
+
+      x := 1
+      triple := func() { x *= 3 }
+      triple()
+      triple()
+      fmt.Println(x)
+
+      mk := func(base int) func(int) int {
+          return func(d int) int {
+              base += d
+              return base
+          }
+      }
+      acc := mk(100)
+      acc(5)
+      fmt.Println(acc(10))
+  }
+  EOF
+  cat > predict/p4/main.go <<'EOF'
+  // p4: a nil pointer inside an interface is not a nil interface.
+  package main
+
+  import "fmt"
+
+  type Shape interface{ Area() int }
+
+  type Sq struct{ side int }
+
+  func (q *Sq) Area() int {
+      if q == nil {
+          return 0
+      }
+      return q.side * q.side
+  }
+
+  func pick(ok bool) Shape {
+      var q *Sq
+      if ok {
+          q = &Sq{side: 3}
+      }
+      return q
+  }
+
+  func main() {
+      a := pick(true)
+      b := pick(false)
+      fmt.Println(a.Area(), b.Area())
+      fmt.Println(b == nil, b != nil)
+      var c Shape
+      fmt.Println(c == nil)
+      fmt.Printf("%T %T\n", b, c)
+  }
+  EOF
+  cat > predict/p5/main.go <<'EOF'
+  // p5: maps and range give you COPIES of struct values.
+  package main
+
+  import "fmt"
+
+  type Item struct {
+      Name string
+      Qty  int
+  }
+
+  func main() {
+      stock := map[string]Item{"pen": {"pen", 10}}
+      it := stock["pen"]
+      it.Qty -= 3
+      fmt.Println(stock["pen"].Qty, it.Qty)
+      stock["pen"] = it
+      fmt.Println(stock["pen"].Qty)
+
+      items := []Item{{"book", 2}, {"cup", 4}}
+      for _, x := range items {
+          x.Qty++
+      }
+      fmt.Println(items[0].Qty, items[1].Qty)
+
+      ptrs := map[string]*Item{"bag": {"bag", 1}}
+      ptrs["bag"].Qty = 5
+      fmt.Println(ptrs["bag"].Qty)
+
+      v, ok := stock["lamp"]
+      fmt.Println(v.Qty, ok)
+  }
+  EOF
+  cat > predict/p6/main.go <<'EOF'
+  // p6: buffered channels, close, range, and a producer goroutine.
+  package main
+
+  import "fmt"
+
+  func main() {
+      ch := make(chan string, 2)
+      ch <- "Ravi"
+      fmt.Println(len(ch), cap(ch))
+      ch <- "Anu"
+      close(ch)
+      fmt.Println(<-ch)
+      for v := range ch {
+          fmt.Println("left:", v)
+      }
+      v, ok := <-ch
+      fmt.Printf("%q %v\n", v, ok)
+
+      res := make(chan int)
+      go func() {
+          defer close(res)
+          for i := range 3 {
+              res <- i * i
+          }
+      }()
+      sum := 0
+      for x := range res {
+          sum += x
+      }
+      fmt.Println("sum", sum)
+  }
+  EOF
+  cat > answers.txt <<'EOF'
+  # Predict the EXACT output of each program in predict/ WITHOUT running it.
+  # Write it under its header, one output line per line. Lines starting with #
+  # are ignored. Give yourself 2 minutes per program, like in a real round.
+  # Only when every section is filled, check yourself: go run ./predict/p1
+  == p1
+  == p2
+  == p3
+  == p4
+  == p5
+  == p6
+  EOF
+  cat > drill_test.go <<'EOF'
+  package drill
+
+  import (
+      "context"
+      "errors"
+      "fmt"
+      "reflect"
+      "runtime"
+      "sync"
+      "sync/atomic"
+      "testing"
+      "time"
+  )
+
+  // fakeClock is a Clock the test moves by hand.
+  type fakeClock struct {
+      mu sync.Mutex
+      t  time.Time
+  }
+
+  func (c *fakeClock) Now() time.Time {
+      c.mu.Lock()
+      defer c.mu.Unlock()
+      return c.t
+  }
+
+  func (c *fakeClock) Advance(d time.Duration) {
+      c.mu.Lock()
+      defer c.mu.Unlock()
+      c.t = c.t.Add(d)
+  }
+
+  func allowN(b *TokenBucket, n int) int {
+      ok := 0
+      for range n {
+          if b.Allow() {
+              ok++
+          }
+      }
+      return ok
+  }
+
+  func TestTokenBucketBurst(t *testing.T) {
+      fc := &fakeClock{t: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)}
+      b := NewTokenBucket(2, 3, fc) // 2 tokens/second, bucket of 3
+      if got := allowN(b, 5); got != 3 {
+          t.Fatalf("a full bucket of 3 allowed %d of 5 requests at the same instant, want 3 (start FULL: tokens = burst)", got)
+      }
+  }
+
+  func TestTokenBucketRefill(t *testing.T) {
+      fc := &fakeClock{t: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)}
+      b := NewTokenBucket(2, 3, fc)
+      allowN(b, 3) // empty it
+      steps := []struct {
+          advance time.Duration
+          tries   int
+          want    int
+          why     string
+      }{
+          {500 * time.Millisecond, 3, 1, "0.5s * 2/s = 1 token"},
+          {250 * time.Millisecond, 1, 0, "0.25s * 2/s = 0.5 token: not enough yet"},
+          {250 * time.Millisecond, 1, 1, "another 0.5 token makes 1 (keep fractions)"},
+          {time.Hour, 10, 3, "an hour adds 7200 tokens but the bucket holds only 3 (cap at burst)"},
+      }
+      for i, s := range steps {
+          fc.Advance(s.advance)
+          if got := allowN(b, s.tries); got != s.want {
+              t.Fatalf("step %d: after +%v, %d of %d allowed, want %d: %s", i+1, s.advance, got, s.tries, s.want, s.why)
+          }
+      }
+  }
+
+  func TestTokenBucketConcurrent(t *testing.T) {
+      fc := &fakeClock{t: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)}
+      b := NewTokenBucket(1, 10, fc)
+      var ok atomic.Int64
+      var wg sync.WaitGroup
+      for range 100 {
+          wg.Go(func() {
+              if b.Allow() {
+                  ok.Add(1)
+              }
+          })
+      }
+      wg.Wait()
+      if ok.Load() != 10 {
+          t.Fatalf("100 goroutines at once got %d tokens from a bucket of 10, want exactly 10 (hold b.mu for the whole of Allow)", ok.Load())
+      }
+  }
+
+  func TestLRU(t *testing.T) {
+      c := NewLRU(2)
+      c.Put("a", 1)
+      c.Put("b", 2)
+      if k := c.Keys(); !reflect.DeepEqual(k, []string{"b", "a"}) {
+          t.Fatalf("Keys after Put a, Put b = %v, want [b a] (most recent first: PushFront)", k)
+      }
+      if v, ok := c.Get("a"); !ok || v != 1 {
+          t.Fatalf("Get(a) = %d, %v; want 1, true", v, ok)
+      }
+      if k := c.Keys(); !reflect.DeepEqual(k, []string{"a", "b"}) {
+          t.Fatalf("Keys after Get(a) = %v, want [a b]: Get must MoveToFront", k)
+      }
+      c.Put("c", 3) // over capacity: evict the least recent, b
+      if _, ok := c.Get("b"); ok {
+          t.Fatal("b should have been evicted (it was least recently used); remove ll.Back() AND its map entry")
+      }
+      if k := c.Keys(); !reflect.DeepEqual(k, []string{"c", "a"}) {
+          t.Fatalf("Keys = %v, want [c a]", k)
+      }
+      c.Put("a", 10) // update, no eviction
+      if v, _ := c.Get("a"); v != 10 || c.Len() != 2 {
+          t.Fatalf("after Put(a, 10): Get(a) = %d, Len = %d; want 10 and 2 (update in place, do not add a second a)", v, c.Len())
+      }
+      if _, ok := c.Get("zzz"); ok {
+          t.Fatal("Get of a missing key returned ok=true")
+      }
+  }
+
+  func TestLRUIsO1(t *testing.T) {
+      c := NewLRU(50000)
+      start := time.Now()
+      for i := range 200000 {
+          k := fmt.Sprint(i % 80000)
+          c.Put(k, i)
+          c.Get(fmt.Sprint((i * 7) % 80000))
+          if i%10000 == 0 && time.Since(start) > 3*time.Second {
+              t.Fatalf("only %d operations in 3s: Get/Put are not O(1). Use the map to FIND the element and the list only to reorder", i)
+          }
+      }
+      if c.Len() != 50000 {
+          t.Fatalf("Len = %d, want 50000 (capacity)", c.Len())
+      }
+  }
+
+  func TestPoolResults(t *testing.T) {
+      jobs := make([]int, 100)
+      for i := range jobs {
+          jobs[i] = i
+      }
+      got, err := RunPool(context.Background(), 4, jobs, func(ctx context.Context, j int) (int, error) {
+          return j * j, nil
+      })
+      if err != nil {
+          t.Fatalf("RunPool: %v", err)
+      }
+      if len(got) != 100 || got[0] != 0 || got[7] != 49 || got[99] != 9801 {
+          t.Fatalf("results = %v..., want squares in INPUT order (write results[i], do not append)", got[:min(len(got), 10)])
+      }
+  }
+
+  func TestPoolBound(t *testing.T) {
+      var cur, peak atomic.Int64
+      jobs := make([]int, 20)
+      _, err := RunPool(context.Background(), 3, jobs, func(ctx context.Context, j int) (int, error) {
+          n := cur.Add(1)
+          for {
+              p := peak.Load()
+              if n <= p || peak.CompareAndSwap(p, n) {
+                  break
+              }
+          }
+          time.Sleep(20 * time.Millisecond)
+          cur.Add(-1)
+          return 0, nil
+      })
+      if err != nil {
+          t.Fatal(err)
+      }
+      if p := peak.Load(); p != 3 {
+          t.Fatalf("at most %d calls ran at once, want exactly 3: start exactly `workers` goroutines (not one per job, not one in total)", p)
+      }
+  }
+
+  var errBad = errors.New("bad job")
+
+  func TestPoolError(t *testing.T) {
+      var calls atomic.Int64
+      jobs := make([]int, 50)
+      for i := range jobs {
+          jobs[i] = i
+      }
+      _, err := RunPool(context.Background(), 4, jobs, func(ctx context.Context, j int) (int, error) {
+          calls.Add(1)
+          if j == 5 {
+              return 0, errBad
+          }
+          time.Sleep(5 * time.Millisecond)
+          return j, nil
+      })
+      if !errors.Is(err, errBad) {
+          t.Fatalf("RunPool error = %v, want the job's error (errBad): cancel(err) and return context.Cause(ctx)", err)
+      }
+      if n := calls.Load(); n >= 40 {
+          t.Fatalf("fn was called %d times out of 50 after job 5 failed: stop feeding jobs once ctx is cancelled", n)
+      }
+  }
+
+  func TestPoolCancel(t *testing.T) {
+      before := runtime.NumGoroutine()
+      ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+      defer cancel()
+      start := time.Now()
+      _, err := RunPool(ctx, 3, make([]int, 10), func(ctx context.Context, j int) (int, error) {
+          select {
+          case <-ctx.Done():
+              return 0, ctx.Err()
+          case <-time.After(10 * time.Second):
+              return 1, nil
+          }
+      })
+      if !errors.Is(err, context.DeadlineExceeded) {
+          t.Fatalf("RunPool error = %v, want context.DeadlineExceeded", err)
+      }
+      if d := time.Since(start); d > time.Second {
+          t.Fatalf("RunPool took %v after a 50ms deadline: pass ctx to fn and stop feeding on ctx.Done()", d)
+      }
+      time.Sleep(100 * time.Millisecond)
+      if after := runtime.NumGoroutine(); after > before+1 {
+          t.Fatalf("goroutines: %d before RunPool, %d after: workers leaked (close the jobs channel and wg.Wait before returning)", before, after)
+      }
+  }
+  EOF
+  cat > predict_test.go <<'EOF'
+  package drill
+
+  import (
+      "bufio"
+      "os"
+      "os/exec"
+      "path/filepath"
+      "strings"
+      "testing"
+  )
+
+  // parseAnswers reads answers.txt into "p1" -> "line1\nline2".
+  func parseAnswers(t *testing.T) map[string]string {
+      t.Helper()
+      f, err := os.Open("answers.txt")
+      if err != nil {
+          t.Fatalf("cannot open answers.txt: %v", err)
+      }
+      defer f.Close()
+      out := map[string][]string{}
+      cur := ""
+      sc := bufio.NewScanner(f)
+      for sc.Scan() {
+          line := strings.TrimRight(sc.Text(), " \t\r")
+          switch {
+          case strings.HasPrefix(line, "#"):
+          case strings.HasPrefix(line, "== "):
+              cur = strings.TrimSpace(strings.TrimPrefix(line, "== "))
+              out[cur] = nil
+          case cur != "":
+              out[cur] = append(out[cur], line)
+          }
+      }
+      res := map[string]string{}
+      for k, lines := range out {
+          res[k] = strings.TrimRight(strings.Join(lines, "\n"), "\n")
+      }
+      return res
+  }
+
+  func clean(s string) string {
+      var lines []string
+      for _, l := range strings.Split(s, "\n") {
+          lines = append(lines, strings.TrimRight(l, " \t\r"))
+      }
+      return strings.TrimRight(strings.Join(lines, "\n"), "\n")
+  }
+
+  func TestPredict(t *testing.T) {
+      bin := t.TempDir()
+      if out, err := exec.Command("go", "build", "-o", bin+string(filepath.Separator), "./predict/...").CombinedOutput(); err != nil {
+          t.Fatalf("building predict/ failed (did you edit a program?): %v\n%s", err, out)
+      }
+      answers := parseAnswers(t)
+      for _, name := range []string{"p1", "p2", "p3", "p4", "p5", "p6"} {
+          real, err := exec.Command(filepath.Join(bin, name)).Output()
+          if err != nil {
+              t.Fatalf("running %s: %v", name, err)
+          }
+          mine, ok := answers[name]
+          if !ok {
+              t.Errorf("answers.txt has no '== %s' header", name)
+              continue
+          }
+          if mine == "" {
+              t.Errorf("== %s is empty: write the output you predict", name)
+              continue
+          }
+          if want := clean(string(real)); mine != want {
+              t.Errorf("%s: you predicted\n%s\n-- but it printed --\n%s\nRead predict/%s/main.go again and explain each line that differs.", name, mine, want, name)
+          }
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp drill_test.go predict_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Round 1 (15 minutes, like a live coding round). Open ratelimit.go and
+      implement a token-bucket rate limiter. Say out loud (or write in a
+      comment) the idea before you type: the bucket starts full with burst
+      tokens, it refills at rate tokens per second based on the time since the
+      last call (never above burst), each allowed request takes one token. Time
+      comes from the injected Clock so the test can move it by hand. Many
+      goroutines call Allow at once, so lock. Run `go test -race -v -run TokenBucket .`
+    hint: >-
+      NewTokenBucket: &TokenBucket{rate: rate, burst: float64(burst), tokens: float64(burst), last: clock.Now(), clock: clock}.
+      Allow: b.mu.Lock(); defer b.mu.Unlock(); now := b.clock.Now();
+      b.tokens = min(b.burst, b.tokens + now.Sub(b.last).Seconds()*b.rate); b.last = now;
+      if b.tokens >= 1 { b.tokens--; return true }; return false.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^(TestTokenBucketBurst|TestTokenBucketRefill|TestTokenBucketConcurrent)$' .
+  - prompt: >-
+      Round 2 (15 minutes). Implement the LRU cache in lru.go with O(1) Get
+      and Put: the map finds the list element, the doubly linked list
+      (container/list) keeps the order, most recently used at the front. Get
+      moves the element to the front. Put updates in place or pushes a new
+      element to the front and, when over capacity, removes the back element
+      AND its map entry. A slice-based version is O(n) and the test will time it.
+    hint: >-
+      NewLRU: &LRU{capacity: capacity, ll: list.New(), items: make(map[string]*list.Element)}.
+      Get: e, ok := c.items[key]; c.ll.MoveToFront(e); return e.Value.(*entry).val, true.
+      Put (new key): c.items[key] = c.ll.PushFront(&entry{key, val}); if c.ll.Len() > c.capacity { b := c.ll.Back(); c.ll.Remove(b); delete(c.items, b.Value.(*entry).key) }.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -count=1 -timeout 30s -run '^(TestLRU|TestLRUIsO1)$' .
+  - prompt: >-
+      Round 3 (15 minutes). Implement RunPool in pool.go: a bounded worker
+      pool. Exactly `workers` goroutines read job indexes from an unbuffered
+      channel and write results[i] (input order). Wrap ctx with
+      context.WithCancelCause: the first fn error calls cancel(err), the feeder
+      stops sending when ctx is done, then close the channel, wg.Wait(), and
+      return context.Cause(ctx) if it is set. No goroutine may outlive RunPool.
+      Run with -race.
+    hint: >-
+      ctx, cancel := context.WithCancelCause(ctx); defer cancel(nil);
+      idx := make(chan int); for range workers { wg.Go(func() { for i := range idx { r, err := fn(ctx, jobs[i]); if err != nil { cancel(err); continue }; results[i] = r } }) };
+      feed: for i := range jobs { select { case idx <- i: case <-ctx.Done(): break feed } };
+      close(idx); wg.Wait(); if err := context.Cause(ctx); err != nil { return nil, err }.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^(TestPoolResults|TestPoolBound|TestPoolError|TestPoolCancel)$' .
+  - prompt: >-
+      Round 4, "what does this print?" (2 minutes per program). Read each
+      program in predict/p1 .. predict/p6 and write the exact output you
+      predict under its header in answers.txt. Do NOT run them first: in the
+      interview there is no terminal. Then run `go test -run TestPredict -v .`
+      and for every line you got wrong, write one sentence explaining why
+      (slices sharing an array, defer evaluating arguments early, per-iteration
+      loop variables, nil pointer inside an interface, struct copies from maps
+      and range, channel close semantics).
+    hint: >-
+      Think about the state after every line, as in the lesson traces: len
+      and cap and the backing array for p1, the defer stack for p2, which
+      variable each closure captured for p3, the (type, value) pair inside the
+      interface for p4. Only after you wrote everything: go run ./predict/p1 to check.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestPredict$' .
+  - prompt: >-
+      Final: run the whole drill twice under the race detector and vet it:
+      `go test -race -count=2 ./...` and `go vet ./...`. Flaky concurrency
+      code often passes once and fails on the second run. Then look at your
+      clock: all four rounds in about an hour is interview pace.
+    hint: >-
+      If a pool test fails only sometimes, look for a goroutine that can
+      block forever (a send nobody receives) or a results write that is not
+      by index.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -race -count=2 -timeout 60s ./... >/dev/null && go vet ./...

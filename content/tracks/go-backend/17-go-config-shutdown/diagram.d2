@@ -1,0 +1,32 @@
+direction: right
+
+start: "startup" {
+  env: "env vars\nNOTES_ADDR, NOTES_MAX_NOTES, ..." {shape: page}
+  load: "LoadConfig(os.LookupEnv)\ndefaults + parse + errors.Join" {style.fill: "#e7f5ff"}
+  bad: "bad value?\nprint it, exit 1\n(fail fast)" {style.fill: "#ffe3e3"}
+  env -> load
+  load -> bad: "error"
+}
+
+serve: "serving" {
+  srv: "http.Server\nReadHeaderTimeout 2s\nReadTimeout 5s\nWriteTimeout 10s\nIdleTimeout 60s" {style.fill: "#d8f3dc"}
+  req: "GET /slow in flight" {style.fill: "#fff3bf"}
+  srv -> req
+}
+
+start.load -> serve.srv: "ok: Run(ctx, cfg, h, ready)"
+
+stop: "shutdown" {
+  sig: "SIGTERM\n(kubectl delete, docker stop)" {shape: hexagon}
+  ctx: "signal.NotifyContext\nctx done"
+  sd: "srv.Shutdown(new ctx, 10s)\n1. close listener\n2. wait for in-flight" {style.fill: "#e7f5ff"}
+  ok: "request finishes\nShutdown -> nil\nexit 0" {style.fill: "#d8f3dc"}
+  late: "deadline passed\nsrv.Close(), exit 1" {style.fill: "#ffe3e3"}
+  kill: "SIGKILL after grace period (30s)\nno cleanup at all" {style.fill: "#f1f3f5"}
+  sig -> ctx -> sd
+  sd -> ok: "in time"
+  sd -> late: "too slow"
+  late -> kill: "if you never stop" {style.stroke-dash: 4}
+}
+
+serve.req -> stop.sig: "deploy happens"

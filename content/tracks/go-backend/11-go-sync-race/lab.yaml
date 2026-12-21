@@ -1,0 +1,355 @@
+id: go-sync-race-lab
+kind: go
+env: go:1.26
+title: Fix racy shared state with Mutex, RWMutex, Once, atomics and lock ordering
+setup: |
+  # Module "example.com/safe": racy starter code plus the tests (run them with -race).
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/safe
+
+  go 1.26
+  EOF
+  cat > safe.go <<'EOF'
+  // Package safe holds small types that many goroutines use at the same time.
+  // Every type here is racy or wrong on purpose. Fix them one by one.
+  // Run `go test -race ./...`: the race detector shows you the bad lines.
+  package safe
+
+  import "sync"
+
+  // SafeCounter counts events from many goroutines.
+  type SafeCounter struct {
+      // TODO: add a sync.Mutex and guard n with it.
+      n int
+  }
+
+  // Inc adds one.
+  func (c *SafeCounter) Inc() {
+      c.n++ // TODO: data race: load, add, store can interleave between goroutines
+  }
+
+  // Value returns the current count.
+  func (c *SafeCounter) Value() int {
+      return c.n // TODO: also read under the lock
+  }
+
+  // Cache is an in-memory key/value store used by many goroutines.
+  // Reads are much more common than writes, so readers should not block each other.
+  type Cache struct {
+      // TODO: add a sync.RWMutex
+      m map[string]string
+  }
+
+  // NewCache returns an empty, ready-to-use cache.
+  func NewCache() *Cache {
+      return &Cache{} // TODO: the map is nil here; writing to a nil map panics
+  }
+
+  // Get returns the value for key and whether it was there.
+  func (c *Cache) Get(key string) (string, bool) {
+      v, ok := c.m[key] // TODO: RLock / RUnlock
+      return v, ok
+  }
+
+  // Set stores value under key.
+  func (c *Cache) Set(key, value string) {
+      c.m[key] = value // TODO: Lock / Unlock
+  }
+
+  // Len returns how many keys are stored.
+  func (c *Cache) Len() int {
+      return len(c.m) // TODO: RLock / RUnlock
+  }
+
+  // Config is the app's settings, expensive to load (reads files, env, ...).
+  type Config struct {
+      DSN  string
+      Port int
+  }
+
+  // LazyConfig loads the config the first time Get is called, exactly once,
+  // even when 100 goroutines call Get at the same moment. Load is the loader.
+  type LazyConfig struct {
+      Load func() *Config
+      // TODO: add a sync.Once and a field to keep the loaded *Config
+  }
+
+  // Get returns the config, loading it on first use. Every caller gets the
+  // same *Config pointer.
+  func (l *LazyConfig) Get() *Config {
+      return l.Load() // TODO: calls Load every time; use once.Do
+  }
+
+  // HitCounter counts page hits with sync/atomic instead of a mutex.
+  type HitCounter struct {
+      hits int64 // TODO: make this an atomic.Int64
+  }
+
+  // Hit records one hit.
+  func (h *HitCounter) Hit() { h.hits++ }
+
+  // Hits returns the number of hits so far.
+  func (h *HitCounter) Hits() int64 { return h.hits }
+
+  // Reset sets the count to zero and returns the count it had just before.
+  // (Think of a metrics exporter that reports "hits in the last minute".)
+  func (h *HitCounter) Reset() int64 {
+      old := h.hits // TODO: two separate steps: another Hit can land in between
+      h.hits = 0
+      return old
+  }
+
+  // Account is a bank account with its own lock.
+  type Account struct {
+      ID      int
+      mu      sync.Mutex
+      balance int
+  }
+
+  // NewAccount opens an account with a starting balance.
+  func NewAccount(id, balance int) *Account { return &Account{ID: id, balance: balance} }
+
+  // Balance returns the current balance.
+  func (a *Account) Balance() int {
+      a.mu.Lock()
+      defer a.mu.Unlock()
+      return a.balance
+  }
+
+  // Transfer moves amount from one account to another, holding both locks so
+  // nobody sees the money "in the air". It has a deadlock bug: run Ravi->Anu
+  // and Anu->Ravi transfers at the same time and both goroutines can get stuck.
+  func Transfer(from, to *Account, amount int) {
+      from.mu.Lock()
+      defer from.mu.Unlock()
+      to.mu.Lock() // TODO: lock order depends on the call; fix it (always lock the lower ID first)
+      defer to.mu.Unlock()
+      from.balance -= amount
+      to.balance += amount
+  }
+  EOF
+  cat > safe_test.go <<'EOF'
+  package safe
+
+  import (
+      "fmt"
+      "runtime"
+      "sync"
+      "sync/atomic"
+      "testing"
+      "time"
+  )
+
+  // These tests are meant to run with -race. The race detector watches every
+  // memory access; when two goroutines touch the same variable without a lock
+  // (or channel, or atomic) between them, the test fails with "DATA RACE".
+
+  func TestSafeCounter(t *testing.T) {
+      var c SafeCounter
+      var wg sync.WaitGroup
+      for range 50 {
+          wg.Go(func() {
+              for range 1000 {
+                  c.Inc()
+              }
+          })
+      }
+      wg.Go(func() {
+          for range 100 {
+              _ = c.Value() // a reader running at the same time as the writers
+          }
+      })
+      wg.Wait()
+      if got := c.Value(); got != 50_000 {
+          t.Errorf("50 goroutines x 1000 Inc = %d, want 50000: counter++ is load, add, store; without a lock, updates get lost", got)
+      }
+  }
+
+  func TestCache(t *testing.T) {
+      c := NewCache()
+      if c == nil {
+          t.Fatal("NewCache returned nil")
+      }
+      if _, ok := c.Get("missing"); ok {
+          t.Fatal(`Get("missing") said ok=true on an empty cache`)
+      }
+      var wg sync.WaitGroup
+      for w := range 8 {
+          wg.Go(func() {
+              for i := range 200 {
+                  c.Set(fmt.Sprintf("user:%d:%d", w, i), "Ravi")
+              }
+          })
+      }
+      for range 8 {
+          wg.Go(func() {
+              for i := range 200 {
+                  c.Get(fmt.Sprintf("user:0:%d", i))
+                  c.Len()
+              }
+          })
+      }
+      wg.Wait()
+      if n := c.Len(); n != 1600 {
+          t.Errorf("Len = %d after 8 writers x 200 keys, want 1600", n)
+      }
+      if v, ok := c.Get("user:3:150"); !ok || v != "Ravi" {
+          t.Errorf(`Get("user:3:150") = %q, %v; want "Ravi", true`, v, ok)
+      }
+  }
+
+  func TestLazyConfig(t *testing.T) {
+      var loads atomic.Int64
+      l := &LazyConfig{Load: func() *Config {
+          loads.Add(1)
+          time.Sleep(20 * time.Millisecond) // slow: many callers arrive while it loads
+          return &Config{DSN: "postgres://localhost:5432/shop", Port: 8080}
+      }}
+      got := make([]*Config, 100)
+      var wg sync.WaitGroup
+      for i := range got {
+          wg.Go(func() { got[i] = l.Get() })
+      }
+      wg.Wait()
+      if n := loads.Load(); n != 1 {
+          t.Fatalf("Load ran %d times for 100 concurrent Get calls, want exactly 1: use sync.Once", n)
+      }
+      for i, c := range got {
+          if c == nil || c != got[0] {
+              t.Fatalf("Get #%d returned %p, Get #0 returned %p: every caller must get the same loaded *Config", i, c, got[0])
+          }
+      }
+      if got[0].Port != 8080 {
+          t.Errorf("config Port = %d, want 8080", got[0].Port)
+      }
+  }
+
+  func TestHitCounter(t *testing.T) {
+      var h HitCounter
+      var wg sync.WaitGroup
+      var reported atomic.Int64
+      for range 20 {
+          wg.Go(func() {
+              for range 5000 {
+                  h.Hit()
+              }
+          })
+      }
+      // An "exporter" resets the counter while hits are still coming in.
+      wg.Go(func() {
+          for range 50 {
+              reported.Add(h.Reset())
+              time.Sleep(100 * time.Microsecond)
+          }
+      })
+      wg.Wait()
+      total := reported.Load() + h.Reset()
+      if total != 100_000 {
+          t.Errorf("hits reported by Reset plus what is left = %d, want 100000: Reset must read and zero in ONE atomic step (Swap)", total)
+      }
+      if h.Hits() != 0 {
+          t.Errorf("Hits() after a final Reset = %d, want 0", h.Hits())
+      }
+  }
+
+  func TestTransfer(t *testing.T) {
+      // Run on 8 Ps even on a 1-CPU machine, so goroutines really interleave.
+      defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(8))
+      ravi, anu := NewAccount(1, 10_000), NewAccount(2, 10_000)
+      done := make(chan struct{})
+      go func() {
+          defer close(done)
+          var wg sync.WaitGroup
+          for g := range 8 {
+              wg.Go(func() {
+                  for range 2000 {
+                      if g%2 == 0 {
+                          Transfer(ravi, anu, 1)
+                      } else {
+                          Transfer(anu, ravi, 1)
+                      }
+                  }
+              })
+          }
+          wg.Wait()
+      }()
+      select {
+      case <-done:
+      case <-time.After(10 * time.Second):
+          t.Fatal("transfers in both directions never finished: a DEADLOCK. Goroutine A holds Ravi's lock and waits for Anu's, B holds Anu's and waits for Ravi's. Always lock the lower ID first.")
+      }
+      if sum := ravi.Balance() + anu.Balance(); sum != 20_000 {
+          t.Errorf("total money = %d, want 20000 (money appeared or vanished)", sum)
+      }
+      Transfer(ravi, anu, 500)
+      if ravi.Balance() != 9_500 || anu.Balance() != 10_500 {
+          t.Errorf("after Transfer(ravi, anu, 500): ravi=%d anu=%d, want 9500 and 10500 (do not swap from/to, only the LOCK order)", ravi.Balance(), anu.Balance())
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp safe_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open safe.go. Every type in it is unsafe when many goroutines use it.
+      First run `go test -race -run TestSafeCounter -v` and READ the report:
+      "WARNING: DATA RACE", then "Write at ... by goroutine N" and "Previous
+      write at ... by goroutine M", each with a file:line. Both point at
+      c.n++ in Inc. Fix SafeCounter: add a sync.Mutex field, and lock it in
+      Inc AND in Value (a read during a write is a race too). Use
+      defer c.mu.Unlock() right after Lock.
+    hint: >-
+      type SafeCounter struct { mu sync.Mutex; n int }. func (c *SafeCounter) Inc() { c.mu.Lock();
+      defer c.mu.Unlock(); c.n++ }. Value does the same and returns c.n. The methods must use a pointer
+      receiver: a copied mutex is a different lock.
+    check: |
+      cp /var/lib/lab-check/safe_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestSafeCounter$' .
+  - prompt: >-
+      Fix Cache. NewCache must make the map (a nil map panics on write).
+      Add a sync.RWMutex: Get and Len take the READ lock (RLock/RUnlock), so
+      many readers run together; Set takes the WRITE lock (Lock/Unlock), which
+      waits until no reader or writer holds it. Run
+      `go test -race -run TestCache -v`. Without locks Go may even stop the
+      whole program with "fatal error: concurrent map writes".
+    hint: >-
+      type Cache struct { mu sync.RWMutex; m map[string]string }; NewCache returns
+      &Cache{m: make(map[string]string)}. In Get: c.mu.RLock(); defer c.mu.RUnlock(); v, ok := c.m[key].
+    check: |
+      cp /var/lib/lab-check/safe_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestCache$' .
+  - prompt: >-
+      Fix LazyConfig. Loading config is slow, so it should happen once, on
+      first use. Right now Get calls Load every time (100 concurrent calls =
+      100 loads). Add a sync.Once and a *Config field; Get runs Load inside
+      once.Do and returns the stored pointer. Every caller, even the ones that
+      arrive while Load is still running, must wait and get the same pointer.
+    hint: >-
+      Fields: once sync.Once; cfg *Config. Get: l.once.Do(func() { l.cfg = l.Load() }); return l.cfg.
+      once.Do blocks the other callers until the first call's function returns.
+    check: |
+      cp /var/lib/lab-check/safe_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestLazyConfig$' .
+  - prompt: >-
+      Fix HitCounter with sync/atomic instead of a mutex: make hits an
+      atomic.Int64 and use Add(1) and Load(). Reset is the tricky one: "read
+      the old value, then set 0" as two steps loses every Hit that lands in
+      between. Use Swap(0), which does both in ONE indivisible step. The test
+      runs an exporter that keeps resetting while 20 goroutines keep hitting,
+      and checks that no hit is ever lost.
+    hint: >-
+      type HitCounter struct { hits atomic.Int64 }; Hit: h.hits.Add(1); Hits: return h.hits.Load();
+      Reset: return h.hits.Swap(0). Import "sync/atomic".
+    check: |
+      cp /var/lib/lab-check/safe_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestHitCounter$' .
+  - prompt: >-
+      Fix the deadlock in Transfer. Ravi->Anu locks Ravi then Anu; at the
+      same moment Anu->Ravi locks Anu then Ravi. Each goroutine holds one lock
+      and waits forever for the other. The fix: every caller locks the two
+      accounts in the SAME global order (lower ID first), whatever the
+      direction of the transfer. Then run the whole suite three times with the
+      race detector and vet: `go test -race -count=3 ./...` and `go vet ./...`.
+    hint: >-
+      first, second := from, to; if second.ID < first.ID { first, second = second, first };
+      lock first, then second (both with defer Unlock); then move the money from `from` to `to` as before.
+    check: |
+      cp /var/lib/lab-check/safe_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestTransfer$' . && go test -race -count=3 -timeout 60s ./... >/dev/null && go vet ./...

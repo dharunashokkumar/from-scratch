@@ -1,0 +1,294 @@
+id: go-goroutines-lab
+kind: go
+env: go:1.26
+title: Fan out slow fetches with goroutines, WaitGroup and a semaphore
+setup: |
+  # Module "example.com/fanout": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/fanout
+
+  go 1.26
+  EOF
+  cat > fanout.go <<'EOF'
+  // Package fanout runs slow jobs (pretend HTTP fetches) at the same time.
+  // Fill in every TODO. Run `go test -race ./...` to see which parts still fail.
+  package fanout
+
+  // Fetcher is a slow call, like an HTTP GET: give it a URL, get a body or an error.
+  type Fetcher func(url string) (string, error)
+
+  // Result is what one fetch produced. Results[i] always belongs to urls[i].
+  type Result struct {
+      URL  string
+      Body string
+      Err  error
+  }
+
+  // FetchSerial calls fetch for every URL, one after another, and returns the
+  // results in the same order as urls. This is the slow baseline.
+  func FetchSerial(urls []string, fetch Fetcher) []Result {
+      // TODO: make a []Result of len(urls); loop; fill results[i].
+      return nil
+  }
+
+  // FetchAll calls fetch for every URL at the SAME time (one goroutine per URL)
+  // and waits for all of them. results[i] must belong to urls[i], whatever order
+  // the goroutines finish in. An error in one fetch must not stop the others.
+  func FetchAll(urls []string, fetch Fetcher) []Result {
+      // TODO: results := make([]Result, len(urls)); a sync.WaitGroup; one goroutine
+      // per URL that writes ONLY results[i]; wg.Wait() before returning.
+      return nil
+  }
+
+  // FetchLimited is FetchAll, but never more than limit fetches run at the same
+  // time (be polite to the server). Use a buffered channel as a semaphore.
+  // If limit < 1, treat it as 1.
+  func FetchLimited(urls []string, fetch Fetcher, limit int) []Result {
+      // TODO: sem := make(chan struct{}, limit); take a slot before fetch, give it back after.
+      return nil
+  }
+
+  // Start begins FetchAll in the background and returns IMMEDIATELY.
+  // Calling the returned wait function blocks until every fetch is done and
+  // returns the results. After wait returns, no goroutine started by Start may
+  // still be running (no leaks).
+  func Start(urls []string, fetch Fetcher) (wait func() []Result) {
+      // TODO: start the work in a goroutine, signal "done" (a channel you close,
+      // or a WaitGroup), and return a func that waits for it and returns the results.
+      return func() []Result { return nil }
+  }
+  EOF
+  cat > fanout_test.go <<'EOF'
+  package fanout
+
+  import (
+      "errors"
+      "fmt"
+      "runtime"
+      "strings"
+      "sync/atomic"
+      "testing"
+      "time"
+  )
+
+  // slowFetcher returns a Fetcher that sleeps d, then answers "body:<url>".
+  // URLs that contain "bad" fail with an error. It also records how many calls
+  // run at the same moment (inFlight) and the highest number seen (maxSeen).
+  type slowFetcher struct {
+      d        time.Duration
+      calls    atomic.Int64
+      inFlight atomic.Int64
+      maxSeen  atomic.Int64
+  }
+
+  func (s *slowFetcher) Fetch(url string) (string, error) {
+      s.calls.Add(1)
+      now := s.inFlight.Add(1)
+      for {
+          old := s.maxSeen.Load()
+          if now <= old || s.maxSeen.CompareAndSwap(old, now) {
+              break
+          }
+      }
+      time.Sleep(s.d)
+      s.inFlight.Add(-1)
+      if strings.Contains(url, "bad") {
+          return "", errors.New("fetch " + url + ": 500 internal error")
+      }
+      return "body:" + url, nil
+  }
+
+  func urlsN(n int) []string {
+      out := make([]string, n)
+      for i := range out {
+          out[i] = fmt.Sprintf("/item/%d", i)
+      }
+      return out
+  }
+
+  func checkResults(t *testing.T, fn string, urls []string, got []Result) {
+      t.Helper()
+      if len(got) != len(urls) {
+          t.Fatalf("%s returned %d results for %d urls; make([]Result, len(urls)) and fill every slot", fn, len(got), len(urls))
+      }
+      for i, u := range urls {
+          r := got[i]
+          if r.URL != u {
+              t.Fatalf("%s: results[%d].URL = %q, want %q; write each result into results[i] for urls[i] (index, not append order)", fn, i, r.URL, u)
+          }
+          if strings.Contains(u, "bad") {
+              if r.Err == nil {
+                  t.Errorf("%s: results[%d] for %q has no error; copy the error from fetch into Result.Err", fn, i, u)
+              }
+              continue
+          }
+          if r.Err != nil || r.Body != "body:"+u {
+              t.Errorf("%s: results[%d] = {Body: %q, Err: %v}, want Body %q", fn, i, r.Body, r.Err, "body:"+u)
+          }
+      }
+  }
+
+  // settle waits up to 1s for the goroutine count to drop back to base.
+  func settle(base int) int {
+      n := runtime.NumGoroutine()
+      for i := 0; i < 100 && n > base; i++ {
+          time.Sleep(10 * time.Millisecond)
+          n = runtime.NumGoroutine()
+      }
+      return n
+  }
+
+  func TestFetchSerial(t *testing.T) {
+      f := &slowFetcher{d: 5 * time.Millisecond}
+      urls := []string{"/a", "/bad", "/c"}
+      got := FetchSerial(urls, f.Fetch)
+      checkResults(t, "FetchSerial", urls, got)
+      if f.maxSeen.Load() > 1 {
+          t.Errorf("FetchSerial ran %d fetches at once; the baseline must run them one by one", f.maxSeen.Load())
+      }
+      _ = FetchSerial(nil, f.Fetch) // no urls: must not panic
+  }
+
+  func TestFetchAll(t *testing.T) {
+      f := &slowFetcher{d: 50 * time.Millisecond}
+      urls := urlsN(20)
+      urls[7] = "/bad/7"
+      got := FetchAll(urls, f.Fetch)
+      checkResults(t, "FetchAll", urls, got)
+      if c := f.calls.Load(); c != int64(len(urls)) {
+          t.Errorf("fetch was called %d times, want %d (once per url)", c, len(urls))
+      }
+      if f.maxSeen.Load() < 2 {
+          t.Errorf("only %d fetch ran at a time; start one goroutine per url with `go` (or wg.Go)", f.maxSeen.Load())
+      }
+  }
+
+  func TestFetchAllFaster(t *testing.T) {
+      f := &slowFetcher{d: 60 * time.Millisecond}
+      urls := urlsN(8)
+
+      start := time.Now()
+      FetchSerial(urls, f.Fetch)
+      serial := time.Since(start)
+
+      start = time.Now()
+      FetchAll(urls, f.Fetch)
+      all := time.Since(start)
+
+      t.Logf("serial %v, all at once %v", serial.Round(time.Millisecond), all.Round(time.Millisecond))
+      if serial < 8*60*time.Millisecond {
+          t.Fatalf("FetchSerial took %v for 8 x 60ms; it must call fetch for every url", serial)
+      }
+      if all > serial/2 {
+          t.Errorf("FetchAll took %v, serial took %v: running 8 fetches at the same time should take about ONE fetch (60ms), not the sum", all, serial)
+      }
+  }
+
+  func TestFetchLimited(t *testing.T) {
+      f := &slowFetcher{d: 40 * time.Millisecond}
+      urls := urlsN(12)
+      urls[3] = "/bad/3"
+      start := time.Now()
+      got := FetchLimited(urls, f.Fetch, 3)
+      took := time.Since(start)
+      checkResults(t, "FetchLimited", urls, got)
+      if m := f.maxSeen.Load(); m > 3 {
+          t.Fatalf("%d fetches ran at the same time with limit 3; take a semaphore slot (sem <- struct{}{}) BEFORE calling fetch", m)
+      } else if m < 3 {
+          t.Errorf("at most %d fetches ran at once with limit 3; all 3 slots should be in use", m)
+      }
+      // 12 jobs, 3 at a time, 40ms each = 4 waves = about 160ms. Serial would be 480ms.
+      if took > 400*time.Millisecond {
+          t.Errorf("FetchLimited took %v; with 3 at a time it should take about 4 x 40ms", took)
+      }
+      f2 := &slowFetcher{d: time.Millisecond}
+      checkResults(t, "FetchLimited(limit 0)", urlsN(3), FetchLimited(urlsN(3), f2.Fetch, 0))
+      if f2.maxSeen.Load() > 1 {
+          t.Errorf("limit 0 must behave like limit 1, saw %d at once", f2.maxSeen.Load())
+      }
+  }
+
+  func TestStart(t *testing.T) {
+      base := runtime.NumGoroutine()
+      f := &slowFetcher{d: 80 * time.Millisecond}
+      urls := urlsN(5)
+
+      t0 := time.Now()
+      wait := Start(urls, f.Fetch)
+      if d := time.Since(t0); d > 40*time.Millisecond {
+          t.Fatalf("Start took %v; it must return right away and do the work in a goroutine", d)
+      }
+      if wait == nil {
+          t.Fatal("Start returned a nil wait func")
+      }
+      got := wait()
+      checkResults(t, "Start/wait", urls, got)
+      if n := settle(base); n > base {
+          t.Errorf("%d goroutines still running after wait() returned (started with %d): something is stuck (a leak)", n, base)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp fanout_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open fanout.go. A Fetcher is a slow call (the tests use one that sleeps,
+      like a real HTTP GET). First write the slow baseline: FetchSerial calls
+      fetch for every URL, one after another, and returns a []Result in the
+      same order as urls. Copy any error into Result.Err and keep going.
+      Run `go test -race -run TestFetchSerial -v`.
+    hint: >-
+      results := make([]Result, len(urls)); for i, u := range urls { body, err := fetch(u);
+      results[i] = Result{URL: u, Body: body, Err: err} }; return results.
+    check: |
+      cp /var/lib/lab-check/fanout_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestFetchSerial$' .
+  - prompt: >-
+      Now FetchAll: start ONE goroutine per URL so all fetches run at the same
+      time, and wait for all of them with a sync.WaitGroup. Each goroutine
+      writes only its own slot results[i], so the order is right no matter who
+      finishes first, and there is no data race. The test also times it:
+      8 fetches of 60ms must take about one fetch, not 480ms.
+      Run `go test -race -run 'TestFetchAll' -v` and read the timing line.
+    hint: >-
+      var wg sync.WaitGroup; for i, u := range urls { wg.Add(1); go func() { defer wg.Done();
+      body, err := fetch(u); results[i] = Result{u, body, err} }() }; wg.Wait().
+      Since Go 1.22 i and u are new variables every round, so the closure may use them directly.
+      In Go 1.25+ you can write wg.Go(func() { ... }) instead of Add/go/Done.
+    check: |
+      cp /var/lib/lab-check/fanout_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^(TestFetchAll|TestFetchAllFaster)$' .
+  - prompt: >-
+      A real server does not like 1000 requests at once. Write FetchLimited:
+      same as FetchAll, but at most `limit` fetches run at the same moment.
+      Use a buffered channel of capacity limit as a semaphore: a goroutine
+      puts a token in before it fetches (this blocks while all slots are
+      full) and takes it out when it is done. A limit below 1 means 1.
+    hint: >-
+      sem := make(chan struct{}, limit). Inside each goroutine: sem <- struct{}{};
+      defer func() { <-sem }(); then fetch. Take the slot INSIDE the goroutine (or
+      before the `go` statement), but always before calling fetch.
+    check: |
+      cp /var/lib/lab-check/fanout_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestFetchLimited$' .
+  - prompt: >-
+      Write Start: it begins the work in the background and returns
+      immediately with a wait function. Calling wait blocks until all fetches
+      are done and returns the results. The test checks that Start returns
+      in under 40ms and that after wait() no extra goroutine is left running
+      (it compares runtime.NumGoroutine() before and after).
+    hint: >-
+      done := make(chan struct{}); var results []Result; go func() { defer close(done);
+      results = FetchAll(urls, fetch) }(); return func() []Result { <-done; return results }.
+      Receiving from a closed channel returns at once, so wait() may be called more than once.
+    check: |
+      cp /var/lib/lab-check/fanout_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestStart$' .
+  - prompt: >-
+      Run the whole suite three times with the race detector, then vet:
+      `go test -race -count=3 ./...` and `go vet ./...`. All must pass.
+      If -race ever prints "WARNING: DATA RACE", two goroutines touched the
+      same variable without waiting for each other: find the line it names.
+    hint: >-
+      A common race: appending to one shared slice from many goroutines
+      (results = append(results, r)). Write into results[i] instead.
+    check: |
+      cp /var/lib/lab-check/fanout_test.go /lab/ && go test -race -count=3 -timeout 60s ./... >/dev/null && go vet ./...

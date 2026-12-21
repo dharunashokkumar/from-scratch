@@ -1,0 +1,31 @@
+direction: right
+
+client: "client / load balancer" {shape: person}
+
+stack: "notes API process" {
+  rid: "RequestID\nX-Request-ID -> context" {style.fill: "#d8f3dc"}
+  alog: "AccessLog (slog JSON)\nmethod path status ms request_id" {style.fill: "#fff3bf"}
+  met: "Metrics middleware\ninFlight +1 / -1\ncount by status" {style.fill: "#ffe3e3"}
+  mux: "ServeMux" {shape: hexagon}
+  rid -> alog -> met -> mux
+  routes: {
+    grid-columns: 2
+    h: "/healthz\nliveness: 200 ok"
+    r: "/readyz\nreadiness: 200 or 503"
+    m: "/metrics\nPrometheus text"
+    n: "/notes\nthe API"
+  }
+  mux -> routes
+}
+
+debug: "localhost:6060 (private)\n/debug/pprof  /debug/vars" {style.stroke-dash: 3}
+
+logs: "stdout JSON lines\n-> Loki / Elasticsearch" {shape: cylinder}
+prom: "Prometheus\nscrapes every 15s" {shape: cylinder}
+k8s: "Kubernetes\nliveness fail -> restart\nreadiness fail -> no traffic" {shape: hexagon}
+
+client -> stack.rid: "request"
+stack.alog -> logs: "one line per request"
+prom -> stack.routes.m: "GET /metrics"
+k8s -> stack.routes.h: "probe"
+k8s -> stack.routes.r: "probe"

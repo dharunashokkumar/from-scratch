@@ -1,0 +1,34 @@
+direction: right
+
+jars: "Variables (labelled jars, zero value inside)" {
+  grid-columns: 2
+  i: "int\ncount = 0" {style.fill: "#d8f3dc"}
+  f: "float64\nprice = 0" {style.fill: "#d8f3dc"}
+  s: "string\nname = \"\"" {style.fill: "#d8f3dc"}
+  b: "bool\nopen = false" {style.fill: "#d8f3dc"}
+}
+
+conv: "float64(qty)\nexplicit conversion only" {shape: hexagon}
+jars.i -> conv
+conv -> jars.f
+
+str: "string \"₹45\" = 5 bytes" {
+  grid-columns: 5
+  b0: "e2" {style.fill: "#fff3bf"}
+  b1: "82" {style.fill: "#fff3bf"}
+  b2: "b9" {style.fill: "#fff3bf"}
+  b3: "34" {style.fill: "#e7f5ff"}
+  b4: "35" {style.fill: "#e7f5ff"}
+}
+
+runes: "range gives 3 runes\ni=0 '₹'   i=3 '4'   i=4 '5'" {shape: text}
+str -> runes: "for i, r := range s"
+
+flow: "Control flow" {
+  grid-columns: 1
+  f1: "for: classic / while-style / forever / range"
+  f2: "switch: first true case wins, no fallthrough"
+  f3: "defer: runs at return, last in first out"
+}
+
+jars -> flow: "used by"

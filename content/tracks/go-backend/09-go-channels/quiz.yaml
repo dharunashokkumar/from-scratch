@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "`ch := make(chan int)` (unbuffered). main does `ch <- 1` and no other goroutine exists. What happens?"
+    options:
+      - The value waits in the channel and main continues
+      - "main blocks forever; Go detects it and stops with \"all goroutines are asleep - deadlock!\""
+      - The send is dropped silently
+      - A compile error
+    answer: 1
+    explain: "An unbuffered send waits for a receiver. There is none and no other goroutine can ever become one, so every goroutine is asleep and the runtime stops the program."
+  - type: mcq
+    q: "`ch := make(chan string, 2)`; two values are sent; then `close(ch)`. What do three receives `v, ok := <-ch` return?"
+    options:
+      - "Both values with ok=true, then \"\" with ok=false"
+      - A panic on the first receive, because the channel is closed
+      - The two values, then the third receive blocks forever
+      - "Only \"\" with ok=false, because close empties the buffer"
+    answer: 0
+    explain: "Closing keeps the buffered values. Receivers drain them (ok=true) and then get the zero value with ok=false immediately, forever."
+  - type: mcq
+    q: Which operation panics?
+    options:
+      - Receiving from a closed channel
+      - Receiving from a nil channel
+      - Sending on a closed channel
+      - Sending on a buffered channel that is full
+    answer: 2
+    explain: "Send on closed = panic. Receive from closed = zero value, ok=false. Nil channel = blocks forever. Full buffer = the sender waits."
+  - type: mcq
+    q: Who should close a channel?
+    options:
+      - Any receiver, when it has read enough
+      - The garbage collector does it
+      - Every sender, each one when it finishes
+      - "The sender side, once, when no more values will be sent (with many senders: one goroutine that waits for all of them)"
+    answer: 3
+    explain: "Only the sender knows when there is no more data, and closing twice or sending after close panics. With many senders, a WaitGroup plus one closer goroutine closes exactly once."
+  - type: mcq
+    q: "A function has the parameter `in <-chan int`. What can it do with in?"
+    options:
+      - Only receive from it (and range over it)
+      - Only send to it
+      - Send, receive and close
+      - Nothing until it converts it to chan int
+    answer: 0
+    explain: "<-chan int is receive-only. Sending or closing it is a compile error, which documents and enforces the direction of data flow."
+  - type: short
+    q: "`for v := range ch` keeps receiving until what happens to ch? (one word)"
+    answer: closed
+    explain: "range ends when the channel is closed and every buffered value has been received. Without a close, it waits forever."
+  - type: mcq
+    q: "In `merge`, the author calls wg.Wait() and then close(out) BEFORE returning out (no extra goroutine). The channels are unbuffered. What happens?"
+    options:
+      - It works, just slower
+      - "Deadlock: the forwarders block on `out <- v` because nobody reads out until merge returns, and merge waits for the forwarders"
+      - Values are lost but nothing hangs
+      - It panics with send on closed channel
+    answer: 1
+    explain: "merge can only return after Wait, Wait needs the forwarders to finish, and they need a reader. Put `wg.Wait(); close(out)` in its own goroutine and return out right away."
+  - type: mcq
+    q: "In the worker-pool trace, what makes the three workers' `for order := range jobs` loops end?"
+    options:
+      - wg.Wait() in the closer goroutine
+      - close(results)
+      - The 10ms sleep
+      - "close(jobs) by main, after the shelf is drained"
+    answer: 3
+    explain: "Workers range over jobs, so only closing jobs (and taking every leftover) ends their loops. close(results) ends main's loop, not the workers'."
+  - type: order
+    q: Put the worker-pool steps in order.
+    options:
+      - make the jobs and results channels
+      - start N workers that range over jobs (defer wg.Done())
+      - send every job, then close(jobs)
+      - "in a goroutine: wg.Wait() then close(results)"
+      - range over results in the consumer
+    answer: [0, 1, 2, 3, 4]
+    explain: "Workers must exist before the jobs channel fills, jobs closes after the last send, results closes after the last worker, and the consumer's range ends after that."

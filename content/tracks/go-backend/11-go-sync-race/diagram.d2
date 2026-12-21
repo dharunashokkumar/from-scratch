@@ -1,0 +1,36 @@
+direction: right
+
+race: "WITHOUT a lock: counter = 41" {
+  grid-columns: 2
+  a1: "G-Anu: load 41"
+  k1: "G-Kumar: load 41"
+  a2: "G-Anu: add -> 42"
+  k2: "G-Kumar: add -> 42"
+  a3: "G-Anu: store 42"
+  k3: "G-Kumar: store 42" {style.fill: "#ffe3e3"}
+}
+
+lost: "2 sales, counter 42\none update LOST" {shape: text; style.font-color: "#c92a2a"}
+race -> lost
+
+locked: "WITH mu.Lock(): counter = 41" {
+  grid-columns: 1
+  l1: "G-Anu: Lock, load 41, add, store 42, Unlock" {style.fill: "#d8f3dc"}
+  l2: "G-Kumar: (blocked) ... Lock, load 42, add, store 43, Unlock" {style.fill: "#d8f3dc"}
+}
+
+ok: "counter 43: correct" {shape: text; style.font-color: "#2b8a3e"}
+locked -> ok
+
+tools: "Pick the smallest correct tool" {
+  grid-columns: 2
+  t1: "atomic.Int64\none number"
+  t2: "sync.Mutex\nstate, many fields"
+  t3: "sync.RWMutex\nread-mostly cache"
+  t4: "sync.Once\ninit once"
+  t5: "channel\nmove ownership"
+  t6: "go test -race\nthe camera"
+}
+
+lost -> tools: "fix"
+ok -> tools

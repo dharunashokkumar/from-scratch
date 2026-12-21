@@ -1,0 +1,461 @@
+id: go-routing-middleware-lab
+kind: go
+env: go:1.26
+title: "Anu's notes API, part 2: method routes, path values and a middleware onion"
+setup: |
+  # Module "example.com/notesapi": a ready-made Store, plus router and middleware stubs with TODOs.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notesapi
+
+  go 1.26
+  EOF
+  cat > store.go <<'EOF'
+  package notesapi
+
+  import "sync"
+
+  // Store keeps Anu's notes in memory. It is safe for concurrent use.
+  // It is finished: you do not need to change this file.
+  type Store struct {
+      mu    sync.Mutex
+      notes map[int]string
+      next  int
+  }
+
+  // NewStore makes a store with the given texts as notes 1, 2, 3, ...
+  func NewStore(texts ...string) *Store {
+      s := &Store{notes: map[int]string{}, next: 1}
+      for _, t := range texts {
+          s.Add(t)
+      }
+      return s
+  }
+
+  // Add stores text as a new note and returns its id.
+  func (s *Store) Add(text string) int {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      id := s.next
+      s.notes[id] = text
+      s.next++
+      return id
+  }
+
+  // Get returns the text of note id, and false if there is no such note.
+  func (s *Store) Get(id int) (string, bool) {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      t, ok := s.notes[id]
+      return t, ok
+  }
+
+  // Latest returns the note with the highest id, and false if the store is empty.
+  func (s *Store) Latest() (int, string, bool) {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      if s.next == 1 {
+          return 0, "", false
+      }
+      return s.next - 1, s.notes[s.next-1], true
+  }
+  EOF
+  cat > routes.go <<'EOF'
+  package notesapi
+
+  import (
+      "net/http"
+  )
+
+  // NewRouter returns a ServeMux with Go 1.22 method + wildcard patterns:
+  //
+  //   GET /{$}           -> 200 "notes api\n"            (ONLY the root path; /about must 404)
+  //   GET /notes/{id}    -> 200 "note <id>: <text>\n"
+  //                         400 "invalid id\n"           when id is not a number (http.Error)
+  //                         404 "note <id> not found\n"  when there is no such note (http.Error)
+  //   GET /notes/latest  -> 200 "latest: <text>\n"        (more specific than {id}, so it wins)
+  //                         404 "no notes yet\n"          when the store is empty
+  //   POST /notes        -> reads the whole body as the note text, stores it,
+  //                         201, header Location: /notes/<new id>, body "created note <id>\n"
+  //
+  // Any other method on these paths must get 405 with an Allow header: the mux
+  // does that for you once the patterns carry methods.
+  func NewRouter(s *Store) *http.ServeMux {
+      mux := http.NewServeMux()
+      // TODO: mux.HandleFunc("GET /notes/{id}", func(w http.ResponseWriter, r *http.Request) { ... })
+      // r.PathValue("id") gives the {id} part as a string; strconv.Atoi turns it into an int.
+      return mux
+  }
+  EOF
+  cat > middleware.go <<'EOF'
+  package notesapi
+
+  import (
+      "log"
+      "net/http"
+  )
+
+  // Middleware takes a handler and returns a new handler that wraps it.
+  type Middleware func(http.Handler) http.Handler
+
+  // statusRecorder wraps a ResponseWriter and remembers what the handler wrote.
+  // Status is the first status code written (200 if the handler only called
+  // Write), Bytes is how many body bytes were written. Status stays 0 if the
+  // handler wrote nothing at all.
+  type statusRecorder struct {
+      http.ResponseWriter
+      Status int
+      Bytes  int
+  }
+
+  // WriteHeader records the FIRST code only (like the real one), then passes it on.
+  func (s *statusRecorder) WriteHeader(code int) {
+      // TODO: if s.Status == 0 { s.Status = code }; then call the wrapped WriteHeader.
+      s.ResponseWriter.WriteHeader(code)
+  }
+
+  // Write counts body bytes. A Write without WriteHeader means status 200.
+  func (s *statusRecorder) Write(b []byte) (int, error) {
+      // TODO: set Status to 200 if it is still 0, pass b on, add n to Bytes.
+      return s.ResponseWriter.Write(b)
+  }
+
+  // Logging logs one line per request AFTER the handler returns:
+  //   "<METHOD> <PATH> <STATUS> <BYTES>B"   for example "GET /notes/1 200 17B"
+  // A handler that wrote nothing is logged with status 200 (that is what the client gets).
+  func Logging(logger *log.Logger) Middleware {
+      return func(next http.Handler) http.Handler {
+          // TODO: wrap w in a *statusRecorder, call next with it, then logger.Printf(...).
+          return next
+      }
+  }
+
+  // Recover turns a panic in any inner handler into a 500 instead of a dropped
+  // connection. It logs "panic: <value>" and replies with
+  // http.Error(w, "internal server error", http.StatusInternalServerError).
+  func Recover(logger *log.Logger) Middleware {
+      return func(next http.Handler) http.Handler {
+          // TODO: return a HandlerFunc that defers a func calling recover().
+          return next
+      }
+  }
+
+  // RequireToken lets a request through only with the header
+  //   Authorization: Bearer <token>
+  // Otherwise: header WWW-Authenticate: Bearer, status 401, body "unauthorized\n",
+  // and the inner handler does NOT run.
+  func RequireToken(token string) Middleware {
+      return func(next http.Handler) http.Handler {
+          // TODO: strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "),
+          // compare with crypto/subtle.ConstantTimeCompare.
+          return next
+      }
+  }
+
+  // Chain wraps h so that the FIRST middleware in the list is the OUTERMOST:
+  // Chain(h, A, B, C) == A(B(C(h))). A request goes in through A, B, C, reaches h,
+  // and comes back out through C, B, A.
+  func Chain(h http.Handler, mws ...Middleware) http.Handler {
+      // TODO: loop over mws from the LAST to the FIRST, h = mws[i](h).
+      return h
+  }
+
+  // NewApp is the full stack for the notes API:
+  //   Logging (outermost, so it also logs 401s and 500s)
+  //     -> Recover
+  //       -> RequireToken
+  //         -> h
+  func NewApp(h http.Handler, token string, logger *log.Logger) http.Handler {
+      // TODO: return Chain(h, ...) in the order above.
+      return h
+  }
+  EOF
+  cat > app_test.go <<'EOF'
+  package notesapi
+
+  import (
+      "bytes"
+      "io"
+      "log"
+      "net/http"
+      "net/http/httptest"
+      "reflect"
+      "strings"
+      "sync"
+      "testing"
+  )
+
+  func do(h http.Handler, method, url, body string, hdr ...string) *httptest.ResponseRecorder {
+      var rd io.Reader
+      if body != "" {
+          rd = strings.NewReader(body)
+      }
+      req := httptest.NewRequest(method, url, rd)
+      for i := 0; i+1 < len(hdr); i += 2 {
+          req.Header.Set(hdr[i], hdr[i+1])
+      }
+      rec := httptest.NewRecorder()
+      h.ServeHTTP(rec, req)
+      return rec
+  }
+
+  func TestRoutes(t *testing.T) {
+      mux := NewRouter(NewStore("buy milk", "call Ravi"))
+      tests := []struct {
+          method, url string
+          code        int
+          body        string
+      }{
+          {"GET", "/", 200, "notes api\n"},
+          {"GET", "/about", 404, "404 page not found\n"},
+          {"GET", "/notes/1", 200, "note 1: buy milk\n"},
+          {"GET", "/notes/2", 200, "note 2: call Ravi\n"},
+          {"GET", "/notes/9", 404, "note 9 not found\n"},
+          {"GET", "/notes/abc", 400, "invalid id\n"},
+          {"GET", "/notes/latest", 200, "latest: call Ravi\n"},
+      }
+      for _, tc := range tests {
+          rec := do(mux, tc.method, tc.url, "")
+          if rec.Code != tc.code || rec.Body.String() != tc.body {
+              t.Errorf("%s %s: got %d %q, want %d %q", tc.method, tc.url, rec.Code, rec.Body.String(), tc.code, tc.body)
+          }
+      }
+      if rec := do(mux, "GET", "/about", ""); rec.Code == 200 {
+          t.Errorf("GET /about returned 200: use \"GET /{$}\" so the root pattern matches ONLY /")
+      }
+
+      rec := do(mux, "POST", "/notes", "water plants")
+      if rec.Code != http.StatusCreated || rec.Body.String() != "created note 3\n" {
+          t.Fatalf("POST /notes: got %d %q, want 201 %q", rec.Code, rec.Body.String(), "created note 3\n")
+      }
+      if loc := rec.Header().Get("Location"); loc != "/notes/3" {
+          t.Errorf("POST /notes: Location = %q, want /notes/3 (set it BEFORE WriteHeader)", loc)
+      }
+      if rec := do(mux, "GET", "/notes/3", ""); rec.Body.String() != "note 3: water plants\n" {
+          t.Errorf("GET /notes/3 after POST: %q", rec.Body.String())
+      }
+      if rec := do(mux, "GET", "/notes/latest", ""); rec.Body.String() != "latest: water plants\n" {
+          t.Errorf("GET /notes/latest after POST: %q", rec.Body.String())
+      }
+
+      rec = do(mux, "DELETE", "/notes/1", "")
+      if rec.Code != http.StatusMethodNotAllowed || !strings.Contains(rec.Header().Get("Allow"), "GET") {
+          t.Errorf("DELETE /notes/1: got %d Allow=%q, want 405 with GET in Allow (put the method in the pattern: \"GET /notes/{id}\")",
+              rec.Code, rec.Header().Get("Allow"))
+      }
+      if rec := do(NewRouter(NewStore()), "GET", "/notes/latest", ""); rec.Code != 404 || rec.Body.String() != "no notes yet\n" {
+          t.Errorf("GET /notes/latest on an empty store: got %d %q, want 404 %q", rec.Code, rec.Body.String(), "no notes yet\n")
+      }
+  }
+
+  func TestStatusRecorder(t *testing.T) {
+      r1 := &statusRecorder{ResponseWriter: httptest.NewRecorder()}
+      r1.Write([]byte("hello"))
+      if r1.Status != 200 || r1.Bytes != 5 {
+          t.Errorf("Write(\"hello\") with no WriteHeader: Status=%d Bytes=%d, want 200 and 5", r1.Status, r1.Bytes)
+      }
+      r2 := &statusRecorder{ResponseWriter: httptest.NewRecorder()}
+      r2.WriteHeader(404)
+      r2.Write([]byte("abc"))
+      r2.Write([]byte("def"))
+      if r2.Status != 404 || r2.Bytes != 6 {
+          t.Errorf("WriteHeader(404) + 2 writes: Status=%d Bytes=%d, want 404 and 6", r2.Status, r2.Bytes)
+      }
+      r3 := &statusRecorder{ResponseWriter: httptest.NewRecorder()}
+      r3.WriteHeader(201)
+      r3.WriteHeader(500)
+      if r3.Status != 201 {
+          t.Errorf("WriteHeader(201) then WriteHeader(500): Status=%d, want 201 (only the first status reaches the client)", r3.Status)
+      }
+  }
+
+  func TestLogging(t *testing.T) {
+      var buf bytes.Buffer
+      logger := log.New(&buf, "", 0)
+      mux := http.NewServeMux()
+      mux.HandleFunc("GET /notes/1", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("note 1: buy milk\n")) })
+      mux.HandleFunc("GET /missing", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "nope", 404) })
+      mux.HandleFunc("GET /empty", func(w http.ResponseWriter, r *http.Request) {})
+      h := Logging(logger)(mux)
+      do(h, "GET", "/notes/1", "")
+      do(h, "GET", "/missing", "")
+      do(h, "GET", "/empty", "")
+      want := "GET /notes/1 200 17B\nGET /missing 404 5B\nGET /empty 200 0B\n"
+      if buf.String() != want {
+          t.Errorf("log =\n%s\nwant\n%s(log AFTER next.ServeHTTP returns; a handler that wrote nothing still sent 200)", buf.String(), want)
+      }
+  }
+
+  func TestRecover(t *testing.T) {
+      var buf bytes.Buffer
+      h := Recover(log.New(&buf, "", 0))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          var m map[string]int
+          m["boom"]++ // panics: assignment to entry in nil map
+      }))
+      rec := do(h, "GET", "/boom", "")
+      if rec.Code != 500 || rec.Body.String() != "internal server error\n" {
+          t.Fatalf("panicking handler: got %d %q, want 500 %q", rec.Code, rec.Body.String(), "internal server error\n")
+      }
+      if !strings.Contains(buf.String(), "panic: assignment to entry in nil map") {
+          t.Errorf("log = %q, want it to contain %q (log.Printf(\"panic: %%v\", v))", buf.String(), "panic: assignment to entry in nil map")
+      }
+      ok := Recover(log.New(io.Discard, "", 0))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("fine\n")) }))
+      if rec := do(ok, "GET", "/", ""); rec.Code != 200 || rec.Body.String() != "fine\n" {
+          t.Errorf("a normal handler behind Recover: got %d %q, want 200 \"fine\\n\"", rec.Code, rec.Body.String())
+      }
+  }
+
+  func TestRequireToken(t *testing.T) {
+      ran := 0
+      h := RequireToken("anu-secret")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          ran++
+          w.Write([]byte("secret notes\n"))
+      }))
+      for _, auth := range []string{"", "anu-secret", "Bearer wrong", "Basic anu-secret", "Bearer anu-secret2", "bearer"} {
+          rec := do(h, "GET", "/notes/1", "", "Authorization", auth)
+          if rec.Code != 401 || rec.Body.String() != "unauthorized\n" {
+              t.Errorf("Authorization %q: got %d %q, want 401 \"unauthorized\\n\"", auth, rec.Code, rec.Body.String())
+          }
+          if rec.Header().Get("WWW-Authenticate") != "Bearer" {
+              t.Errorf("Authorization %q: WWW-Authenticate = %q, want \"Bearer\" (a 401 must say how to authenticate)", auth, rec.Header().Get("WWW-Authenticate"))
+          }
+      }
+      if ran != 0 {
+          t.Errorf("the inner handler ran %d times for bad tokens; return after the 401", ran)
+      }
+      if rec := do(h, "GET", "/notes/1", "", "Authorization", "Bearer anu-secret"); rec.Code != 200 || ran != 1 {
+          t.Errorf("good token: got %d, handler ran %d times; want 200 and 1", rec.Code, ran)
+      }
+  }
+
+  func TestChainOrder(t *testing.T) {
+      var trace []string
+      tag := func(name string) Middleware {
+          return func(next http.Handler) http.Handler {
+              return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+                  trace = append(trace, name+" in")
+                  next.ServeHTTP(w, r)
+                  trace = append(trace, name+" out")
+              })
+          }
+      }
+      h := Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { trace = append(trace, "handler") }),
+          tag("A"), tag("B"), tag("C"))
+      do(h, "GET", "/", "")
+      want := []string{"A in", "B in", "C in", "handler", "C out", "B out", "A out"}
+      if !reflect.DeepEqual(trace, want) {
+          t.Errorf("Chain(h, A, B, C) trace = %v\nwant %v\n(the first middleware must be the outermost: wrap from the last one backwards)", trace, want)
+      }
+      trace = nil
+      do(Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { trace = append(trace, "handler") })), "GET", "/", "")
+      if !reflect.DeepEqual(trace, []string{"handler"}) {
+          t.Errorf("Chain(h) with no middleware: trace = %v, want [handler]", trace)
+      }
+  }
+
+  func TestAppStack(t *testing.T) {
+      var buf bytes.Buffer
+      logger := log.New(&buf, "", 0)
+      mux := NewRouter(NewStore("buy milk"))
+      mux.HandleFunc("GET /boom", func(w http.ResponseWriter, r *http.Request) { panic("disk on fire") })
+      app := NewApp(mux, "anu-secret", logger)
+
+      if rec := do(app, "GET", "/notes/1", ""); rec.Code != 401 {
+          t.Errorf("no token: got %d, want 401 (is RequireToken in NewApp?)", rec.Code)
+      }
+      if rec := do(app, "GET", "/boom", "", "Authorization", "Bearer anu-secret"); rec.Code != 500 {
+          t.Errorf("panic: got %d, want 500 (is Recover in NewApp?)", rec.Code)
+      }
+      logs := buf.String()
+      for _, line := range []string{"GET /notes/1 401 13B", "panic: disk on fire", "GET /boom 500 22B"} {
+          if !strings.Contains(logs, line) {
+              t.Errorf("log is missing %q. Logging must be OUTSIDE Recover and RequireToken to see their answers.\nlog:\n%s", line, logs)
+          }
+      }
+
+      // Real server, 20 concurrent POSTs, under -race.
+      srv := httptest.NewServer(NewApp(NewRouter(NewStore()), "anu-secret", log.New(io.Discard, "", 0)))
+      defer srv.Close()
+      var wg sync.WaitGroup
+      for range 20 {
+          wg.Go(func() {
+              req, _ := http.NewRequest("POST", srv.URL+"/notes", strings.NewReader("note"))
+              req.Header.Set("Authorization", "Bearer anu-secret")
+              resp, err := http.DefaultClient.Do(req)
+              if err == nil {
+                  resp.Body.Close()
+              }
+          })
+      }
+      wg.Wait()
+      req, _ := http.NewRequest("GET", srv.URL+"/notes/latest", nil)
+      req.Header.Set("Authorization", "Bearer anu-secret")
+      resp, err := http.DefaultClient.Do(req)
+      if err != nil {
+          t.Fatal(err)
+      }
+      defer resp.Body.Close()
+      if resp.StatusCode != 200 {
+          t.Errorf("after 20 POSTs, GET /notes/latest = %d, want 200", resp.StatusCode)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp app_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open routes.go and build NewRouter with Go 1.22 patterns: "GET /{$}",
+      "GET /notes/{id}", "GET /notes/latest" and "POST /notes" (read the plain
+      text body, store it, answer 201 with a Location header). Read the id with
+      r.PathValue("id") and turn it into an int with strconv.Atoi. Run
+      `go test -run TestRoutes -v`.
+    hint: >-
+      mux.HandleFunc("GET /notes/{id}", func(w http.ResponseWriter, r *http.Request) { id, err := strconv.Atoi(r.PathValue("id")); if err != nil { http.Error(w, "invalid id", 400); return }; ... }).
+      For POST: b, _ := io.ReadAll(r.Body); id := s.Add(string(b)); w.Header().Set("Location", fmt.Sprintf("/notes/%d", id)); w.WriteHeader(201); fmt.Fprintf(w, "created note %d\n", id).
+      You do not have to order the registrations: /notes/latest wins over /notes/{id} because it is more specific.
+    check: |
+      cp /var/lib/lab-check/app_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestRoutes$' .
+  - prompt: >-
+      Open middleware.go. Finish statusRecorder (record the FIRST status, 200 on
+      a bare Write, count bytes) and the Logging middleware, which logs
+      "<METHOD> <PATH> <STATUS> <BYTES>B" after the handler returns. A handler
+      that wrote nothing must be logged as 200.
+    hint: >-
+      return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { rec := &statusRecorder{ResponseWriter: w}; next.ServeHTTP(rec, r); st := rec.Status; if st == 0 { st = 200 }; logger.Printf("%s %s %d %dB", r.Method, r.URL.Path, st, rec.Bytes) }).
+      In Write: if s.Status == 0 { s.Status = 200 }; n, err := s.ResponseWriter.Write(b); s.Bytes += n; return n, err.
+    check: |
+      cp /var/lib/lab-check/app_test.go /lab/ && go test -count=1 -timeout 30s -run '^(TestStatusRecorder|TestLogging)$' .
+  - prompt: >-
+      Write Recover: a middleware whose handler defers a function that calls
+      recover(). If it got a value, log "panic: <value>" and reply
+      http.Error(w, "internal server error", 500). Normal requests must pass
+      through untouched.
+    hint: >-
+      return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { defer func() { if v := recover(); v != nil { logger.Printf("panic: %v", v); http.Error(w, "internal server error", http.StatusInternalServerError) } }(); next.ServeHTTP(w, r) }).
+      recover() only works inside a deferred function, in the same goroutine as the panic.
+    check: |
+      cp /var/lib/lab-check/app_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestRecover$' .
+  - prompt: >-
+      Write RequireToken(token): only "Authorization: Bearer <token>" gets
+      through. Anything else gets WWW-Authenticate: Bearer, 401 and
+      "unauthorized\n", and the inner handler must not run. Compare tokens in
+      constant time.
+    hint: >-
+      got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ");
+      if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 { w.Header().Set("WWW-Authenticate", "Bearer"); http.Error(w, "unauthorized", http.StatusUnauthorized); return }; next.ServeHTTP(w, r).
+      Imports: "crypto/subtle" and "strings".
+    check: |
+      cp /var/lib/lab-check/app_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestRequireToken$' .
+  - prompt: >-
+      Write Chain(h, mws...) so the first middleware is the outermost, then
+      NewApp = Chain(h, Logging(logger), Recover(logger), RequireToken(token)).
+      TestChainOrder proves the onion order; TestAppStack proves Logging sees
+      the 401 and the 500 and fires 20 concurrent POSTs at a real test server
+      under -race. Finish with `go test -race ./...` and `go vet ./...`.
+    hint: >-
+      for i := len(mws) - 1; i >= 0; i-- { h = mws[i](h) }; return h.
+      If you loop from the first to the last instead, A ends up innermost and the
+      trace comes out C in, B in, A in.
+    check: |
+      cp /var/lib/lab-check/app_test.go /lab/ && go test -race -count=1 -timeout 60s -run '^(TestChainOrder|TestAppStack)$' . && go test -count=1 ./... >/dev/null && go vet ./...

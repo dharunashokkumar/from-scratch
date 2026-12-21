@@ -1,0 +1,26 @@
+direction: right
+
+client: "curl / browser\nPOST /notes" {shape: person}
+
+main: "cmd/notes-api/main.go\n(wiring only)" {shape: hexagon}
+
+http: "internal/httpapi" {
+  log: "Logging\n(doorman)"
+  rec: "Recover\n(floor manager)"
+  mux: "ServeMux\nPOST /notes -> createNote"
+  h: "handlers\nreadInput / pathID / storeError"
+  log -> rec -> mux -> h
+}
+
+dom: "internal/notes" {
+  iface: "Store interface\nCreate Get List Update Delete" {style.fill: "#fff3bf"}
+  mem: "MemoryStore\nmap + mutex" {style.fill: "#d8f3dc"}
+  pg: "PostgresStore\n(same interface)" {style.stroke-dash: 3}
+  mem -> iface: implements
+  pg -> iface: implements
+}
+
+client -> http.log: "request"
+http.h -> dom.iface: "a.store.Create(ctx, in)"
+main -> http: "httpapi.New(store, log)"
+main -> dom.mem: "notes.NewMemoryStore()"

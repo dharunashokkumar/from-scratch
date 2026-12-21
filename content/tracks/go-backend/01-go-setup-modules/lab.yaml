@@ -1,0 +1,115 @@
+id: go-setup-modules-lab
+kind: go
+env: go:1.26
+title: Your first Go module, binary and ARM64 cross-compile
+setup: |
+  # This lab starts EMPTY on purpose: you create the module yourself.
+  mkdir -p /lab
+  cd /lab
+  cat > /lab/README.txt <<'EOF'
+  Lab: your first Go module.
+  Work in /lab/hello (you create it in step 1).
+  Useful commands: go mod init, go run ., go build -o NAME, go vet ./..., gofmt -l .,
+  GOOS=linux GOARCH=arm64 go build -o NAME, go version -m FILE, od -A d -t x1 -N 20 FILE
+  There is no network here: you only need the standard library.
+  EOF
+steps:
+  - prompt: >-
+      Make the folder /lab/hello and turn it into a Go module whose module path
+      is example.com/hello. Then `cat go.mod` and read the two lines: the module
+      path and the Go version.
+    hint: >-
+      mkdir -p /lab/hello && cd /lab/hello && go mod init example.com/hello
+    check: |
+      cd /lab/hello 2>/dev/null || { echo "There is no /lab/hello folder yet. Create it with mkdir -p /lab/hello"; exit 1; }
+      [ -f go.mod ] || { echo "No go.mod in /lab/hello. Run: go mod init example.com/hello"; exit 1; }
+      grep -qx 'module example.com/hello' go.mod || { echo "go.mod must say 'module example.com/hello'. It says:"; cat go.mod; exit 1; }
+      grep -Eq '^go 1\.[0-9]+' go.mod || { echo "go.mod has no 'go 1.xx' version line"; exit 1; }
+      echo "OK: module example.com/hello"
+  - prompt: >-
+      In /lab/hello write main.go: package main, import "fmt", and a func main
+      that prints exactly `Hello, Ravi` (capital H, a comma, one space, then
+      Ravi) on one line. Check it with `go run .`.
+    hint: >-
+      package main / import "fmt" / func main() { fmt.Println("Hello, Ravi") }.
+      Println adds the newline for you.
+    check: |
+      cd /lab/hello 2>/dev/null || { echo "No /lab/hello folder (step 1)"; exit 1; }
+      [ -f main.go ] || { echo "main.go not found in /lab/hello"; exit 1; }
+      grep -q '^package main' main.go || { echo "main.go must start with 'package main' (a program, not a library)"; exit 1; }
+      out="$(go run . 2>&1)" || { echo "go run . failed. Read the compiler message:"; echo "$out"; exit 1; }
+      [ "$out" = "Hello, Ravi" ] || { echo "go run . printed '$out' but the check wants exactly 'Hello, Ravi'"; exit 1; }
+      echo "OK: go run . prints Hello, Ravi"
+  - prompt: >-
+      Build a binary you can keep, named exactly `hello`, in /lab/hello. Run it
+      with ./hello (no go command needed). Look at its size with `ls -lh` and at
+      its first bytes with `od -A d -t x1 -N 20 hello`: it must start with 7f 45
+      4c 46 ("\x7fELF").
+    hint: >-
+      go build -o hello (the -o flag names the output file).
+    check: |
+      cd /lab/hello 2>/dev/null || { echo "No /lab/hello folder (step 1)"; exit 1; }
+      [ -x hello ] || { echo "No executable file /lab/hello/hello. Run: go build -o hello"; exit 1; }
+      magic="$(od -A n -t x1 -N 4 hello | tr -d ' \n')"
+      [ "$magic" = "7f454c46" ] || { echo "hello does not start with the ELF magic bytes 7f 45 4c 46 (got $magic): it is not a Linux binary"; exit 1; }
+      out="$(./hello 2>&1)"
+      [ "$out" = "Hello, Ravi" ] || { echo "./hello printed '$out', want 'Hello, Ravi'"; exit 1; }
+      go version -m hello | grep -q 'example.com/hello' || { echo "go version -m hello does not show module example.com/hello: was it built from /lab/hello?"; exit 1; }
+      echo "OK: hello is a Linux ELF binary that prints Hello, Ravi"
+  - prompt: >-
+      Add a second file, greet.go, in the same folder and the same package
+      (package main) with `func greet(name string) string` that returns
+      "Hello, " + name. Change main.go to print greet("Ravi") instead of the
+      literal text. `go run .` must still print Hello, Ravi. Then make the code
+      clean: `gofmt -l .` prints nothing and `go vet ./...` passes. Rebuild
+      ./hello too.
+    hint: >-
+      greet.go: package main, then func greet(name string) string { return "Hello, " + name }.
+      main.go: fmt.Println(greet("Ravi")). Use `go run .`, not `go run main.go`
+      (that compiles only one file and says "undefined: greet"). Fix layout with `go fmt ./...`.
+    check: |
+      cd /lab/hello 2>/dev/null || { echo "No /lab/hello folder (step 1)"; exit 1; }
+      [ -f greet.go ] || { echo "greet.go not found in /lab/hello"; exit 1; }
+      grep -q '^package main' greet.go || { echo "greet.go must say 'package main': every file in one folder is one package"; exit 1; }
+      grep -Eq 'func greet\(name string\) string' greet.go || { echo "greet.go needs exactly: func greet(name string) string"; exit 1; }
+      grep -q 'greet(' main.go || { echo "main.go must call greet(...)"; exit 1; }
+      if grep -q '"Hello, Ravi"' main.go; then echo "main.go still has the literal \"Hello, Ravi\": print greet(\"Ravi\") instead"; exit 1; fi
+      [ -z "$(gofmt -l .)" ] || { echo "These files are not gofmt-formatted (run go fmt ./...):"; gofmt -l .; exit 1; }
+      go vet ./... || { echo "go vet found a problem (above)"; exit 1; }
+      out="$(go run . 2>&1)" || { echo "go run . failed:"; echo "$out"; exit 1; }
+      [ "$out" = "Hello, Ravi" ] || { echo "go run . printed '$out', want 'Hello, Ravi'"; exit 1; }
+      rm -rf /tmp/greetcheck && cp -r /lab/hello /tmp/greetcheck && rm -f /tmp/greetcheck/*_test.go
+      cat > /tmp/greetcheck/zz_greet_check_test.go <<'EOF'
+      package main
+
+      import "testing"
+
+      func TestGreetOthers(t *testing.T) {
+          for _, name := range []string{"Anu", "Kumar", ""} {
+              if got, want := greet(name), "Hello, "+name; got != want {
+                  t.Errorf("greet(%q) = %q, want %q", name, got, want)
+              }
+          }
+      }
+      EOF
+      (cd /tmp/greetcheck && go test -count=1 -run '^TestGreetOthers$' .) || { echo "greet must return \"Hello, \" + name for any name, not only Ravi"; exit 1; }
+      echo "OK: two files, one package, formatted and vetted"
+  - prompt: >-
+      Cross-compile the same program for 64-bit ARM Linux (an AWS Graviton
+      server or a Raspberry Pi) into a file named hello-arm64. Try to run it
+      here and read the error. Then prove what it is: `go version -m hello-arm64`
+      shows GOARCH=arm64, and byte 18 of the file is b7 (ARM64) instead of 3e
+      (x86-64): `od -A d -t x1 -j 18 -N 1 hello-arm64`.
+    hint: >-
+      CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o hello-arm64
+      (the variables apply to that one command only).
+    check: |
+      cd /lab/hello 2>/dev/null || { echo "No /lab/hello folder (step 1)"; exit 1; }
+      [ -f hello-arm64 ] || { echo "No file /lab/hello/hello-arm64 yet"; exit 1; }
+      magic="$(od -A n -t x1 -N 4 hello-arm64 | tr -d ' \n')"
+      [ "$magic" = "7f454c46" ] || { echo "hello-arm64 is not an ELF (Linux) binary: did you set GOOS=linux? first bytes: $magic"; exit 1; }
+      machine="$(od -A n -t x1 -j 18 -N 1 hello-arm64 | tr -d ' \n')"
+      [ "$machine" = "b7" ] || { echo "byte 18 of hello-arm64 is $machine; b7 means ARM64, 3e means x86-64. Did you set GOARCH=arm64?"; exit 1; }
+      go version -m hello-arm64 | grep -q 'GOARCH=arm64' || { echo "go version -m does not show GOARCH=arm64"; exit 1; }
+      go version -m hello-arm64 | grep -q 'example.com/hello' || { echo "hello-arm64 was not built from module example.com/hello"; exit 1; }
+      echo "OK: hello-arm64 is an ARM64 Linux binary"

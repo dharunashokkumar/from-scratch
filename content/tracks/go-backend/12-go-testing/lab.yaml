@@ -1,0 +1,401 @@
+id: go-testing-lab
+kind: go
+env: go:1.26
+title: You write the tests - table tests, examples, coverage, benchmarks, fuzzing
+setup: |
+  # Module "example.com/pricing": Ravi's pricing code is DONE and correct.
+  # This time YOU write the tests, in pricing_test.go.
+  #
+  # How the checks work (read this once):
+  #   - The checks never touch your test file. They restore the original
+  #     slug.go, discount.go, format.go and receipt.go from /var/lib/lab-check/
+  #     (so you cannot "fix" a test by changing the code), then run YOUR tests.
+  #   - Then they run your tests against small planted bugs ("mutants") kept in
+  #     /var/lib/lab-check/mutants/. A good test FAILS on a buggy version.
+  #     If your tests still pass on a mutant, the check tells you which bug got
+  #     through, and you add a test case that catches it.
+  mkdir -p /lab /var/lib/lab-check/mutants
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/pricing
+
+  go 1.26
+  EOF
+  cat > slug.go <<'EOF'
+  // Package pricing holds small helpers for Ravi's shop.
+  package pricing
+
+  import "strings"
+
+  // Slug turns a product name into a URL-safe id.
+  // Rules: lower-case; keep only a-z and 0-9; any run of other characters
+  // becomes ONE "-"; never start or end with "-".
+  //   Slug("Rice 1kg")          == "rice-1kg"
+  //   Slug("  Ravi's  Shop!! ") == "ravi-s-shop"
+  //   Slug("!!!")               == ""
+  func Slug(s string) string {
+      var b strings.Builder
+      dash := false
+      for _, r := range strings.ToLower(s) {
+          if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+              if dash && b.Len() > 0 {
+                  b.WriteByte('-')
+              }
+              dash = false
+              b.WriteRune(r)
+          } else {
+              dash = true
+          }
+      }
+      return b.String()
+  }
+  EOF
+  cat > discount.go <<'EOF'
+  package pricing
+
+  import (
+      "errors"
+      "fmt"
+  )
+
+  // ErrBadPercent means the discount percent is outside 0..100.
+  var ErrBadPercent = errors.New("percent must be between 0 and 100")
+
+  // Discount returns the price in paise after taking percent off, rounded down.
+  // 0 and 100 are allowed. Outside 0..100 it returns 0 and an error that wraps
+  // ErrBadPercent (check it with errors.Is).
+  //   Discount(1000, 10) == 900, nil
+  //   Discount(999, 10)  == 900, nil   (99.9 paise off -> 99)
+  //   Discount(500, 101) == 0, error wrapping ErrBadPercent
+  func Discount(paise, percent int) (int, error) {
+      if percent < 0 || percent > 100 {
+          return 0, fmt.Errorf("discount %d%%: %w", percent, ErrBadPercent)
+      }
+      return paise - paise*percent/100, nil
+  }
+  EOF
+  cat > format.go <<'EOF'
+  package pricing
+
+  import "fmt"
+
+  // FormatPaise shows paise as rupees with exactly two decimals.
+  //   FormatPaise(1250) == "Rs 12.50"
+  //   FormatPaise(1205) == "Rs 12.05"
+  func FormatPaise(p int) string {
+      return fmt.Sprintf("Rs %d.%02d", p/100, p%100)
+  }
+  EOF
+  cat > receipt.go <<'EOF'
+  package pricing
+
+  import (
+      "errors"
+      "os"
+      "path/filepath"
+      "strings"
+  )
+
+  // ErrEmptyReceipt means there was nothing to write.
+  var ErrEmptyReceipt = errors.New("receipt has no lines")
+
+  // SaveReceipt writes the lines, one per line (each ending in "\n"), to
+  // dir/receipt.txt and returns that path. No lines -> ErrEmptyReceipt and no
+  // file. If the file cannot be written, the error from the OS is returned.
+  func SaveReceipt(dir string, lines []string) (string, error) {
+      if len(lines) == 0 {
+          return "", ErrEmptyReceipt
+      }
+      path := filepath.Join(dir, "receipt.txt")
+      data := strings.Join(lines, "\n") + "\n"
+      if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+          return "", err
+      }
+      return path, nil
+  }
+  EOF
+  cat > pricing_test.go <<'EOF'
+  // YOUR tests go in this file. The checks never overwrite it.
+  //
+  // Step 1: TestSlug         table-driven, with t.Run subtests (3 or more cases)
+  // Step 2: TestDiscount     good percents AND bad ones (use errors.Is)
+  // Step 3: ExampleFormatPaise   with an // Output: comment
+  // Step 4: TestSaveReceipt  with t.TempDir(); coverage must reach 90%
+  // Step 5: BenchmarkSlug (b.Loop) and FuzzSlug (f.Add seeds, f.Fuzz)
+  package pricing
+  EOF
+  # --- planted bugs (mutants): each file replaces ONE real file ---
+  cat > /var/lib/lab-check/mutants/slug_nolower.go <<'EOF'
+  // Package pricing holds small helpers for Ravi's shop.
+  package pricing
+
+  import "strings"
+
+  // Slug BUG: keeps upper-case letters instead of lower-casing them.
+  func Slug(s string) string {
+      var b strings.Builder
+      dash := false
+      for _, r := range s {
+          if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+              if dash && b.Len() > 0 {
+                  b.WriteByte('-')
+              }
+              dash = false
+              b.WriteRune(r)
+          } else {
+              dash = true
+          }
+      }
+      return b.String()
+  }
+  EOF
+  cat > /var/lib/lab-check/mutants/slug_notrim.go <<'EOF'
+  // Package pricing holds small helpers for Ravi's shop.
+  package pricing
+
+  import "strings"
+
+  // Slug BUG: leaves a "-" at the start and at the end.
+  func Slug(s string) string {
+      var b strings.Builder
+      dash := false
+      for _, r := range strings.ToLower(s) {
+          if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+              if dash {
+                  b.WriteByte('-')
+              }
+              dash = false
+              b.WriteRune(r)
+          } else {
+              dash = true
+          }
+      }
+      if dash {
+          b.WriteByte('-')
+      }
+      return b.String()
+  }
+  EOF
+  cat > /var/lib/lab-check/mutants/slug_nocollapse.go <<'EOF'
+  // Package pricing holds small helpers for Ravi's shop.
+  package pricing
+
+  import "strings"
+
+  // Slug BUG: two spaces in a row become "--" instead of one "-".
+  func Slug(s string) string {
+      var b strings.Builder
+      dashes := 0
+      for _, r := range strings.ToLower(s) {
+          if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+              if b.Len() > 0 {
+                  b.WriteString(strings.Repeat("-", dashes))
+              }
+              dashes = 0
+              b.WriteRune(r)
+          } else {
+              dashes++
+          }
+      }
+      return b.String()
+  }
+  EOF
+  for bug in over100 reject100 plainerr amount; do
+    case $bug in
+      over100)   cond='percent < 0';                    wrap='%w'; ret='paise - paise*percent/100' ;;
+      reject100) cond='percent < 0 || percent >= 100';  wrap='%w'; ret='paise - paise*percent/100' ;;
+      plainerr)  cond='percent < 0 || percent > 100';   wrap='%v'; ret='paise - paise*percent/100' ;;
+      amount)    cond='percent < 0 || percent > 100';   wrap='%w'; ret='paise * percent / 100' ;;
+    esac
+    cat > /var/lib/lab-check/mutants/discount_$bug.go <<EOF
+  package pricing
+
+  import (
+      "errors"
+      "fmt"
+  )
+
+  // ErrBadPercent means the discount percent is outside 0..100.
+  var ErrBadPercent = errors.New("percent must be between 0 and 100")
+
+  // Discount BUG ($bug).
+  func Discount(paise, percent int) (int, error) {
+      if $cond {
+          return 0, fmt.Errorf("discount %d%%: $wrap", percent, ErrBadPercent)
+      }
+      return $ret, nil
+  }
+  EOF
+  done
+  cat > /var/lib/lab-check/mutants/format_nopad.go <<'EOF'
+  package pricing
+
+  import "fmt"
+
+  // FormatPaise BUG: 1205 paise prints as "Rs 12.5".
+  func FormatPaise(p int) string {
+      return fmt.Sprintf("Rs %d.%d", p/100, p%100)
+  }
+  EOF
+  for bug in noempty nonewline; do
+    case $bug in
+      noempty)   guard='false'; join='strings.Join(lines, "\n") + "\n"' ;;
+      nonewline) guard='len(lines) == 0'; join='strings.Join(lines, " ")' ;;
+    esac
+    cat > /var/lib/lab-check/mutants/receipt_$bug.go <<EOF
+  package pricing
+
+  import (
+      "errors"
+      "os"
+      "path/filepath"
+      "strings"
+  )
+
+  // ErrEmptyReceipt means there was nothing to write.
+  var ErrEmptyReceipt = errors.New("receipt has no lines")
+
+  // SaveReceipt BUG ($bug).
+  func SaveReceipt(dir string, lines []string) (string, error) {
+      if $guard {
+          return "", ErrEmptyReceipt
+      }
+      path := filepath.Join(dir, "receipt.txt")
+      data := $join
+      if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+          return "", err
+      }
+      return path, nil
+  }
+  EOF
+  done
+  # --- helper the checks use: run your tests against one mutant ---
+  cat > /var/lib/lab-check/mutate.sh <<'EOF'
+  #!/bin/bash
+  # usage: mutate.sh MUTANT TARGET RUN_REGEX "what the bug is" [more go test flags]
+  m=$1; target=$2; run=$3; what=$4; shift 4
+  rm -rf /tmp/mutant && cp -r /lab /tmp/mutant && rm -rf /tmp/mutant/testdata/fuzz/*/ 2>/dev/null
+  cp /var/lib/lab-check/mutants/$m /tmp/mutant/$target
+  cd /tmp/mutant
+  if go test -count=1 -timeout 90s -run "$run" "$@" . >/tmp/mutant.log 2>&1; then
+    echo "NOT CAUGHT: your tests still PASS when $target has this bug: $what."
+    echo "Add a case that would fail on that bug. (The buggy file is /var/lib/lab-check/mutants/$m)"
+    exit 1
+  fi
+  if grep -q 'build failed' /tmp/mutant.log; then
+    cat /tmp/mutant.log; echo "your tests did not compile against $m"; exit 1
+  fi
+  echo "caught: $what"
+  EOF
+  gofmt -w /lab /var/lib/lab-check/mutants
+  cp slug.go discount.go format.go receipt.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      This lab is the other way round: the code is finished and correct, and
+      YOU own pricing_test.go. The checks never touch your test file; they
+      restore slug.go, discount.go, format.go and receipt.go from
+      /var/lib/lab-check/, run your tests (they must pass), then run them
+      against planted bugs in /var/lib/lab-check/mutants/ (they must fail).
+      Read slug.go, then in pricing_test.go write
+      TestSlug as a TABLE-DRIVEN test: a slice of structs {name, in, want},
+      a loop, and t.Run(tc.name, ...) for each case, at least 3 cases. Your
+      cases must catch three planted bugs: a Slug that does not lower-case, one
+      that leaves "-" at the start or end, and one that turns two spaces into
+      "--". Run `go test -run TestSlug -v`.
+    hint: >-
+      tests := []struct{ name, in, want string }{ {"mixed case", "Rice 1KG", "rice-1kg"},
+      {"edges", "  Ravi's Shop!! ", "ravi-s-shop"}, {"double space", "dal  500g", "dal-500g"} };
+      for _, tc := range tests { t.Run(tc.name, func(t *testing.T) { if got := Slug(tc.in); got != tc.want { t.Errorf(...) } }) }.
+    check: |
+      cp /var/lib/lab-check/*.go /lab/
+      go test -count=1 -timeout 30s -run '^TestSlug$' -v . > /tmp/t.log 2>&1
+      grep -q '^--- PASS: TestSlug ' /tmp/t.log || { cat /tmp/t.log; echo "TestSlug must exist and PASS on the real Slug"; exit 1; }
+      n=$(grep -c '^    --- PASS: TestSlug/' /tmp/t.log)
+      [ "$n" -ge 3 ] || { echo "TestSlug ran $n subtests: use t.Run for each table row, at least 3"; exit 1; }
+      bash /var/lib/lab-check/mutate.sh slug_nolower.go slug.go '^TestSlug$' "upper-case letters are kept" &&
+      bash /var/lib/lab-check/mutate.sh slug_notrim.go slug.go '^TestSlug$' "a dash is left at the start or end" &&
+      bash /var/lib/lab-check/mutate.sh slug_nocollapse.go slug.go '^TestSlug$' "two spaces become --"
+  - prompt: >-
+      Write TestDiscount, table-driven again, with rows for normal percents
+      (including the edges 0 and 100, and a rounding case like 999 paise at
+      10%) and rows that must fail (like -1 and 101). For the bad rows check
+      the error with errors.Is(err, ErrBadPercent), not by comparing strings.
+      Your table must catch four planted bugs: 101 accepted, 100 rejected,
+      an error that does not wrap ErrBadPercent, and a function that returns
+      the discount amount instead of the new price.
+    hint: >-
+      Add a wantErr bool (or wantErr error) column. In the loop:
+      got, err := Discount(tc.paise, tc.percent);
+      if tc.wantErr { if !errors.Is(err, ErrBadPercent) { t.Fatalf(...) }; return };
+      if err != nil { t.Fatalf(...) }; if got != tc.want { t.Errorf(...) }.
+      Use t.Fatalf when the rest of the subtest makes no sense after the failure.
+    check: |
+      cp /var/lib/lab-check/*.go /lab/
+      go test -count=1 -timeout 30s -run '^TestDiscount$' -v . > /tmp/t.log 2>&1
+      grep -q '^--- PASS: TestDiscount ' /tmp/t.log || { cat /tmp/t.log; echo "TestDiscount must exist and PASS on the real Discount"; exit 1; }
+      bash /var/lib/lab-check/mutate.sh discount_over100.go discount.go '^TestDiscount$' "percent 101 is accepted" &&
+      bash /var/lib/lab-check/mutate.sh discount_reject100.go discount.go '^TestDiscount$' "percent 100 is rejected" &&
+      bash /var/lib/lab-check/mutate.sh discount_plainerr.go discount.go '^TestDiscount$' "the error does not wrap ErrBadPercent (%v instead of %w)" &&
+      bash /var/lib/lab-check/mutate.sh discount_amount.go discount.go '^TestDiscount$' "it returns the discount amount, not the new price"
+  - prompt: >-
+      Write an example test: func ExampleFormatPaise() that calls
+      fmt.Println(FormatPaise(...)) for a few amounts and ends with an
+      `// Output:` comment listing the exact lines. `go test` runs it and
+      compares the printed text; `go doc` shows it as documentation. Include
+      an amount whose paise part is below 10 (like 1205), so a version that
+      prints "Rs 12.5" fails.
+    hint: >-
+      func ExampleFormatPaise() { fmt.Println(FormatPaise(1250)); fmt.Println(FormatPaise(1205)) }
+      followed by the comment lines: // Output: / // Rs 12.50 / // Rs 12.05. Import "fmt".
+    check: |
+      cp /var/lib/lab-check/*.go /lab/
+      go test -count=1 -timeout 30s -run '^ExampleFormatPaise$' -v . > /tmp/t.log 2>&1
+      grep -q '^--- PASS: ExampleFormatPaise ' /tmp/t.log || { cat /tmp/t.log; echo "ExampleFormatPaise must exist, have an // Output: comment, and PASS"; exit 1; }
+      bash /var/lib/lab-check/mutate.sh format_nopad.go format.go '^ExampleFormatPaise$' "1205 paise prints as Rs 12.5"
+  - prompt: >-
+      Write TestSaveReceipt. Use dir := t.TempDir() (Go deletes it after the
+      test), save two lines, read the file back with os.ReadFile and compare
+      the exact bytes. Also test the two error paths: no lines must give
+      ErrEmptyReceipt (errors.Is), and a directory that does not exist must
+      give an error. Then measure: `go test -cover` and
+      `go test -coverprofile=c.out && go tool cover -func=c.out`. The package
+      must reach at least 90% statement coverage.
+    hint: >-
+      path, err := SaveReceipt(dir, []string{"Rice 130.00", "Soap 119.97"}); data, _ := os.ReadFile(path);
+      want "Rice 130.00\nSoap 119.97\n". Missing dir: SaveReceipt(filepath.Join(dir, "nope"), []string{"x"}).
+      `go tool cover -func=c.out` lists every function with its %; the last line is the total.
+    check: |
+      cp /var/lib/lab-check/*.go /lab/
+      grep -q 't.TempDir()' /lab/*_test.go || { echo "use t.TempDir() in TestSaveReceipt (never write into /lab or /tmp by hand)"; exit 1; }
+      go test -count=1 -timeout 30s -run '^TestSaveReceipt$' -v . > /tmp/t.log 2>&1
+      grep -q '^--- PASS: TestSaveReceipt ' /tmp/t.log || { cat /tmp/t.log; echo "TestSaveReceipt must exist and PASS"; exit 1; }
+      go test -count=1 -timeout 60s -coverprofile=/tmp/cover.out . > /tmp/t.log 2>&1 || { cat /tmp/t.log; exit 1; }
+      pct=$(go tool cover -func=/tmp/cover.out | awk '/^total:/ {sub("%", "", $3); print $3}')
+      awk -v p="$pct" 'BEGIN { exit !(p >= 90) }' || { go tool cover -func=/tmp/cover.out; echo "coverage is $pct%, need at least 90%"; exit 1; }
+      echo "coverage: $pct%"
+      bash /var/lib/lab-check/mutate.sh receipt_noempty.go receipt.go '^TestSaveReceipt$' "no lines still writes a file and returns nil" &&
+      bash /var/lib/lab-check/mutate.sh receipt_nonewline.go receipt.go '^TestSaveReceipt$' "lines are joined with spaces and no newline"
+  - prompt: >-
+      Last: speed and surprises. (1) BenchmarkSlug(b *testing.B) using the Go
+      1.24 loop `for b.Loop() { Slug("  Ravi's  Shop!! ") }`; run it with
+      `go test -run '^$' -bench . -benchmem`. (2) FuzzSlug(f *testing.F): add
+      a few seeds with f.Add, then f.Fuzz(func(t *testing.T, s string) {...})
+      that checks properties true for EVERY input: the result has no "--",
+      does not start or end with "-", has only a-z, 0-9 and "-", and
+      Slug(Slug(s)) == Slug(s). Try `go test -run '^$' -fuzz '^FuzzSlug$' -fuzztime 10s`.
+      The check fuzzes your FuzzSlug against a planted Slug bug and expects
+      the fuzzer to find it. Finish with `go test ./...` and `go vet ./...`.
+    hint: >-
+      f.Add("Rice 1kg"); f.Add("  Ravi's  Shop!! "); f.Fuzz(func(t *testing.T, s string) { got := Slug(s);
+      if strings.Contains(got, "--") || strings.HasPrefix(got, "-") || strings.HasSuffix(got, "-") { t.Fatalf("Slug(%q) = %q", s, got) }; ... }).
+      For "only a-z0-9-" loop over the runes of got. A failing input is saved under testdata/fuzz/FuzzSlug/.
+    check: |
+      cp /var/lib/lab-check/*.go /lab/
+      grep -q 'b.Loop()' /lab/*_test.go || { echo "BenchmarkSlug must use the Go 1.24 loop: for b.Loop() { ... }"; exit 1; }
+      go test -count=1 -timeout 60s -run '^$' -bench '^BenchmarkSlug$' -benchtime=1x -benchmem . > /tmp/b.log 2>&1
+      grep -qE '^BenchmarkSlug.*allocs/op' /tmp/b.log || { cat /tmp/b.log; echo "BenchmarkSlug must exist and run"; exit 1; }
+      go test -count=1 -timeout 60s -run '^FuzzSlug$' -v . > /tmp/t.log 2>&1
+      grep -q '^--- PASS: FuzzSlug ' /tmp/t.log || { cat /tmp/t.log; echo "FuzzSlug must exist and its seeds must PASS on the real Slug"; exit 1; }
+      bash /var/lib/lab-check/mutate.sh slug_nocollapse.go slug.go '^$' "two spaces become -- (the fuzzer should find it)" -fuzz '^FuzzSlug$' -fuzztime 8s &&
+      bash /var/lib/lab-check/mutate.sh slug_nolower.go slug.go '^$' "upper-case letters are kept (the fuzzer should find it)" -fuzz '^FuzzSlug$' -fuzztime 8s &&
+      go test -count=1 -timeout 60s ./... > /dev/null && go vet ./...

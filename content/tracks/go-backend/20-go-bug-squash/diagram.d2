@@ -1,0 +1,29 @@
+direction: down
+
+method: "Debugging loop" {
+  grid-columns: 5
+  r: "1. reproduce\ngo test -race -count=1"
+  e: "2. read the FIRST error"
+  f: "3. find your frame\nfile:line"
+  x: "4. smallest fix"
+  p: "5. prove: -race, twice"
+}
+
+bugs: "Three bugs, three kinds of evidence" {
+  grid-columns: 3
+  nilmap: "nil map write\npanic: assignment to entry in nil map\n-> panic stack trace" {style.fill: "#ffe3e3"}
+  race: "data race on shared map\nWARNING: DATA RACE (only with -race)\n-> race report: two stacks" {style.fill: "#fff3bf"}
+  leak: "goroutine leak\nNumGoroutine grows, [chan send]\n-> goroutine dump / pprof" {style.fill: "#e7f5ff"}
+}
+
+fixes: "Fixes" {
+  grid-columns: 3
+  f1: "make the map\nin the constructor" {style.fill: "#d8f3dc"}
+  f2: "sync.Mutex around\nevery access" {style.fill: "#d8f3dc"}
+  f3: "make(chan int, 1)\nor select on ctx.Done()" {style.fill: "#d8f3dc"}
+}
+
+method -> bugs: "evidence"
+bugs.nilmap -> fixes.f1
+bugs.race -> fixes.f2
+bugs.leak -> fixes.f3

@@ -1,0 +1,295 @@
+id: go-http-server-lab
+kind: go
+env: go:1.26
+title: "Anu's notes API, part 1: health, hello, 405, 404 and a real test server"
+setup: |
+  # Module "example.com/notesapi": starter handlers with TODOs plus the tests that check them.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notesapi
+
+  go 1.26
+  EOF
+  cat > server.go <<'EOF'
+  // Package notesapi is the first piece of Anu's notes API.
+  // Fill in every TODO. Run `go test -v ./...` to see which parts still fail.
+  package notesapi
+
+  import (
+      "net/http"
+  )
+
+  // Health answers GET /healthz. It must reply:
+  //   status 200, header Content-Type: text/plain; charset=utf-8, body "ok\n".
+  func Health(w http.ResponseWriter, r *http.Request) {
+      // TODO: set the Content-Type header, then write "ok\n" (fmt.Fprintln(w, "ok")).
+  }
+
+  // Hello answers GET /hello?name=Anu with "hello, Anu\n".
+  // With no name (or an empty one) it says "hello, stranger\n".
+  func Hello(w http.ResponseWriter, r *http.Request) {
+      // TODO: read the name with r.URL.Query().Get("name") and write the greeting.
+  }
+
+  // OnlyMethod wraps h so that only requests with the given method reach it.
+  // Any other method gets: header Allow: <method>, status 405, body
+  // "method not allowed\n" (http.Error writes exactly that), and h is NOT called.
+  func OnlyMethod(method string, h http.HandlerFunc) http.HandlerFunc {
+      // TODO: return a new func(w, r) that checks r.Method first.
+      return h
+  }
+
+  // NotFound is the fallback for every path no other route matches.
+  // It must set header X-Hint: try /healthz or /hello BEFORE the status,
+  // then reply 404 with body "no route for <path>\n" (for example "no route for /nope\n").
+  func NotFound(w http.ResponseWriter, r *http.Request) {
+      // TODO: header first, then w.WriteHeader(http.StatusNotFound), then the body.
+  }
+
+  // Greeter is an http.Handler built from a struct instead of a function.
+  // Greeter{Greeting: "welcome"} answers /greet?name=Kumar with "welcome, Kumar\n".
+  type Greeter struct {
+      Greeting string
+  }
+
+  // ServeHTTP makes Greeter satisfy the http.Handler interface.
+  func (g Greeter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+      // TODO: write "<Greeting>, <name>\n". Use "stranger" when name is empty.
+  }
+
+  // NewMux wires every route:
+  //   /healthz -> OnlyMethod GET Health
+  //   /hello   -> OnlyMethod GET Hello
+  //   /greet   -> Greeter{Greeting: "welcome"}
+  //   /        -> NotFound   ("/" matches every path nothing else matched)
+  func NewMux() *http.ServeMux {
+      mux := http.NewServeMux()
+      // TODO: mux.HandleFunc(...) and mux.Handle(...) for each route.
+      return mux
+  }
+  EOF
+  cat > server_test.go <<'EOF'
+  package notesapi
+
+  import (
+      "io"
+      "net/http"
+      "net/http/httptest"
+      "strings"
+      "sync"
+      "testing"
+  )
+
+  func TestHealth(t *testing.T) {
+      req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+      rec := httptest.NewRecorder()
+      Health(rec, req)
+      if rec.Code != http.StatusOK {
+          t.Errorf("status = %d, want 200", rec.Code)
+      }
+      if got := rec.Body.String(); got != "ok\n" {
+          t.Errorf("body = %q, want %q (fmt.Fprintln adds the newline for you)", got, "ok\n")
+      }
+      if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
+          t.Errorf("Content-Type = %q, want %q (set it with w.Header().Set BEFORE writing the body)", got, "text/plain; charset=utf-8")
+      }
+  }
+
+  func TestHello(t *testing.T) {
+      tests := []struct{ url, want string }{
+          {"/hello?name=Anu", "hello, Anu\n"},
+          {"/hello?name=Ravi%20Kumar", "hello, Ravi Kumar\n"},
+          {"/hello", "hello, stranger\n"},
+          {"/hello?name=", "hello, stranger\n"},
+          {"/hello?other=1&name=Priya", "hello, Priya\n"},
+      }
+      for _, tc := range tests {
+          rec := httptest.NewRecorder()
+          Hello(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
+          if got := rec.Body.String(); got != tc.want {
+              t.Errorf("GET %s: body = %q, want %q (read it with r.URL.Query().Get(\"name\"); it is already decoded)", tc.url, got, tc.want)
+          }
+      }
+  }
+
+  func TestOnlyMethod(t *testing.T) {
+      called := 0
+      inner := func(w http.ResponseWriter, r *http.Request) {
+          called++
+          w.Write([]byte("inner ran\n"))
+      }
+      h := OnlyMethod(http.MethodGet, inner)
+
+      rec := httptest.NewRecorder()
+      h(rec, httptest.NewRequest(http.MethodPost, "/hello", nil))
+      if rec.Code != http.StatusMethodNotAllowed {
+          t.Fatalf("POST: status = %d, want 405 Method Not Allowed", rec.Code)
+      }
+      if got := rec.Header().Get("Allow"); got != "GET" {
+          t.Errorf("POST: Allow header = %q, want %q (RFC 9110: a 405 must say which methods ARE allowed)", got, "GET")
+      }
+      if got := rec.Body.String(); got != "method not allowed\n" {
+          t.Errorf("POST: body = %q, want %q (http.Error adds the newline)", got, "method not allowed\n")
+      }
+      if called != 0 {
+          t.Errorf("POST reached the inner handler; return right after http.Error")
+      }
+
+      rec = httptest.NewRecorder()
+      h(rec, httptest.NewRequest(http.MethodGet, "/hello", nil))
+      if called != 1 || rec.Body.String() != "inner ran\n" {
+          t.Errorf("GET: inner handler ran %d times, body %q; a GET must be passed through to h", called, rec.Body.String())
+      }
+  }
+
+  func TestNotFound(t *testing.T) {
+      rec := httptest.NewRecorder()
+      NotFound(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
+      if rec.Code != http.StatusNotFound {
+          t.Errorf("status = %d, want 404", rec.Code)
+      }
+      if got := rec.Body.String(); got != "no route for /nope\n" {
+          t.Errorf("body = %q, want %q (use r.URL.Path)", got, "no route for /nope\n")
+      }
+      if got := rec.Header().Get("X-Hint"); got != "try /healthz or /hello" {
+          t.Errorf("X-Hint = %q, want %q. Headers set AFTER WriteHeader or Write are silently dropped: set them first", got, "try /healthz or /hello")
+      }
+  }
+
+  func TestRoutes(t *testing.T) {
+      mux := NewMux()
+      tests := []struct {
+          method, url string
+          code        int
+          body        string
+      }{
+          {"GET", "/healthz", 200, "ok\n"},
+          {"GET", "/hello?name=Meena", 200, "hello, Meena\n"},
+          {"POST", "/hello", 405, "method not allowed\n"},
+          {"DELETE", "/healthz", 405, "method not allowed\n"},
+          {"GET", "/nope", 404, "no route for /nope\n"},
+          {"GET", "/", 404, "no route for /\n"},
+      }
+      for _, tc := range tests {
+          rec := httptest.NewRecorder()
+          mux.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.url, nil))
+          if rec.Code != tc.code || rec.Body.String() != tc.body {
+              t.Errorf("%s %s: got %d %q, want %d %q", tc.method, tc.url, rec.Code, rec.Body.String(), tc.code, tc.body)
+          }
+      }
+  }
+
+  func get(t *testing.T, url string) (int, string) {
+      t.Helper()
+      resp, err := http.Get(url)
+      if err != nil {
+          t.Fatalf("GET %s: %v", url, err)
+      }
+      defer resp.Body.Close()
+      b, err := io.ReadAll(resp.Body)
+      if err != nil {
+          t.Fatalf("read body: %v", err)
+      }
+      return resp.StatusCode, string(b)
+  }
+
+  func TestGreeterAndRealServer(t *testing.T) {
+      var h http.Handler = Greeter{Greeting: "welcome"} // compile-time proof Greeter is a Handler
+      rec := httptest.NewRecorder()
+      h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/greet?name=Kumar", nil))
+      if got := rec.Body.String(); got != "welcome, Kumar\n" {
+          t.Fatalf("Greeter body = %q, want %q", got, "welcome, Kumar\n")
+      }
+
+      srv := httptest.NewServer(NewMux()) // a real TCP server on 127.0.0.1:<random port>
+      defer srv.Close()
+      if code, body := get(t, srv.URL+"/greet"); code != 200 || body != "welcome, stranger\n" {
+          t.Fatalf("GET /greet over TCP: %d %q, want 200 %q (did you register /greet in NewMux?)", code, body, "welcome, stranger\n")
+      }
+
+      // 20 clients at once: net/http runs each request in its own goroutine.
+      var wg sync.WaitGroup
+      errs := make(chan string, 20)
+      for i := range 20 {
+          wg.Add(1)
+          go func() {
+              defer wg.Done()
+              // no t.Fatal here: only the test's own goroutine may call it
+              resp, err := http.Get(srv.URL + "/hello?name=user" + strings.Repeat("x", i))
+              if err != nil {
+                  errs <- err.Error()
+                  return
+              }
+              defer resp.Body.Close()
+              b, _ := io.ReadAll(resp.Body)
+              if resp.StatusCode != 200 || !strings.HasPrefix(string(b), "hello, user") {
+                  errs <- string(b)
+              }
+          }()
+      }
+      wg.Wait()
+      close(errs)
+      for e := range errs {
+          t.Errorf("a concurrent GET /hello got %q", e)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp server_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open server.go. Implement Health: set the header
+      Content-Type: text/plain; charset=utf-8 and write "ok\n". Test it with
+      `go test -run TestHealth -v`. The test calls your function directly with
+      httptest.NewRecorder, a fake ResponseWriter that remembers the status,
+      headers and body.
+    hint: >-
+      w.Header().Set("Content-Type", "text/plain; charset=utf-8") first, then
+      fmt.Fprintln(w, "ok"). You never call WriteHeader: the first Write sends
+      200 for you. Add "fmt" to the imports.
+    check: |
+      cp /var/lib/lab-check/server_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestHealth$' .
+  - prompt: >-
+      Implement Hello. Read ?name= from the query string and answer
+      "hello, <name>\n"; with no name or an empty name answer "hello, stranger\n".
+      The query value arrives already decoded (Ravi%20Kumar becomes "Ravi Kumar").
+    hint: >-
+      name := r.URL.Query().Get("name"); if name == "" { name = "stranger" };
+      fmt.Fprintf(w, "hello, %s\n", name). Get returns "" for a missing key.
+    check: |
+      cp /var/lib/lab-check/server_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestHello$' .
+  - prompt: >-
+      Implement OnlyMethod(method, h). It returns a new handler: when r.Method is
+      not method, set the Allow header to method, reply with
+      http.Error(w, "method not allowed", http.StatusMethodNotAllowed) and
+      return WITHOUT calling h. Otherwise call h(w, r).
+    hint: >-
+      return func(w http.ResponseWriter, r *http.Request) { if r.Method != method { w.Header().Set("Allow", method); http.Error(w, "method not allowed", http.StatusMethodNotAllowed); return }; h(w, r) }.
+      Forgetting the return is the classic bug: the 405 body and the real body both get written.
+    check: |
+      cp /var/lib/lab-check/server_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestOnlyMethod$' .
+  - prompt: >-
+      Implement NotFound (header X-Hint: try /healthz or /hello, status 404,
+      body "no route for <path>\n") and wire NewMux: /healthz and /hello wrapped
+      in OnlyMethod GET, and "/" -> NotFound as the catch-all. Watch the order
+      inside NotFound: header, then WriteHeader, then body.
+    hint: >-
+      w.Header().Set("X-Hint", "try /healthz or /hello"); w.WriteHeader(http.StatusNotFound);
+      fmt.Fprintf(w, "no route for %s\n", r.URL.Path). In NewMux:
+      mux.HandleFunc("/healthz", OnlyMethod(http.MethodGet, Health)), the same for /hello,
+      and mux.HandleFunc("/", NotFound).
+    check: |
+      cp /var/lib/lab-check/server_test.go /lab/ && go test -count=1 -timeout 30s -run '^(TestNotFound|TestRoutes)$' .
+  - prompt: >-
+      Implement Greeter.ServeHTTP (a struct that is a handler: "<Greeting>,
+      <name>\n", "stranger" when empty) and register
+      mux.Handle("/greet", Greeter{Greeting: "welcome"}). The last test starts a
+      real server with httptest.NewServer and fires 20 requests at once, under
+      the race detector. Finish with `go test -race ./...` and `go vet ./...`.
+    hint: >-
+      In ServeHTTP: name := r.URL.Query().Get("name"); if name == "" { name = "stranger" };
+      fmt.Fprintf(w, "%s, %s\n", g.Greeting, name). Use mux.Handle (not HandleFunc)
+      because Greeter is a value with a ServeHTTP method, not a function.
+    check: |
+      cp /var/lib/lab-check/server_test.go /lab/ && go test -race -count=1 -timeout 60s -run '^TestGreeterAndRealServer$' . && go test -count=1 ./... >/dev/null && go vet ./...

@@ -1,0 +1,30 @@
+direction: right
+
+title: "GET /notes/7: an error travels up, wrapped once per layer" {
+  shape: text
+  style.font-size: 20
+}
+
+store: "Store.Get(7)\nreturns err1 =\nget note 7: %w ErrNotFound" {style.fill: "#ffe3e3"}
+service: "Service.Title(7)\nreturns err2 =\nload title: %w err1" {style.fill: "#fff3bf"}
+handler: "HandleTitle\nerrors.Is(err2, ErrNotFound)?" {shape: diamond}
+
+store -> service: "wrap (keep slip inside)"
+service -> handler: "wrap again"
+
+chain: "errors.Is opens the envelopes" {
+  grid-columns: 3
+  e2: "err2\nload title: ..." {style.fill: "#fff3bf"}
+  e1: "err1\nget note 7: ..." {style.fill: "#ffe3e3"}
+  s: "ErrNotFound\nmatch!" {style.fill: "#d8f3dc"}
+  e2 -> e1: Unwrap
+  e1 -> s: Unwrap
+}
+
+handler -> chain: "walks the chain"
+r404: "404 note not found" {style.fill: "#d8f3dc"}
+r400: "400 invalid title: is empty\n(errors.As found *ValidationError)" {style.fill: "#e7f5ff"}
+r500: "500 internal error\n(anything else)" {style.fill: "#f1f3f5"}
+handler -> r404: "Is ErrNotFound"
+handler -> r400: "As *ValidationError"
+handler -> r500: "neither"

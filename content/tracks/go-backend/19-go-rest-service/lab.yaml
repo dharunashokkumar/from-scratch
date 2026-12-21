@@ -1,0 +1,761 @@
+id: go-rest-service-lab
+kind: go
+env: go:1.26
+title: Anu's notes API, end to end
+setup: |
+  # Module "example.com/notes-api": the project skeleton with TODOs, plus the tests.
+  mkdir -p /lab/cmd/notes-api /lab/internal/notes /lab/internal/httpapi /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notes-api
+
+  go 1.26
+  EOF
+  cat > internal/notes/notes.go <<'EOF'
+  // Package notes is the domain layer of Anu's notes API: the Note model, the
+  // Store interface every storage must satisfy, and an in-memory Store.
+  // It knows nothing about HTTP or JSON status codes.
+  package notes
+
+  import (
+      "context"
+      "errors"
+      "sync"
+      "time"
+  )
+
+  // ErrNotFound means the note does not exist.
+  var ErrNotFound = errors.New("note not found")
+
+  // ErrInvalid is wrapped by every validation error, so callers can test
+  // errors.Is(err, ErrInvalid) and still show the detailed message.
+  var ErrInvalid = errors.New("invalid note")
+
+  // Note is what the API stores and returns.
+  type Note struct {
+      ID        int64     `json:"id"`
+      Title     string    `json:"title"`
+      Body      string    `json:"body"`
+      CreatedAt time.Time `json:"created_at"`
+  }
+
+  // Input is what a client may send to create or replace a note.
+  type Input struct {
+      Title string `json:"title"`
+      Body  string `json:"body"`
+  }
+
+  // Validate checks an Input. Rules: title must not be empty after trimming
+  // spaces, title at most 100 characters, body at most 10000 characters.
+  // Every error wraps ErrInvalid, e.g. fmt.Errorf("%w: title is required", ErrInvalid).
+  func Validate(in Input) error {
+      // TODO
+      return nil
+  }
+
+  // Store is the contract the HTTP layer depends on. A Postgres store
+  // (lesson go-database-sql) and the MemoryStore below both satisfy it.
+  type Store interface {
+      Create(ctx context.Context, in Input) (Note, error)
+      Get(ctx context.Context, id int64) (Note, error)
+      List(ctx context.Context) ([]Note, error)
+      Update(ctx context.Context, id int64, in Input) (Note, error)
+      Delete(ctx context.Context, id int64) error
+  }
+
+  // MemoryStore keeps notes in a map. Handlers run on many goroutines at once,
+  // so every method must hold mu.
+  type MemoryStore struct {
+      mu    sync.Mutex
+      next  int64
+      notes map[int64]Note
+  }
+
+  // Compile-time proof that *MemoryStore satisfies Store.
+  var _ Store = (*MemoryStore)(nil)
+
+  // NewMemoryStore returns an empty store whose first note gets ID 1.
+  func NewMemoryStore() *MemoryStore {
+      // TODO: make the map (a nil map panics on write).
+      return &MemoryStore{}
+  }
+
+  // Create stores a new note with the next ID and CreatedAt = now (UTC).
+  func (s *MemoryStore) Create(ctx context.Context, in Input) (Note, error) {
+      // TODO
+      return Note{}, nil
+  }
+
+  // Get returns a note or ErrNotFound.
+  func (s *MemoryStore) Get(ctx context.Context, id int64) (Note, error) {
+      // TODO
+      return Note{}, nil
+  }
+
+  // List returns all notes sorted by ID. Never nil.
+  func (s *MemoryStore) List(ctx context.Context) ([]Note, error) {
+      // TODO
+      return nil, nil
+  }
+
+  // Update replaces title and body (ID and CreatedAt stay) or returns ErrNotFound.
+  func (s *MemoryStore) Update(ctx context.Context, id int64, in Input) (Note, error) {
+      // TODO
+      return Note{}, nil
+  }
+
+  // Delete removes a note or returns ErrNotFound.
+  func (s *MemoryStore) Delete(ctx context.Context, id int64) error {
+      // TODO
+      return nil
+  }
+  EOF
+  cat > internal/httpapi/api.go <<'EOF'
+  // Package httpapi turns HTTP requests into calls on a notes.Store.
+  // It depends on the Store INTERFACE, never on a concrete store.
+  package httpapi
+
+  import (
+      "encoding/json"
+      "log/slog"
+      "net/http"
+
+      "example.com/notes-api/internal/notes"
+  )
+
+  // API holds the dependencies of every handler. They come in through New
+  // (dependency injection by constructor): no globals.
+  type API struct {
+      store notes.Store
+      log   *slog.Logger
+  }
+
+  // New wires an API to a store and a logger.
+  func New(store notes.Store, log *slog.Logger) *API {
+      return &API{store: store, log: log}
+  }
+
+  // Routes returns the full handler: the mux with every route, wrapped in
+  // Recover and Logging middleware (Logging outermost).
+  //
+  //	GET    /healthz      -> 200 "ok"
+  //	POST   /notes        -> 201 + Location: /notes/{id} + the note
+  //	GET    /notes        -> 200 + [notes]
+  //	GET    /notes/{id}   -> 200 + note | 400 bad id | 404
+  //	PUT    /notes/{id}   -> 200 + note | 400 | 404 | 422
+  //	DELETE /notes/{id}   -> 204 | 400 | 404
+  func (a *API) Routes() http.Handler {
+      mux := http.NewServeMux()
+      // TODO: register the routes with method + path patterns, e.g.
+      // mux.HandleFunc("POST /notes", a.createNote)
+      return mux
+  }
+
+  // writeJSON writes v as JSON with the given status. (Given: from go-json-apis.)
+  func writeJSON(w http.ResponseWriter, status int, v any) {
+      w.Header().Set("Content-Type", "application/json")
+      w.WriteHeader(status)
+      _ = json.NewEncoder(w).Encode(v)
+  }
+
+  // writeError writes {"error": msg} with the given status. (Given.)
+  func writeError(w http.ResponseWriter, status int, msg string) {
+      writeJSON(w, status, map[string]string{"error": msg})
+  }
+  EOF
+  cat > internal/httpapi/middleware.go <<'EOF'
+  package httpapi
+
+  import (
+      "log/slog"
+      "net/http"
+  )
+
+  // Logging logs one line per request AFTER it is served, with the message
+  // "request" and the attributes method, path, status and duration_ms.
+  // If the handler never calls WriteHeader, the status is 200.
+  func Logging(log *slog.Logger, next http.Handler) http.Handler {
+      // TODO: wrap w in a small struct that remembers the status code.
+      return next
+  }
+
+  // Recover turns a panic inside next into a 500 {"error":"internal error"}
+  // and logs it with the message "panic", so one bad request cannot kill the server.
+  func Recover(log *slog.Logger, next http.Handler) http.Handler {
+      // TODO: defer func() { if v := recover(); v != nil { ... } }()
+      return next
+  }
+  EOF
+  cat > internal/httpapi/server.go <<'EOF'
+  package httpapi
+
+  import (
+      "context"
+      "log/slog"
+      "net"
+      "net/http"
+  )
+
+  // Serve serves h on ln until ctx is cancelled, then shuts down gracefully:
+  // it stops accepting new connections, lets in-flight requests finish
+  // (up to 10 seconds) and returns nil. If the server fails, return its error.
+  func Serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger) error {
+      // TODO: srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
+      // run srv.Serve(ln) in a goroutine, wait for ctx.Done(), then srv.Shutdown.
+      return nil
+  }
+  EOF
+  cat > cmd/notes-api/main.go <<'EOF'
+  // Command notes-api runs Anu's notes API. All wiring happens here, and only here.
+  package main
+
+  import (
+      "context"
+      "log/slog"
+      "net"
+      "os"
+      "os/signal"
+      "syscall"
+
+      "example.com/notes-api/internal/httpapi"
+      "example.com/notes-api/internal/notes"
+  )
+
+  func main() {
+      log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+      addr := os.Getenv("ADDR")
+      if addr == "" {
+          addr = ":8080"
+      }
+
+      // Ctrl+C or `docker stop` (SIGTERM) cancels ctx.
+      ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+      defer stop()
+
+      store := notes.NewMemoryStore() // later: a Postgres store, same interface
+      api := httpapi.New(store, log)
+
+      ln, err := net.Listen("tcp", addr)
+      if err != nil {
+          log.Error("listen", "err", err)
+          os.Exit(1)
+      }
+      log.Info("listening", "addr", ln.Addr().String())
+      if err := httpapi.Serve(ctx, ln, api.Routes(), log); err != nil {
+          log.Error("serve", "err", err)
+          os.Exit(1)
+      }
+      log.Info("stopped cleanly")
+  }
+  EOF
+  cat > internal/notes/notes_test.go <<'EOF'
+  package notes
+
+  import (
+      "context"
+      "errors"
+      "strings"
+      "sync"
+      "testing"
+  )
+
+  func TestValidate(t *testing.T) {
+      tests := []struct {
+          name string
+          in   Input
+          ok   bool
+      }{
+          {"good", Input{Title: "groceries", Body: "milk"}, true},
+          {"empty body is fine", Input{Title: "x"}, true},
+          {"empty title", Input{Title: ""}, false},
+          {"spaces only", Input{Title: "   "}, false},
+          {"title 100 chars", Input{Title: strings.Repeat("a", 100)}, true},
+          {"title 101 chars", Input{Title: strings.Repeat("a", 101)}, false},
+          {"body too long", Input{Title: "x", Body: strings.Repeat("b", 10001)}, false},
+      }
+      for _, tc := range tests {
+          t.Run(tc.name, func(t *testing.T) {
+              err := Validate(tc.in)
+              if tc.ok && err != nil {
+                  t.Fatalf("Validate = %v, want nil", err)
+              }
+              if !tc.ok {
+                  if err == nil {
+                      t.Fatal("Validate = nil, want an error")
+                  }
+                  if !errors.Is(err, ErrInvalid) {
+                      t.Fatalf("error %q does not wrap ErrInvalid; use fmt.Errorf(\"%%w: ...\", ErrInvalid)", err)
+                  }
+              }
+          })
+      }
+  }
+
+  func TestMemoryStore(t *testing.T) {
+      ctx := context.Background()
+      s := NewMemoryStore()
+      empty, err := s.List(ctx)
+      if err != nil || empty == nil || len(empty) != 0 {
+          t.Fatalf("List on a new store = %#v, %v; want an empty non-nil slice", empty, err)
+      }
+      a, err := s.Create(ctx, Input{Title: "Ravi", Body: "1"})
+      if err != nil {
+          t.Fatalf("Create: %v (did NewMemoryStore make the map?)", err)
+      }
+      b, _ := s.Create(ctx, Input{Title: "Anu", Body: "2"})
+      if a.ID != 1 || b.ID != 2 {
+          t.Fatalf("IDs = %d, %d; want 1, 2", a.ID, b.ID)
+      }
+      if a.CreatedAt.IsZero() {
+          t.Error("CreatedAt is zero; set it to time.Now().UTC()")
+      }
+      got, err := s.Get(ctx, 2)
+      if err != nil || got.Title != "Anu" {
+          t.Fatalf("Get(2) = %+v, %v", got, err)
+      }
+      if _, err := s.Get(ctx, 9); !errors.Is(err, ErrNotFound) {
+          t.Fatalf("Get(9) error = %v, want ErrNotFound", err)
+      }
+      up, err := s.Update(ctx, 1, Input{Title: "Ravi v2", Body: "new"})
+      if err != nil || up.Title != "Ravi v2" || up.ID != 1 || !up.CreatedAt.Equal(a.CreatedAt) {
+          t.Fatalf("Update(1) = %+v, %v; want new title, same ID and CreatedAt", up, err)
+      }
+      if _, err := s.Update(ctx, 9, Input{Title: "x"}); !errors.Is(err, ErrNotFound) {
+          t.Fatalf("Update(9) error = %v, want ErrNotFound", err)
+      }
+      list, _ := s.List(ctx)
+      if len(list) != 2 || list[0].ID != 1 || list[1].ID != 2 {
+          t.Fatalf("List = %+v, want IDs 1, 2 in order (a map has no order: sort the slice)", list)
+      }
+      if err := s.Delete(ctx, 1); err != nil {
+          t.Fatalf("Delete(1): %v", err)
+      }
+      if err := s.Delete(ctx, 1); !errors.Is(err, ErrNotFound) {
+          t.Fatalf("second Delete(1) = %v, want ErrNotFound", err)
+      }
+      c, _ := s.Create(ctx, Input{Title: "Kumar"})
+      if c.ID != 3 {
+          t.Fatalf("ID after a delete = %d, want 3 (IDs are never reused)", c.ID)
+      }
+  }
+
+  func TestMemoryStoreConcurrent(t *testing.T) {
+      ctx := context.Background()
+      s := NewMemoryStore()
+      var wg sync.WaitGroup
+      for range 50 {
+          wg.Go(func() {
+              n, err := s.Create(ctx, Input{Title: "t"})
+              if err == nil {
+                  s.Get(ctx, n.ID)
+                  s.List(ctx)
+              }
+          })
+      }
+      wg.Wait()
+      list, _ := s.List(ctx)
+      if len(list) != 50 {
+          t.Fatalf("%d notes after 50 concurrent Creates, want 50 (lock mu in every method)", len(list))
+      }
+      seen := map[int64]bool{}
+      for _, n := range list {
+          if seen[n.ID] {
+              t.Fatalf("duplicate ID %d: two Creates read next at the same time", n.ID)
+          }
+          seen[n.ID] = true
+      }
+  }
+  EOF
+  cat > internal/httpapi/api_test.go <<'EOF'
+  package httpapi
+
+  import (
+      "bytes"
+      "context"
+      "encoding/json"
+      "errors"
+      "io"
+      "log/slog"
+      "net"
+      "net/http"
+      "net/http/httptest"
+      "strings"
+      "testing"
+      "time"
+
+      "example.com/notes-api/internal/notes"
+  )
+
+  func newAPI(t *testing.T) (*API, *bytes.Buffer) {
+      t.Helper()
+      var buf bytes.Buffer
+      log := slog.New(slog.NewJSONHandler(&buf, nil))
+      return New(notes.NewMemoryStore(), log), &buf
+  }
+
+  // do sends one request through the full handler and returns the recorder.
+  func do(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+      var r io.Reader
+      if body != "" {
+          r = strings.NewReader(body)
+      }
+      req := httptest.NewRequest(method, path, r)
+      rec := httptest.NewRecorder()
+      h.ServeHTTP(rec, req)
+      return rec
+  }
+
+  func decodeNote(t *testing.T, rec *httptest.ResponseRecorder) notes.Note {
+      t.Helper()
+      var n notes.Note
+      if err := json.Unmarshal(rec.Body.Bytes(), &n); err != nil {
+          t.Fatalf("response body %q is not a note JSON: %v", rec.Body.String(), err)
+      }
+      return n
+  }
+
+  func TestCreateNote(t *testing.T) {
+      api, _ := newAPI(t)
+      h := api.Routes()
+      if rec := do(h, "GET", "/healthz", ""); rec.Code != 200 || rec.Body.String() != "ok" {
+          t.Errorf("GET /healthz = %d %q, want 200 \"ok\"", rec.Code, rec.Body.String())
+      }
+      rec := do(h, "POST", "/notes", `{"title":"groceries","body":"milk, rice"}`)
+      if rec.Code != http.StatusCreated {
+          t.Fatalf("POST /notes status = %d, want 201 Created (body %q)", rec.Code, rec.Body.String())
+      }
+      if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+          t.Errorf("Content-Type = %q, want application/json (use writeJSON)", ct)
+      }
+      if loc := rec.Header().Get("Location"); loc != "/notes/1" {
+          t.Errorf("Location = %q, want /notes/1", loc)
+      }
+      n := decodeNote(t, rec)
+      if n.ID != 1 || n.Title != "groceries" || n.Body != "milk, rice" {
+          t.Errorf("created note = %+v", n)
+      }
+  }
+
+  func TestGetNote(t *testing.T) {
+      api, _ := newAPI(t)
+      h := api.Routes()
+      do(h, "POST", "/notes", `{"title":"groceries"}`)
+      rec := do(h, "GET", "/notes/1", "")
+      if rec.Code != 200 {
+          t.Fatalf("GET /notes/1 = %d, want 200 (body %q)", rec.Code, rec.Body.String())
+      }
+      if n := decodeNote(t, rec); n.ID != 1 || n.Title != "groceries" {
+          t.Errorf("GET /notes/1 = %+v", n)
+      }
+      rec = do(h, "GET", "/notes/42", "")
+      if rec.Code != 404 || !strings.Contains(rec.Body.String(), `"error"`) {
+          t.Errorf("GET /notes/42 = %d %q, want 404 with {\"error\": ...} (errors.Is(err, notes.ErrNotFound))", rec.Code, rec.Body.String())
+      }
+      rec = do(h, "GET", "/notes/abc", "")
+      if rec.Code != 400 {
+          t.Errorf("GET /notes/abc = %d, want 400: strconv.ParseInt(r.PathValue(\"id\"), 10, 64) failed", rec.Code)
+      }
+  }
+
+  func TestListUpdateDelete(t *testing.T) {
+      api, _ := newAPI(t)
+      h := api.Routes()
+      rec := do(h, "GET", "/notes", "")
+      if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "[]" {
+          t.Fatalf("GET /notes on empty store = %d %q, want 200 [] (an empty slice, not null)", rec.Code, rec.Body.String())
+      }
+      do(h, "POST", "/notes", `{"title":"Ravi"}`)
+      do(h, "POST", "/notes", `{"title":"Anu"}`)
+      rec = do(h, "GET", "/notes", "")
+      var list []notes.Note
+      if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list) != 2 {
+          t.Fatalf("GET /notes = %q, want a JSON array of 2 notes", rec.Body.String())
+      }
+      rec = do(h, "PUT", "/notes/2", `{"title":"Anu v2","body":"edited"}`)
+      if rec.Code != 200 {
+          t.Fatalf("PUT /notes/2 = %d %q, want 200", rec.Code, rec.Body.String())
+      }
+      if n := decodeNote(t, rec); n.Title != "Anu v2" || n.ID != 2 {
+          t.Errorf("PUT /notes/2 returned %+v", n)
+      }
+      if rec := do(h, "PUT", "/notes/9", `{"title":"x"}`); rec.Code != 404 {
+          t.Errorf("PUT /notes/9 = %d, want 404", rec.Code)
+      }
+      rec = do(h, "DELETE", "/notes/1", "")
+      if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+          t.Errorf("DELETE /notes/1 = %d %q, want 204 with an empty body", rec.Code, rec.Body.String())
+      }
+      if rec := do(h, "DELETE", "/notes/1", ""); rec.Code != 404 {
+          t.Errorf("second DELETE /notes/1 = %d, want 404", rec.Code)
+      }
+      if rec := do(h, "PATCH", "/notes/2", `{}`); rec.Code != http.StatusMethodNotAllowed {
+          t.Errorf("PATCH /notes/2 = %d, want 405 (method patterns like \"GET /notes/{id}\" give this for free)", rec.Code)
+      }
+  }
+
+  func TestBadRequests(t *testing.T) {
+      api, _ := newAPI(t)
+      h := api.Routes()
+      do(h, "POST", "/notes", `{"title":"keep"}`)
+      tests := []struct {
+          name, method, path, body string
+          want                     int
+      }{
+          {"broken JSON", "POST", "/notes", `{"title":`, 400},
+          {"unknown field", "POST", "/notes", `{"title":"x","color":"red"}`, 400},
+          {"empty title", "POST", "/notes", `{"title":"  "}`, 422},
+          {"title too long", "POST", "/notes", `{"title":"` + strings.Repeat("a", 101) + `"}`, 422},
+          {"PUT empty title", "PUT", "/notes/1", `{"title":""}`, 422},
+          {"PUT bad id", "PUT", "/notes/x", `{"title":"ok"}`, 400},
+          {"DELETE bad id", "DELETE", "/notes/-", "", 400},
+      }
+      for _, tc := range tests {
+          t.Run(tc.name, func(t *testing.T) {
+              rec := do(h, tc.method, tc.path, tc.body)
+              if rec.Code != tc.want {
+                  t.Fatalf("%s %s %s = %d, want %d (body %q)", tc.method, tc.path, tc.body, rec.Code, tc.want, rec.Body.String())
+              }
+              var e map[string]string
+              if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || e["error"] == "" {
+                  t.Errorf("error body = %q, want {\"error\":\"...\"} (use writeError)", rec.Body.String())
+              }
+          })
+      }
+      if rec := do(h, "GET", "/notes/1", ""); decodeNote(t, rec).Title != "keep" {
+          t.Error("a rejected PUT changed note 1: validate BEFORE calling the store")
+      }
+  }
+
+  // brokenStore is a fake notes.Store: every method fails like a dead database.
+  type brokenStore struct{}
+
+  var errDB = errors.New("dial tcp 10.0.0.5:5432: connection refused")
+
+  func (brokenStore) Create(context.Context, notes.Input) (notes.Note, error) { return notes.Note{}, errDB }
+  func (brokenStore) Get(context.Context, int64) (notes.Note, error)          { return notes.Note{}, errDB }
+  func (brokenStore) List(context.Context) ([]notes.Note, error)              { return nil, errDB }
+  func (brokenStore) Update(context.Context, int64, notes.Input) (notes.Note, error) {
+      return notes.Note{}, errDB
+  }
+  func (brokenStore) Delete(context.Context, int64) error { return errDB }
+
+  func TestStoreFailureIs500(t *testing.T) {
+      var buf bytes.Buffer
+      api := New(brokenStore{}, slog.New(slog.NewJSONHandler(&buf, nil)))
+      h := api.Routes()
+      for _, r := range []struct{ method, path, body string }{
+          {"POST", "/notes", `{"title":"x"}`},
+          {"GET", "/notes", ""},
+          {"GET", "/notes/1", ""},
+          {"PUT", "/notes/1", `{"title":"x"}`},
+          {"DELETE", "/notes/1", ""},
+      } {
+          rec := do(h, r.method, r.path, r.body)
+          if rec.Code != 500 {
+              t.Errorf("%s %s with a dead store = %d, want 500", r.method, r.path, rec.Code)
+          }
+          if strings.Contains(rec.Body.String(), "10.0.0.5") {
+              t.Errorf("%s %s leaked the internal error to the client: %q. Send {\"error\":\"internal error\"} and LOG the real one", r.method, r.path, rec.Body.String())
+          }
+      }
+      if !strings.Contains(buf.String(), "connection refused") {
+          t.Error("the real store error was not logged: a.log.Error(\"...\", \"err\", err)")
+      }
+  }
+
+  func TestMiddleware(t *testing.T) {
+      var buf bytes.Buffer
+      log := slog.New(slog.NewJSONHandler(&buf, nil))
+
+      teapot := Logging(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          w.WriteHeader(http.StatusTeapot)
+      }))
+      do(teapot, "GET", "/teapot", "")
+      line := buf.String()
+      for _, want := range []string{`"msg":"request"`, `"method":"GET"`, `"path":"/teapot"`, `"status":418`, `"duration_ms":`} {
+          if !strings.Contains(line, want) {
+              t.Fatalf("log line %q is missing %s", line, want)
+          }
+      }
+      buf.Reset()
+      plain := Logging(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          w.Write([]byte("hi"))
+      }))
+      do(plain, "GET", "/hi", "")
+      if !strings.Contains(buf.String(), `"status":200`) {
+          t.Errorf("log %q: a handler that never calls WriteHeader sent 200; start your recorder at 200", buf.String())
+      }
+
+      buf.Reset()
+      boom := Recover(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          var m map[string]int
+          m["x"] = 1 // panics: assignment to entry in nil map
+      }))
+      rec := do(boom, "GET", "/boom", "")
+      if rec.Code != 500 {
+          t.Fatalf("panicking handler gave %d, want 500 from Recover", rec.Code)
+      }
+      if !strings.Contains(buf.String(), `"msg":"panic"`) {
+          t.Errorf("log %q: Recover must log the panic with message \"panic\"", buf.String())
+      }
+
+      api, abuf := newAPI(t)
+      do(api.Routes(), "POST", "/notes", `{"title":"logged"}`)
+      if !strings.Contains(abuf.String(), `"status":201`) {
+          t.Errorf("Routes() is not wrapped in Logging: log = %q", abuf.String())
+      }
+  }
+
+  func TestServeGraceful(t *testing.T) {
+      ln, err := net.Listen("tcp", "127.0.0.1:0")
+      if err != nil {
+          t.Fatal(err)
+      }
+      started := make(chan struct{})
+      h := http.NewServeMux()
+      h.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
+          close(started)
+          time.Sleep(300 * time.Millisecond)
+          w.Write([]byte("done"))
+      })
+      ctx, cancel := context.WithCancel(context.Background())
+      defer cancel()
+      served := make(chan error, 1)
+      go func() { served <- Serve(ctx, ln, h, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
+
+      select {
+      case err := <-served:
+          t.Fatalf("Serve returned %v before ctx was cancelled; it must keep serving until ctx.Done()", err)
+      case <-time.After(50 * time.Millisecond):
+      }
+
+      client := &http.Client{Timeout: 3 * time.Second}
+      type result struct {
+          body string
+          err  error
+      }
+      got := make(chan result, 1)
+      go func() {
+          resp, err := client.Get("http://" + ln.Addr().String() + "/slow")
+          if err != nil {
+              got <- result{err: err}
+              return
+          }
+          defer resp.Body.Close()
+          b, _ := io.ReadAll(resp.Body)
+          got <- result{body: string(b)}
+      }()
+      select {
+      case <-started:
+      case <-time.After(2 * time.Second):
+          t.Fatal("the slow request never reached the handler: is Serve calling srv.Serve(ln)?")
+      }
+      cancel() // like Ctrl+C while a request is in flight
+
+      r := <-got
+      if r.err != nil || r.body != "done" {
+          t.Fatalf("in-flight request got %q, %v; graceful shutdown must let it finish (srv.Shutdown, not srv.Close)", r.body, r.err)
+      }
+      select {
+      case err := <-served:
+          if err != nil {
+              t.Fatalf("Serve returned %v after a clean shutdown, want nil (http.ErrServerClosed is the normal case)", err)
+          }
+      case <-time.After(2 * time.Second):
+          t.Fatal("Serve did not return within 2s of ctx being cancelled")
+      }
+      if _, err := client.Get("http://" + ln.Addr().String() + "/slow"); err == nil {
+          t.Error("server still accepts requests after shutdown")
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp internal/notes/notes_test.go internal/httpapi/api_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Start at the bottom layer: internal/notes/notes.go. Implement Validate
+      (title required after trimming spaces, at most 100 characters; body at
+      most 10000; every error wraps ErrInvalid) and the MemoryStore:
+      NewMemoryStore must make the map and start IDs at 1, every method locks
+      s.mu, List returns the notes sorted by ID, IDs are never reused.
+      Run `go test -race -v ./internal/notes`.
+    hint: >-
+      NewMemoryStore: return &MemoryStore{next: 1, notes: make(map[int64]Note)}.
+      Each method starts with s.mu.Lock(); defer s.mu.Unlock().
+      List: out := make([]Note, 0, len(s.notes)); append all; slices.SortFunc(out, func(a, b Note) int { return int(a.ID - b.ID) }).
+      Validate: if strings.TrimSpace(in.Title) == "" { return fmt.Errorf("%w: title is required", ErrInvalid) }.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/internal/notes/ && cp /var/lib/lab-check/api_test.go /lab/internal/httpapi/ && go test -race -count=1 -timeout 30s -run '^(TestValidate|TestMemoryStore|TestMemoryStoreConcurrent)$' ./internal/notes
+  - prompt: >-
+      Now the HTTP layer, internal/httpapi/api.go. In Routes register
+      "GET /healthz" (writes ok), "POST /notes" and "GET /notes/{id}".
+      createNote decodes the JSON body into notes.Input, calls
+      a.store.Create(r.Context(), in), sets Location: /notes/{id} and answers
+      201 with the note. getNote parses r.PathValue("id") with
+      strconv.ParseInt (bad id -> 400) and maps notes.ErrNotFound to 404.
+      Use the given writeJSON / writeError helpers.
+    hint: >-
+      mux.HandleFunc("POST /notes", a.createNote); mux.HandleFunc("GET /notes/{id}", a.getNote).
+      In createNote: var in notes.Input; json.NewDecoder(r.Body).Decode(&in); n, err := a.store.Create(r.Context(), in);
+      w.Header().Set("Location", fmt.Sprintf("/notes/%d", n.ID)); writeJSON(w, http.StatusCreated, n).
+      In getNote: if errors.Is(err, notes.ErrNotFound) { writeError(w, 404, "note not found"); return }.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/internal/notes/ && cp /var/lib/lab-check/api_test.go /lab/internal/httpapi/ && go test -count=1 -timeout 30s -run '^(TestCreateNote|TestGetNote)$' ./internal/httpapi
+  - prompt: >-
+      Finish the CRUD: "GET /notes" (200 and a JSON array, [] when empty),
+      "PUT /notes/{id}" (replace title and body, 200 with the note, 404 if
+      missing) and "DELETE /notes/{id}" (204 with no body, 404 if missing).
+      Because the patterns carry the method, a PATCH gets 405 for free.
+    hint: >-
+      deleteNote ends with w.WriteHeader(http.StatusNoContent) and writes no body.
+      Pull the id parsing into a helper pathID(w, r) (int64, bool) that writes the 400 itself,
+      and the error mapping into a.storeError(w, r, err).
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/internal/notes/ && cp /var/lib/lab-check/api_test.go /lab/internal/httpapi/ && go test -count=1 -timeout 30s -run '^TestListUpdateDelete$' ./internal/httpapi
+  - prompt: >-
+      Make bad input safe. Wrap the body with http.MaxBytesReader (1 MB),
+      decode with DisallowUnknownFields: broken JSON or an unknown field is
+      400. Then notes.Validate: a validation error is 422 with its message.
+      Validate BEFORE touching the store. Any store error that is not
+      ErrNotFound is 500 with {"error":"internal error"}: the client must
+      never see the real error (it may hold hostnames), but your log must
+      (a.log.Error with "err", err). The test uses a fake broken Store: this
+      is why handlers depend on the Store interface.
+    hint: >-
+      A helper readInput(w, r) (notes.Input, bool): r.Body = http.MaxBytesReader(w, r.Body, 1<<20);
+      dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields(); decode error -> writeError(w, 400, ...);
+      notes.Validate error -> writeError(w, 422, err.Error()). Use it in create and update.
+      storeError: ErrNotFound -> 404, else a.log.Error("store failed", "err", err) and 500.
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/internal/notes/ && cp /var/lib/lab-check/api_test.go /lab/internal/httpapi/ && go test -count=1 -timeout 30s -run '^(TestBadRequests|TestStoreFailureIs500)$' ./internal/httpapi
+  - prompt: >-
+      Middleware, internal/httpapi/middleware.go. Logging wraps the
+      ResponseWriter in a statusRecorder (start it at 200, override
+      WriteHeader), calls next, then logs "request" with method, path, status
+      and duration_ms. Recover defers a recover() that logs "panic" and
+      answers 500. Finally make Routes return Logging(a.log, Recover(a.log, mux)).
+    hint: >-
+      type statusRecorder struct { http.ResponseWriter; status int };
+      func (s *statusRecorder) WriteHeader(c int) { s.status = c; s.ResponseWriter.WriteHeader(c) }.
+      Logging: return http.HandlerFunc(func(w, r) { start := time.Now(); rec := &statusRecorder{ResponseWriter: w, status: 200}; next.ServeHTTP(rec, r); log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status, "duration_ms", time.Since(start).Milliseconds()) }).
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/internal/notes/ && cp /var/lib/lab-check/api_test.go /lab/internal/httpapi/ && go test -count=1 -timeout 30s -run '^TestMiddleware$' ./internal/httpapi
+  - prompt: >-
+      Graceful shutdown and shipping. Implement Serve in server.go: build an
+      http.Server (ReadHeaderTimeout 5s), run srv.Serve(ln) in a goroutine
+      that sends its error on a buffered channel, wait for ctx.Done() (or that
+      error), then srv.Shutdown with a 10 second timeout: in-flight requests
+      finish, Serve returns nil. Read cmd/notes-api/main.go to see it wired to
+      signal.NotifyContext. Then write a two-stage Dockerfile in /lab: stage 1
+      `FROM golang:1.26 AS build` builds with CGO_ENABLED=0 from ./cmd/notes-api,
+      stage 2 starts from a small image and does COPY --from=build of the
+      binary only. (Nothing is pulled here: the check reads the file.)
+      The whole module must build, vet and test under -race.
+    hint: >-
+      errCh := make(chan error, 1); go func() { errCh <- srv.Serve(ln) }();
+      select { case err := <-errCh: return err; case <-ctx.Done(): };
+      sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second); defer cancel();
+      if err := srv.Shutdown(sctx); err != nil { return err }; if err := <-errCh; !errors.Is(err, http.ErrServerClosed) { return err }; return nil.
+      Dockerfile stage 2 e.g. FROM gcr.io/distroless/static-debian12:nonroot then COPY --from=build /out/notes-api /notes-api and ENTRYPOINT ["/notes-api"].
+    check: |
+      cp /var/lib/lab-check/notes_test.go /lab/internal/notes/ && cp /var/lib/lab-check/api_test.go /lab/internal/httpapi/ && go test -count=1 -timeout 30s -run '^TestServeGraceful$' ./internal/httpapi && test -f Dockerfile && grep -Eiq '^FROM +golang:1\.26[^ ]* +AS +build' Dockerfile && grep -Eiq '^COPY +--from=build' Dockerfile && grep -q 'CGO_ENABLED=0' Dockerfile && test "$(grep -Eic '^FROM ' Dockerfile)" -ge 2 && go build ./... && go vet ./... && go test -race -count=1 -timeout 60s ./... >/dev/null

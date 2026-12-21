@@ -1,0 +1,388 @@
+id: go-select-context-lab
+kind: go
+env: go:1.26
+title: Deadlines, cancellation and select in a slow-dependency client
+setup: |
+  # Module "example.com/fetchctx": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/fetchctx
+
+  go 1.26
+  EOF
+  cat > fetchctx.go <<'EOF'
+  // Package fetchctx makes slow calls that respect deadlines and cancellation.
+  // Fill in every TODO. Run `go test -race ./...` to see which parts still fail.
+  package fetchctx
+
+  import (
+      "context"
+      "time"
+  )
+
+  // Fetch pretends to call a slow dependency: the answer `body` is ready after d.
+  // If ctx is done first (cancelled or past its deadline), Fetch must return
+  // right away with "" and ctx.Err(). Use a timer you stop, not time.Sleep.
+  func Fetch(ctx context.Context, d time.Duration, body string) (string, error) {
+      // TODO: t := time.NewTimer(d); defer t.Stop(); select on t.C and ctx.Done().
+      time.Sleep(d)
+      return body, nil
+  }
+
+  // Backend is one replica of a service we can ask.
+  type Backend func(ctx context.Context) (string, error)
+
+  // FirstResponse asks every backend at the same time and returns the FIRST
+  // successful answer. As soon as it has a winner it cancels the others (they get
+  // a ctx that is Done). If every backend fails, it returns all their errors
+  // joined with errors.Join. If ctx ends before any success, it returns ctx.Err().
+  // No goroutine may stay blocked after FirstResponse returns.
+  func FirstResponse(ctx context.Context, backends []Backend) (string, error) {
+      // TODO: ctx, cancel := context.WithCancel(ctx); defer cancel()
+      // a result channel with room for len(backends) answers; one goroutine per backend;
+      // select on the result channel and ctx.Done().
+      return "", nil
+  }
+
+  // WithTimeout runs f with a deadline d. If f has not answered by then,
+  // WithTimeout returns "" and an error that errors.Is reports as
+  // context.DeadlineExceeded, EVEN IF f ignores its ctx and keeps running.
+  // f's goroutine must still be able to finish later (no leak).
+  func WithTimeout(ctx context.Context, d time.Duration, f func(ctx context.Context) (string, error)) (string, error) {
+      // TODO: context.WithTimeout + defer cancel; run f in a goroutine that sends on a
+      // channel with buffer 1; select on that channel and ctx.Done().
+      return f(ctx)
+  }
+
+  // Counter sends 1, 2, 3, ... on the returned channel, one number every
+  // `every`, until ctx is done; then it closes the channel and its goroutine
+  // exits. It must exit even when nobody is reading (blocked on a send).
+  func Counter(ctx context.Context, every time.Duration) <-chan int {
+      // TODO: a goroutine with `defer close(out)`; a time.Ticker; select on the tick,
+      // on the send, and on ctx.Done() so no step can block forever.
+      return nil
+  }
+
+  // Retry calls op up to `attempts` times. It returns nil as soon as op returns
+  // nil. Between tries it waits base, then 2*base, then 4*base ... (exponential
+  // backoff). If all tries fail it returns the last error from op. If ctx is
+  // done before op succeeds (also while waiting), it stops at once and returns
+  // an error that errors.Is reports as ctx.Err().
+  func Retry(ctx context.Context, attempts int, base time.Duration, op func(ctx context.Context) error) error {
+      // TODO: loop; check ctx.Err() before each try; wait with select { case <-time.After(wait): case <-ctx.Done(): }.
+      return op(ctx)
+  }
+  EOF
+  cat > fetchctx_test.go <<'EOF'
+  package fetchctx
+
+  import (
+      "context"
+      "errors"
+      "runtime"
+      "sync/atomic"
+      "testing"
+      "time"
+  )
+
+  func settle(base int) int {
+      n := runtime.NumGoroutine()
+      for i := 0; i < 100 && n > base; i++ {
+          time.Sleep(10 * time.Millisecond)
+          n = runtime.NumGoroutine()
+      }
+      return n
+  }
+
+  // guard fails the test if fn has not returned after d (it would hang otherwise).
+  func guard(t *testing.T, d time.Duration, what string, fn func()) {
+      t.Helper()
+      done := make(chan struct{})
+      go func() {
+          defer close(done)
+          fn()
+      }()
+      select {
+      case <-done:
+      case <-time.After(d):
+          t.Fatalf("%s still running after %v: it must stop when ctx is done", what, d)
+      }
+  }
+
+  func TestFetch(t *testing.T) {
+      body, err := Fetch(context.Background(), 20*time.Millisecond, "price=120")
+      if err != nil || body != "price=120" {
+          t.Fatalf("Fetch(no deadline) = %q, %v; want \"price=120\", nil", body, err)
+      }
+
+      ctx, cancel := context.WithCancel(context.Background())
+      cancel()
+      start := time.Now()
+      body, err = Fetch(ctx, 2*time.Second, "late")
+      if !errors.Is(err, context.Canceled) || body != "" {
+          t.Fatalf("Fetch(cancelled ctx) = %q, %v; want \"\", context.Canceled", body, err)
+      }
+      if d := time.Since(start); d > 200*time.Millisecond {
+          t.Fatalf("Fetch with an already-cancelled ctx took %v; select on ctx.Done() instead of sleeping", d)
+      }
+
+      ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
+      defer cancel()
+      start = time.Now()
+      body, err = Fetch(ctx, 2*time.Second, "late")
+      took := time.Since(start)
+      if !errors.Is(err, context.DeadlineExceeded) {
+          t.Fatalf("Fetch(50ms deadline, 2s work) error = %v; want context.DeadlineExceeded (return ctx.Err())", err)
+      }
+      if took > 500*time.Millisecond {
+          t.Errorf("Fetch took %v with a 50ms deadline; it must return when ctx.Done() closes", took)
+      }
+  }
+
+  func TestFirstResponse(t *testing.T) {
+      base := runtime.NumGoroutine()
+      var cancelled atomic.Int64
+      slow := func(d time.Duration, body string) Backend {
+          return func(ctx context.Context) (string, error) {
+              b, err := Fetch(ctx, d, body)
+              if errors.Is(err, context.Canceled) {
+                  cancelled.Add(1)
+              }
+              return b, err
+          }
+      }
+      broken := func(ctx context.Context) (string, error) { return "", errors.New("replica-c: connection refused") }
+
+      start := time.Now()
+      body, err := FirstResponse(context.Background(), []Backend{
+          slow(400*time.Millisecond, "from-a"), broken, slow(30*time.Millisecond, "from-b"), slow(400*time.Millisecond, "from-d"),
+      })
+      took := time.Since(start)
+      if err != nil || body != "from-b" {
+          t.Fatalf("FirstResponse = %q, %v; want \"from-b\" (the fastest SUCCESS; a failed backend is not a winner)", body, err)
+      }
+      if took > 250*time.Millisecond {
+          t.Errorf("FirstResponse took %v; it must return as soon as the first success arrives (~30ms)", took)
+      }
+      deadline := time.Now().Add(time.Second)
+      for cancelled.Load() < 2 && time.Now().Before(deadline) {
+          time.Sleep(5 * time.Millisecond)
+      }
+      if c := cancelled.Load(); c != 2 {
+          t.Errorf("%d slow backends saw context.Canceled, want 2: after the winner, cancel the shared ctx (defer cancel())", c)
+      }
+      if n := settle(base); n > base {
+          t.Errorf("%d goroutines still alive after FirstResponse (started with %d): give the result channel room for every backend", n, base)
+      }
+
+      e1, e2 := errors.New("a: timeout"), errors.New("b: 503")
+      _, err = FirstResponse(context.Background(), []Backend{
+          func(ctx context.Context) (string, error) { return "", e1 },
+          func(ctx context.Context) (string, error) { return "", e2 },
+      })
+      if !errors.Is(err, e1) || !errors.Is(err, e2) {
+          t.Errorf("all backends failed: got err %v; want errors.Join of both errors", err)
+      }
+
+      ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+      defer cancel()
+      guard(t, time.Second, "FirstResponse with a 40ms deadline", func() {
+          _, err = FirstResponse(ctx, []Backend{slow(2*time.Second, "x")})
+      })
+      if !errors.Is(err, context.DeadlineExceeded) {
+          t.Errorf("FirstResponse past its deadline: err = %v, want context.DeadlineExceeded", err)
+      }
+  }
+
+  func TestWithTimeout(t *testing.T) {
+      base := runtime.NumGoroutine()
+      fast := func(ctx context.Context) (string, error) { return Fetch(ctx, 10*time.Millisecond, "ok") }
+      body, err := WithTimeout(context.Background(), 100*time.Millisecond, fast)
+      if err != nil || body != "ok" {
+          t.Fatalf("WithTimeout(fast f) = %q, %v; want \"ok\", nil", body, err)
+      }
+
+      // f ignores ctx completely and sleeps 300ms: WithTimeout must still give up at ~100ms.
+      stubborn := func(ctx context.Context) (string, error) {
+          time.Sleep(300 * time.Millisecond)
+          return "too late", nil
+      }
+      start := time.Now()
+      body, err = WithTimeout(context.Background(), 100*time.Millisecond, stubborn)
+      took := time.Since(start)
+      if !errors.Is(err, context.DeadlineExceeded) || body != "" {
+          t.Fatalf("WithTimeout(100ms, f that takes 300ms) = %q, %v; want \"\", context.DeadlineExceeded", body, err)
+      }
+      if took > 250*time.Millisecond {
+          t.Errorf("WithTimeout took %v; it must return at the deadline (select on ctx.Done()), not wait for f", took)
+      }
+      time.Sleep(300 * time.Millisecond) // let stubborn finish its sleep
+      if n := settle(base); n > base {
+          t.Errorf("%d goroutines alive (started with %d): f's goroutine is stuck sending its late answer; make the channel buffered (cap 1)", n, base)
+      }
+
+      parent, cancel := context.WithCancel(context.Background())
+      cancel()
+      _, err = WithTimeout(parent, time.Second, fast)
+      if !errors.Is(err, context.Canceled) {
+          t.Errorf("WithTimeout with a cancelled parent: err = %v, want context.Canceled (the child ctx inherits it)", err)
+      }
+  }
+
+  func TestCounter(t *testing.T) {
+      base := runtime.NumGoroutine()
+      ctx, cancel := context.WithCancel(context.Background())
+      var ch <-chan int
+      guard(t, time.Second, "Counter()", func() { ch = Counter(ctx, 5*time.Millisecond) })
+      if ch == nil {
+          cancel()
+          t.Fatal("Counter returned a nil channel")
+      }
+      for want := 1; want <= 3; want++ {
+          select {
+          case got, ok := <-ch:
+              if !ok || got != want {
+                  cancel()
+                  t.Fatalf("value %d from Counter = %d (open=%v), want %d", want, got, ok, want)
+              }
+          case <-time.After(time.Second):
+              cancel()
+              t.Fatalf("no value %d from Counter within 1s", want)
+          }
+      }
+      cancel()
+      closed := false
+      deadline := time.After(time.Second)
+      for !closed {
+          select {
+          case _, ok := <-ch:
+              closed = !ok
+          case <-deadline:
+              t.Fatal("Counter's channel was not closed within 1s of cancel: `defer close(out)` and return on <-ctx.Done()")
+          }
+      }
+
+      // Nobody reads: the goroutine is blocked on its send when we cancel.
+      ctx2, cancel2 := context.WithCancel(context.Background())
+      _ = Counter(ctx2, time.Millisecond)
+      time.Sleep(30 * time.Millisecond)
+      cancel2()
+      if n := settle(base); n > base {
+          t.Errorf("%d goroutines alive after cancel (started with %d): the send `out <- n` must be a select case next to <-ctx.Done()", n, base)
+      }
+  }
+
+  func TestRetry(t *testing.T) {
+      var calls atomic.Int64
+      errFlaky := errors.New("503 service unavailable")
+      flaky := func(ctx context.Context) error {
+          if calls.Add(1) < 3 {
+              return errFlaky
+          }
+          return nil
+      }
+      start := time.Now()
+      err := Retry(context.Background(), 5, 20*time.Millisecond, flaky)
+      took := time.Since(start)
+      if err != nil || calls.Load() != 3 {
+          t.Fatalf("Retry(op fails twice then works) = %v after %d calls; want nil after 3 calls", err, calls.Load())
+      }
+      if took < 55*time.Millisecond {
+          t.Errorf("Retry finished in %v; it must wait 20ms then 40ms between tries (60ms of backoff)", took)
+      }
+
+      calls.Store(0)
+      always := func(ctx context.Context) error { calls.Add(1); return errFlaky }
+      err = Retry(context.Background(), 4, time.Millisecond, always)
+      if !errors.Is(err, errFlaky) || calls.Load() != 4 {
+          t.Errorf("Retry(always fails, 4 attempts) = %v after %d calls; want the op's error after exactly 4 calls", err, calls.Load())
+      }
+
+      calls.Store(0)
+      ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+      defer cancel()
+      start = time.Now()
+      guard(t, 2*time.Second, "Retry with a 50ms deadline", func() {
+          err = Retry(ctx, 10, 200*time.Millisecond, always)
+      })
+      took = time.Since(start)
+      if !errors.Is(err, context.DeadlineExceeded) {
+          t.Errorf("Retry past its deadline: err = %v; want an error that errors.Is(err, context.DeadlineExceeded)", err)
+      }
+      if took > 180*time.Millisecond {
+          t.Errorf("Retry took %v with a 50ms deadline; stop waiting when ctx.Done() closes", took)
+      }
+      if c := calls.Load(); c != 1 {
+          t.Errorf("op was called %d times; want 1 (the 200ms backoff wait is cut short by the 50ms deadline)", c)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp fetchctx_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open fetchctx.go. Fetch pretends to call a slow dependency: the answer is
+      ready after d. Right now it uses time.Sleep, so a caller who gives up
+      still waits the full d. Rewrite it with a select that waits for EITHER a
+      timer (time.NewTimer(d), stopped with defer) OR ctx.Done(). When ctx
+      wins, return "" and ctx.Err() (context.Canceled or
+      context.DeadlineExceeded). Run `go test -race -run TestFetch -v`.
+    hint: >-
+      t := time.NewTimer(d); defer t.Stop(); select { case <-t.C: return body, nil;
+      case <-ctx.Done(): return "", ctx.Err() }.
+    check: |
+      cp /var/lib/lab-check/fetchctx_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestFetch$' .
+  - prompt: >-
+      Write FirstResponse ("first answer wins", like asking 3 replicas and
+      taking the fastest). Make a child ctx with context.WithCancel and
+      `defer cancel()`. Start one goroutine per backend; each sends its answer
+      on a channel with room for len(backends) answers. Loop: the first answer
+      with err == nil wins. Collect failures and return errors.Join(errs...)
+      if all fail. Also stop if ctx.Done() closes first. The test checks the
+      two slow losers really see context.Canceled and no goroutine is left.
+    hint: >-
+      answers := make(chan answer, len(backends)). for range backends { select {
+      case a := <-answers: if a.err == nil { return a.body, nil }; errs = append(errs, a.err)
+      case <-ctx.Done(): return "", ctx.Err() } }. The deferred cancel() is what tells the losers to stop.
+    check: |
+      cp /var/lib/lab-check/fetchctx_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestFirstResponse$' .
+  - prompt: >-
+      Write WithTimeout: run f under a deadline of d. Use context.WithTimeout
+      (and defer cancel()). Run f in a goroutine that sends its answer on a
+      channel with buffer 1, and select on that channel and ctx.Done(). The
+      test uses an f that IGNORES its ctx and sleeps 300ms: WithTimeout must
+      still return context.DeadlineExceeded at about 100ms, and f's goroutine
+      must be able to finish afterwards (that is what the buffer is for).
+    hint: >-
+      ctx, cancel := context.WithTimeout(ctx, d); defer cancel(); ch := make(chan answer, 1);
+      go func() { b, err := f(ctx); ch <- answer{b, err} }(); select { case a := <-ch: ...; case <-ctx.Done(): return "", ctx.Err() }.
+      With an unbuffered channel the late goroutine blocks on its send forever: a goroutine leak.
+    check: |
+      cp /var/lib/lab-check/fetchctx_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestWithTimeout$' .
+  - prompt: >-
+      Write Counter: a background worker that sends 1, 2, 3, ... every
+      `every` (use a time.Ticker) until ctx is cancelled, then closes its
+      channel and exits. Every place that can block (waiting for the tick AND
+      sending the number) must be a select with a `case <-ctx.Done(): return`.
+      The test cancels once while you are sending to a reader, and once while
+      nobody reads at all; both times the goroutine count must go back down.
+    hint: >-
+      go func() { defer close(out); tick := time.NewTicker(every); defer tick.Stop();
+      for n := 1; ; n++ { select { case <-tick.C: case <-ctx.Done(): return };
+      select { case out <- n: case <-ctx.Done(): return } } }().
+    check: |
+      cp /var/lib/lab-check/fetchctx_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestCounter$' .
+  - prompt: >-
+      Write Retry with exponential backoff: call op up to `attempts` times;
+      return nil on the first success; wait base, 2*base, 4*base ... between
+      tries; return op's last error if every try fails. If ctx is done (before
+      a try or during a wait), stop at once and return an error that wraps
+      ctx.Err() with %w. Then run everything twice with the race detector and
+      vet: `go test -race -count=2 ./...` and `go vet ./...`.
+    hint: >-
+      for i := 0; i < attempts; i++ { if err := ctx.Err(); err != nil { return fmt.Errorf("retry: %w", err) };
+      if last = op(ctx); last == nil { return nil }; if i == attempts-1 { break };
+      select { case <-time.After(wait): case <-ctx.Done(): return fmt.Errorf("retry: %w", ctx.Err()) }; wait *= 2 }; return last.
+    check: |
+      cp /var/lib/lab-check/fetchctx_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^TestRetry$' . && go test -race -count=2 -timeout 60s ./... >/dev/null && go vet ./...

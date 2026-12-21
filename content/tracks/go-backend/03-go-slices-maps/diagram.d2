@@ -1,0 +1,39 @@
+direction: right
+
+slice: "names (slice header)" {
+  grid-columns: 3
+  ptr: "ptr\n-> pin 0"
+  len: "len = 5"
+  cap: "cap = 8"
+}
+
+board: "backing array (8 slots)" {
+  grid-columns: 8
+  s0: Ravi {style.fill: "#d8f3dc"}
+  s1: Anu {style.fill: "#d8f3dc"}
+  s2: Kumar {style.fill: "#d8f3dc"}
+  s3: Priya {style.fill: "#d8f3dc"}
+  s4: Meena {style.fill: "#d8f3dc"}
+  s5: "_" {style.fill: "#f1f3f5"}
+  s6: "_" {style.fill: "#f1f3f5"}
+  s7: "_" {style.fill: "#f1f3f5"}
+}
+
+two: "two := names[1:3]\nptr -> pin 1, len 2, cap 7" {style.fill: "#fff3bf"}
+
+slice.ptr -> board.s0
+two -> board.s1: "same array, no copy"
+
+grow: "append when len == cap" {
+  shape: diamond
+}
+board -> grow: "full?"
+grow -> newboard: "yes: allocate bigger,\ncopy, return NEW header"
+newboard: "new backing array (about 2x)" {style.fill: "#ffe3e3"}
+
+cupboard: "map[string]int (hash table)" {
+  grid-columns: 3
+  d1: "\"ravi\" -> 2"
+  d2: "\"anu\" -> 1"
+  d3: "\"kumar\"? -> 0, ok=false"
+}

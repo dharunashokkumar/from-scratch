@@ -1,0 +1,31 @@
+direction: right
+
+shop: "module example.com/shop  (go.mod)" {
+  style.fill: "#f8f9fa"
+  cmd: "cmd/shop\npackage main\nfunc main()" {style.fill: "#e7f5ff"}
+  internal: "internal/  (STAFF ONLY)" {
+    style.fill: "#fff3bf"
+    cart: "internal/cart\nexported: Cart, Item, Add, Total, Lines\nunexported: items" {style.fill: "#ffffff"}
+    price: "internal/price\nexported: Discount, Format" {style.fill: "#ffffff"}
+    cart -> price: "import"
+  }
+  cmd -> internal.cart: "import"
+  cmd -> internal.price: "import"
+}
+
+other: "module example.com/other\n(replace example.com/shop => ../)" {
+  style.fill: "#ffe3e3"
+}
+other -> shop.internal.price: "import: NOT ALLOWED\n(not under example.com/shop/)" {
+  style.stroke: "#c92a2a"
+  style.stroke-dash: 4
+}
+
+order: "start-up order" {
+  grid-columns: 4
+  a: "1. price\nvars, init()"
+  b: "2. cart\nvars, init()"
+  c: "3. main\nvars, init()"
+  d: "4. main()"
+  a -> b -> c -> d
+}

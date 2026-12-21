@@ -1,0 +1,188 @@
+id: go-types-control-flow-lab
+kind: go
+env: go:1.26
+title: Grades, FizzBuzz, digits and rune-safe strings
+setup: |
+  # Module "example.com/basics": starter code with TODOs plus the tests that check it.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/basics
+
+  go 1.26
+  EOF
+  cat > basics.go <<'EOF'
+  // Package basics practises types, loops, switch and multiple results.
+  // Fill in every TODO. Run `go test -v ./...` to see what still fails.
+  package basics
+
+  // Grade turns exam marks into a letter for Ravi's tuition class:
+  //   90-100 -> "A", 75-89 -> "B", 50-74 -> "C", 0-49 -> "F".
+  // Marks below 0 or above 100 -> "invalid".
+  func Grade(marks int) string {
+      // TODO: one switch with no value (switch { case ...: }), first true case wins.
+      return ""
+  }
+
+  // FizzBuzz returns the words for 1..n:
+  // multiples of 3 -> "Fizz", of 5 -> "Buzz", of both -> "FizzBuzz",
+  // any other number -> the number as text ("7"). n <= 0 -> empty slice.
+  func FizzBuzz(n int) []string {
+      // TODO: classic for loop from 1 to n, strconv.Itoa for plain numbers.
+      return nil
+  }
+
+  // SumDigits adds the decimal digits of n: 4072 -> 4+0+7+2 = 13.
+  // Negative numbers use their digits too: -58 -> 13. 0 -> 0.
+  func SumDigits(n int) int {
+      // TODO: make n positive, then a while-style loop: for n > 0 { ... n % 10 ... n /= 10 }
+      return 0
+  }
+
+  // ByteAndRuneCount returns how many BYTES and how many RUNES (characters) s has.
+  // "Ravi" -> 4, 4.   "₹45" -> 5, 3 (the rupee sign is 3 bytes in UTF-8).
+  func ByteAndRuneCount(s string) (bytes, runes int) {
+      // TODO: bytes is len(s). For runes, count the rounds of `for range s`
+      // (or use unicode/utf8.RuneCountInString). Use the named results.
+      return
+  }
+
+  // Reverse returns s backwards, character by character:
+  // "Ravi" -> "ivaR", "₹45" -> "54₹", "Go🚀" -> "🚀oG".
+  // Reversing the BYTES would break multi-byte characters into garbage.
+  func Reverse(s string) string {
+      // TODO: convert to []rune, swap from both ends, convert back with string(...).
+      return ""
+  }
+  EOF
+  cat > basics_test.go <<'EOF'
+  package basics
+
+  import (
+      "reflect"
+      "testing"
+      "unicode/utf8"
+  )
+
+  func TestGrade(t *testing.T) {
+      tests := []struct {
+          marks int
+          want  string
+      }{
+          {100, "A"}, {90, "A"}, {89, "B"}, {75, "B"}, {74, "C"}, {50, "C"},
+          {49, "F"}, {0, "F"}, {-1, "invalid"}, {101, "invalid"},
+      }
+      for _, tc := range tests {
+          if got := Grade(tc.marks); got != tc.want {
+              t.Errorf("Grade(%d) = %q, want %q (check the edges: >= 90, >= 75, >= 50, and the range 0..100 first)", tc.marks, got, tc.want)
+          }
+      }
+  }
+
+  func TestFizzBuzz(t *testing.T) {
+      want := []string{"1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"}
+      got := FizzBuzz(15)
+      if !reflect.DeepEqual(got, want) {
+          t.Fatalf("FizzBuzz(15) =\n  %q\nwant\n  %q\n(test 15 for BOTH 3 and 5 before testing 3 or 5 alone)", got, want)
+      }
+      if got := FizzBuzz(0); len(got) != 0 {
+          t.Errorf("FizzBuzz(0) = %q, want an empty slice", got)
+      }
+      if got := FizzBuzz(-3); len(got) != 0 {
+          t.Errorf("FizzBuzz(-3) = %q, want an empty slice", got)
+      }
+  }
+
+  func TestSumDigits(t *testing.T) {
+      tests := []struct{ n, want int }{
+          {4072, 13}, {7, 7}, {0, 0}, {-58, 13}, {1000000, 1}, {99999, 45},
+      }
+      for _, tc := range tests {
+          if got := SumDigits(tc.n); got != tc.want {
+              t.Errorf("SumDigits(%d) = %d, want %d", tc.n, got, tc.want)
+          }
+      }
+  }
+
+  func TestByteAndRuneCount(t *testing.T) {
+      tests := []struct {
+          s            string
+          bytes, runes int
+      }{
+          {"", 0, 0}, {"Ravi", 4, 4}, {"₹45", 5, 3}, {"Go🚀", 6, 3}, {"₹₹", 6, 2},
+      }
+      for _, tc := range tests {
+          b, r := ByteAndRuneCount(tc.s)
+          if b != tc.bytes || r != tc.runes {
+              t.Errorf("ByteAndRuneCount(%q) = (%d bytes, %d runes), want (%d, %d): len() counts BYTES, range counts RUNES", tc.s, b, r, tc.bytes, tc.runes)
+          }
+      }
+  }
+
+  func TestReverse(t *testing.T) {
+      tests := []struct{ in, want string }{
+          {"", ""}, {"a", "a"}, {"Ravi", "ivaR"}, {"₹45", "54₹"}, {"Go🚀", "🚀oG"}, {"Anu ₹450", "054₹ unA"},
+      }
+      for _, tc := range tests {
+          got := Reverse(tc.in)
+          if !utf8.ValidString(got) {
+              t.Errorf("Reverse(%q) = %q is not valid UTF-8: you reversed bytes, reverse []rune instead", tc.in, got)
+              continue
+          }
+          if got != tc.want {
+              t.Errorf("Reverse(%q) = %q, want %q", tc.in, got, tc.want)
+          }
+          if back := Reverse(got); back != tc.in {
+              t.Errorf("Reverse(Reverse(%q)) = %q, want the original back", tc.in, back)
+          }
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp basics_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open basics.go. Implement Grade with ONE switch that has no value
+      (`switch { case marks > 100: ... }`). Check the invalid range first, then
+      90, 75 and 50. Run `go test -run TestGrade -v`.
+    hint: >-
+      switch { case marks < 0 || marks > 100: return "invalid"; case marks >= 90: return "A"; ... default: return "F" }.
+      No break needed: Go stops at the first true case.
+    check: |
+      cp /var/lib/lab-check/basics_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestGrade$' .
+  - prompt: >-
+      Implement FizzBuzz(n) with a classic three-part for loop from 1 to n.
+      Turn plain numbers into text with strconv.Itoa (string(i) would give a
+      strange character, not "7"). Return an empty slice when n <= 0.
+    hint: >-
+      out := []string{}; for i := 1; i <= n; i++ { switch { case i%15 == 0: out = append(out, "FizzBuzz"); case i%3 == 0: ...; default: out = append(out, strconv.Itoa(i)) } }.
+      Add "strconv" to the imports.
+    check: |
+      cp /var/lib/lab-check/basics_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestFizzBuzz$' .
+  - prompt: >-
+      Implement SumDigits with a while-style loop (`for n > 0 { }`). n % 10
+      gives the last digit, n /= 10 removes it (integer division). Handle
+      negative numbers by flipping the sign first.
+    hint: >-
+      if n < 0 { n = -n }; sum := 0; for n > 0 { sum += n % 10; n /= 10 }; return sum.
+    check: |
+      cp /var/lib/lab-check/basics_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestSumDigits$' .
+  - prompt: >-
+      Implement ByteAndRuneCount using its NAMED results (bytes, runes): set
+      them and use a bare `return`. bytes is len(s); runes is the number of
+      rounds of `for range s`. Print ByteAndRuneCount("₹45") yourself and
+      explain to yourself why the two numbers differ.
+    hint: >-
+      bytes = len(s); for range s { runes++ }; return.
+      (`for range s` with no variables is legal and walks rune by rune.)
+    check: |
+      cp /var/lib/lab-check/basics_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestByteAndRuneCount$' .
+  - prompt: >-
+      Implement Reverse so that "₹45" becomes "54₹" and "Go🚀" becomes "🚀oG".
+      Reversing bytes breaks the rupee sign into invalid UTF-8; reverse a
+      []rune instead. Then run the whole suite: `go test ./...` and
+      `go vet ./...` must both pass.
+    hint: >-
+      r := []rune(s); for i, j := 0, len(r)-1; i < j; i, j = i+1, j-1 { r[i], r[j] = r[j], r[i] }; return string(r).
+    check: |
+      cp /var/lib/lab-check/basics_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestReverse$' . && go test -count=1 ./... >/dev/null && go vet ./...

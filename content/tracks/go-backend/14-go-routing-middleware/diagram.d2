@@ -1,0 +1,22 @@
+direction: right
+
+req: "GET /notes/7\nAuthorization: Bearer anu-secret" {shape: person}
+
+onion: "app = Chain(mux, Logging, Recover, Auth)" {
+  logging: "Logging (outermost)\nin: start timer, wrap w\nout: log method path status" {
+    style.fill: "#d8f3dc"
+    recover: "Recover\ndefer recover() -> 500" {
+      style.fill: "#fff3bf"
+      auth: "RequireToken\nno token -> 401, stop" {
+        style.fill: "#ffe3e3"
+        mux: "ServeMux\nGET /notes/{id}\nGET /notes/latest\nPOST /notes" {shape: hexagon}
+      }
+    }
+  }
+}
+
+handler: "getNote\nid := r.PathValue(\"id\") // \"7\"" {shape: rectangle}
+
+req -> onion.logging: "1 in"
+onion.logging.recover.auth.mux -> handler: "2 matched pattern"
+handler -> req: "3 out through Auth, Recover, Logging\n200 note 7"

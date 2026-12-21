@@ -1,0 +1,95 @@
+questions:
+  - type: mcq
+    q: "You run `go mod init example.com/shop` in an empty folder. What is in the folder afterwards?"
+    options:
+      - "go.mod, go.sum and main.go"
+      - "Only go.mod, with the module path and a go version line"
+      - "A binary named shop"
+      - "Nothing: go mod init only prints the module name"
+    answer: 1
+    explain: >-
+      go mod init writes one file, go.mod, with `module example.com/shop` and a
+      `go 1.xx` line. go.sum appears only when you add dependencies.
+  - type: mcq
+    q: "What is the difference between `go run .` and `go build`?"
+    options:
+      - "go run is an interpreter, go build is a compiler"
+      - "go build also runs the program after building it"
+      - "go run compiles to a temporary folder, runs it and deletes the binary; go build keeps the binary"
+      - "There is no difference"
+    answer: 2
+    explain: >-
+      Both compile to machine code. go run is for quick tries while you write
+      code; go build leaves a binary you can copy to a server.
+  - type: mcq
+    q: "A folder has main.go and greet.go, both `package main`. main.go calls greet(). What does `go run main.go` print?"
+    options:
+      - "An error: undefined: greet"
+      - "The program output, same as go run ."
+      - "An error: two main packages"
+      - "Nothing, it builds a binary silently"
+    answer: 0
+    explain: >-
+      Naming a file compiles only that file, so greet (in greet.go) does not
+      exist. `go run .` compiles the whole package in the folder.
+  - type: mcq
+    q: "Why can a Go binary usually run on a fresh server with nothing installed?"
+    options:
+      - "The server downloads Go automatically"
+      - "Go programs are scripts that every Linux has"
+      - "It needs Docker to run"
+      - "It is statically linked: the runtime and all packages are inside the one file"
+    answer: 3
+    explain: >-
+      `ldd` says "not a dynamic executable". Use CGO_ENABLED=0 to make sure no C
+      library sneaks in (packages like net can use cgo on Linux).
+  - type: short
+    q: "Which two environment variables do you set to build a Linux binary for ARM64 servers? (answer like A=x B=y)"
+    answer: "GOOS=linux GOARCH=arm64"
+    explain: >-
+      GOOS picks the operating system, GOARCH the CPU. Example:
+      CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o hello-arm64
+  - type: mcq
+    q: "Your program prints `%!d(string=twelve)`. Which command would have caught this before running it?"
+    options:
+      - "go fmt ./..."
+      - "go vet ./..."
+      - "go mod tidy"
+      - "go env"
+    answer: 1
+    explain: >-
+      go vet checks Printf verbs against argument types (and more). go fmt only
+      changes layout, never behaviour.
+  - type: mcq
+    q: "Which of these does Go refuse to COMPILE (an error, not a warning)?"
+    options:
+      - "A function longer than 100 lines"
+      - "A file indented with spaces instead of tabs"
+      - "An imported package or a local variable that is never used"
+      - "A missing comment on main"
+    answer: 2
+    explain: >-
+      Unused imports and unused local variables are compile errors in Go. Layout
+      problems are fixed by gofmt, not rejected by the compiler.
+  - type: order
+    q: "Put the steps of `go build` in order."
+    options:
+      - "Compile each package (reusing the build cache when nothing changed)"
+      - "Link all compiled packages and the runtime into one executable file"
+      - "Read go.mod to learn the module path and Go version"
+      - "Find your package and every package it imports"
+    answer: [2, 3, 0, 1]
+    explain: >-
+      Module first, then the import graph, then compile per package (cached in
+      GOCACHE), then one link step produces the single binary.
+  - type: mcq
+    q: "Byte 18 of an ELF binary is b7. What does that tell you?"
+    options:
+      - "It is a Windows program"
+      - "It was built with go run"
+      - "It is corrupted"
+      - "It is built for ARM64 CPUs (3e would mean x86-64)"
+    answer: 3
+    explain: >-
+      The ELF header's machine field names the CPU. b7 = AArch64 (ARM64),
+      3e = x86-64. Windows binaries start with MZ, not ELF.

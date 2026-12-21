@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: Two cases of a select are ready at the same moment. Which one runs?
+    options:
+      - The first one written in the code
+      - Both, one after the other
+      - "One of them, chosen at random"
+      - The last one written in the code
+    answer: 2
+    explain: "Go picks uniformly at random among ready cases so that no case starves. Never depend on case order for correctness."
+  - type: mcq
+    q: "What does a select with a `default:` case do when no other case is ready?"
+    options:
+      - Runs default immediately, without blocking
+      - Blocks until a case is ready, then runs default too
+      - Panics
+      - Waits one millisecond, then runs default
+    answer: 0
+    explain: "default makes the select non-blocking: try each case once, and if none can proceed right now, run default. Used for 'try to send, otherwise drop' and polling."
+  - type: mcq
+    q: "ctx was made with context.WithTimeout(parent, 100ms). 100ms pass. What is ctx.Err()?"
+    options:
+      - nil
+      - context.Canceled
+      - An error saying the parent was cancelled
+      - context.DeadlineExceeded
+    answer: 3
+    explain: "Timeout or deadline reached = DeadlineExceeded. cancel() called (or the parent cancelled) = Canceled. Before either, Err() is nil. Check with errors.Is because libraries wrap it."
+  - type: mcq
+    q: "Why write `defer cancel()` right after context.WithTimeout, even if the timeout will fire anyway?"
+    options:
+      - It makes the timeout longer
+      - "It releases the timer and unlinks the child from its parent as soon as the work is done; skipping it keeps them alive until the deadline or parent ends (go vet flags it)"
+      - Without it the context never times out
+      - It is only needed in tests
+    answer: 1
+    explain: "cancel frees resources early and also stops any goroutines still watching ctx.Done(). go vet's lostcancel check reports a discarded cancel function."
+  - type: mcq
+    q: "A parent ctx has a 2s deadline. A function derives `context.WithTimeout(parent, 10*time.Second)`. When is the child done?"
+    options:
+      - After 2s, because a child can never outlive its parent's deadline
+      - After 10s
+      - After 12s
+      - Never, a child must be cancelled by hand
+    answer: 0
+    explain: "A derived context is done when its parent is done. The earliest deadline on the path wins; you can shorten a deadline, never extend it."
+  - type: mcq
+    q: "A timeout wrapper starts f in a goroutine that sends its result on an UNBUFFERED channel, and returns when ctx.Done() closes. f finishes later. What happens to f's goroutine?"
+    options:
+      - It exits normally
+      - The runtime drops its send
+      - It blocks forever on the send because nobody receives anymore (a leak); a buffer of 1 fixes it
+      - It panics with send on closed channel
+    answer: 2
+    explain: "After the wrapper returns, nobody will ever receive. With a buffer of 1 the late send succeeds and the goroutine exits; the buffered value is then garbage collected."
+  - type: short
+    q: "By convention, which parameter position does ctx context.Context take in a Go function? (a number)"
+    answer: "1"
+    explain: "ctx is the first parameter: func GetOrder(ctx context.Context, id int). The whole standard library (database/sql, net/http) follows it."
+  - type: mcq
+    q: Which value is a good fit for context.WithValue?
+    options:
+      - The *sql.DB connection pool
+      - An optional page size for a list function
+      - The logger configuration for the whole program
+      - "A request ID that every log line of this request should carry"
+    answer: 3
+    explain: "Context values are for request-scoped data that crosses API boundaries (request ID, trace ID, authenticated user). Dependencies and options belong in arguments or struct fields, where the compiler checks them."
+  - type: order
+    q: Put the steps of a cancellable retry with backoff in order (one round).
+    options:
+      - check ctx.Err(); if set, return an error wrapping it
+      - call op(ctx); return nil on success
+      - if this was the last attempt, return op's error
+      - "select { case <-timer: case <-ctx.Done(): return wrapped ctx.Err() }"
+      - double the wait, go to the next round
+    answer: [0, 1, 2, 3, 4]
+    explain: "Check before working, try, stop on the last failure, wait in a select so cancellation interrupts the backoff, then grow the wait exponentially."

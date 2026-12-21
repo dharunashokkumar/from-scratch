@@ -1,0 +1,29 @@
+direction: right
+
+iface: "Notifier interface\nNotify(to, msg string) error" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+impls: "types with a Notify method (no 'implements' keyword)" {
+  grid-columns: 3
+  email: "*EmailNotifier" {style.fill: "#d8f3dc"}
+  sms: "*SMSNotifier" {style.fill: "#d8f3dc"}
+  fake: "fake in tests\n(always fails)" {style.fill: "#e7f5ff"}
+}
+
+impls.email -> iface: satisfies
+impls.sms -> iface: satisfies
+impls.fake -> iface: satisfies
+
+value: "an interface value = (type, value)" {
+  grid-columns: 1
+  a: "var n Notifier      -> (nil, nil)          n == nil: true" {style.fill: "#d8f3dc"}
+  b: "n = &EmailNotifier{} -> (*EmailNotifier, 0xA0)  false" {style.fill: "#d8f3dc"}
+  c: "var p *EmailNotifier; n = p -> (*EmailNotifier, nil)  FALSE" {style.fill: "#ffe3e3"}
+}
+
+iface -> value: "holds"
+
+use: "Broadcast(ns []Notifier, ...)\nNewNotes(s Store)\naccept interfaces" {shape: rectangle}
+iface -> use: "used by"

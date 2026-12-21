@@ -1,0 +1,27 @@
+direction: down
+
+req: "HTTP request arrives\nr.Context()" {style.fill: "#d8f3dc"}
+
+handler: "handler\nctx, cancel := WithTimeout(r.Context(), 100ms)\ndefer cancel()" {style.fill: "#e7f5ff"}
+
+tree: "ctx tree: cancelling a node cancels everything below it" {
+  direction: right
+  db: "db.QueryContext(ctx)" {style.fill: "#fff3bf"}
+  price: "priceService(ctx)\nneeds 300ms" {style.fill: "#fff3bf"}
+  retry: "Retry(ctx): backoff waits" {style.fill: "#fff3bf"}
+}
+
+sel: "select {\ncase a := <-ch:\ncase <-ctx.Done():\n}" {shape: hexagon}
+
+timeline: "timeline" {
+  grid-columns: 3
+  t0: "0ms\nstart, all waiting"
+  t100: "100ms\nctx.Done() closes\nErr = DeadlineExceeded" {style.fill: "#ffe3e3"}
+  t300: "300ms\nwould have answered\n(abandoned)"
+}
+
+req -> handler: "parent"
+handler -> tree: "pass ctx as 1st param"
+tree -> sel: "answers on a buffered ch"
+handler -> sel: "waits on 2 doors"
+sel -> timeline: "first door to open wins"

@@ -1,0 +1,96 @@
+questions:
+  - type: mcq
+    q: "What does this print? `var n int; var s string; fmt.Printf(\"%d %q\", n, s)`"
+    options:
+      - "0 \"\""
+      - "garbage, because n was never set"
+      - "a compile error: n is not initialised"
+      - "nil nil"
+    answer: 0
+    explain: >-
+      Every Go variable starts at its zero value: 0 for numbers, "" for strings,
+      false for bools, nil for pointers, slices and maps. There is no garbage.
+  - type: mcq
+    q: "`stock := 12` was declared earlier in the same function. Which line changes it to 15?"
+    options:
+      - "stock := 15"
+      - "var stock = 15"
+      - "stock = 15"
+      - "const stock = 15"
+    answer: 2
+    explain: >-
+      `=` assigns to an existing variable. `:=` must declare at least one NEW
+      variable on its left, so `stock := 15` in the same scope does not compile.
+  - type: mcq
+    q: "qty is an int and price is a float64. Which line compiles?"
+    options:
+      - "total := qty * price"
+      - "total := qty * int(price) + price"
+      - "total := (qty * price).float64()"
+      - "total := float64(qty) * price"
+    answer: 3
+    explain: >-
+      Go never converts between number types on its own. You write the
+      conversion T(x). int(price) would compile alone but drops the decimals.
+  - type: short
+    q: "What is len(\"₹45\") in Go?"
+    answer: "5"
+    explain: >-
+      len counts bytes. The rupee sign is 3 bytes in UTF-8, plus 1 byte each for
+      4 and 5. utf8.RuneCountInString gives 3.
+  - type: mcq
+    q: "In `const ( Pending = iota; Paid; Shipped )`, what is Shipped?"
+    options:
+      - "0"
+      - "1"
+      - "2"
+      - "3"
+    answer: 2
+    explain: >-
+      iota starts at 0 on the first line of the const block and goes up by one
+      per line: Pending 0, Paid 1, Shipped 2.
+  - type: mcq
+    q: "What does `for i, r := range \"₹45\"` give for i on its three rounds?"
+    options:
+      - "0, 1, 2"
+      - "0, 3, 4"
+      - "1, 2, 3"
+      - "0, 2, 4"
+    answer: 1
+    explain: >-
+      range over a string walks runes and gives the BYTE index where each rune
+      starts. The rupee sign uses bytes 0-2, so the next rune starts at 3.
+  - type: mcq
+    q: "In a Go switch, case 1 matches. What happens to case 2 below it?"
+    options:
+      - "It also runs unless you write break"
+      - "It never runs: Go stops after the matching case unless you write fallthrough"
+      - "It runs only if it also matches"
+      - "It is a compile error to have two cases"
+    answer: 1
+    explain: >-
+      Go cases do not fall through. `break` is implicit. The keyword
+      `fallthrough` forces the next case body to run (rarely used).
+  - type: order
+    q: "A function prints A, then runs `defer print(B)`, `defer print(C)`, then prints D. Put the output in order."
+    options:
+      - "B"
+      - "D"
+      - "A"
+      - "C"
+    answer: [2, 1, 3, 0]
+    explain: >-
+      Normal statements run first (A, D). When the function returns, deferred
+      calls run last-in first-out: C (deferred last) then B.
+  - type: mcq
+    q: "`x := 1; defer fmt.Println(x); x = 2` What does the deferred call print?"
+    options:
+      - "2, because it runs at the end"
+      - "nothing, defer is skipped when x changes"
+      - "1, because the arguments are evaluated at the defer line"
+      - "a compile error"
+    answer: 2
+    explain: >-
+      The arguments of a deferred call are evaluated when the defer statement
+      runs. Only the call itself waits. Use a closure (defer func(){ ... }()) to
+      read the latest value.

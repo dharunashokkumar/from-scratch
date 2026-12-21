@@ -1,0 +1,281 @@
+id: go-bug-squash-lab
+kind: break-fix
+env: go:1.26
+title: Bug squash - a data race, a goroutine leak and a nil map
+setup: |
+  # Ravi's order service with three planted bugs, plus the tests that expose them.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/orders
+
+  go 1.26
+  EOF
+  cat > orders.go <<'EOF'
+  // Package orders is Ravi's small order service. Users report three problems:
+  //
+  //  1. Under load the process sometimes dies with "fatal error: concurrent map writes".
+  //  2. Memory and goroutine count grow all day; restarts "fix" it.
+  //  3. The very first order after a deploy crashes the handler with a panic.
+  //
+  // Find and fix all three. Do not change the tests; `go test -race ./...` must pass.
+  package orders
+
+  import (
+      "context"
+      "encoding/json"
+      "net/http"
+      "sync"
+      "time"
+  )
+
+  // Order is one customer order.
+  type Order struct {
+      ID   string `json:"id"`
+      Item string `json:"item"`
+      Qty  int    `json:"qty"`
+  }
+
+  // Cache keeps recent orders in memory.
+  type Cache struct {
+      mu    sync.Mutex
+      items map[string]Order
+  }
+
+  // NewCache returns an empty cache.
+  func NewCache() *Cache {
+      return &Cache{}
+  }
+
+  // Put stores an order.
+  func (c *Cache) Put(o Order) {
+      c.mu.Lock()
+      defer c.mu.Unlock()
+      c.items[o.ID] = o
+  }
+
+  // Get returns an order and whether it was found.
+  func (c *Cache) Get(id string) (Order, bool) {
+      c.mu.Lock()
+      defer c.mu.Unlock()
+      o, ok := c.items[id]
+      return o, ok
+  }
+
+  // Server holds the handlers' shared state.
+  type Server struct {
+      cache *Cache
+      hits  map[string]int // requests per path, for GET /stats
+
+      // lookupPrice asks the slow pricing service. Tests replace it.
+      lookupPrice func(item string) int
+  }
+
+  // NewServer wires a Server with a real (slow) price lookup.
+  func NewServer() *Server {
+      return &Server{
+          cache: NewCache(),
+          hits:  map[string]int{},
+          lookupPrice: func(item string) int {
+              time.Sleep(200 * time.Millisecond) // the pricing service is slow
+              return 100
+          },
+      }
+  }
+
+  // Hits returns how many requests hit path.
+  func (s *Server) Hits(path string) int {
+      return s.hits[path]
+  }
+
+  // count is middleware: it counts every request by path.
+  func (s *Server) count(next http.Handler) http.Handler {
+      return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          s.hits[r.URL.Path]++
+          next.ServeHTTP(w, r)
+      })
+  }
+
+  // PriceWithTimeout returns the price of item, or ctx's error if the pricing
+  // service is slower than the caller is willing to wait.
+  func (s *Server) PriceWithTimeout(ctx context.Context, item string) (int, error) {
+      ch := make(chan int)
+      go func() {
+          ch <- s.lookupPrice(item)
+      }()
+      select {
+      case p := <-ch:
+          return p, nil
+      case <-ctx.Done():
+          return 0, ctx.Err()
+      }
+  }
+
+  // Routes returns the HTTP handler.
+  func (s *Server) Routes() http.Handler {
+      mux := http.NewServeMux()
+      mux.HandleFunc("POST /orders", func(w http.ResponseWriter, r *http.Request) {
+          var o Order
+          if err := json.NewDecoder(r.Body).Decode(&o); err != nil || o.ID == "" {
+              http.Error(w, `{"error":"bad order"}`, http.StatusBadRequest)
+              return
+          }
+          s.cache.Put(o)
+          w.WriteHeader(http.StatusCreated)
+      })
+      mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+          o, ok := s.cache.Get(r.PathValue("id"))
+          if !ok {
+              http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+              return
+          }
+          json.NewEncoder(w).Encode(o)
+      })
+      mux.HandleFunc("GET /price/{item}", func(w http.ResponseWriter, r *http.Request) {
+          ctx, cancel := context.WithTimeout(r.Context(), 50*time.Millisecond)
+          defer cancel()
+          p, err := s.PriceWithTimeout(ctx, r.PathValue("item"))
+          if err != nil {
+              http.Error(w, `{"error":"pricing timed out"}`, http.StatusGatewayTimeout)
+              return
+          }
+          json.NewEncoder(w).Encode(map[string]int{"price": p})
+      })
+      mux.HandleFunc("GET /stats", func(w http.ResponseWriter, r *http.Request) {
+          w.Write([]byte("ok"))
+      })
+      return s.count(mux)
+  }
+  EOF
+  cat > orders_test.go <<'EOF'
+  package orders
+
+  import (
+      "context"
+      "errors"
+      "net/http"
+      "net/http/httptest"
+      "runtime"
+      "strings"
+      "sync"
+      "testing"
+      "time"
+  )
+
+  func TestCachePutGet(t *testing.T) {
+      c := NewCache()
+      c.Put(Order{ID: "o1", Item: "pen", Qty: 2})
+      o, ok := c.Get("o1")
+      if !ok || o.Item != "pen" {
+          t.Fatalf("Get(o1) = %+v, %v; want the pen order", o, ok)
+      }
+      if _, ok := c.Get("nope"); ok {
+          t.Fatal("Get(nope) found something")
+      }
+  }
+
+  func TestCreateAndGetOrder(t *testing.T) {
+      h := NewServer().Routes()
+      rec := httptest.NewRecorder()
+      h.ServeHTTP(rec, httptest.NewRequest("POST", "/orders", strings.NewReader(`{"id":"o7","item":"book","qty":1}`)))
+      if rec.Code != http.StatusCreated {
+          t.Fatalf("POST /orders = %d, want 201", rec.Code)
+      }
+      rec = httptest.NewRecorder()
+      h.ServeHTTP(rec, httptest.NewRequest("GET", "/orders/o7", nil))
+      if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"book"`) {
+          t.Fatalf("GET /orders/o7 = %d %q", rec.Code, rec.Body.String())
+      }
+  }
+
+  // Handlers run on many goroutines at once. Run with -race.
+  func TestConcurrentRequests(t *testing.T) {
+      s := NewServer()
+      h := s.Routes()
+      var wg sync.WaitGroup
+      for range 50 {
+          wg.Go(func() {
+              rec := httptest.NewRecorder()
+              h.ServeHTTP(rec, httptest.NewRequest("GET", "/stats", nil))
+          })
+      }
+      wg.Wait()
+      if got := s.Hits("/stats"); got != 50 {
+          t.Fatalf("Hits(/stats) = %d after 50 requests, want 50", got)
+      }
+  }
+
+  func TestPriceFast(t *testing.T) {
+      s := NewServer()
+      s.lookupPrice = func(string) int { return 42 }
+      p, err := s.PriceWithTimeout(context.Background(), "pen")
+      if err != nil || p != 42 {
+          t.Fatalf("PriceWithTimeout = %d, %v; want 42, nil", p, err)
+      }
+  }
+
+  // Every timed-out call must not leave a goroutine behind.
+  func TestPriceTimeoutNoLeak(t *testing.T) {
+      s := NewServer()
+      s.lookupPrice = func(string) int {
+          time.Sleep(30 * time.Millisecond)
+          return 7
+      }
+      before := runtime.NumGoroutine()
+      for range 20 {
+          ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+          _, err := s.PriceWithTimeout(ctx, "pen")
+          cancel()
+          if !errors.Is(err, context.DeadlineExceeded) {
+              t.Fatalf("PriceWithTimeout with a 1ms deadline = %v, want context.DeadlineExceeded", err)
+          }
+      }
+      time.Sleep(300 * time.Millisecond) // every lookup has finished by now
+      after := runtime.NumGoroutine()
+      if after > before+2 {
+          buf := make([]byte, 1<<16)
+          n := runtime.Stack(buf, true)
+          t.Fatalf("goroutines: %d before, %d after 20 timed-out calls: %d leaked.\n"+
+              "Look for goroutines stuck in [chan send] below:\n%s", before, after, after-before, buf[:n])
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp orders_test.go /var/lib/lab-check/
+goal: >-
+  Ravi's order service in /lab has three bugs that real Go backends ship all
+  the time. Users see: "fatal error: concurrent map writes" under load, a
+  goroutine count that grows all day, and a panic on the very first order
+  after a deploy. Find each one from its evidence (a panic stack trace, a
+  race report, a goroutine dump), fix it with the smallest correct change in
+  orders.go, and make `go test -race -count=1 ./...` pass. Do not edit
+  orders_test.go (the check restores it) and do not delete features.
+time_limit_minutes: 30
+bugs: 3
+hints:
+  - >-
+    Run `go test -race -count=1 ./...` first and read the FIRST error from the
+    top. A panic prints "panic: assignment to entry in nil map" and then a
+    stack: the first frame inside orders.go is the line to look at. Which
+    constructor forgot to make that map?
+  - >-
+    The race report names two goroutines: "Write at ... by goroutine N" and
+    "Previous write at ... by goroutine M", each with a stack. Both point to
+    the same line in the count middleware. Every handler runs on its own
+    goroutine: a shared map needs a sync.Mutex (and Hits must read under it).
+  - >-
+    TestPriceTimeoutNoLeak prints a goroutine dump. Look for goroutines in
+    state [chan send] inside PriceWithTimeout.func1: after the caller gave up,
+    nobody will ever receive from ch, so the worker blocks forever. Give the
+    channel a buffer of 1 so the send always completes.
+  - >-
+    On a live server, `kill -QUIT <pid>` (or Ctrl+\) prints every goroutine's
+    stack, and net/http/pprof serves the same at /debug/pprof/goroutine?debug=1.
+rubric:
+  - "Nil map: NewCache makes the items map (make(map[string]Order)); no lazy-init hacks scattered in Put."
+  - "Data race: hits is guarded by a sync.Mutex (or atomic counters) in BOTH the count middleware and Hits; no global lock around whole handlers."
+  - "Leak: the result channel is buffered (make(chan int, 1)) or the worker selects on ctx.Done(), so a timed-out call leaves no goroutine behind."
+  - "go test -race -count=1 ./... passes, run twice; the tests were not changed and no route was removed."
+  - "You can explain how each bug showed itself: the panic stack, the race report, and the goroutine dump."
+check: |
+  cp /var/lib/lab-check/orders_test.go /lab/ && go test -race -count=1 -timeout 60s ./...

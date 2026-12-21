@@ -1,0 +1,78 @@
+questions:
+- type: order
+  q: Put the jobs of an HTTP server in the order they happen for one request.
+  options:
+  - Listen on a TCP port
+  - Accept a client connection
+  - Read and parse the request bytes
+  - Run the handler for the matched route
+  - Write status line, headers and body
+  answer: [0, 1, 2, 3, 4]
+  explain: net/http listens once, accepts each connection, parses the request into *http.Request, calls your handler through the mux, and frames whatever you write into the response.
+- type: mcq
+  q: A ServeMux has patterns /healthz, /hello and /. Which handler gets GET /notes/7 ?
+  options:
+  - None, the client gets a connection error
+  - The / handler, because / is the catch-all for unmatched paths
+  - /hello, because it is the closest name
+  - /healthz, because it was registered first
+  answer: 1
+  explain: A pattern ending in a slash matches every path under it, and / is under everything. Without your own / handler the mux uses the built-in 404 page not found.
+- type: mcq
+  q: "A handler calls fmt.Fprintln(w, \"created\"), then w.Header().Set(\"X-Id\", \"7\"), then w.WriteHeader(201). What does the client get?"
+  options:
+  - 201 Created with X-Id 7
+  - 201 Created without X-Id
+  - 500 Internal Server Error
+  - 200 OK without X-Id, and the server logs a superfluous WriteHeader call
+  answer: 3
+  explain: The first Write sends an implicit 200 together with the headers that existed then. Later header changes are ignored and the second status write is only logged.
+- type: mcq
+  q: A handler returns without writing anything at all. What does the client receive?
+  options:
+  - 200 OK with an empty body
+  - 204 No Content
+  - 500 Internal Server Error
+  - Nothing, the connection hangs
+  answer: 0
+  explain: When the handler returns, net/http finishes the response. If WriteHeader was never called the status is 200, and the body is simply empty.
+- type: mcq
+  q: How does net/http serve 100 clients that connect at the same time?
+  options:
+  - One at a time, in the order they connected
+  - It needs a worker pool that you configure
+  - Each connection gets its own goroutine, so handlers run at the same time
+  - It forks a new OS process per request
+  answer: 2
+  explain: The accept loop starts a goroutine per connection. That is why shared state in handlers needs a mutex or atomics.
+- type: short
+  q: A handler calls w.Write([]byte("hi")) and never calls w.WriteHeader. Which status code does the client get? (Just the number.)
+  answer: '200'
+  explain: The first Write calls WriteHeader(200) for you. To send anything else, call WriteHeader(code) before the first Write.
+- type: mcq
+  q: After http.Error(w, "method not allowed", 405), what must the handler do next?
+  options:
+  - Call w.WriteHeader(405) again to be sure
+  - Return, because http.Error does not stop the function
+  - Nothing, http.Error ends the request for you
+  - Close r.Body
+  answer: 1
+  explain: http.Error only writes the response. Code after it still runs and can append more body bytes, so return right away.
+- type: mcq
+  q: You want to test the whole router, real HTTP parsing and a real http.Client. Which tool fits?
+  options:
+  - httptest.NewRecorder with a direct function call
+  - http.ListenAndServe(":8080", mux) in the test
+  - A mock ResponseWriter you write yourself
+  - httptest.NewServer(mux) and srv.URL
+  answer: 3
+  explain: NewServer starts a real server on 127.0.0.1 with a random free port. NewRecorder is faster for one handler but skips the network layer. A fixed port in tests causes clashes.
+- type: mcq
+  q: Which type lets a plain function be used where an http.Handler is expected?
+  options:
+  - http.HandlerFunc
+  - http.ServeMux
+  - http.ResponseWriter
+  - http.Server
+  answer: 0
+  explain: http.HandlerFunc is a function type with a ServeHTTP method that calls the function itself. mux.HandleFunc does this conversion for you.

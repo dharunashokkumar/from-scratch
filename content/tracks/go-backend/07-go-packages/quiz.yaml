@@ -1,0 +1,69 @@
+questions:
+  - type: mcq
+    q: Package cart has func total() int. Package main imports cart and calls cart.total(). What happens?
+    options:
+      - It works, all functions in a module are visible
+      - It works only if both files are in the same module
+      - "The build fails with undefined: cart.total, because a lower-case name is not exported"
+      - It works but go vet warns
+    answer: 2
+    explain: "Only names that start with an upper-case letter are exported. Rename it Total to make it part of cart's API."
+  - type: mcq
+    q: "go.mod says module example.com/shop. Where does the go tool look for import \"example.com/shop/internal/cart\"?"
+    options:
+      - "In the folder internal/cart under the directory that holds go.mod"
+      - "On the internet at example.com"
+      - "In $GOROOT/src/example.com"
+      - "In any folder named cart anywhere on disk"
+    answer: 0
+    explain: "An import path that starts with the main module's path maps to the matching sub-folder of the module root. Only other modules are fetched (or found through replace)."
+  - type: mcq
+    q: Which package may import example.com/shop/internal/price?
+    options:
+      - "example.com/other/cmd/tool"
+      - "example.com/shopping/cart"
+      - "Any package, internal is only a naming convention"
+      - "example.com/shop/cmd/shop"
+    answer: 3
+    explain: "Only packages rooted at the parent of internal/ (example.com/shop/...) may import it. example.com/shopping is a different path that merely starts with the same letters. The go tool enforces this rule."
+  - type: order
+    q: A program's main package imports package config, which imports nothing. Put the start-up steps in order.
+    options:
+      - "main's package-level variables are set"
+      - "config's init() runs"
+      - "main() runs"
+      - "config's package-level variables are set"
+      - "main's init() runs"
+    answer: [3, 1, 0, 4, 2]
+    explain: "Dependencies first. Inside each package: package-level variables, then init() functions, then the next package. main() is last."
+  - type: mcq
+    q: "Package price imports cart, and cart imports price. What does go build say?"
+    options:
+      - It builds, Go resolves cycles lazily
+      - "import cycle not allowed"
+      - It builds but the init order is random
+      - "use of internal package not allowed"
+    answer: 1
+    explain: "Go forbids import cycles. Move the shared part into a lower package, or let the lower package define an interface the upper one satisfies."
+  - type: short
+    q: Which file records a cryptographic hash of every module version your build downloaded, so a tampered download is rejected?
+    answer: go.sum
+    explain: "go.mod lists what you require; go.sum stores the hashes. Commit both."
+  - type: mcq
+    q: What does go mod tidy do?
+    options:
+      - Formats all .go files
+      - Deletes the module cache
+      - Upgrades every dependency to the latest version
+      - Adds requirements for packages you import and removes ones you no longer use, updating go.sum
+    answer: 3
+    explain: "tidy makes go.mod and go.sum match the imports in your code. It does not upgrade versions you already have unless something needs a newer one."
+  - type: mcq
+    q: A test file in folder internal/price starts with package price_test. What can it use?
+    options:
+      - Only the exported names of package price, after importing it like any other package
+      - Every name in package price, exported or not
+      - Nothing, external tests cannot import the package they test
+      - Only functions whose names start with Test
+    answer: 0
+    explain: "An external test package is compiled separately and must import the package under test. It sees exactly what a user of your package would see."

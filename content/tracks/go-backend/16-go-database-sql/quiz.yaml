@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: What does sql.Open("pgx", dsn) do?
+    options:
+      - Opens one TCP connection and logs in
+      - Creates a connection pool object and checks the driver name; it does not connect yet
+      - Opens MaxOpenConns connections at once
+      - Runs all migrations
+    answer: 1
+    explain: sql.Open is lazy. It returns a *sql.DB pool. The first real connection happens on PingContext or the first query, which is why you ping at startup.
+  - type: mcq
+    q: Which call keeps a connection borrowed from the pool until you release it?
+    options:
+      - db.ExecContext
+      - db.PingContext
+      - db.QueryContext (until rows.Close or Next returns false)
+      - sql.Open
+    answer: 2
+    explain: The *sql.Rows holds the connection while you read. ExecContext and PingContext return it at once. Forgetting rows.Close on an early return leaks it.
+  - type: mcq
+    q: "A handler runs fmt.Sprintf(\"SELECT * FROM notes WHERE title = '%s'\", title) with title = x' OR '1'='1. What happens?"
+    options:
+      - It returns every note, because the input became part of the SQL
+      - It returns no notes
+      - The driver escapes the quote automatically
+      - Go refuses to compile it
+    answer: 0
+    explain: "The quote closes the string and OR '1'='1' is always true. Use WHERE title = $1 and pass title as an argument: then it is just data."
+  - type: mcq
+    q: Your loop `for rows.Next() { ... }` ended. How do you know it ended because the rows ran out and not because of a network error?
+    options:
+      - rows.Next() returns an error value
+      - You cannot know
+      - Check that the slice is not empty
+      - Check rows.Err() after the loop
+    answer: 3
+    explain: Next returns false in both cases. rows.Err() is nil only if the stream finished normally.
+  - type: mcq
+    q: The column tag is TEXT and can be NULL. Which Go destination can Scan it safely?
+    options:
+      - string
+      - "*string or sql.NullString"
+      - int
+      - "[]string"
+    answer: 1
+    explain: Scanning NULL into a plain string is an error. A *string becomes nil, a sql.NullString gets Valid=false.
+  - type: short
+    q: An UPDATE ... WHERE id = $1 matched no row. Which method of sql.Result do you call to detect it?
+    answer: RowsAffected
+    explain: A statement that matches zero rows is not an error in SQL. RowsAffected() == 0 is how you return ErrNotFound.
+  - type: mcq
+    q: Inside a transaction you call s.db.ExecContext(...) instead of tx.ExecContext(...). What is wrong?
+    options:
+      - Nothing, it is the same connection
+      - It does not compile
+      - It runs on a different pooled connection, outside the transaction, so Rollback will not undo it
+      - It commits the transaction
+    answer: 2
+    explain: Only calls on tx use the transaction's connection. A db call borrows another connection and its change is permanent at once.
+  - type: order
+    q: Put the steps of a correct transfer function in order.
+    options:
+      - tx, err := db.BeginTx(ctx, nil)
+      - defer tx.Rollback()
+      - SELECT ... FOR UPDATE, then the UPDATE statements on tx, returning early on any error
+      - return tx.Commit()
+    answer: [0, 1, 2, 3]
+    explain: Begin, register the rollback at once (a no-op after Commit), do the work on tx with every error checked, commit last.
+  - type: mcq
+    q: Your service has 4 replicas and PostgreSQL allows 100 connections. Which pool limit per replica is the most sensible?
+    options:
+      - Unlimited (the default 0)
+      - 100
+      - 1
+      - About 10-20, leaving room for admin tools and migrations
+    answer: 3
+    explain: 4 x 10 = 40 connections is safe. Unlimited pools can exhaust the server's max_connections and take everyone down.

@@ -1,0 +1,31 @@
+direction: right
+
+main: "main goroutine\n(Ravi)" {style.fill: "#d8f3dc"}
+
+slips: "go pack(o): 3 task slips" {
+  grid-columns: 3
+  g1: "G1\npack A" {style.fill: "#fff3bf"}
+  g2: "G2\npack B" {style.fill: "#fff3bf"}
+  g3: "G3\npack C" {style.fill: "#fff3bf"}
+}
+
+sched: "Go scheduler (G-M-P)" {
+  grid-columns: 2
+  p1: "P1 + M1\n(table + worker)"
+  p2: "P2 + M2"
+  p3: "P3 + M3"
+  p4: "P4 + M4"
+}
+
+board: "sync.WaitGroup\nAdd(1) x3 -> 3\nDone() x3 -> 0" {shape: cylinder; style.fill: "#e7f5ff"}
+
+out: "results[i]\n[packed A, packed B, packed C]" {shape: page}
+
+main -> slips: "go func() (does not wait)"
+slips -> sched: "runnable Gs wait for a free P"
+main -> board: "Add before go; Wait blocks"
+slips -> board: "defer wg.Done()"
+slips -> out: "each G writes only its own slot"
+board -> main: "0: main runs again"
+
+note: "main returns = every goroutine is killed" {shape: text; style.font-color: "#c92a2a"}

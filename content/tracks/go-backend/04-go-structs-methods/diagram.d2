@@ -1,0 +1,23 @@
+direction: right
+
+caller: "caller: cart (Cart @0xD0)\nOwner: Ravi\nItems: [Rice x2]" {style.fill: "#d8f3dc"}
+
+value: "value receiver\nfunc (c Cart) AddBroken()" {
+  copy: "c = COPY @0xE0\nchanges are thrown away" {style.fill: "#ffe3e3"}
+}
+
+pointer: "pointer receiver\nfunc (c *Cart) Add()" {
+  slip: "c = 0xD0 (the address)\nchanges the real cart" {style.fill: "#d8f3dc"}
+}
+
+caller -> value.copy: "copies all fields"
+caller <- pointer.slip: "writes through the pointer"
+
+embed: "Customer (embedding)" {
+  grid-columns: 2
+  name: "Name: Priya"
+  addr: "Address (embedded)\nCity: Madurai\nPin: 625001\nLabel()" {style.fill: "#fff3bf"}
+}
+
+promote: "c.City, c.Label()\npromoted from Address" {shape: hexagon}
+embed.addr -> promote

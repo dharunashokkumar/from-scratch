@@ -1,0 +1,276 @@
+id: go-packages-lab
+kind: go
+env: go:1.26
+title: Split Ravi's shop into packages - internal/, cmd/ and go doc
+setup: |
+  # Module "example.com/shop": one big main.go that you will split into packages.
+  # The tests for the packages you create are already waiting in their folders.
+  mkdir -p /lab /var/lib/lab-check /lab/internal/price /lab/internal/cart /lab/other
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/shop
+
+  go 1.26
+  EOF
+  cat > main.go <<'EOF'
+  // Ravi's shop, all in ONE file and ONE package (main).
+  // Your job: move this code into packages, step by step:
+  //   internal/price  -> Discount, Format
+  //   internal/cart   -> Item, Cart (Add, Total, Lines)
+  //   cmd/shop        -> main()
+  // When cmd/shop/main.go works, delete this file.
+  package main
+
+  import (
+      "errors"
+      "fmt"
+  )
+
+  // discount returns the price after taking percent off (whole paise, rounded down).
+  func discount(paise, percent int) int {
+      return paise - paise*percent/100
+  }
+
+  // format shows paise as rupees: 1250 -> "Rs 12.50", 5 -> "Rs 0.05".
+  func format(paise int) string {
+      return fmt.Sprintf("Rs %d.%02d", paise/100, paise%100)
+  }
+
+  type item struct {
+      name  string
+      paise int // price of ONE unit, in paise (100 paise = 1 rupee)
+      qty   int
+  }
+
+  type cart struct {
+      items []item
+  }
+
+  func (c *cart) add(name string, paise, qty int) error {
+      if qty < 1 {
+          return fmt.Errorf("cart: qty must be at least 1, got %d", qty)
+      }
+      if paise < 0 {
+          return errors.New("cart: price cannot be negative")
+      }
+      c.items = append(c.items, item{name: name, paise: paise, qty: qty})
+      return nil
+  }
+
+  func (c *cart) total() int {
+      sum := 0
+      for _, it := range c.items {
+          sum += it.paise * it.qty
+      }
+      return sum
+  }
+
+  func (c *cart) lines() []string {
+      out := make([]string, 0, len(c.items))
+      for _, it := range c.items {
+          out = append(out, fmt.Sprintf("%d x %s = %s", it.qty, it.name, format(it.paise*it.qty)))
+      }
+      return out
+  }
+
+  func main() {
+      var c cart
+      c.add("Rice 1kg", 6500, 2)
+      c.add("Dal 500g", 7250, 1)
+      c.add("Soap", 3999, 3)
+      if err := c.add("Ghost item", 100, 0); err != nil {
+          fmt.Println("skipped:", err)
+      }
+      for _, l := range c.lines() {
+          fmt.Println(l)
+      }
+      fmt.Println("total:", format(c.total()))
+      fmt.Println("with 10% off:", format(discount(c.total(), 10)))
+  }
+  EOF
+  cat > internal/price/price_test.go <<'EOF'
+  // This is an EXTERNAL test package (price_test): it can only use what
+  // package price exports, exactly like any other package would.
+  package price_test
+
+  import (
+      "testing"
+
+      "example.com/shop/internal/price"
+  )
+
+  func TestDiscount(t *testing.T) {
+      cases := []struct{ paise, percent, want int }{
+          {1000, 10, 900},
+          {999, 10, 900}, // 99.9 paise off is rounded down to 99
+          {32247, 10, 29023},
+          {500, 0, 500},
+          {500, 100, 0},
+      }
+      for _, c := range cases {
+          if got := price.Discount(c.paise, c.percent); got != c.want {
+              t.Errorf("price.Discount(%d, %d) = %d, want %d", c.paise, c.percent, got, c.want)
+          }
+      }
+  }
+
+  func TestFormat(t *testing.T) {
+      cases := map[int]string{1250: "Rs 12.50", 5: "Rs 0.05", 32247: "Rs 322.47", 0: "Rs 0.00"}
+      for in, want := range cases {
+          if got := price.Format(in); got != want {
+              t.Errorf("price.Format(%d) = %q, want %q", in, got, want)
+          }
+      }
+  }
+  EOF
+  cat > internal/cart/cart_test.go <<'EOF'
+  package cart_test
+
+  import (
+      "reflect"
+      "strings"
+      "testing"
+
+      "example.com/shop/internal/cart"
+  )
+
+  func TestCart(t *testing.T) {
+      var c cart.Cart // the zero value must be ready to use
+      for _, it := range []cart.Item{{"Rice 1kg", 6500, 2}, {"Dal 500g", 7250, 1}, {"Soap", 3999, 3}} {
+          if err := c.Add(it.Name, it.Paise, it.Qty); err != nil {
+              t.Fatalf("Add(%q, %d, %d) = %v, want nil", it.Name, it.Paise, it.Qty, err)
+          }
+      }
+      if got := c.Total(); got != 32247 {
+          t.Errorf("Total() = %d, want 32247", got)
+      }
+      want := []string{"2 x Rice 1kg = Rs 130.00", "1 x Dal 500g = Rs 72.50", "3 x Soap = Rs 119.97"}
+      if got := c.Lines(); !reflect.DeepEqual(got, want) {
+          t.Errorf("Lines() = %q, want %q (use price.Format for the money part)", got, want)
+      }
+  }
+
+  func TestCartRejectsBadItems(t *testing.T) {
+      var c cart.Cart
+      err := c.Add("Ghost item", 100, 0)
+      if err == nil || !strings.Contains(err.Error(), "qty must be at least 1") {
+          t.Fatalf("Add with qty 0 = %v, want an error containing \"qty must be at least 1\"", err)
+      }
+      if err := c.Add("Refund", -5, 1); err == nil {
+          t.Fatal("Add with a negative price must return an error")
+      }
+      if c.Total() != 0 || len(c.Lines()) != 0 {
+          t.Errorf("rejected items must not be added: Total() = %d, Lines() = %q", c.Total(), c.Lines())
+      }
+  }
+  EOF
+  cat > other/go.mod <<'EOF'
+  // A SECOND module, as if another team wrote it. The replace line points it
+  // at your shop module on disk, so no download is needed.
+  module example.com/other
+
+  go 1.26
+
+  require example.com/shop v0.0.0
+
+  replace example.com/shop => ../
+  EOF
+  cat > other/main.go <<'EOF'
+  // Another team's program. In step 4 you make it import your shop's
+  // internal/price package and watch the Go tool refuse.
+  package main
+
+  func main() {}
+  EOF
+  printf '%s\n' \
+    'skipped: cart: qty must be at least 1, got 0' \
+    '2 x Rice 1kg = Rs 130.00' \
+    '1 x Dal 500g = Rs 72.50' \
+    '3 x Soap = Rs 119.97' \
+    'total: Rs 322.47' \
+    'with 10% off: Rs 290.23' > /var/lib/lab-check/shop.out
+  gofmt -w /lab
+  cp internal/price/price_test.go internal/cart/cart_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Create package price in internal/price/price.go (folder = package; the
+      first line is `package price`). Move discount and format there and
+      EXPORT them by starting the names with a capital letter: Discount and
+      Format. The test in that folder is an external test package
+      (price_test), so it only sees exported names.
+      Run `go test ./internal/price`.
+    hint: >-
+      internal/price/price.go: package price; import "fmt";
+      func Discount(paise, percent int) int { ... } and
+      func Format(paise int) string { ... }. Lower-case names stay private to the package.
+    check: |
+      cp /var/lib/lab-check/price_test.go /lab/internal/price/ && go test -count=1 -timeout 30s ./internal/price
+  - prompt: >-
+      Create package cart in internal/cart/cart.go. Export the type Item
+      (fields Name, Paise, Qty) and the type Cart with methods Add, Total and
+      Lines. Keep the slice inside Cart unexported (items), so other packages
+      can only change a cart through Add. Lines must call price.Format: import
+      the price package by its full path "example.com/shop/internal/price".
+      Run `go test ./internal/cart`.
+    hint: >-
+      import ("errors"; "fmt"; "example.com/shop/internal/price"). The import path is
+      module path (from go.mod) + folder. Inside cart you call it as price.Format(...).
+      type Cart struct { items []Item }; func (c *Cart) Add(name string, paise, qty int) error { ... }.
+    check: |
+      cp /var/lib/lab-check/cart_test.go /lab/internal/cart/ && go test -count=1 -timeout 30s ./internal/cart
+  - prompt: >-
+      Move main() into cmd/shop/main.go (package main) so it uses cart.Cart
+      and price.Format / price.Discount, then DELETE the old /lab/main.go.
+      `go run ./cmd/shop` must print exactly the same 6 lines as the old
+      program did, and `go build ./...` and `go vet ./...` must pass.
+    hint: >-
+      mkdir -p cmd/shop. In main: var c cart.Cart; c.Add(...); for _, l := range c.Lines() { fmt.Println(l) };
+      fmt.Println("total:", price.Format(c.Total())). Run `go run main.go` BEFORE you delete it
+      to see the expected output, or compare with /var/lib/lab-check/shop.out.
+    check: |
+      cp /var/lib/lab-check/price_test.go /lab/internal/price/ && cp /var/lib/lab-check/cart_test.go /lab/internal/cart/
+      if [ -f main.go ]; then echo "delete /lab/main.go: main() now lives in cmd/shop/main.go"; exit 1; fi
+      test -f cmd/shop/main.go || { echo "missing cmd/shop/main.go"; exit 1; }
+      go build ./... && go vet ./... || exit 1
+      go run ./cmd/shop > /tmp/shop.got 2>&1
+      diff -u /var/lib/lab-check/shop.out /tmp/shop.got || { echo "output differs (- want, + got)"; exit 1; }
+  - prompt: >-
+      Prove that internal/ really is private. /lab/other is a second module
+      (its go.mod uses a replace line to find your shop on disk). Edit
+      other/main.go so it imports "example.com/shop/internal/price" and calls
+      price.Format(100). Run `cd other && go build ./...`: it must FAIL with
+      "use of internal package ... not allowed". Leave that import in place:
+      the check builds it and expects exactly that failure.
+    hint: >-
+      import ("fmt"; "example.com/shop/internal/price") and fmt.Println(price.Format(100)).
+      Only code inside example.com/shop/... may import example.com/shop/internal/...
+    check: |
+      cd /lab/other || exit 1
+      grep -qE '^[[:space:]]*(import[[:space:]]+)?([a-z_]+[[:space:]]+)?"example.com/shop/internal/price"' main.go || { echo "other/main.go must import example.com/shop/internal/price"; exit 1; }
+      if go build ./... > /tmp/other.err 2>&1; then echo "other built fine: is internal/price really under internal/?"; exit 1; fi
+      grep -q 'use of internal package example.com/shop/internal/price not allowed' /tmp/other.err || { cat /tmp/other.err; echo "expected the 'use of internal package ... not allowed' error"; exit 1; }
+  - prompt: >-
+      Document your packages so `go doc` shows them. Add a package comment
+      starting "Package price" above `package price` and "Package cart" above
+      `package cart`, and a doc comment that starts with the name above every
+      exported identifier: Discount, Format, Item, Cart, Add, Total, Lines.
+      Look at the result with `go doc ./internal/price` and
+      `go doc ./internal/cart Cart.Add`. Finally run `go mod tidy`
+      (go.mod must not change: you use only the standard library) and
+      `go vet ./...`.
+    hint: >-
+      // Package price turns paise into prices people can read.
+      package price
+      ...
+      // Discount returns paise with percent taken off, rounded down.
+      func Discount(...)
+    check: |
+      cp /var/lib/lab-check/price_test.go /lab/internal/price/ && cp /var/lib/lab-check/cart_test.go /lab/internal/cart/
+      go doc ./internal/price | grep -q '^Package price ' || { echo "internal/price: add a package comment that starts with 'Package price'"; exit 1; }
+      go doc ./internal/cart | grep -q '^Package cart ' || { echo "internal/cart: add a package comment that starts with 'Package cart'"; exit 1; }
+      for sym in price.Discount price.Format cart.Item cart.Cart cart.Cart.Add cart.Cart.Total cart.Cart.Lines; do
+        pkg=${sym%%.*}; name=${sym#*.}; short=${name##*.}
+        go doc "./internal/$pkg" "$name" | grep -qE "^    $short " || { echo "missing doc comment: '// $short ...' above $name in internal/$pkg"; exit 1; }
+      done
+      cp go.mod /tmp/go.mod.before && go mod tidy && diff -u /tmp/go.mod.before go.mod || { echo "go mod tidy changed go.mod"; exit 1; }
+      go vet ./... && go test -count=1 ./... >/dev/null

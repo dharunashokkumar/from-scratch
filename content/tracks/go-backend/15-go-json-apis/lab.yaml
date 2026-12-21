@@ -1,0 +1,460 @@
+id: go-json-apis-lab
+kind: go
+env: go:1.26
+title: "Anu's notes API, part 3: a JSON API with strict input and honest status codes"
+setup: |
+  # Module "example.com/notesapi": a finished in-memory Store, plus JSON helpers and handlers with TODOs.
+  mkdir -p /lab /var/lib/lab-check
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notesapi
+
+  go 1.26
+  EOF
+  cat > store.go <<'EOF'
+  package notesapi
+
+  import (
+      "errors"
+      "sort"
+      "sync"
+      "time"
+  )
+
+  // This file is finished: you do not need to change it.
+
+  var (
+      ErrNotFound       = errors.New("note not found")
+      ErrDuplicateTitle = errors.New("a note with this title already exists")
+  )
+
+  // Store keeps notes in memory and is safe for concurrent use.
+  type Store struct {
+      mu     sync.Mutex
+      notes  map[int]Note
+      nextID int
+      now    func() time.Time
+  }
+
+  // NewStore makes an empty store. now is the clock (tests pass a fixed one).
+  func NewStore(now func() time.Time) *Store {
+      return &Store{notes: map[int]Note{}, nextID: 1, now: now}
+  }
+
+  func (s *Store) titleTakenLocked(title string, except int) bool {
+      for id, n := range s.notes {
+          if id != except && n.Title == title {
+              return true
+          }
+      }
+      return false
+  }
+
+  // Create adds a note. It returns ErrDuplicateTitle if the title is taken.
+  func (s *Store) Create(title, body string) (Note, error) {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      if s.titleTakenLocked(title, 0) {
+          return Note{}, ErrDuplicateTitle
+      }
+      n := Note{ID: s.nextID, Title: title, Body: body, CreatedAt: s.now().UTC(), EditKey: "k-secret"}
+      s.notes[n.ID] = n
+      s.nextID++
+      return n, nil
+  }
+
+  // List returns all notes sorted by id. NOTE: it returns a nil slice when
+  // there are no notes. Think about what json.Marshal does with that.
+  func (s *Store) List() []Note {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      var out []Note
+      for _, n := range s.notes {
+          out = append(out, n)
+      }
+      sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+      return out
+  }
+
+  // Get returns note id, or ErrNotFound.
+  func (s *Store) Get(id int) (Note, error) {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      n, ok := s.notes[id]
+      if !ok {
+          return Note{}, ErrNotFound
+      }
+      return n, nil
+  }
+
+  // Update changes only the fields that are not nil. Errors: ErrNotFound, ErrDuplicateTitle.
+  func (s *Store) Update(id int, title, body *string, done *bool) (Note, error) {
+      s.mu.Lock()
+      defer s.mu.Unlock()
+      n, ok := s.notes[id]
+      if !ok {
+          return Note{}, ErrNotFound
+      }
+      if title != nil {
+          if s.titleTakenLocked(*title, id) {
+              return Note{}, ErrDuplicateTitle
+          }
+          n.Title = *title
+      }
+      if body != nil {
+          n.Body = *body
+      }
+      if done != nil {
+          n.Done = *done
+      }
+      s.notes[id] = n
+      return n, nil
+  }
+  EOF
+  cat > json.go <<'EOF'
+  package notesapi
+
+  import (
+      "net/http"
+  )
+
+  // maxBodyBytes is the biggest request body readJSON accepts.
+  const maxBodyBytes = 1024
+
+  // writeJSON sends v as JSON: header Content-Type: application/json, then the
+  // status, then the encoded value. json.NewEncoder(w).Encode(v) adds a "\n".
+  func writeJSON(w http.ResponseWriter, status int, v any) {
+      // TODO: header, w.WriteHeader(status), json.NewEncoder(w).Encode(v).
+  }
+
+  // errorJSON sends {"error":"<msg>"} with the given status, using writeJSON.
+  func errorJSON(w http.ResponseWriter, status int, msg string) {
+      // TODO: writeJSON(w, status, map[string]string{"error": msg})
+  }
+
+  // readJSON decodes exactly ONE JSON value from r.Body into dst and returns
+  // these exact error messages (the handler sends them back with a 400):
+  //
+  //   empty body                       "body must not be empty"
+  //   broken JSON ({"a":1  or  {"a":1,})  "body contains badly-formed JSON"
+  //   wrong type ({"title": 42})       `body has the wrong type for field "title"`
+  //   unknown field ({"colour":"red"}) `body contains unknown field "colour"`
+  //   more than maxBodyBytes           "body must not be larger than 1024 bytes"
+  //   two values ({"a":1}{"a":2})      "body must contain a single JSON value"
+  func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+      // TODO: r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+      //       dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields()
+      //       err := dec.Decode(dst), then turn each error kind into the message above.
+      return nil
+  }
+  EOF
+  cat > notes.go <<'EOF'
+  package notesapi
+
+  import (
+      "net/http"
+      "time"
+  )
+
+  // Note is one of Anu's notes. Add struct tags so it encodes EXACTLY as:
+  //   {"id":1,"title":"buy milk","body":"2 litres","done":false,"created_at":"2026-12-21T09:30:00Z"}
+  // - "body" disappears when Body is empty (omitempty)
+  // - EditKey is a secret and must NEVER appear in JSON, not even as "EditKey"
+  type Note struct {
+      ID        int
+      Title     string
+      Body      string
+      Done      bool
+      CreatedAt time.Time
+      EditKey   string
+  }
+
+  // Routes wires the API. This part is done for you.
+  func (s *Store) Routes() http.Handler {
+      mux := http.NewServeMux()
+      mux.HandleFunc("POST /notes", s.createNote)
+      mux.HandleFunc("GET /notes", s.listNotes)
+      mux.HandleFunc("GET /notes/{id}", s.getNote)
+      mux.HandleFunc("PATCH /notes/{id}", s.updateNote)
+      return mux
+  }
+
+  // createNote: POST /notes with {"title": "...", "body": "..."}.
+  //   bad JSON (readJSON error)            400 {"error": <readJSON message>}
+  //   title empty after strings.TrimSpace  422 {"error":"title is required"}
+  //   title longer than 100 characters     422 {"error":"title must be at most 100 characters"}
+  //   title already used                   409 {"error":"a note with this title already exists"}
+  //   ok                                   201, header Location: /notes/<id>, body = the note
+  func (s *Store) createNote(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+
+  // listNotes: GET /notes -> 200 and a JSON array of notes. With no notes the
+  // body must be [] (an empty array), never null.
+  func (s *Store) listNotes(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+
+  // getNote: GET /notes/{id}
+  //   id not a number  400 {"error":"invalid id"}
+  //   no such note     404 {"error":"note not found"}
+  //   ok               200, body = the note
+  func (s *Store) getNote(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+
+  // updateNote: PATCH /notes/{id} with any of {"title": "...", "body": "...", "done": true}.
+  // Fields that are not in the body must stay as they are, so {"done": false}
+  // must set Done to false while {} changes nothing: use pointer fields.
+  //   id not a number    400 {"error":"invalid id"}
+  //   bad JSON           400 {"error": <readJSON message>}
+  //   title given but empty / too long   422 (same messages as createNote)
+  //   no such note       404 {"error":"note not found"}
+  //   title taken        409 {"error":"a note with this title already exists"}
+  //   ok                 200, body = the updated note
+  func (s *Store) updateNote(w http.ResponseWriter, r *http.Request) {
+      // TODO
+  }
+  EOF
+  cat > api_test.go <<'EOF'
+  package notesapi
+
+  import (
+      "encoding/json"
+      "io"
+      "net/http"
+      "net/http/httptest"
+      "strings"
+      "testing"
+      "time"
+  )
+
+  var fixedNow = func() time.Time { return time.Date(2026, 12, 21, 9, 30, 0, 0, time.UTC) }
+
+  func call(h http.Handler, method, url, body string) *httptest.ResponseRecorder {
+      var rd io.Reader
+      if body != "" {
+          rd = strings.NewReader(body)
+      }
+      req := httptest.NewRequest(method, url, rd)
+      if body != "" {
+          req.Header.Set("Content-Type", "application/json")
+      }
+      rec := httptest.NewRecorder()
+      h.ServeHTTP(rec, req)
+      return rec
+  }
+
+  func expect(t *testing.T, what string, rec *httptest.ResponseRecorder, code int, body string) {
+      t.Helper()
+      if rec.Code != code || rec.Body.String() != body {
+          t.Errorf("%s:\n  got  %d %s\n  want %d %s", what, rec.Code, strings.TrimSpace(rec.Body.String()), code, strings.TrimSpace(body))
+      }
+      if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+          t.Errorf("%s: Content-Type = %q, want application/json (use writeJSON / errorJSON for every reply)", what, ct)
+      }
+  }
+
+  func TestNoteJSON(t *testing.T) {
+      n := Note{ID: 1, Title: "buy milk", Body: "2 litres", CreatedAt: fixedNow(), EditKey: "k-secret"}
+      b, err := json.Marshal(n)
+      if err != nil {
+          t.Fatal(err)
+      }
+      want := `{"id":1,"title":"buy milk","body":"2 litres","done":false,"created_at":"2026-12-21T09:30:00Z"}`
+      if string(b) != want {
+          t.Errorf("json.Marshal(note) =\n  %s\nwant\n  %s", b, want)
+      }
+      if strings.Contains(string(b), "k-secret") {
+          t.Errorf("the EditKey leaked into JSON: tag it `json:\"-\"`")
+      }
+      n.Body = ""
+      b, _ = json.Marshal(n)
+      if strings.Contains(string(b), `"body"`) {
+          t.Errorf("empty Body still encoded: %s (use `json:\"body,omitempty\"`)", b)
+      }
+  }
+
+  func TestWriteJSON(t *testing.T) {
+      rec := httptest.NewRecorder()
+      writeJSON(rec, http.StatusCreated, map[string]int{"id": 7})
+      if rec.Code != 201 || rec.Body.String() != "{\"id\":7}\n" {
+          t.Errorf("writeJSON(201, {id:7}) = %d %q, want 201 %q", rec.Code, rec.Body.String(), "{\"id\":7}\n")
+      }
+      if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+          t.Errorf("Content-Type = %q, want application/json (set it BEFORE WriteHeader)", ct)
+      }
+      rec = httptest.NewRecorder()
+      errorJSON(rec, http.StatusNotFound, "note not found")
+      if rec.Code != 404 || rec.Body.String() != "{\"error\":\"note not found\"}\n" {
+          t.Errorf("errorJSON(404, ...) = %d %q, want 404 %q", rec.Code, rec.Body.String(), "{\"error\":\"note not found\"}\n")
+      }
+  }
+
+  func TestReadJSON(t *testing.T) {
+      type input struct {
+          Title string `json:"title"`
+          Body  string `json:"body"`
+      }
+      tests := []struct{ name, body, wantErr string }{
+          {"good", `{"title":"buy milk","body":"2 litres"}`, ""},
+          {"empty", ``, "body must not be empty"},
+          {"cut off", `{"title":"buy milk"`, "body contains badly-formed JSON"},
+          {"trailing comma", `{"title":"buy milk",}`, "body contains badly-formed JSON"},
+          {"wrong type", `{"title":42}`, `body has the wrong type for field "title"`},
+          {"unknown field", `{"title":"x","colour":"red"}`, `body contains unknown field "colour"`},
+          {"too large", `{"title":"` + strings.Repeat("a", 2000) + `"}`, "body must not be larger than 1024 bytes"},
+          {"two values", `{"title":"x"}{"title":"y"}`, "body must contain a single JSON value"},
+      }
+      for _, tc := range tests {
+          req := httptest.NewRequest("POST", "/notes", strings.NewReader(tc.body))
+          var in input
+          err := readJSON(httptest.NewRecorder(), req, &in)
+          got := ""
+          if err != nil {
+              got = err.Error()
+          }
+          if got != tc.wantErr {
+              t.Errorf("%s: readJSON error = %q, want %q", tc.name, got, tc.wantErr)
+          }
+          if tc.name == "good" && (in.Title != "buy milk" || in.Body != "2 litres") {
+              t.Errorf("good body decoded to %+v (did you pass dst to Decode?)", in)
+          }
+      }
+  }
+
+  func TestCreateNote(t *testing.T) {
+      h := NewStore(fixedNow).Routes()
+      rec := call(h, "POST", "/notes", `{"title":"buy milk","body":"2 litres"}`)
+      expect(t, "POST good note", rec, 201, `{"id":1,"title":"buy milk","body":"2 litres","done":false,"created_at":"2026-12-21T09:30:00Z"}`+"\n")
+      if loc := rec.Header().Get("Location"); loc != "/notes/1" {
+          t.Errorf("Location = %q, want /notes/1", loc)
+      }
+      expect(t, "POST same title again", call(h, "POST", "/notes", `{"title":"buy milk"}`), 409, `{"error":"a note with this title already exists"}`+"\n")
+      expect(t, "POST blank title", call(h, "POST", "/notes", `{"title":"   "}`), 422, `{"error":"title is required"}`+"\n")
+      expect(t, "POST no title", call(h, "POST", "/notes", `{"body":"x"}`), 422, `{"error":"title is required"}`+"\n")
+      expect(t, "POST 101-char title", call(h, "POST", "/notes", `{"title":"`+strings.Repeat("t", 101)+`"}`), 422, `{"error":"title must be at most 100 characters"}`+"\n")
+      expect(t, "POST unknown field", call(h, "POST", "/notes", `{"title":"x","colour":"red"}`), 400, `{"error":"body contains unknown field \"colour\""}`+"\n")
+      expect(t, "POST broken JSON", call(h, "POST", "/notes", `{"title":`), 400, `{"error":"body contains badly-formed JSON"}`+"\n")
+      expect(t, "POST empty body", call(h, "POST", "/notes", ``), 400, `{"error":"body must not be empty"}`+"\n")
+  }
+
+  func TestListAndGet(t *testing.T) {
+      h := NewStore(fixedNow).Routes()
+      expect(t, "GET /notes on an empty store (a nil slice encodes as null: send []Note{} instead)", call(h, "GET", "/notes", ""), 200, "[]\n")
+      call(h, "POST", "/notes", `{"title":"buy milk"}`)
+      call(h, "POST", "/notes", `{"title":"call Ravi","body":"about the shop"}`)
+      expect(t, "GET /notes with 2 notes", call(h, "GET", "/notes", ""), 200,
+          `[{"id":1,"title":"buy milk","done":false,"created_at":"2026-12-21T09:30:00Z"},{"id":2,"title":"call Ravi","body":"about the shop","done":false,"created_at":"2026-12-21T09:30:00Z"}]`+"\n")
+      expect(t, "GET /notes/2", call(h, "GET", "/notes/2", ""), 200, `{"id":2,"title":"call Ravi","body":"about the shop","done":false,"created_at":"2026-12-21T09:30:00Z"}`+"\n")
+      expect(t, "GET /notes/9", call(h, "GET", "/notes/9", ""), 404, `{"error":"note not found"}`+"\n")
+      expect(t, "GET /notes/abc", call(h, "GET", "/notes/abc", ""), 400, `{"error":"invalid id"}`+"\n")
+  }
+
+  func TestPatchNote(t *testing.T) {
+      h := NewStore(fixedNow).Routes()
+      call(h, "POST", "/notes", `{"title":"buy milk","body":"2 litres"}`)
+      call(h, "POST", "/notes", `{"title":"call Ravi"}`)
+      expect(t, "PATCH {\"done\":true}", call(h, "PATCH", "/notes/1", `{"done":true}`), 200,
+          `{"id":1,"title":"buy milk","body":"2 litres","done":true,"created_at":"2026-12-21T09:30:00Z"}`+"\n")
+      expect(t, "PATCH {} changes nothing", call(h, "PATCH", "/notes/1", `{}`), 200,
+          `{"id":1,"title":"buy milk","body":"2 litres","done":true,"created_at":"2026-12-21T09:30:00Z"}`+"\n")
+      expect(t, "PATCH {\"done\":false} (false is a value, not \"missing\": use *bool)", call(h, "PATCH", "/notes/1", `{"done":false}`), 200,
+          `{"id":1,"title":"buy milk","body":"2 litres","done":false,"created_at":"2026-12-21T09:30:00Z"}`+"\n")
+      expect(t, "PATCH new title", call(h, "PATCH", "/notes/1", `{"title":"buy oat milk"}`), 200,
+          `{"id":1,"title":"buy oat milk","body":"2 litres","done":false,"created_at":"2026-12-21T09:30:00Z"}`+"\n")
+      expect(t, "PATCH empty title", call(h, "PATCH", "/notes/1", `{"title":""}`), 422, `{"error":"title is required"}`+"\n")
+      expect(t, "PATCH taken title", call(h, "PATCH", "/notes/1", `{"title":"call Ravi"}`), 409, `{"error":"a note with this title already exists"}`+"\n")
+      expect(t, "PATCH missing note", call(h, "PATCH", "/notes/9", `{"done":true}`), 404, `{"error":"note not found"}`+"\n")
+      expect(t, "PATCH bad id", call(h, "PATCH", "/notes/x", `{"done":true}`), 400, `{"error":"invalid id"}`+"\n")
+      expect(t, "PATCH wrong type", call(h, "PATCH", "/notes/1", `{"done":"yes"}`), 400, `{"error":"body has the wrong type for field \"done\""}`+"\n")
+
+      // Full trip over real HTTP: a generic client sees numbers as float64.
+      srv := httptest.NewServer(h)
+      defer srv.Close()
+      resp, err := http.Get(srv.URL + "/notes/2")
+      if err != nil {
+          t.Fatal(err)
+      }
+      defer resp.Body.Close()
+      var m map[string]any
+      if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+          t.Fatalf("GET /notes/2 over HTTP did not return JSON: %v", err)
+      }
+      if m["id"] != float64(2) || m["title"] != "call Ravi" {
+          t.Errorf("GET /notes/2 decoded to %v", m)
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp api_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open notes.go and add struct tags to Note so json.Marshal gives
+      {"id":1,"title":"buy milk","body":"2 litres","done":false,"created_at":"2026-12-21T09:30:00Z"}.
+      Body must vanish when empty, and EditKey must never appear. Run
+      `go test -run TestNoteJSON -v`.
+    hint: >-
+      ID int `json:"id"`, Title string `json:"title"`, Body string `json:"body,omitempty"`,
+      Done bool `json:"done"`, CreatedAt time.Time `json:"created_at"`, EditKey string `json:"-"`.
+      Tags use backquotes, and there is no space after the colon.
+    check: |
+      cp /var/lib/lab-check/api_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestNoteJSON$' .
+  - prompt: >-
+      Open json.go. Write writeJSON (Content-Type: application/json, status,
+      then the encoded value) and errorJSON ({"error": msg} through writeJSON).
+      Every reply of this API will go through these two.
+    hint: >-
+      w.Header().Set("Content-Type", "application/json"); w.WriteHeader(status);
+      json.NewEncoder(w).Encode(v). errorJSON is one line:
+      writeJSON(w, status, map[string]string{"error": msg}).
+    check: |
+      cp /var/lib/lab-check/api_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestWriteJSON$' .
+  - prompt: >-
+      Write readJSON: limit the body with http.MaxBytesReader, decode with a
+      json.Decoder that has DisallowUnknownFields, and turn every kind of error
+      into the exact message listed in the comment. After one good value, a
+      second Decode must hit io.EOF, otherwise the body had two values.
+    hint: >-
+      Use errors.As for *json.SyntaxError, *json.UnmarshalTypeError (its Field
+      is the JSON name) and *http.MaxBytesError; errors.Is(err, io.EOF) for an
+      empty body; errors.Is(err, io.ErrUnexpectedEOF) for cut-off JSON; and
+      strings.CutPrefix(err.Error(), "json: unknown field ") for unknown fields.
+      Trailing data: if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) { return errors.New("body must contain a single JSON value") }.
+    check: |
+      cp /var/lib/lab-check/api_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestReadJSON$' .
+  - prompt: >-
+      Write createNote in notes.go: decode {"title","body"} with readJSON (400
+      on error), validate (422 for a blank or 101+ character title), call
+      s.Create (409 on ErrDuplicateTitle), and answer 201 with a Location header
+      and the note as JSON.
+    hint: >-
+      var in struct { Title string `json:"title"`; Body string `json:"body"` };
+      if err := readJSON(w, r, &in); err != nil { errorJSON(w, 400, err.Error()); return };
+      title := strings.TrimSpace(in.Title); check "" and len(title) > 100;
+      n, err := s.Create(title, in.Body); if errors.Is(err, ErrDuplicateTitle) { errorJSON(w, 409, err.Error()); return };
+      w.Header().Set("Location", fmt.Sprintf("/notes/%d", n.ID)); writeJSON(w, 201, n).
+    check: |
+      cp /var/lib/lab-check/api_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestCreateNote$' .
+  - prompt: >-
+      Write listNotes and getNote. GET /notes on an empty store must return []
+      not null: s.List() returns a nil slice there, on purpose. getNote parses
+      the {id} path value (400 "invalid id") and maps ErrNotFound to 404.
+    hint: >-
+      notes := s.List(); if notes == nil { notes = []Note{} }; writeJSON(w, 200, notes).
+      id, err := strconv.Atoi(r.PathValue("id")); if err != nil { errorJSON(w, 400, "invalid id"); return };
+      n, err := s.Get(id); if errors.Is(err, ErrNotFound) { errorJSON(w, 404, err.Error()); return }.
+    check: |
+      cp /var/lib/lab-check/api_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestListAndGet$' .
+  - prompt: >-
+      Write updateNote (PATCH). Decode into a struct with POINTER fields
+      (*string, *bool) so you can tell "not sent" (nil) from "sent as false or
+      empty". Validate a given title like createNote, call s.Update and map its
+      errors to 404 / 409. Finish with `go test -race ./...` and `go vet ./...`.
+    hint: >-
+      var in struct { Title *string `json:"title"`; Body *string `json:"body"`; Done *bool `json:"done"` }.
+      if in.Title != nil { t := strings.TrimSpace(*in.Title); validate; in.Title = &t }.
+      n, err := s.Update(id, in.Title, in.Body, in.Done); switch { case errors.Is(err, ErrNotFound): 404; case errors.Is(err, ErrDuplicateTitle): 409 }.
+      A plain bool field cannot work: a missing "done" and "done": false both decode to false.
+    check: |
+      cp /var/lib/lab-check/api_test.go /lab/ && go test -race -count=1 -timeout 60s -run '^TestPatchNote$' . && go test -count=1 ./... >/dev/null && go vet ./...

@@ -1,0 +1,37 @@
+direction: right
+
+main: "main (producer)\njobs <- A..E\nclose(jobs)" {style.fill: "#d8f3dc"}
+
+jobs: "jobs chan string (cap 5)" {
+  grid-columns: 5
+  a: A
+  b: B
+  c: C
+  d: D
+  e: E
+}
+
+workers: "3 workers: for j := range jobs" {
+  grid-columns: 1
+  w1: "W1" {style.fill: "#fff3bf"}
+  w2: "W2" {style.fill: "#fff3bf"}
+  w3: "W3" {style.fill: "#fff3bf"}
+}
+
+results: "results chan string (cap 5)" {shape: queue}
+
+closer: "closer goroutine\nwg.Wait(); close(results)" {style.fill: "#e7f5ff"}
+
+consumer: "main: for r := range results\nends after close + empty" {style.fill: "#d8f3dc"}
+
+main -> jobs: "send (waits only if full)"
+jobs -> workers: "receive (waits only if empty)"
+workers -> results: "results <- r"
+workers -> closer: "defer wg.Done()"
+closer -> results: "close"
+results -> consumer
+
+rules: |md
+  **send on closed** = panic · **recv on closed** = leftovers, then zero, ok=false
+  **nil channel** = blocks forever · **the sender closes**
+| {shape: text}

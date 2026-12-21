@@ -1,0 +1,555 @@
+id: go-config-shutdown-lab
+kind: go
+env: go:1.26
+title: Anu's notes API - config from env, server timeouts, graceful shutdown on SIGTERM
+setup: |
+  # Module "example.com/notesapi": config loading, a hardened http.Server, and
+  # a Run function that shuts down gracefully. Then a real binary that you
+  # stop with SIGTERM, the way Kubernetes and systemd stop services.
+  mkdir -p /lab /var/lib/lab-check /lab/cmd/notesd
+  cd /lab
+  cat > go.mod <<'EOF'
+  module example.com/notesapi
+
+  go 1.26
+  EOF
+  cat > config.go <<'EOF'
+  // Package notesapi is the skeleton of Anu's notes API: configuration,
+  // the HTTP server and its lifecycle. Fill in every TODO.
+  package notesapi
+
+  import "time"
+
+  // Config is everything the service needs to start. It is read ONCE, at
+  // startup, from environment variables (12-factor style).
+  type Config struct {
+      Addr              string        // NOTES_ADDR                 default "127.0.0.1:8080"
+      ReadTimeout       time.Duration // NOTES_READ_TIMEOUT         default 5s
+      ReadHeaderTimeout time.Duration // NOTES_READ_HEADER_TIMEOUT  default 2s
+      WriteTimeout      time.Duration // NOTES_WRITE_TIMEOUT        default 10s
+      IdleTimeout       time.Duration // NOTES_IDLE_TIMEOUT         default 60s
+      ShutdownTimeout   time.Duration // NOTES_SHUTDOWN_TIMEOUT     default 10s
+      MaxNotes          int           // NOTES_MAX_NOTES            default 1000
+      Debug             bool          // NOTES_DEBUG                default false
+  }
+
+  // LoadConfig builds a Config from lookup, which has the same shape as
+  // os.LookupEnv: it returns the value and whether the variable is SET.
+  //
+  // Rules:
+  //   - variable not set               -> use the default
+  //   - NOTES_ADDR set but empty ("")  -> error "NOTES_ADDR is set but empty"
+  //   - durations use time.ParseDuration ("5s", "250ms", "1m"); must be > 0
+  //   - NOTES_MAX_NOTES uses strconv.Atoi; must be > 0
+  //   - NOTES_DEBUG uses strconv.ParseBool ("true", "false", "1", "0", ...)
+  //   - every bad value gives an error that NAMES the variable, and ALL bad
+  //     values are reported together with errors.Join (fail fast, fix once)
+  //
+  // In main you call it as LoadConfig(os.LookupEnv). Tests pass a fake.
+  func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
+      // TODO
+      return Config{}, nil
+  }
+  EOF
+  cat > server.go <<'EOF'
+  package notesapi
+
+  import (
+      "context"
+      "fmt"
+      "net/http"
+      "time"
+  )
+
+  // Routes is the (tiny) API. It is finished: do not change it.
+  //   GET /healthz -> "ok"
+  //   GET /slow    -> waits `slow`, then "done" (a stand-in for real work)
+  func Routes(slow time.Duration) http.Handler {
+      mux := http.NewServeMux()
+      mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+          fmt.Fprintln(w, "ok")
+      })
+      mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
+          time.Sleep(slow)
+          fmt.Fprintln(w, "done")
+      })
+      return mux
+  }
+
+  // NewServer returns an *http.Server for cfg and h with EVERY timeout set:
+  // Addr, Handler, ReadTimeout, ReadHeaderTimeout, WriteTimeout, IdleTimeout.
+  // (A zero http.Server has no timeouts at all: one slow client can hold a
+  // connection forever.)
+  func NewServer(cfg Config, h http.Handler) *http.Server {
+      // TODO
+      return &http.Server{}
+  }
+
+  // Run listens on cfg.Addr, sends the real address (ln.Addr().String()) on
+  // ready if ready is not nil, and serves h until ctx is cancelled. Then it
+  // shuts down GRACEFULLY:
+  //   1. srv.Shutdown(shutdownCtx) where shutdownCtx is a NEW context with a
+  //      cfg.ShutdownTimeout deadline (not ctx: ctx is already cancelled!)
+  //   2. Shutdown closes the listener first, then waits for in-flight requests
+  //   3. return nil if everything finished in time; if the deadline passed,
+  //      force-close with srv.Close() and return an error that wraps
+  //      context.DeadlineExceeded
+  // If listening or serving fails, return that error (http.ErrServerClosed is
+  // not a failure: it is what Serve returns after Shutdown).
+  func Run(ctx context.Context, cfg Config, h http.Handler, ready chan<- string) error {
+      // TODO
+      return nil
+  }
+  EOF
+  cat > cmd/notesd/main.go <<'EOF'
+  // Command notesd runs Anu's notes API.
+  //
+  // TODO (step 6):
+  //   1. ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM); defer stop()
+  //   2. cfg, err := notesapi.LoadConfig(os.LookupEnv); on error print it to
+  //      stderr and exit with code 1 BEFORE opening any port
+  //   3. start notesapi.Run(ctx, cfg, notesapi.Routes(time.Second), ready) and,
+  //      when the address arrives on ready, print "listening on <addr>" to stderr
+  //   4. when Run returns nil print "shutdown complete" and exit 0;
+  //      on an error print it and exit 1
+  package main
+
+  func main() {}
+  EOF
+  cat > config_test.go <<'EOF'
+  package notesapi
+
+  import (
+      "strings"
+      "testing"
+      "time"
+  )
+
+  // env turns a map into a fake os.LookupEnv.
+  func env(m map[string]string) func(string) (string, bool) {
+      return func(k string) (string, bool) {
+          v, ok := m[k]
+          return v, ok
+      }
+  }
+
+  func TestLoadConfigDefaults(t *testing.T) {
+      cfg, err := LoadConfig(env(nil))
+      if err != nil {
+          t.Fatalf("LoadConfig(no variables set) error = %v, want nil: every variable has a default", err)
+      }
+      want := Config{
+          Addr:              "127.0.0.1:8080",
+          ReadTimeout:       5 * time.Second,
+          ReadHeaderTimeout: 2 * time.Second,
+          WriteTimeout:      10 * time.Second,
+          IdleTimeout:       60 * time.Second,
+          ShutdownTimeout:   10 * time.Second,
+          MaxNotes:          1000,
+          Debug:             false,
+      }
+      if cfg != want {
+          t.Errorf("defaults:\n got %+v\nwant %+v", cfg, want)
+      }
+  }
+
+  func TestLoadConfigOverrides(t *testing.T) {
+      cfg, err := LoadConfig(env(map[string]string{
+          "NOTES_ADDR":                ":9090",
+          "NOTES_READ_TIMEOUT":        "2s",
+          "NOTES_READ_HEADER_TIMEOUT": "500ms",
+          "NOTES_WRITE_TIMEOUT":       "1m",
+          "NOTES_IDLE_TIMEOUT":        "90s",
+          "NOTES_SHUTDOWN_TIMEOUT":    "25s",
+          "NOTES_MAX_NOTES":           "50",
+          "NOTES_DEBUG":               "true",
+      }))
+      if err != nil {
+          t.Fatalf("LoadConfig(all good values) error = %v", err)
+      }
+      want := Config{":9090", 2 * time.Second, 500 * time.Millisecond, time.Minute, 90 * time.Second, 25 * time.Second, 50, true}
+      if cfg != want {
+          t.Errorf("overrides:\n got %+v\nwant %+v", cfg, want)
+      }
+  }
+
+  func TestLoadConfigErrors(t *testing.T) {
+      cases := []struct {
+          name string
+          env  map[string]string
+          want []string // every one of these must appear in err.Error()
+      }{
+          {"max notes not a number", map[string]string{"NOTES_MAX_NOTES": "abc"}, []string{"NOTES_MAX_NOTES"}},
+          {"max notes zero", map[string]string{"NOTES_MAX_NOTES": "0"}, []string{"NOTES_MAX_NOTES"}},
+          {"duration without unit", map[string]string{"NOTES_READ_TIMEOUT": "5"}, []string{"NOTES_READ_TIMEOUT"}},
+          {"negative duration", map[string]string{"NOTES_SHUTDOWN_TIMEOUT": "-1s"}, []string{"NOTES_SHUTDOWN_TIMEOUT"}},
+          {"debug not a bool", map[string]string{"NOTES_DEBUG": "maybe"}, []string{"NOTES_DEBUG"}},
+          {"addr set but empty", map[string]string{"NOTES_ADDR": ""}, []string{"NOTES_ADDR"}},
+          {"three problems at once",
+              map[string]string{"NOTES_MAX_NOTES": "abc", "NOTES_DEBUG": "maybe", "NOTES_IDLE_TIMEOUT": "soon"},
+              []string{"NOTES_MAX_NOTES", "NOTES_DEBUG", "NOTES_IDLE_TIMEOUT"}},
+      }
+      for _, c := range cases {
+          t.Run(c.name, func(t *testing.T) {
+              _, err := LoadConfig(env(c.env))
+              if err == nil {
+                  t.Fatalf("LoadConfig(%v) = nil error, want an error: a bad value must stop startup", c.env)
+              }
+              for _, name := range c.want {
+                  if !strings.Contains(err.Error(), name) {
+                      t.Errorf("error %q does not name %s: the operator must see WHICH variable is wrong (collect all problems with errors.Join)", err, name)
+                  }
+              }
+          })
+      }
+  }
+  EOF
+  cat > server_test.go <<'EOF'
+  package notesapi
+
+  import (
+      "context"
+      "errors"
+      "io"
+      "net"
+      "net/http"
+      "runtime"
+      "sync"
+      "testing"
+      "time"
+  )
+
+  func testCfg() Config {
+      return Config{
+          Addr:              "127.0.0.1:0", // port 0: the OS picks a free port
+          ReadTimeout:       5 * time.Second,
+          ReadHeaderTimeout: 2 * time.Second,
+          WriteTimeout:      10 * time.Second,
+          IdleTimeout:       60 * time.Second,
+          ShutdownTimeout:   3 * time.Second,
+          MaxNotes:          10,
+      }
+  }
+
+  var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 10 * time.Second}
+
+  func get(addr, path string) (int, string, error) {
+      resp, err := client.Get("http://" + addr + path)
+      if err != nil {
+          return 0, "", err
+      }
+      defer resp.Body.Close()
+      b, err := io.ReadAll(resp.Body)
+      return resp.StatusCode, string(b), err
+  }
+
+  // startRun runs Run in a goroutine and waits for the address on ready.
+  func startRun(t *testing.T, cfg Config, h http.Handler) (string, context.CancelFunc, <-chan error) {
+      t.Helper()
+      ctx, cancel := context.WithCancel(context.Background())
+      ready := make(chan string, 1)
+      done := make(chan error, 1)
+      go func() { done <- Run(ctx, cfg, h, ready) }()
+      select {
+      case addr := <-ready:
+          t.Cleanup(cancel)
+          return addr, cancel, done
+      case err := <-done:
+          cancel()
+          t.Fatalf("Run returned %v before it sent the listener address on ready", err)
+      case <-time.After(3 * time.Second):
+          cancel()
+          t.Fatal("Run did not send ln.Addr().String() on ready within 3s")
+      }
+      return "", nil, nil
+  }
+
+  func TestNewServer(t *testing.T) {
+      cfg := testCfg()
+      cfg.Addr = "127.0.0.1:9999"
+      h := Routes(0)
+      srv := NewServer(cfg, h)
+      if srv.Addr != cfg.Addr || srv.Handler == nil {
+          t.Fatalf("Addr = %q, Handler = %v; want %q and the handler you were given", srv.Addr, srv.Handler, cfg.Addr)
+      }
+      checks := []struct {
+          name      string
+          got, want time.Duration
+      }{
+          {"ReadTimeout", srv.ReadTimeout, cfg.ReadTimeout},
+          {"ReadHeaderTimeout", srv.ReadHeaderTimeout, cfg.ReadHeaderTimeout},
+          {"WriteTimeout", srv.WriteTimeout, cfg.WriteTimeout},
+          {"IdleTimeout", srv.IdleTimeout, cfg.IdleTimeout},
+      }
+      for _, c := range checks {
+          if c.got != c.want {
+              t.Errorf("srv.%s = %v, want %v (zero means NO timeout)", c.name, c.got, c.want)
+          }
+      }
+  }
+
+  func TestReadHeaderTimeoutDropsSlowClient(t *testing.T) {
+      cfg := testCfg()
+      cfg.ReadHeaderTimeout = 300 * time.Millisecond
+      srv := NewServer(cfg, Routes(0))
+      ln, err := net.Listen("tcp", "127.0.0.1:0")
+      if err != nil {
+          t.Fatal(err)
+      }
+      go srv.Serve(ln)
+      defer srv.Close()
+
+      conn, err := net.Dial("tcp", ln.Addr().String())
+      if err != nil {
+          t.Fatal(err)
+      }
+      defer conn.Close()
+      // A "slowloris" client: half a request, then silence.
+      conn.Write([]byte("GET /healthz HTTP/1.1\r\nHost: notes\r\n"))
+      start := time.Now()
+      conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+      io.ReadAll(conn) // returns when the server closes the connection
+      if took := time.Since(start); took > 2*time.Second {
+          t.Fatalf("the server kept a half-sent request open for %v: set ReadHeaderTimeout in NewServer", took.Round(time.Millisecond))
+      }
+  }
+
+  func TestRunServesAndStops(t *testing.T) {
+      before := runtime.NumGoroutine()
+      addr, cancel, done := startRun(t, testCfg(), Routes(0))
+
+      code, body, err := get(addr, "/healthz")
+      if err != nil || code != 200 || body != "ok\n" {
+          t.Fatalf("GET /healthz = %d %q %v, want 200 \"ok\\n\"", code, body, err)
+      }
+
+      cancel()
+      select {
+      case err := <-done:
+          if err != nil {
+              t.Fatalf("Run returned %v after a clean shutdown, want nil (http.ErrServerClosed is not an error)", err)
+          }
+      case <-time.After(3 * time.Second):
+          t.Fatal("Run did not return within 3s after ctx was cancelled: wait on <-ctx.Done(), then call srv.Shutdown")
+      }
+      if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+          c.Close()
+          t.Fatal("the port still accepts connections after Run returned")
+      }
+      for i := 0; i < 40 && runtime.NumGoroutine() > before+1; i++ {
+          time.Sleep(50 * time.Millisecond)
+      }
+      if n := runtime.NumGoroutine(); n > before+1 {
+          t.Errorf("goroutines: %d before Run, %d after it returned: something is still running (wait for the Serve goroutine)", before, n)
+      }
+  }
+
+  func TestRunListenError(t *testing.T) {
+      busy, err := net.Listen("tcp", "127.0.0.1:0")
+      if err != nil {
+          t.Fatal(err)
+      }
+      defer busy.Close()
+      cfg := testCfg()
+      cfg.Addr = busy.Addr().String() // already taken
+      done := make(chan error, 1)
+      go func() { done <- Run(context.Background(), cfg, Routes(0), nil) }()
+      select {
+      case err := <-done:
+          if err == nil {
+              t.Fatal("Run on a port that is already in use returned nil, want the listen error")
+          }
+      case <-time.After(2 * time.Second):
+          t.Fatal("Run on a busy port did not return: return the error from net.Listen right away")
+      }
+  }
+
+  func TestInFlightRequestFinishes(t *testing.T) {
+      var once sync.Once
+      started := make(chan struct{})
+      h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          once.Do(func() { close(started) })
+          time.Sleep(600 * time.Millisecond)
+          io.WriteString(w, "done")
+      })
+      addr, cancel, done := startRun(t, testCfg(), h)
+
+      type result struct {
+          code int
+          body string
+          err  error
+      }
+      res := make(chan result, 1)
+      go func() {
+          c, b, err := get(addr, "/slow")
+          res <- result{c, b, err}
+      }()
+      <-started
+      cancel() // SIGTERM arrives while /slow is running
+
+      time.Sleep(150 * time.Millisecond)
+      select {
+      case err := <-done:
+          t.Fatalf("Run returned (%v) while a request was still running: Shutdown must wait for it", err)
+      default:
+      }
+      if c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond); err == nil {
+          c.Close()
+          t.Error("new connections are still accepted during shutdown: Shutdown should close the listener first")
+      }
+
+      select {
+      case r := <-res:
+          if r.err != nil || r.code != 200 || r.body != "done" {
+              t.Fatalf("in-flight GET /slow = %d %q %v, want 200 \"done\": the request was cut off", r.code, r.body, r.err)
+          }
+      case err := <-done:
+          t.Fatalf("Run returned (%v) before the in-flight request got its response", err)
+      case <-time.After(3 * time.Second):
+          t.Fatal("the in-flight request never finished")
+      }
+      select {
+      case err := <-done:
+          if err != nil {
+              t.Fatalf("Run = %v after a graceful shutdown, want nil", err)
+          }
+      case <-time.After(3 * time.Second):
+          t.Fatal("Run did not return after the last request finished")
+      }
+  }
+
+  func TestShutdownDeadline(t *testing.T) {
+      block := make(chan struct{})
+      t.Cleanup(func() { close(block) })
+      started := make(chan struct{}, 1)
+      h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+          started <- struct{}{}
+          select {
+          case <-block: // a stuck request
+          case <-time.After(5 * time.Second):
+          }
+      })
+      cfg := testCfg()
+      cfg.ShutdownTimeout = 200 * time.Millisecond
+      addr, cancel, done := startRun(t, cfg, h)
+      go get(addr, "/stuck")
+      <-started
+      cancel()
+      select {
+      case err := <-done:
+          if !errors.Is(err, context.DeadlineExceeded) {
+              t.Fatalf("Run = %v, want an error wrapping context.DeadlineExceeded when a request outlives ShutdownTimeout", err)
+          }
+      case <-time.After(2 * time.Second):
+          t.Fatal("Run waited far longer than ShutdownTimeout (200ms): give Shutdown a context with that deadline")
+      }
+  }
+  EOF
+  gofmt -w /lab
+  cp config_test.go server_test.go /var/lib/lab-check/
+steps:
+  - prompt: >-
+      Open config.go. Write LoadConfig so that with NO variables set you get
+      all the defaults, and set variables override them (durations with
+      time.ParseDuration, NOTES_MAX_NOTES with strconv.Atoi, NOTES_DEBUG with
+      strconv.ParseBool). Use the lookup function you are given, never
+      os.Getenv directly: that is what makes it testable.
+      Run `go test -run 'TestLoadConfigDefaults|TestLoadConfigOverrides' -v`.
+    hint: >-
+      Start with cfg := Config{Addr: "127.0.0.1:8080", ReadTimeout: 5 * time.Second, ...}.
+      Then for each variable: if v, ok := lookup("NOTES_READ_TIMEOUT"); ok { d, err := time.ParseDuration(v); ...; cfg.ReadTimeout = d }.
+      A small helper func(name string, dst *time.Duration) saves repeating it five times.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -count=1 -timeout 30s -run '^(TestLoadConfigDefaults|TestLoadConfigOverrides)$' .
+  - prompt: >-
+      Now the failure side. Every bad value must produce an error that names
+      the variable ("NOTES_MAX_NOTES: \"abc\" is not a whole number"), numbers
+      and durations must be > 0, NOTES_ADDR set to "" is an error, and when
+      several values are bad you report ALL of them in one error with
+      errors.Join, so the operator fixes everything in one go.
+      Run `go test -run TestLoadConfigErrors -v`.
+    hint: >-
+      var errs []error; ... if err != nil || d <= 0 { errs = append(errs, fmt.Errorf("%s: %q is not a positive duration", name, v)) };
+      at the end: if err := errors.Join(errs...); err != nil { return Config{}, err }; return cfg, nil.
+      For NOTES_ADDR: if v, ok := lookup("NOTES_ADDR"); ok { if v == "" { errs = append(...) } else { cfg.Addr = v } }.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -count=1 -timeout 30s -run '^TestLoadConfigErrors$' .
+  - prompt: >-
+      Open server.go and write NewServer: return &http.Server{...} with Addr,
+      Handler and all four timeouts taken from cfg. One test checks the fields;
+      the other plays a "slowloris" client that sends half a request and then
+      waits: with ReadHeaderTimeout set, the server hangs up on it.
+      Run `go test -run 'TestNewServer|TestReadHeaderTimeoutDropsSlowClient' -v`.
+    hint: >-
+      return &http.Server{Addr: cfg.Addr, Handler: h, ReadTimeout: cfg.ReadTimeout,
+      ReadHeaderTimeout: cfg.ReadHeaderTimeout, WriteTimeout: cfg.WriteTimeout, IdleTimeout: cfg.IdleTimeout}.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -count=1 -timeout 30s -run '^(TestNewServer|TestReadHeaderTimeoutDropsSlowClient)$' .
+  - prompt: >-
+      Write Run, first the happy path. Listen with net.Listen("tcp", cfg.Addr)
+      (return its error at once), send ln.Addr().String() on ready (if ready is
+      not nil), call srv.Serve(ln) in a goroutine that sends its result on a
+      buffered channel, then wait for whichever comes first: ctx.Done() or a
+      Serve error. On ctx.Done() call srv.Shutdown with a NEW context that has
+      a cfg.ShutdownTimeout deadline, then wait for the Serve goroutine to
+      finish. Run with the race detector:
+      `go test -race -run 'TestRunServesAndStops|TestRunListenError' -v`.
+    hint: >-
+      ln, err := net.Listen("tcp", cfg.Addr); if err != nil { return err }; srv := NewServer(cfg, h);
+      errc := make(chan error, 1); go func() { errc <- srv.Serve(ln) }();
+      select { case err := <-errc: if errors.Is(err, http.ErrServerClosed) { return nil }; return err; case <-ctx.Done(): };
+      sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout); defer cancel();
+      err = srv.Shutdown(sctx); <-errc; ...
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^(TestRunServesAndStops|TestRunListenError)$' .
+  - prompt: >-
+      Graceful means two things, and both have a test. (1) A request that is
+      running when the shutdown starts must FINISH and get its 200, and Run
+      must not return before that. srv.Shutdown already does this, as long as
+      you did not use the cancelled ctx or srv.Close. (2) A request that never
+      ends must not block shutdown forever: when the ShutdownTimeout deadline
+      passes, call srv.Close() and return an error that wraps
+      context.DeadlineExceeded. Run
+      `go test -race -run 'TestInFlightRequestFinishes|TestShutdownDeadline' -v`.
+    hint: >-
+      if err := srv.Shutdown(sctx); err != nil { srv.Close(); <-errc; return fmt.Errorf("graceful shutdown: %w", err) }.
+      Shutdown returns sctx.Err(), which is context.DeadlineExceeded when time ran out, so %w keeps it findable with errors.Is.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go test -race -count=1 -timeout 30s -run '^(TestInFlightRequestFinishes|TestShutdownDeadline)$' .
+  - prompt: >-
+      Make it a real program in cmd/notesd/main.go (the TODO list is in the
+      file): signal.NotifyContext for SIGINT and SIGTERM, LoadConfig(os.LookupEnv)
+      with exit code 1 on a bad config, "listening on <addr>" on stderr once
+      ready, "shutdown complete" and exit code 0 after a graceful stop. The
+      check builds it, starts it with NOTES_ADDR=127.0.0.1:0, starts a
+      GET /slow (it takes 1 second), sends SIGTERM in the middle, and expects
+      the request to get "done" and the process to exit 0. It also starts it
+      with NOTES_MAX_NOTES=abc and expects exit code 1. Try it yourself:
+      `go build -o /tmp/notesd ./cmd/notesd && NOTES_ADDR=127.0.0.1:0 /tmp/notesd`
+      in one shell, then curl and `kill -TERM <pid>` from another
+      (or press Ctrl+C: that is SIGINT).
+    hint: >-
+      ready := make(chan string, 1); errc := make(chan error, 1);
+      go func() { errc <- notesapi.Run(ctx, cfg, notesapi.Routes(time.Second), ready) }();
+      select { case addr := <-ready: fmt.Fprintln(os.Stderr, "listening on", addr); case err := <-errc: ... os.Exit(1) };
+      if err := <-errc; err != nil { fmt.Fprintln(os.Stderr, "error:", err); os.Exit(1) }; fmt.Fprintln(os.Stderr, "shutdown complete").
+      Call stop() before os.Exit: deferred calls do not run when you call os.Exit.
+    check: |
+      cp /var/lib/lab-check/*_test.go /lab/ && go vet ./... && go build -o /tmp/notesd ./cmd/notesd || exit 1
+      NOTES_MAX_NOTES=abc timeout 5 /tmp/notesd > /tmp/bad.log 2>&1; code=$?
+      [ "$code" -eq 1 ] || { cat /tmp/bad.log; echo "with NOTES_MAX_NOTES=abc notesd must print the error and exit with code 1 (got $code)"; exit 1; }
+      grep -q NOTES_MAX_NOTES /tmp/bad.log || { cat /tmp/bad.log; echo "the error on stderr must name NOTES_MAX_NOTES"; exit 1; }
+      NOTES_ADDR=127.0.0.1:0 NOTES_SHUTDOWN_TIMEOUT=5s /tmp/notesd > /tmp/run.log 2>&1 & pid=$!
+      for i in $(seq 50); do grep -q 'listening on' /tmp/run.log && break; sleep 0.1; done
+      addr=$(grep -o 'listening on [0-9.:]*' /tmp/run.log | awk '{print $3}')
+      [ -n "$addr" ] || { kill -9 $pid 2>/dev/null; cat /tmp/run.log; echo 'notesd must print "listening on <addr>" to stderr'; exit 1; }
+      curl --noproxy '*' -s -m 10 "http://$addr/slow" > /tmp/slow.out & cpid=$!
+      sleep 0.3
+      kill -TERM $pid
+      wait $pid; code=$?
+      wait $cpid
+      cat /tmp/run.log
+      [ "$code" -eq 0 ] || { echo "after SIGTERM notesd must exit 0 (got $code)"; exit 1; }
+      [ "$(cat /tmp/slow.out)" = "done" ] || { echo "the in-flight GET /slow got '$(cat /tmp/slow.out)', want 'done': it was cut off"; exit 1; }
+      grep -q 'shutdown complete' /tmp/run.log || { echo 'print "shutdown complete" when Run returns nil'; exit 1; }
+      go test -race -count=1 -timeout 60s ./... > /dev/null

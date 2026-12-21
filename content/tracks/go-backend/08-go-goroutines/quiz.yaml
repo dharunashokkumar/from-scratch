@@ -1,0 +1,78 @@
+questions:
+  - type: mcq
+    q: "main runs `go sayHi(\"Ravi\")` and then `fmt.Println(\"done\")` and returns. What is printed?"
+    options:
+      - "\"hi from Ravi\" then \"done\", always"
+      - "Most likely only \"done\": when main returns, the program exits and kills the goroutine"
+      - "\"done\" then \"hi from Ravi\", because Go waits for every goroutine before exiting"
+      - "A compile error: go needs a channel"
+    answer: 1
+    explain: "`go` does not wait. main keeps going, returns, and the whole program ends. Goroutines that have not run yet never run. Wait with a WaitGroup (or a channel), never with time.Sleep."
+  - type: mcq
+    q: Where should wg.Add(1) go when you start goroutines in a loop?
+    options:
+      - Inside the goroutine, as its first line
+      - After wg.Wait()
+      - In the parent, before the `go` statement
+      - Anywhere, the order does not matter
+    answer: 2
+    explain: "If the goroutine calls Add itself, the parent may reach Wait first, see a counter of 0 and return before the work even started. Add in the parent, Done (with defer) in the child. wg.Go does both for you."
+  - type: mcq
+    q: In Go's G-M-P scheduler, what is a P?
+    options:
+      - A processor slot that an OS thread must hold to run Go code; there are GOMAXPROCS of them
+      - A goroutine's private stack
+      - An OS process
+      - A channel buffer
+    answer: 0
+    explain: "G = goroutine, M = OS thread (machine), P = processor slot with a run queue. An M runs Go code only while it holds a P, so GOMAXPROCS limits how many goroutines run in parallel at one instant."
+  - type: mcq
+    q: "go.mod says `go 1.21`. A loop `for i := 0; i < 3; i++ { go func() { use(i) }() }` (with a WaitGroup). What do the goroutines most likely see?"
+    options:
+      - 0, 1 and 2 in some order
+      - Only 0
+      - A compile error
+      - "3, 3, 3: before Go 1.22 the loop had ONE variable i, captured by every closure"
+    answer: 3
+    explain: "Loop semantics follow the go version in go.mod. Before 1.22 there was one i for the whole loop; the goroutines ran after the loop ended, when i was 3. Since 1.22 each round has its own i. go vet flags the old pattern."
+  - type: mcq
+    q: "Ten goroutines each do `results = append(results, r)` on one shared slice. What is wrong?"
+    options:
+      - Nothing, append is safe for goroutines
+      - It is a data race; results can be lost or corrupted. Use results[i] = r with a pre-sized slice, or a mutex
+      - It only fails when GOMAXPROCS is 1
+      - append panics when called from a goroutine
+    answer: 1
+    explain: "append reads the slice header, may reallocate, and writes it back. Two goroutines doing that at once is a data race (go test -race reports it). Writing to different indexes of a pre-made slice is safe."
+  - type: short
+    q: "Six fetches take 100ms each. They run with a semaphore `make(chan struct{}, 2)`. About how many milliseconds does the whole batch take?"
+    answer: "300"
+    explain: "Two at a time means 3 waves (6 / 2) of 100ms each: about 300ms. Serial would be 600ms; unlimited would be 100ms."
+  - type: mcq
+    q: "A function starts a goroutine that sends on an unbuffered channel, but the caller gives up after a timeout and never receives. What happens to that goroutine?"
+    options:
+      - It is garbage collected when the function returns
+      - It panics
+      - It blocks on the send forever, a goroutine leak that keeps its memory
+      - The send is dropped automatically
+    answer: 2
+    explain: "Nothing ever receives, so the send never completes. Goroutines are not garbage collected while blocked. Every such call leaks one goroutine; runtime.NumGoroutine() grows. A buffer of 1 (or a context) fixes it."
+  - type: mcq
+    q: Which statement about goroutines versus C++ std::thread is true?
+    options:
+      - Both are OS threads with the same cost
+      - Goroutines start with a small growable stack (about 2 KB) and are scheduled by the Go runtime onto a few OS threads
+      - A goroutine must be joined like a std::thread or the program aborts
+      - Goroutines can only run on one CPU
+    answer: 1
+    explain: "The Go runtime multiplexes many goroutines onto GOMAXPROCS OS threads. That is why 100,000 goroutines cost about 200 MB of stack, while 100,000 OS threads would not even start on most machines."
+  - type: order
+    q: Put the WaitGroup fan-out in the right order.
+    options:
+      - var wg sync.WaitGroup
+      - wg.Add(1) for each job
+      - go func() { defer wg.Done(); ... }()
+      - wg.Wait()
+      - read the results
+    answer: [0, 1, 2, 3, 4]
+    explain: "Declare, count up before each go, let each goroutine count down with defer, wait for zero, and only then read what the goroutines wrote."
