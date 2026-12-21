@@ -1,0 +1,35 @@
+direction: right
+
+you: "you\nkubectl apply -f notes.yaml" {shape: person}
+
+cp: "control plane (head office)" {
+  api: "kube-apiserver\nauthn -> RBAC -> admission\n-> validation -> store" {style.fill: "#e7f5ff"}
+  etcd: "etcd\n(the only state store)" {shape: cylinder}
+  ctrl: "kube-controller-manager\nDeployment, ReplicaSet,\nEndpointSlice, Node ... loops" {style.fill: "#fff3bf"}
+  sched: "kube-scheduler\nfilter -> score -> bind" {style.fill: "#fff3bf"}
+  api -> etcd: "read / write"
+  ctrl -> api: "watch + create RS, pods"
+  sched -> api: "watch Pending pods,\nbind to a node"
+}
+
+node: "node lab (branch)" {
+  kubelet: "kubelet\nruns bound pods,\nruns probes, reports status" {style.fill: "#d8f3dc"}
+  cri: "containerd" 
+  pods: "pods notes-...\n10.42.0.28, 10.42.0.29\nReady" {style.fill: "#d8f3dc"}
+  proxy: "kube-proxy\niptables: ClusterIP -> pod IPs"
+  kubelet -> cri: "create containers"
+  cri -> pods
+}
+
+net: "Service notes (ClusterIP)\nEndpoints = ready pods\nCoreDNS: notes.default.svc.cluster.local" {style.fill: "#e7f5ff"}
+
+you -> cp.api: "1. send objects"
+node.kubelet -> cp.api: "watch my pods,\nreport status"
+cp.api -> net: "endpoints follow\nselector + readiness"
+net -> node.proxy: "rules"
+
+rounds: "interview round shapes" {
+  a: "no-ai: concept\ndefine -> mechanism -> example -> what I check" {shape: page}
+  b: "ai-pair: review\nworst problem first -> fix -> how I verify" {shape: page}
+  c: "hands-on: timed\nevidence -> one change -> rollout status -> verify" {shape: page}
+}

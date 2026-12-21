@@ -1,0 +1,236 @@
+id: k8s-namespaces-rbac-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+  # An old CI robot that someone gave the master key "to make it work".
+  kubectl create namespace ci
+  kubectl -n ci create serviceaccount legacy-ci
+  kubectl create clusterrolebinding legacy-ci-admin --clusterrole=cluster-admin --serviceaccount=ci:legacy-ci
+steps:
+  - prompt: >-
+      Create two namespaces, team-shop and team-notes. In team-shop, create a
+      Deployment named shop (label app=shop, 1 replica, container web running
+      nginx:1.27-alpine with containerPort 80) and a Service named shop on port 80 that
+      selects app=shop. Wait for the rollout.
+    hint: >-
+      Put everything in one file with --- between objects and namespace: team-shop in
+      the metadata of the Deployment and the Service (or use kubectl -n team-shop).
+      Then kubectl -n team-shop rollout status deploy/shop.
+    check: |
+      kubectl get namespace team-shop team-notes >/dev/null 2>&1 || exit 1
+      kubectl -n team-shop rollout status deploy/shop --timeout=60s >/dev/null 2>&1 || exit 1
+      test "$(kubectl -n team-shop get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}')" = nginx:1.27-alpine || exit 1
+      test "$(kubectl -n team-shop get svc shop -o jsonpath='{.spec.ports[0].port} {.spec.selector.app}')" = "80 shop"
+    solution: |
+      cat > /lab/team-shop.yaml <<'EOF'
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: team-shop
+      ---
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: team-notes
+      ---
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+        namespace: team-shop
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.27-alpine
+              ports:
+              - containerPort: 80
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: shop
+        namespace: team-shop
+      spec:
+        selector:
+          app: shop
+        ports:
+        - port: 80
+          targetPort: 80
+      EOF
+      kubectl apply -f /lab/team-shop.yaml
+      kubectl -n team-shop rollout status deploy/shop --timeout=90s
+  - prompt: >-
+      Namespaces are not walls. Start a pod named probe in team-notes (image
+      busybox:1.36, command sleep 3600) and, from inside it, fetch Ravi's shop page by
+      its cross-namespace DNS name. Save the page into /lab/cross-ns.html. (Try the
+      short name shop first: it fails from team-notes. Why?)
+    hint: >-
+      kubectl -n team-notes run probe --image=busybox:1.36 -- sleep 3600, wait for it,
+      then kubectl -n team-notes exec probe -- wget -qO- http://shop.team-shop >
+      /lab/cross-ns.html (the > runs in YOUR shell, so the file lands in /lab).
+    check: |
+      kubectl -n team-notes wait --for=condition=Ready pod/probe --timeout=30s >/dev/null 2>&1 || exit 1
+      grep -q 'Welcome to nginx' /lab/cross-ns.html 2>/dev/null
+    solution: |
+      kubectl -n team-notes run probe --image=busybox:1.36 -- sleep 3600
+      kubectl -n team-notes wait --for=condition=Ready pod/probe --timeout=90s
+      kubectl -n team-notes exec probe -- wget -qO- -T 3 http://shop || echo "short name fails: it only searches team-notes"
+      for i in $(seq 1 10); do
+        kubectl -n team-notes exec probe -- wget -qO- -T 3 http://shop.team-shop > /lab/cross-ns.html && break
+        sleep 2
+      done
+      grep -o '<title>.*</title>' /lab/cross-ns.html
+  - prompt: >-
+      Give Ravi's CI pipeline its own identity with least privilege. In team-shop
+      create a ServiceAccount ci-deployer, a Role deployment-manager that allows the
+      verbs get, list, watch, create, update, patch and delete on deployments AND on
+      deployments/scale (API group apps), and a RoleBinding
+      ci-deployer-manages-deployments that gives that Role to the ServiceAccount.
+      Prove it with kubectl auth can-i --as=system:serviceaccount:team-shop:ci-deployer:
+      yes for create deployments in team-shop, no in team-notes, no for get secrets.
+    hint: >-
+      apiGroups: ["apps"], resources: ["deployments", "deployments/scale"]. The
+      RoleBinding subject is kind: ServiceAccount, name: ci-deployer, namespace:
+      team-shop; roleRef is kind: Role, name: deployment-manager, apiGroup:
+      rbac.authorization.k8s.io. For the scale rule use
+      kubectl auth can-i patch deployments --subresource=scale.
+    check: |
+      SA=system:serviceaccount:team-shop:ci-deployer
+      kubectl -n team-shop get serviceaccount ci-deployer >/dev/null 2>&1 || exit 1
+      test "$(kubectl auth can-i create deployments -n team-shop --as=$SA 2>/dev/null)" = yes || exit 1
+      test "$(kubectl auth can-i patch deployments --subresource=scale -n team-shop --as=$SA 2>/dev/null)" = yes || exit 1
+      test "$(kubectl auth can-i create deployments -n team-notes --as=$SA 2>/dev/null)" = no || exit 1
+      test "$(kubectl auth can-i get secrets -n team-shop --as=$SA 2>/dev/null)" = no || exit 1
+      test "$(kubectl auth can-i delete pods -n team-shop --as=$SA 2>/dev/null)" = no || exit 1
+      test "$(kubectl auth can-i create deployments -n default --as=$SA 2>/dev/null)" = no
+    solution: |
+      cat > /lab/ci-deployer.yaml <<'EOF'
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: ci-deployer
+        namespace: team-shop
+      ---
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: deployment-manager
+        namespace: team-shop
+      rules:
+      - apiGroups: ["apps"]
+        resources: ["deployments", "deployments/scale"]
+        verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+      ---
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: ci-deployer-manages-deployments
+        namespace: team-shop
+      subjects:
+      - kind: ServiceAccount
+        name: ci-deployer
+        namespace: team-shop
+      roleRef:
+        kind: Role
+        name: deployment-manager
+        apiGroup: rbac.authorization.k8s.io
+      EOF
+      kubectl apply -f /lab/ci-deployer.yaml
+      SA=system:serviceaccount:team-shop:ci-deployer
+      kubectl auth can-i create deployments -n team-shop --as=$SA || true
+      kubectl auth can-i create deployments -n team-notes --as=$SA || true
+      kubectl auth can-i get secrets -n team-shop --as=$SA || true
+  - prompt: >-
+      Act as the CI robot. Using --as=system:serviceaccount:team-shop:ci-deployer on
+      every command: scale the shop Deployment in team-shop to 2 replicas and wait for
+      the rollout, then try to list the secrets in team-shop. That must be refused:
+      save the error message into /lab/ci-denied.txt.
+    hint: >-
+      kubectl -n team-shop scale deploy/shop --replicas=2 --as=$SA works because the
+      Role includes deployments/scale. kubectl -n team-shop get secrets --as=$SA
+      2> /lab/ci-denied.txt || true (the error goes to stderr).
+    check: |
+      test "$(kubectl -n team-shop get deploy shop -o jsonpath='{.spec.replicas}')" = 2 || exit 1
+      kubectl -n team-shop rollout status deploy/shop --timeout=60s >/dev/null 2>&1 || exit 1
+      grep -q 'system:serviceaccount:team-shop:ci-deployer' /lab/ci-denied.txt 2>/dev/null || exit 1
+      grep -q 'cannot list resource "secrets"' /lab/ci-denied.txt
+    solution: |
+      SA=system:serviceaccount:team-shop:ci-deployer
+      kubectl -n team-shop scale deploy/shop --replicas=2 --as=$SA
+      kubectl -n team-shop rollout status deploy/shop --timeout=90s --as=$SA
+      kubectl -n team-shop get secrets --as=$SA 2> /lab/ci-denied.txt || true
+      cat /lab/ci-denied.txt
+  - prompt: >-
+      Anu's teammate needs read-only access to team-notes and nothing else. In
+      team-notes create a ServiceAccount viewer and a RoleBinding named viewer-view that
+      gives it the built-in ClusterRole view (so it only works inside team-notes).
+      Prove: viewer may list pods in team-notes, may NOT delete pods there, may NOT read
+      secrets there, and may NOT list pods in team-shop.
+    hint: >-
+      kubectl -n team-notes create rolebinding viewer-view --clusterrole=view
+      --serviceaccount=team-notes:viewer (or a YAML with roleRef kind: ClusterRole,
+      name: view). A RoleBinding to a ClusterRole only grants inside its own namespace.
+    check: |
+      V=system:serviceaccount:team-notes:viewer
+      kubectl -n team-notes get serviceaccount viewer >/dev/null 2>&1 || exit 1
+      test "$(kubectl -n team-notes get rolebinding viewer-view -o jsonpath='{.roleRef.kind}/{.roleRef.name}' 2>/dev/null)" = ClusterRole/view || exit 1
+      test "$(kubectl auth can-i list pods -n team-notes --as=$V 2>/dev/null)" = yes || exit 1
+      test "$(kubectl auth can-i delete pods -n team-notes --as=$V 2>/dev/null)" = no || exit 1
+      test "$(kubectl auth can-i get secrets -n team-notes --as=$V 2>/dev/null)" = no || exit 1
+      test "$(kubectl auth can-i list pods -n team-shop --as=$V 2>/dev/null)" = no
+    solution: |
+      cat > /lab/viewer.yaml <<'EOF'
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: viewer
+        namespace: team-notes
+      ---
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: viewer-view
+        namespace: team-notes
+      subjects:
+      - kind: ServiceAccount
+        name: viewer
+        namespace: team-notes
+      roleRef:
+        kind: ClusterRole
+        name: view
+        apiGroup: rbac.authorization.k8s.io
+      EOF
+      kubectl apply -f /lab/viewer.yaml
+      V=system:serviceaccount:team-notes:viewer
+      for q in "list pods -n team-notes" "delete pods -n team-notes" "get secrets -n team-notes" "list pods -n team-shop"; do
+        printf '%-28s %s\n' "$q" "$(kubectl auth can-i $q --as=$V 2>/dev/null)"
+      done
+  - prompt: >-
+      Security review. Find the ClusterRoleBinding that gives the ServiceAccount
+      legacy-ci (namespace ci) the cluster-admin master key and remove it. Afterwards
+      legacy-ci must NOT be able to delete namespaces or read secrets in kube-system.
+      Leave the built-in bindings (cluster-admin, helm-kube-system-traefik...) alone.
+    hint: >-
+      kubectl get clusterrolebindings -o wide | grep cluster-admin shows the binding
+      and its SERVICEACCOUNTS column. kubectl delete clusterrolebinding <name>. Then
+      kubectl auth can-i delete namespaces --as=system:serviceaccount:ci:legacy-ci.
+    check: |
+      L=system:serviceaccount:ci:legacy-ci
+      test "$(kubectl auth can-i delete namespaces --as=$L 2>/dev/null)" = no || exit 1
+      test "$(kubectl auth can-i get secrets -n kube-system --as=$L 2>/dev/null)" = no || exit 1
+      kubectl get clusterrolebinding cluster-admin >/dev/null 2>&1 || exit 1
+      kubectl -n ci get serviceaccount legacy-ci >/dev/null 2>&1
+    solution: |
+      kubectl get clusterrolebindings -o wide | grep -E 'NAME|cluster-admin'
+      kubectl delete clusterrolebinding legacy-ci-admin
+      kubectl auth can-i delete namespaces --as=system:serviceaccount:ci:legacy-ci || true

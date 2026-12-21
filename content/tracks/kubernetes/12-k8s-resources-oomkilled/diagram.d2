@@ -1,0 +1,35 @@
+direction: right
+
+spec: "pod spec: orders worker" {
+  req: "requests\ncpu 100m, memory 64Mi\n(booking)" {style.fill: "#e7f5ff"}
+  lim: "limits\ncpu 200m, memory 64Mi\n(house rule)" {style.fill: "#fff3bf"}
+}
+
+sched: "scheduler\nfree = allocatable - sum(requests)\ndoes 100m / 64Mi fit?" {shape: hexagon}
+
+node: "node lab (4 CPU, ~16Gi)" {
+  kubelet: "kubelet\nwrites limits into the cgroup"
+  cg: "container cgroup\nmemory.limit = 64Mi\ncpu quota = 200m"
+  kubelet -> cg
+}
+
+cpu: "CPU over limit\n= THROTTLED\nslower, keeps running" {style.fill: "#d8f3dc"}
+mem: "memory over limit\n= OOM killer SIGKILL\nOOMKilled, exit 137\n-> restart -> CrashLoopBackOff" {style.fill: "#ffe3e3"}
+
+pending: "request bigger than free room\n= Pending\nFailedScheduling: Insufficient cpu" {style.fill: "#ffe3e3"}
+
+ns: "namespace team-shop" {
+  quota: "ResourceQuota\nsum of requests/limits/pods\n(over = rejected at create)" {style.fill: "#f3e8ff"}
+  lr: "LimitRange\ndefaults + min/max\nper container" {style.fill: "#f3e8ff"}
+}
+
+qos: "QoS class (from resources)\nGuaranteed: req == lim\nBurstable: some set\nBestEffort: none\n(node pressure evicts BestEffort first)" {style.fill: "#e7f5ff"}
+
+spec.req -> sched: "used BEFORE it runs"
+sched -> node.kubelet: "bind to lab"
+sched -> pending: "no node fits"
+spec.lim -> node.cg: "used WHILE it runs"
+node.cg -> cpu
+node.cg -> mem
+ns -> spec: "admission checks\nevery new pod"
+spec -> qos: "decides"

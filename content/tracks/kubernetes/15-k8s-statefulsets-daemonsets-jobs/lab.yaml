@@ -1,0 +1,239 @@
+id: k8s-statefulsets-daemonsets-jobs-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      Create a headless Service named web (clusterIP: None, selector app=web,
+      port 80 named http) and a StatefulSet named web with 2 replicas of
+      nginx:1.27-alpine, serviceName web, label app=web, and a
+      volumeClaimTemplate named data (ReadWriteOnce, 64Mi) mounted at
+      /usr/share/nginx/html. Wait until both pods are Ready.
+    hint: "Put both objects in /lab/web.yaml separated by ---. serviceName in the StatefulSet must be web. Then kubectl apply -f web.yaml and kubectl rollout status statefulset/web --timeout=120s."
+    check: |
+      test "$(kubectl get svc web -o jsonpath='{.spec.clusterIP}' 2>/dev/null)" = None || exit 1
+      test "$(kubectl get sts web -o jsonpath='{.spec.serviceName}' 2>/dev/null)" = web || exit 1
+      test "$(kubectl get sts web -o jsonpath='{.status.readyReplicas}')" = 2 || exit 1
+      test "$(kubectl get sts web -o jsonpath='{.spec.volumeClaimTemplates[0].metadata.name}')" = data || exit 1
+      for i in 0 1; do
+        test "$(kubectl get pvc data-web-$i -o jsonpath='{.status.phase}' 2>/dev/null)" = Bound || exit 1
+        kubectl get pod web-$i -o jsonpath='{.spec.volumes[*].persistentVolumeClaim.claimName}' | grep -qw "data-web-$i" || exit 1
+      done
+    solution: |
+      cat > /lab/web.yaml <<'YAML'
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: web
+      spec:
+        clusterIP: None
+        selector:
+          app: web
+        ports:
+        - port: 80
+          name: http
+      ---
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: web
+      spec:
+        serviceName: web
+        replicas: 2
+        selector:
+          matchLabels:
+            app: web
+        template:
+          metadata:
+            labels:
+              app: web
+          spec:
+            containers:
+            - name: nginx
+              image: nginx:1.27-alpine
+              ports:
+              - containerPort: 80
+                name: http
+              volumeMounts:
+              - name: data
+                mountPath: /usr/share/nginx/html
+        volumeClaimTemplates:
+        - metadata:
+            name: data
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 64Mi
+      YAML
+      kubectl apply -f /lab/web.yaml
+      kubectl rollout status statefulset/web --timeout=150s
+  - prompt: >-
+      Give each pod its own page: write "hello from web-0" into
+      /usr/share/nginx/html/index.html inside web-0, and "hello from web-1"
+      inside web-1. Then prove the per-pod DNS names work: from inside web-1,
+      `wget -qO- web-0.web` must print "hello from web-0", and from inside
+      web-0, `wget -qO- web-1.web` must print "hello from web-1".
+    hint: "kubectl exec web-0 -- sh -c 'echo hello from web-0 > /usr/share/nginx/html/index.html' (same for web-1). Then kubectl exec web-1 -- wget -qO- web-0.web"
+    check: |
+      kubectl exec web-1 -- wget -qO- -T 5 web-0.web 2>/dev/null | grep -qx 'hello from web-0' || exit 1
+      kubectl exec web-0 -- wget -qO- -T 5 web-1.web 2>/dev/null | grep -qx 'hello from web-1'
+    solution: |
+      for i in 0 1; do
+        kubectl exec web-$i -- sh -c "echo hello from web-$i > /usr/share/nginx/html/index.html"
+      done
+      kubectl exec web-1 -- wget -qO- web-0.web
+      kubectl exec web-0 -- wget -qO- web-1.web
+  - prompt: >-
+      Prove the data lives on the PVC, not in the pod. First save web-0's pod
+      UID: kubectl get pod web-0 -o jsonpath='{.metadata.uid}' >
+      /lab/web0-uid-before.txt. Then delete pod web-0, wait until the new
+      web-0 is Ready, and save what it serves:
+      kubectl exec web-0 -- cat /usr/share/nginx/html/index.html >
+      /lab/after-delete.txt. The new pod has a new UID but the same name and
+      the same page.
+    hint: "kubectl delete pod web-0, then kubectl wait --for=condition=Ready pod/web-0 --timeout=90s. The StatefulSet recreates web-0 and mounts data-web-0 again."
+    check: |
+      before=$(tr -d '[:space:]' < /lab/web0-uid-before.txt 2>/dev/null)
+      test -n "$before" || exit 1
+      now=$(kubectl get pod web-0 -o jsonpath='{.metadata.uid}' 2>/dev/null)
+      test -n "$now" && test "$now" != "$before" || exit 1
+      grep -qx 'hello from web-0' /lab/after-delete.txt || exit 1
+      kubectl exec web-0 -- cat /usr/share/nginx/html/index.html | grep -qx 'hello from web-0'
+    solution: |
+      kubectl get pod web-0 -o jsonpath='{.metadata.uid}' > /lab/web0-uid-before.txt
+      kubectl delete pod web-0
+      for i in $(seq 1 30); do kubectl get pod web-0 >/dev/null 2>&1 && break; sleep 1; done
+      kubectl wait --for=condition=Ready pod/web-0 --timeout=90s
+      kubectl exec web-0 -- cat /usr/share/nginx/html/index.html > /lab/after-delete.txt
+      cat /lab/after-delete.txt
+  - prompt: >-
+      Create a DaemonSet named log-agent (label app=log-agent) running
+      busybox:1.36 that prints "<date> node=<node name> tailing logs" every 30
+      seconds. Get the node name from the downward API (env NODE_NAME from
+      spec.nodeName) and mount the node's /var/log read-only at /var/log with a
+      hostPath volume. One node in this lab means exactly one pod.
+    hint: "command: [\"sh\", \"-c\", \"while true; do echo \\\"$(date) node=$NODE_NAME tailing logs\\\"; sleep 30; done\"]; env NODE_NAME valueFrom fieldRef fieldPath spec.nodeName. Then kubectl rollout status daemonset/log-agent."
+    check: |
+      test "$(kubectl get ds log-agent -o jsonpath='{.status.desiredNumberScheduled}' 2>/dev/null)" = 1 || exit 1
+      test "$(kubectl get ds log-agent -o jsonpath='{.status.numberReady}')" = 1 || exit 1
+      kubectl get ds log-agent -o jsonpath='{.spec.template.spec.volumes[*].hostPath.path}' | grep -qw /var/log || exit 1
+      test "$(kubectl get pods -l app=log-agent -o jsonpath='{.items[0].spec.nodeName}')" = lab || exit 1
+      kubectl logs -l app=log-agent --tail=5 | grep -q 'node=lab tailing logs'
+    solution: |
+      cat > /lab/ds.yaml <<'YAML'
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: log-agent
+      spec:
+        selector:
+          matchLabels:
+            app: log-agent
+        template:
+          metadata:
+            labels:
+              app: log-agent
+          spec:
+            containers:
+            - name: agent
+              image: busybox:1.36
+              command: ["sh", "-c", "while true; do echo \"$(date) node=$NODE_NAME tailing logs\"; sleep 30; done"]
+              env:
+              - name: NODE_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: spec.nodeName
+              volumeMounts:
+              - name: varlog
+                mountPath: /var/log
+                readOnly: true
+            volumes:
+            - name: varlog
+              hostPath:
+                path: /var/log
+      YAML
+      kubectl apply -f /lab/ds.yaml
+      kubectl rollout status daemonset/log-agent --timeout=90s
+      sleep 2
+  - prompt: >-
+      Create a Job named orders-report that runs python:3.12-alpine and prints
+      "orders total: 5050" (the sum of 1..100, computed by Python, not typed
+      in). It must succeed 3 times (completions 3), with at most 2 pods at once
+      (parallelism 2), backoffLimit 4 and restartPolicy Never. Do not set
+      ttlSecondsAfterFinished here, so the Job stays for the checker. Wait
+      until it is Complete.
+    hint: "command: [\"python\", \"-c\", \"print('orders total:', sum(range(1, 101)))\"]. Then kubectl wait --for=condition=complete job/orders-report --timeout=120s and kubectl logs -l job-name=orders-report."
+    check: |
+      test "$(kubectl get job orders-report -o jsonpath='{.spec.completions} {.spec.parallelism} {.spec.backoffLimit}' 2>/dev/null)" = "3 2 4" || exit 1
+      test "$(kubectl get job orders-report -o jsonpath='{.status.succeeded}')" = 3 || exit 1
+      kubectl get job orders-report -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' | grep -qx True || exit 1
+      test "$(kubectl logs -l job-name=orders-report --tail=5 | grep -c 'orders total: 5050')" -ge 3 || exit 1
+      kubectl get job orders-report -o jsonpath='{.spec.template.spec.containers[0].command}' | grep -q 'sum(range'
+    solution: |
+      cat > /lab/job.yaml <<'YAML'
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: orders-report
+      spec:
+        completions: 3
+        parallelism: 2
+        backoffLimit: 4
+        template:
+          spec:
+            restartPolicy: Never
+            containers:
+            - name: report
+              image: python:3.12-alpine
+              command: ["python", "-c", "print('orders total:', sum(range(1, 101)))"]
+      YAML
+      kubectl apply -f /lab/job.yaml
+      kubectl wait --for=condition=complete job/orders-report --timeout=120s
+      kubectl logs -l job-name=orders-report
+  - prompt: >-
+      Create a CronJob named orders-cleanup that runs every minute
+      (*/1 * * * *), with concurrencyPolicy Forbid, successfulJobsHistoryLimit
+      3 and failedJobsHistoryLimit 1. Its job runs busybox:1.36 with
+      restartPolicy OnFailure and prints "cleaned old orders at <time>". Do not
+      wait for the clock: start one run right now with kubectl create job
+      orders-cleanup-now --from=cronjob/orders-cleanup and wait for it to
+      complete.
+    hint: "The pod spec goes under spec.jobTemplate.spec.template.spec. Then kubectl create job orders-cleanup-now --from=cronjob/orders-cleanup and kubectl wait --for=condition=complete job/orders-cleanup-now --timeout=90s."
+    check: |
+      s=$(kubectl get cronjob orders-cleanup -o jsonpath='{.spec.schedule}' 2>/dev/null)
+      case "$s" in "*/1 * * * *"|"* * * * *") ;; *) exit 1 ;; esac
+      test "$(kubectl get cronjob orders-cleanup -o jsonpath='{.spec.concurrencyPolicy} {.spec.successfulJobsHistoryLimit} {.spec.failedJobsHistoryLimit}')" = "Forbid 3 1" || exit 1
+      for j in $(kubectl get jobs -o jsonpath='{range .items[?(@.metadata.ownerReferences[0].name=="orders-cleanup")]}{.metadata.name}{" "}{end}'); do
+        if [ "$(kubectl get job "$j" -o jsonpath='{.status.succeeded}')" = 1 ] && kubectl logs "job/$j" 2>/dev/null | grep -q 'cleaned old orders at'; then
+          exit 0
+        fi
+      done
+      exit 1
+    solution: |
+      cat > /lab/cron.yaml <<'YAML'
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: orders-cleanup
+      spec:
+        schedule: "*/1 * * * *"
+        concurrencyPolicy: Forbid
+        successfulJobsHistoryLimit: 3
+        failedJobsHistoryLimit: 1
+        jobTemplate:
+          spec:
+            backoffLimit: 1
+            template:
+              spec:
+                restartPolicy: OnFailure
+                containers:
+                - name: cleanup
+                  image: busybox:1.36
+                  command: ["sh", "-c", "echo cleaned old orders at $(date +%H:%M:%S)"]
+      YAML
+      kubectl apply -f /lab/cron.yaml
+      kubectl create job orders-cleanup-now --from=cronjob/orders-cleanup
+      kubectl wait --for=condition=complete job/orders-cleanup-now --timeout=90s
+      kubectl logs job/orders-cleanup-now

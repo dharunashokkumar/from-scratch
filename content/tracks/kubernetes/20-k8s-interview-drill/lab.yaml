@@ -1,0 +1,215 @@
+id: k8s-interview-drill-lab
+kind: terminal
+env: k8s:k3s
+time_limit_minutes: 20
+setup: |
+  lab-wait metrics
+  mkdir -p /lab/answers
+  # Three orders workers. One of them is quietly eating memory.
+  cat > /lab/orders.yaml <<'EOF'
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: orders-a
+    labels: {app: orders}
+  spec:
+    containers:
+      - name: worker
+        image: python:3.12-alpine
+        command: ["python", "-c", "import time; buf = bytearray(20 * 1024 * 1024); time.sleep(10**9)"]
+  ---
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: orders-b
+    labels: {app: orders}
+  spec:
+    containers:
+      - name: worker
+        image: python:3.12-alpine
+        command: ["python", "-c", "import time; buf = bytearray(90 * 1024 * 1024); buf[::4096] = b'x' * len(buf[::4096]); time.sleep(10**9)"]
+  ---
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: orders-c
+    labels: {app: orders}
+  spec:
+    containers:
+      - name: worker
+        image: busybox:1.36
+        command: ["sleep", "1000000"]
+  EOF
+  kubectl apply -f /lab/orders.yaml
+  # A billing pod in namespace legacy with two containers.
+  kubectl create namespace legacy --dry-run=client -o yaml | kubectl apply -f -
+  cat > /lab/billing.yaml <<'EOF'
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: billing
+    namespace: legacy
+    labels: {app: billing}
+  spec:
+    containers:
+      - name: app
+        image: python:3.12-alpine
+        command: ["python", "-m", "http.server", "8000"]
+      - name: log-shipper
+        image: busybox:1.36
+        command: ["sh", "-c", "while true; do sleep 30; done"]
+  EOF
+  kubectl apply -f /lab/billing.yaml
+  # The nightly reports pod. It never started.
+  cat > /lab/reports.yaml <<'EOF'
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: reports
+    labels: {app: reports}
+  spec:
+    containers:
+      - name: report
+        image: busybox:1.36
+        command: ["sh", "-c", "echo report ready; sleep 1000000"]
+        resources:
+          requests:
+            cpu: "64"
+            memory: 64Mi
+  EOF
+  kubectl apply -f /lab/reports.yaml
+  kubectl wait --for=condition=Ready pod/orders-a pod/orders-b pod/orders-c --timeout=120s
+  kubectl -n legacy wait --for=condition=Ready pod/billing --timeout=120s
+steps:
+  - prompt: |
+      Rapid fire, round 1 (aim: 3 minutes). Anu's `notes` API needs to go live. In ONE
+      file /lab/notes.yaml write a Deployment `notes` (label app=notes, 2 replicas,
+      image nginx:1.27-alpine, container port 80) and a Service `notes` (port 80 ->
+      targetPort 80, selecting app=notes). Apply it once and wait until both pods
+      are behind the Service.
+    hint: "Two YAML documents separated by a line with only ---. Generate a start with: kubectl create deployment notes --image=nginx:1.27-alpine --replicas=2 --port=80 --dry-run=client -o yaml. Then kubectl rollout status deploy/notes and kubectl get endpoints notes."
+    check: |
+      fail() { echo "$1"; exit 1; }
+      f=/lab/notes.yaml
+      [ -s "$f" ] || fail "missing $f"
+      grep -q '^kind: Deployment' "$f" && grep -q '^kind: Service' "$f" || fail "$f must hold both the Deployment and the Service"
+      kubectl rollout status deploy/notes --timeout=90s >/dev/null 2>&1 || fail "Deployment notes is missing or not ready"
+      [ "$(kubectl get svc notes -o jsonpath='{.spec.selector.app}')" = notes ] || fail "Service notes must select app=notes"
+      [ "$(kubectl get svc notes -o jsonpath='{.spec.ports[0].port}')" = 80 ] || fail "Service notes must listen on port 80"
+      n=$(kubectl get endpoints notes -o json | jq '[.subsets[]?.addresses[]?] | length')
+      [ "$n" -ge 2 ] || fail "Service notes has $n ready endpoints, expected at least 2"
+    solution: |
+      cat > /lab/notes.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: notes
+        labels: {app: notes}
+      spec:
+        replicas: 2
+        selector:
+          matchLabels: {app: notes}
+        template:
+          metadata:
+            labels: {app: notes}
+          spec:
+            containers:
+              - name: notes
+                image: nginx:1.27-alpine
+                ports:
+                  - containerPort: 80
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: notes
+      spec:
+        selector: {app: notes}
+        ports:
+          - port: 80
+            targetPort: 80
+      EOF
+      kubectl apply -f /lab/notes.yaml
+      kubectl rollout status deploy/notes --timeout=90s
+      kubectl get endpoints notes
+  - prompt: "Round 2 (aim: 1 minute). Traffic doubled. Scale notes to 4 replicas and wait until all 4 are ready."
+    hint: "kubectl scale deploy notes --replicas=4, then kubectl rollout status deploy/notes"
+    check: |
+      [ "$(kubectl get deploy notes -o jsonpath='{.spec.replicas}')" = 4 ] || { echo "notes should have 4 replicas"; exit 1; }
+      kubectl rollout status deploy/notes --timeout=90s >/dev/null || { echo "notes is not fully rolled out"; exit 1; }
+      [ "$(kubectl get deploy notes -o jsonpath='{.status.readyReplicas}')" = 4 ] || { echo "expected 4 ready notes pods"; exit 1; }
+    solution: |
+      kubectl scale deploy notes --replicas=4
+      kubectl rollout status deploy/notes --timeout=90s
+  - prompt: |
+      Round 3 (aim: 2 minutes). The node's memory is climbing. Of the three `orders` worker
+      pods (label app=orders, default namespace), which one uses the most memory right
+      now? Write only its name into /lab/answers/top-mem.txt.
+    hint: "kubectl top pod -l app=orders --sort-by=memory (metrics-server needs up to a minute after a pod starts before it has numbers)."
+    check: |
+      f=/lab/answers/top-mem.txt
+      [ -s "$f" ] || { echo "missing $f"; exit 1; }
+      [ "$(tr -d '[:space:]' < "$f")" = orders-b ] || { echo "$f does not name the pod that uses the most memory"; exit 1; }
+    solution: |
+      for i in $(seq 1 40); do
+        out=$(kubectl top pod -l app=orders --sort-by=memory --no-headers 2>/dev/null || true)
+        [ "$(echo "$out" | grep -c orders-)" -eq 3 ] && break
+        sleep 3
+      done
+      echo "$out"
+      echo "$out" | head -1 | awk '{print $1}' > /lab/answers/top-mem.txt
+      cat /lab/answers/top-mem.txt
+  - prompt: |
+      Round 4 (aim: 1 minute). Security asks which images run in the `billing` pod in
+      namespace `legacy`. With ONE kubectl command and a jsonpath, print the image of
+      every container in that pod, space-separated, and save the output to
+      /lab/answers/billing-images.txt.
+    hint: "kubectl get pod billing -n legacy -o jsonpath='{.spec.containers[*].image}' > /lab/answers/billing-images.txt ([*] means every container)."
+    check: |
+      f=/lab/answers/billing-images.txt
+      [ -s "$f" ] || { echo "missing $f"; exit 1; }
+      got=$(tr -s '[:space:]' '\n' < "$f" | grep . | sort | tr '\n' ' ')
+      [ "$got" = "busybox:1.36 python:3.12-alpine " ] || { echo "$f should list both container images of legacy/billing, got: $got"; exit 1; }
+    solution: |
+      kubectl get pod billing -n legacy -o jsonpath='{.spec.containers[*].image}' > /lab/answers/billing-images.txt
+      cat /lab/answers/billing-images.txt
+  - prompt: |
+      Round 5 (aim: 4 minutes). The nightly `reports` pod has been Pending since setup.
+      Find the scheduler's reason and copy that reason line into /lab/answers/pending.txt.
+      Then fix it: edit /lab/reports.yaml so the CPU request fits this 4-CPU node
+      (100m is plenty for a report), recreate the pod and get it Running and Ready.
+    hint: "kubectl describe pod reports (Events: FailedScheduling). Most pod spec fields cannot be changed in place, so use kubectl replace --force -f /lab/reports.yaml (delete + create)."
+    check: |
+      fail() { echo "$1"; exit 1; }
+      f=/lab/answers/pending.txt
+      [ -s "$f" ] || fail "missing $f"
+      grep -qi 'insufficient cpu' "$f" || fail "$f should hold the scheduler's reason (it mentions Insufficient cpu)"
+      kubectl wait --for=condition=Ready pod/reports --timeout=60s >/dev/null 2>&1 || fail "pod reports is not Running and Ready"
+      [ "$(kubectl get pod reports -o jsonpath='{.spec.containers[0].resources.requests.cpu}')" != 64 ] || fail "reports still requests 64 CPUs"
+    solution: |
+      kubectl describe pod reports | tail -3
+      kubectl get pod reports -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].message}' > /lab/answers/pending.txt
+      cat /lab/answers/pending.txt
+      sed -i 's/cpu: "64"/cpu: 100m/' /lab/reports.yaml
+      kubectl replace --force -f /lab/reports.yaml
+      kubectl wait --for=condition=Ready pod/reports --timeout=90s
+  - prompt: |
+      Round 6 (aim: 3 minutes). Simulate a bad release and recover: set the notes image to
+      nginx:9.9-missing, watch the new pods fail (and note that the old pods keep
+      serving), then roll the Deployment back to the previous revision and wait until
+      all 4 pods are ready on nginx:1.27-alpine again.
+    hint: "kubectl set image deploy/notes notes=nginx:9.9-missing; kubectl get pods -l app=notes; kubectl rollout undo deploy/notes; kubectl rollout status deploy/notes"
+    check: |
+      fail() { echo "$1"; exit 1; }
+      rev=$(kubectl get deploy notes -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+      [ "${rev:-0}" -ge 3 ] || fail "notes is at revision ${rev:-?}: do the bad release (revision 2) and the rollback (revision 3)"
+      [ "$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].image}')" = nginx:1.27-alpine ] || fail "notes should be back on nginx:1.27-alpine"
+      kubectl rollout status deploy/notes --timeout=90s >/dev/null || fail "notes is not fully rolled out"
+      [ "$(kubectl get deploy notes -o jsonpath='{.status.readyReplicas}')" = 4 ] || fail "expected 4 ready notes pods"
+    solution: |
+      kubectl set image deploy/notes notes=nginx:9.9-missing
+      sleep 10
+      kubectl get pods -l app=notes
+      kubectl rollout history deploy/notes
+      kubectl rollout undo deploy/notes
+      kubectl rollout status deploy/notes --timeout=120s

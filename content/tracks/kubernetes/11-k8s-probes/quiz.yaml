@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: A pod's readiness probe starts failing. What does Kubernetes do?
+  options:
+  - Restarts the container after failureThreshold failures
+  - Marks the pod not Ready and removes it from the Service endpoints; the container keeps running and is not restarted
+  - Deletes the pod and the ReplicaSet creates a new one
+  - Nothing until the liveness probe fails too
+  answer: 1
+  explain: Readiness only controls traffic (and rollout availability). In the lab the broken shop pod showed READY 0/1, STATUS Running, RESTARTS 0, and was ready=false in the EndpointSlice.
+- type: mcq
+  q: "A liveness probe has periodSeconds 5 and failureThreshold 2. The app hangs. Roughly how long until the kubelet decides to restart it?"
+  options:
+  - 1 second
+  - Immediately at the first failure
+  - About 10 seconds (two failed rounds 5 s apart), plus the termination grace period before it is killed
+  - Never, liveness only logs
+  answer: 2
+  explain: The kubelet acts after failureThreshold consecutive failures. It then sends SIGTERM and waits terminationGracePeriodSeconds before SIGKILL (exit code 137).
+- type: mcq
+  q: Anu's API needs 25 s to start but its liveness probe kills it after 9 s, forever. What is the best fix?
+  options:
+  - Add a startupProbe with failureThreshold x periodSeconds longer than the slowest start (for example 30 x 2 s)
+  - Remove all probes
+  - Set the liveness initialDelaySeconds to 600
+  - Increase the replica count
+  answer: 0
+  explain: While the startup probe has not succeeded, liveness and readiness are paused. After it passes once, liveness keeps its fast settings for detecting hangs later.
+- type: mcq
+  q: Why is a liveness probe that calls the database a classic mistake?
+  options:
+  - Databases cannot answer HTTP
+  - It uses too much CPU
+  - Probes cannot reach other pods
+  - When the database is down, every app pod fails liveness at once and gets restarted in a loop, which does not fix the database and makes the outage worse
+  answer: 3
+  explain: Liveness should answer only "is this process broken?". In the lab, scaling notes to 0 put both shop pods into CrashLoopBackOff within 50 s although the shop was healthy.
+- type: mcq
+  q: "kubectl describe shows: Liveness probe failed: command timed out ... timed out after 1s. Which field controls that 1 s?"
+  options:
+  - periodSeconds
+  - timeoutSeconds (default 1)
+  - initialDelaySeconds
+  - terminationGracePeriodSeconds
+  answer: 1
+  explain: timeoutSeconds is how long one probe attempt may take. Its default is 1 s, which is often too short for an HTTP check on a busy app.
+- type: mcq
+  q: Which probe handler runs a command inside the container and treats exit code 0 as success?
+  options:
+  - tcpSocket
+  - httpGet
+  - exec
+  - grpc
+  answer: 2
+  explain: exec runs the command in the container (like cat /tmp/healthy). httpGet needs status 200-399, tcpSocket needs the port to accept a connection, grpc uses the gRPC health protocol.
+- type: mcq
+  q: A pod shows READY 0/1, STATUS Running, RESTARTS 0 for ten minutes. Most likely cause?
+  options:
+  - Its readiness probe keeps failing (wrong path or port, dependency not ready, warm-up not finished)
+  - Its liveness probe keeps failing
+  - The image cannot be pulled
+  - The node is out of disk
+  answer: 0
+  explain: Not ready with no restarts points to readiness. Liveness failures would increase RESTARTS. Image problems show ImagePullBackOff, not Running.
+- type: short
+  q: "Your container was restarted by a liveness probe. Which kubectl logs flag shows the output of the container that was killed?"
+  answer: --previous
+  explain: "kubectl logs <pod> --previous (or -p) prints the logs of the previous instance of the container. In the lab it showed 'worker started' and 'stuck'."
+- type: order
+  q: Put what the kubelet does to a stuck container with a liveness probe in order.
+  options:
+  - The probe fails failureThreshold times in a row
+  - The kubelet records the event "failed liveness probe, will be restarted"
+  - It sends SIGTERM to the container's main process
+  - After terminationGracePeriodSeconds it sends SIGKILL (exit code 137)
+  - It starts the container again and restartCount goes up by 1
+  answer: [0, 1, 2, 3, 4]
+  explain: Failures count first, then the kubelet kills politely, then forcefully, then restarts with growing back-off if it keeps happening.

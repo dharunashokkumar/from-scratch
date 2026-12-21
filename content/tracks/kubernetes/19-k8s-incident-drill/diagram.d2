@@ -1,0 +1,30 @@
+direction: right
+
+customer: "customer\ncurl -H 'Host: shop.local' http://localhost/\n503 no available server" {shape: person}
+
+traefik: "Traefik (ingress controller)\nport 80 on the node" {style.fill: "#e7f5ff"}
+
+ing: "Ingress shop\nhost shop.local, path /\n-> Service shop:80\n(OK)" {shape: page; style.fill: "#d8f3dc"}
+
+svc: "Service shop\nselector app=shpo  <- FAULT 1\n(typo: matches no pod)" {style.fill: "#ffe3e3"}
+
+eps: "Endpoints shop\n<none>\nonly READY pods that match\nthe selector are listed" {shape: cylinder; style.fill: "#ffe3e3"}
+
+dep: "Deployment shop (2 replicas, app=shop)" {
+  pod1: "pod 1\nContainerCreating\nFailedMount" {style.fill: "#ffe3e3"}
+  pod2: "pod 2\nRunning but READY 0/1" {style.fill: "#fff3bf"}
+}
+
+cm: "ConfigMap shop-page\nkey index.htm  <- FAULT 2\nvolume asks for index.html" {shape: page; style.fill: "#ffe3e3"}
+
+probe: "readinessProbe httpGet port 8080  <- FAULT 3\nnginx listens on 80\n(connection refused)" {style.fill: "#ffe3e3"}
+
+customer -> traefik: "1. request"
+traefik -> ing: "2. find rule for host"
+ing -> svc: "3. backend"
+svc -> eps: "4. ready pod IPs?"
+eps -> dep: "5. selector + readiness" {style.stroke-dash: 3}
+cm -> dep.pod1: "volume mount"
+probe -> dep.pod2: "kubelet knocks"
+
+order: "triage order (outside in)\n1 curl: status + body\n2 describe ingress\n3 get endpoints\n4 svc -o wide vs pods --show-labels\n5 describe pod: Events\n6 fix in shop.yaml, apply, re-test\n7 kubectl diff empty, postmortem" {shape: page}

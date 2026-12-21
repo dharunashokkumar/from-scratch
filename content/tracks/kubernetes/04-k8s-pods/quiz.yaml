@@ -1,0 +1,102 @@
+questions:
+- type: mcq
+  q: Two containers, web and poller, run in the same Pod. Which address does poller use to reach web on port 80?
+  options:
+  - The Service name of web
+  - web:80, because each container gets its own DNS name
+  - localhost:80, because containers in a Pod share one network namespace
+  - The node's IP address on port 80
+  answer: 2
+  explain: All containers in a Pod join the network namespace held by the pause container, so they
+    share one IP and one localhost. That is also why two containers in one Pod cannot both listen on
+    port 80.
+- type: mcq
+  q: A Pod runs `exit 0` with restartPolicy OnFailure. What happens?
+  options:
+  - The container is not restarted and the Pod phase becomes Succeeded
+  - The container is restarted forever with a growing back-off
+  - The Pod phase becomes Failed
+  - The Pod is deleted automatically
+  answer: 0
+  explain: OnFailure restarts a container only when it exits non-zero. Exit 0 means the work is done,
+    so the Pod ends as Succeeded (STATUS Completed). With Always it would be restarted even after exit 0.
+- type: mcq
+  q: "`kubectl get pod crashy` shows `0/1 CrashLoopBackOff 5`. Which command shows what the app printed
+    right before its last crash?"
+  options:
+  - kubectl describe node lab
+  - kubectl logs crashy --previous
+  - kubectl get events -A
+  - kubectl exec crashy -- cat /var/log/app.log
+  answer: 1
+  explain: --previous prints the logs of the last terminated run of the container. The current run may
+    not have started yet (it is waiting out the back-off), and exec cannot enter a container that is not
+    running.
+- type: mcq
+  q: 'A pod stays Pending and describe shows "0/1 nodes are available: 1 Insufficient cpu". Which part
+    of Kubernetes refused it?'
+  options:
+  - The kubelet, because the image could not be pulled
+  - containerd, because the container crashed
+  - The kube-proxy, because the port is taken
+  - The scheduler, because no node has enough free CPU for the pod's request
+  answer: 3
+  explain: FailedScheduling events come from the scheduler. The pod was never bound to a node, so no
+    kubelet ever tried to start it. Lower the request or add capacity.
+- type: mcq
+  q: What is the pause container in a Pod for?
+  options:
+  - It holds the Pod's network namespace (IP, ports, localhost) so app containers can join it and restart
+    without losing it
+  - It pauses the app when the node runs out of memory
+  - It runs the readiness probe
+  - It is the init container that k3s adds automatically
+  answer: 0
+  explain: The kubelet starts the pause (sandbox) container first. It sleeps forever and owns the
+    network namespace; every app container joins it, so the Pod IP stays the same across container
+    restarts.
+- type: mcq
+  q: You delete a bare Pod (created with kubectl apply -f pod.yaml, no Deployment). What happens next?
+  options:
+  - The scheduler starts a new copy on another node
+  - The kubelet recreates it from its local cache
+  - Nothing; the Pod is gone because no controller owns it
+  - It restarts with the same name and IP
+  answer: 2
+  explain: Only controllers (ReplicaSet, Deployment, StatefulSet, Job ...) recreate pods. A bare pod has
+    no ownerReferences, so after delete it is simply gone.
+- type: short
+  q: "A Pod named notes has containers api and poller. Which kubectl flag picks the container for logs or
+    exec? (just the flag)"
+  answer: -c
+  explain: "`kubectl logs notes -c api` or `kubectl exec notes -c poller -- sh`. Without -c kubectl uses
+    the default (first) container and prints \"Defaulted container ...\". The long form is --container."
+- type: order
+  q: Put these in the order they happen when you apply a Pod that has one init container.
+  options:
+  - The scheduler binds the Pod to a node
+  - The API server stores the Pod in etcd (phase Pending)
+  - The kubelet creates the pause sandbox and the Pod gets its IP
+  - The init container runs and exits 0
+  - The main containers start and the Pod becomes Ready
+  answer:
+  - 1
+  - 0
+  - 2
+  - 3
+  - 4
+  explain: API server and etcd first, then the scheduler writes the binding, then the kubelet on that
+    node builds the sandbox, runs init containers one by one to completion, and only then starts the
+    main containers.
+- type: mcq
+  q: Why should Ravi's web shop NOT put nginx and its PostgreSQL database in the same Pod?
+  options:
+  - Pods cannot have more than one container
+  - They could not be scaled, updated or restarted separately, and three web copies would mean three
+    databases
+  - PostgreSQL cannot use localhost
+  - Two containers in a Pod must use the same image
+  answer: 1
+  explain: A Pod is the unit of scaling and scheduling. Put containers together only when they belong to
+    one instance of the app (a sidecar or init helper). Independent apps get their own Pods and talk
+    through a Service.

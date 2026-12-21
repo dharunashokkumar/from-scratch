@@ -1,0 +1,97 @@
+questions:
+- type: mcq
+  q: A StatefulSet named web has 3 replicas. What are the pod names?
+  options:
+  - web-7c9f4-x2k4p, web-7c9f4-a8d1z, web-7c9f4-q0m3c
+  - web-0, web-1, web-2
+  - web-1, web-2, web-3
+  - web-a, web-b, web-c
+  answer: 1
+  explain: StatefulSet pods are named <statefulset>-<ordinal>, counting from 0. A replaced pod gets
+    the same name back.
+- type: mcq
+  q: You delete pod web-0 of a StatefulSet with volumeClaimTemplates named data. What happens to PVC
+    data-web-0?
+  options:
+  - It is deleted with the pod, and the new web-0 gets an empty disk
+  - It is kept, and the new web-0 mounts it again, so the old files are still there
+  - It is kept, but the new pod gets a new PVC data-web-0-2
+  - It moves to web-1
+  answer: 1
+  explain: Each ordinal owns its PVC. The controller recreates web-0 with the same name, and the same
+    name means the same claim, data-web-0.
+- type: mcq
+  q: "Which Service makes the DNS name web-0.web resolve to the IP of pod web-0?"
+  options:
+  - A ClusterIP Service with a virtual IP
+  - A NodePort Service
+  - A headless Service (clusterIP None) named in the StatefulSet's serviceName
+  - An Ingress named web
+  answer: 2
+  explain: A headless Service has no virtual IP; CoreDNS answers with pod IPs and, for a StatefulSet
+    whose serviceName points at it, publishes one A record per pod (pod.service.namespace.svc.cluster.local).
+- type: mcq
+  q: You scale a StatefulSet from 3 to 2 replicas. Which pod is removed, and what happens to its PVC?
+  options:
+  - web-2 is removed; data-web-2 stays, so scaling back up returns the same data
+  - web-0 is removed; data-web-0 is deleted
+  - A random pod is removed; its PVC is deleted
+  - web-2 is removed; data-web-2 is deleted
+  answer: 0
+  explain: Scale-down removes the highest ordinal first. PVCs are retained by default, both on
+    scale-down and when the StatefulSet itself is deleted.
+- type: mcq
+  q: You must run one Fluent Bit log collector on every node, including nodes added next month. What
+    do you use?
+  options:
+  - A Deployment with replicas equal to today's node count
+  - A Job with parallelism equal to the node count
+  - A StatefulSet with one replica per node
+  - A DaemonSet
+  answer: 3
+  explain: A DaemonSet has no replica count. Its controller runs one pod on every matching node and
+    adds one automatically when a node joins.
+- type: mcq
+  q: "A Job has completions: 3, parallelism: 2. How does it run if every pod succeeds?"
+  options:
+  - 3 pods at once
+  - 2 pods at once, then 1 more, then Complete 3/3
+  - 2 pods, then it stops at 2/3
+  - 1 pod at a time, 3 times
+  answer: 1
+  explain: Parallelism caps how many run at once (2). When they succeed, only 1 completion is still
+    needed, so the controller starts 1 more pod and then marks the Job Complete.
+- type: mcq
+  q: A nightly CronJob sometimes takes longer than 24 hours, and two copies end up writing the same
+    table. Which setting stops a new run while the old one is still going?
+  options:
+  - "concurrencyPolicy: Allow"
+  - "successfulJobsHistoryLimit: 1"
+  - "concurrencyPolicy: Forbid"
+  - "restartPolicy: Never"
+  answer: 2
+  explain: Allow (the default) starts the new run anyway. Forbid skips the new run while one is active.
+    Replace would kill the old run and start the new one.
+- type: short
+  q: Which Job field sets how many failed retries are allowed before the Job is marked Failed? (field
+    name only)
+  answer: backoffLimit
+  explain: "backoffLimit (default 6). Retries wait 10 s, 20 s, 40 s ... capped at 6 minutes. When it
+    is exceeded the Job gets condition Failed with reason BackoffLimitExceeded."
+- type: order
+  q: A StatefulSet web with 3 replicas and the default OrderedReady policy is created from nothing. Put
+    the events in order.
+  options:
+  - PVC data-web-0 and pod web-0 are created
+  - web-0 becomes Ready
+  - PVC data-web-1 and pod web-1 are created
+  - web-1 becomes Ready
+  - pod web-2 is created
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: OrderedReady creates one ordinal at a time and waits for it to be Running and Ready before
+    the next one.

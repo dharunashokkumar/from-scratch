@@ -1,0 +1,93 @@
+questions:
+- type: mcq
+  q: In a manifest you get back with `kubectl get deploy shop -o yaml`, which top-level part is written
+    by the CLUSTER and should never be in the file you keep in git?
+  options:
+  - metadata
+  - spec
+  - status
+  - apiVersion
+  answer: 2
+  explain: spec is what you want; status is what the controllers and kubelets observed. You write spec,
+    the cluster writes status.
+- type: mcq
+  q: The Deployment shop already exists. What does `kubectl create -f shop.yaml` do?
+  options:
+  - Fails with AlreadyExists and changes nothing
+  - Updates the Deployment to match the file
+  - Deletes and recreates the Deployment
+  - Creates a second Deployment named shop-2
+  answer: 0
+  explain: create only creates. apply is the command that creates or updates; replace swaps the whole
+    object.
+- type: mcq
+  q: You added the label owner=ravi to a live Deployment by hand. Which command will REMOVE it if the
+    label is not in your file?
+  options:
+  - kubectl apply -f shop.yaml
+  - kubectl diff -f shop.yaml
+  - kubectl get -f shop.yaml
+  - kubectl replace -f shop.yaml
+  answer: 3
+  explain: replace stores your file as the whole object, so anything not in it is dropped. apply only
+    changes the fields your file manages; diff and get change nothing.
+- type: mcq
+  q: Which command prints the names of pods that have BOTH app=shop and tier=frontend?
+  options:
+  - kubectl get pods -l app=shop -l tier=frontend --or
+  - kubectl get pods -l app=shop,tier=frontend -o name
+  - kubectl get pods app=shop tier=frontend
+  - kubectl get pods --labels shop frontend
+  answer: 1
+  explain: In a label selector a comma means AND. -o name prints pod/NAME, one per line.
+- type: mcq
+  q: "`kubectl apply` fails with: error converting YAML to JSON: yaml: line 8: mapping values are not
+    allowed in this context. What is the most likely cause?"
+  options:
+  - The cluster is down
+  - The image does not exist
+  - You are not allowed to create pods
+  - Wrong indentation (or a stray colon) around line 8 of the file
+  answer: 3
+  explain: This error comes from kubectl's YAML parser before anything is sent. In YAML the leading spaces
+    are the structure, so a key indented one space too far breaks the file.
+- type: short
+  q: Which flag makes kubectl print the object it would send, without sending anything to the cluster?
+    (flag with its value)
+  answer: --dry-run=client
+  explain: "Combine it with -o yaml to generate manifests: kubectl create deployment shop
+    --image=nginx:1.27-alpine --dry-run=client -o yaml > shop.yaml."
+- type: mcq
+  q: You are about to delete a namespace and want to be sure kubectl points at the staging cluster, not
+    production. Which command tells you?
+  options:
+  - kubectl config current-context
+  - kubectl version
+  - kubectl get nodes --show-labels
+  - kubectl api-resources
+  answer: 0
+  explain: The current context in your kubeconfig decides which cluster and user kubectl uses. Check it
+    (and use explicit --context in scripts) before anything destructive.
+- type: order
+  q: Put a safe workflow for changing a Deployment's image in order.
+  options:
+  - Edit the image tag in the YAML file
+  - Run kubectl diff -f shop.yaml and read the changes
+  - Run kubectl apply -f shop.yaml
+  - Run kubectl rollout status deployment/shop
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Change the file (the source of truth), preview, apply, then confirm the rollout finished.
+- type: mcq
+  q: "What does `kubectl get pods -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}'` print?"
+  options:
+  - The full YAML of every pod
+  - Only the first pod's name
+  - Each pod's name on its own line
+  - The number of pods
+  answer: 2
+  explain: A list comes back as .items; range loops over every item and {end} closes the loop. The "\n"
+    adds a newline after each name.

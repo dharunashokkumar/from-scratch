@@ -1,0 +1,25 @@
+direction: right
+
+load: "load\n(busybox wget loop)" {style.fill: "#ffe3e3"}
+svc: "Service notes" {shape: hexagon}
+
+deploy: "Deployment notes\nreplicas: set by the HPA" {
+  style.fill: "#e7f5ff"
+  p1: "pod\nrequest cpu 100m\nusing 200m = 200%" {style.fill: "#d8f3dc"}
+  p2: "pod\nrequest cpu 100m" {style.fill: "#d8f3dc"}
+  p3: "more pods\n(up to maxReplicas 4)" {style.fill: "#d8f3dc"; style.stroke-dash: 3}
+}
+
+kubelet: "kubelet (cAdvisor)\nmeasures each container" {shape: rectangle}
+ms: "metrics-server\nlatest CPU/memory, every 15 s" {shape: cylinder}
+kubectl_top: "kubectl top" {shape: hexagon}
+
+hpa: "HPA notes\nmin 1, max 4, target 50%\nevery 15 s:\ndesired = ceil(replicas x current / target)" {style.fill: "#fff3bf"}
+
+load -> svc: "requests"
+svc -> deploy
+kubelet -> ms: "scrape"
+deploy -> kubelet: "CPU usage" {style.stroke-dash: 3}
+ms -> kubectl_top: "Metrics API"
+ms -> hpa: "Metrics API"
+hpa -> deploy: "set replicas\n(scale down waits 300 s)"

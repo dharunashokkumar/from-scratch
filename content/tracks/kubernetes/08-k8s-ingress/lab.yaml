@@ -1,0 +1,378 @@
+id: k8s-ingress-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait traefik
+  cat > /lab/apps.yaml <<'EOF'
+  # Ravi's shop: nginx serving one page that comes from a ConfigMap (lesson 09 explains ConfigMaps)
+  apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: shop-page
+  data:
+    index.html: |
+      Ravi's shop: 3 items in stock
+  ---
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: shop
+  spec:
+    replicas: 2
+    selector:
+      matchLabels:
+        app: shop
+    template:
+      metadata:
+        labels:
+          app: shop
+      spec:
+        containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+          - containerPort: 80
+          volumeMounts:
+          - name: page
+            mountPath: /usr/share/nginx/html
+        volumes:
+        - name: page
+          configMap:
+            name: shop-page
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: shop
+  spec:
+    selector:
+      app: shop
+    ports:
+    - port: 80
+      targetPort: 80
+  ---
+  # Anu's notes API: nginx that answers every path with the path it was asked for
+  apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: notes-conf
+  data:
+    default.conf: |
+      server {
+        listen 80;
+        location / {
+          default_type text/plain;
+          return 200 "Anu's notes API: you asked for $uri\n";
+        }
+      }
+  ---
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: notes
+  spec:
+    replicas: 2
+    selector:
+      matchLabels:
+        app: notes
+    template:
+      metadata:
+        labels:
+          app: notes
+      spec:
+        containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+          - containerPort: 80
+          volumeMounts:
+          - name: conf
+            mountPath: /etc/nginx/conf.d
+        volumes:
+        - name: conf
+          configMap:
+            name: notes-conf
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: notes
+  spec:
+    selector:
+      app: notes
+    ports:
+    - port: 80
+      targetPort: 80
+  EOF
+  kubectl apply -f /lab/apps.yaml
+  kubectl rollout status deploy/shop --timeout=120s
+  kubectl rollout status deploy/notes --timeout=120s
+steps:
+  - prompt: >-
+      The setup started Ravi's shop and Anu's notes (2 nginx pods each) with a
+      ClusterIP Service each, and k3s runs the Traefik ingress controller on port
+      80 of this machine. No Ingress exists yet. (a) Find the name of the
+      IngressClass in this cluster and save just that name into
+      /lab/ingressclass.txt. (b) Ask Traefik for the shop with
+      `curl -s -o /dev/null -w '%{http_code}' -H 'Host: shop.local' http://localhost/`
+      and save just the status code it prints into /lab/status-before.txt.
+      This is the controller saying "I have no rule for that host".
+    hint: "kubectl get ingressclass shows the NAME column. Use -o jsonpath='{.items[0].metadata.name}' to print only the name, then > /lab/ingressclass.txt. Redirect the curl output the same way."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/ingressclass.txt)" = traefik || exit 1
+      test "$(tr -d '[:space:]' < /lab/status-before.txt)" = 404
+    solution: |
+      kubectl get ingressclass -o jsonpath='{.items[0].metadata.name}' > /lab/ingressclass.txt
+      curl -s -o /dev/null -w '%{http_code}' -H 'Host: shop.local' http://localhost/ > /lab/status-before.txt
+  - prompt: >-
+      Write /lab/web-ingress.yaml: an Ingress named web with ingressClassName
+      traefik and ONE rule: host shop.local, path / with pathType Prefix, backend
+      Service shop port 80. Apply it. Then
+      `curl -H 'Host: shop.local' http://localhost/` must print
+      "Ravi's shop: 3 items in stock".
+    hint: "apiVersion networking.k8s.io/v1, kind Ingress. spec.rules[0].host: shop.local, then http.paths[0] with path, pathType and backend.service.name / backend.service.port.number. Traefik needs 1-3 seconds to pick up a new Ingress."
+    check: |
+      test "$(kubectl get ingress web -o jsonpath='{.spec.ingressClassName}' 2>/dev/null)" = traefik || exit 1
+      for i in $(seq 1 30); do
+        curl -s -H 'Host: shop.local' http://localhost/ | grep -q "Ravi's shop: 3 items in stock" && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      cat > /lab/web-ingress.yaml <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: web
+      spec:
+        ingressClassName: traefik
+        rules:
+        - host: shop.local
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: shop
+                  port:
+                    number: 80
+      EOF
+      kubectl apply -f /lab/web-ingress.yaml
+      for i in $(seq 1 15); do curl -s -H 'Host: shop.local' http://localhost/ | grep -q "Ravi's shop" && break; sleep 1; done
+  - prompt: >-
+      Add a second rule to the SAME Ingress web: host notes.local, path / Prefix,
+      backend Service notes port 80. Apply it. Now one IP and one port serve two
+      sites: `curl -H 'Host: notes.local' http://localhost/` prints
+      "Anu's notes API: you asked for /" and shop.local still shows the shop.
+    hint: "Add a second item under spec.rules (a new '- host: notes.local' block at the same indentation as the shop.local one), then kubectl apply -f /lab/web-ingress.yaml again."
+    check: |
+      test "$(kubectl get ingress web -o jsonpath='{.spec.rules[*].host}' 2>/dev/null | tr ' ' '\n' | sort | tr '\n' ' ')" = "notes.local shop.local " || exit 1
+      for i in $(seq 1 30); do
+        if curl -s -H 'Host: notes.local' http://localhost/ | grep -q "Anu's notes API: you asked for /$" &&
+           curl -s -H 'Host: shop.local' http://localhost/ | grep -q "Ravi's shop"; then exit 0; fi
+        sleep 1
+      done
+      exit 1
+    solution: |
+      cat > /lab/web-ingress.yaml <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: web
+      spec:
+        ingressClassName: traefik
+        rules:
+        - host: shop.local
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: shop
+                  port:
+                    number: 80
+        - host: notes.local
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+      EOF
+      kubectl apply -f /lab/web-ingress.yaml
+      for i in $(seq 1 15); do curl -s -H 'Host: notes.local' http://localhost/ | grep -q "Anu's notes" && break; sleep 1; done
+  - prompt: >-
+      Ravi wants the shop's site to call Anu's API on the same host. Under host
+      shop.local add two more paths to Ingress web: /api with pathType Prefix and
+      /healthz with pathType Exact, both to Service notes port 80. Keep / to shop.
+      Then shop.local/api/list and shop.local/healthz are answered by notes, but
+      shop.local/healthz/x (not an exact match) falls through to the shop (whose
+      nginx says 404 because it has no such file). The lesson explains why we use
+      /healthz and not a short path like /ping with Traefik.
+    hint: "Under the shop.local rule, list three paths: /api (Prefix, notes), /healthz (Exact, notes), / (Prefix, shop). The longest matching path wins, and Exact matches only that exact path."
+    check: |
+      for i in $(seq 1 30); do
+        if curl -s -H 'Host: shop.local' http://localhost/api/list | grep -q "Anu's notes API: you asked for /api/list" &&
+           curl -s -H 'Host: shop.local' http://localhost/healthz | grep -q "Anu's notes API: you asked for /healthz$" &&
+           curl -s -H 'Host: shop.local' http://localhost/healthz/x | grep -q "nginx" &&
+           curl -s -H 'Host: shop.local' http://localhost/ | grep -q "Ravi's shop"; then
+          test "$(kubectl get ingress web -o jsonpath='{range .spec.rules[*].http.paths[*]}{.path}={.pathType} {end}' | grep -o '/healthz=Exact')" = /healthz=Exact && exit 0
+        fi
+        sleep 1
+      done
+      for p in /api/list /healthz /healthz/x /; do echo "shop.local$p -> $(curl -s -w ' [%{http_code}]' -H 'Host: shop.local' http://localhost$p | tr '\n' ' ' | cut -c1-90)"; done
+      exit 1
+    solution: |
+      cat > /lab/web-ingress.yaml <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: web
+      spec:
+        ingressClassName: traefik
+        rules:
+        - host: shop.local
+          http:
+            paths:
+            - path: /api
+              pathType: Prefix
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+            - path: /healthz
+              pathType: Exact
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: shop
+                  port:
+                    number: 80
+        - host: notes.local
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+      EOF
+      kubectl apply -f /lab/web-ingress.yaml
+      for i in $(seq 1 15); do curl -s -H 'Host: shop.local' http://localhost/api/list | grep -q "Anu's notes" && break; sleep 1; done
+  - prompt: >-
+      Turn on HTTPS for shop.local. (1) Make a self-signed certificate:
+      `openssl req -x509 -nodes -newkey rsa:2048 -days 30 -keyout /lab/shop.key -out /lab/shop.crt -subj "/CN=shop.local" -addext "subjectAltName=DNS:shop.local"`.
+      (2) Store it in a TLS Secret named shop-tls. (3) Add a tls section to
+      Ingress web for host shop.local using that Secret. Then
+      `curl -k --resolve shop.local:443:127.0.0.1 https://shop.local/ -v`
+      shows "subject: CN=shop.local" and the shop page.
+    hint: "kubectl create secret tls shop-tls --cert=/lab/shop.crt --key=/lab/shop.key. In the Ingress: spec.tls: [{hosts: [shop.local], secretName: shop-tls}] at the same level as rules. --resolve makes curl send SNI shop.local to 127.0.0.1."
+    check: |
+      test "$(kubectl get secret shop-tls -o jsonpath='{.type}' 2>/dev/null)" = kubernetes.io/tls || exit 1
+      test "$(kubectl get ingress web -o jsonpath='{.spec.tls[0].secretName}')" = shop-tls || exit 1
+      for i in $(seq 1 30); do
+        out=$(curl -sk -v --resolve shop.local:443:127.0.0.1 https://shop.local/ 2>&1)
+        echo "$out" | grep -q 'subject: CN=shop.local' && echo "$out" | grep -q "Ravi's shop" && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      cd /lab
+      openssl req -x509 -nodes -newkey rsa:2048 -days 30 -keyout /lab/shop.key -out /lab/shop.crt -subj "/CN=shop.local" -addext "subjectAltName=DNS:shop.local"
+      kubectl create secret tls shop-tls --cert=/lab/shop.crt --key=/lab/shop.key --dry-run=client -o yaml | kubectl apply -f -
+      cat > /lab/web-ingress.yaml <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: web
+      spec:
+        ingressClassName: traefik
+        tls:
+        - hosts:
+          - shop.local
+          secretName: shop-tls
+        rules:
+        - host: shop.local
+          http:
+            paths:
+            - path: /api
+              pathType: Prefix
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+            - path: /healthz
+              pathType: Exact
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: shop
+                  port:
+                    number: 80
+        - host: notes.local
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: notes
+                  port:
+                    number: 80
+      EOF
+      kubectl apply -f /lab/web-ingress.yaml
+      for i in $(seq 1 15); do curl -sk -v --resolve shop.local:443:127.0.0.1 https://shop.local/ 2>&1 | grep -q 'subject: CN=shop.local' && break; sleep 1; done
+  - prompt: >-
+      Requests for hosts nobody wrote a rule for (try Host: other.local) still get
+      Traefik's "404 page not found". Ravi wants them to land on the shop. Create a
+      SECOND Ingress named fallback, ingressClassName traefik, with NO rules and
+      only a defaultBackend pointing at Service shop port 80. Then
+      `curl -H 'Host: other.local' http://localhost/` shows the shop page. (In
+      this Traefik version a defaultBackend added next to rules in web is
+      ignored; a rule-less Ingress with only a defaultBackend works.)
+    hint: "spec: {ingressClassName: traefik, defaultBackend: {service: {name: shop, port: {number: 80}}}} and nothing else under spec."
+    check: |
+      test "$(kubectl get ingress fallback -o jsonpath='{.spec.defaultBackend.service.name}' 2>/dev/null)" = shop || exit 1
+      for i in $(seq 1 30); do
+        if curl -s -H 'Host: other.local' http://localhost/ | grep -q "Ravi's shop" &&
+           curl -s -H 'Host: notes.local' http://localhost/ | grep -q "Anu's notes"; then exit 0; fi
+        sleep 1
+      done
+      exit 1
+    solution: |
+      cat > /lab/fallback-ingress.yaml <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: fallback
+      spec:
+        ingressClassName: traefik
+        defaultBackend:
+          service:
+            name: shop
+            port:
+              number: 80
+      EOF
+      kubectl apply -f /lab/fallback-ingress.yaml
+      for i in $(seq 1 15); do curl -s -H 'Host: other.local' http://localhost/ | grep -q "Ravi's shop" && break; sleep 1; done

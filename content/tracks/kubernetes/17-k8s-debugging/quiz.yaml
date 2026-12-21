@@ -1,0 +1,96 @@
+questions:
+- type: mcq
+  q: A pod has been Pending for 5 minutes. Which part of Kubernetes has not finished its job yet?
+  options:
+  - The kubelet could not pull the image
+  - The scheduler has not found a node that fits
+  - The app keeps crashing
+  - The readiness probe fails
+  answer: 1
+  explain: Pending with no node assigned means the scheduler could not place it. describe shows a
+    FailedScheduling event with the reason per node (Insufficient cpu, selector, taint, unbound PVC).
+- type: mcq
+  q: A pod is in CrashLoopBackOff. Which command most often shows the real error?
+  options:
+  - kubectl get nodes
+  - kubectl describe service
+  - kubectl logs <pod> --previous
+  - kubectl rollout restart
+  answer: 2
+  explain: The error was printed by the container that just died. --previous shows its logs; plain
+    logs may show the container waiting in back-off, with nothing useful yet.
+- type: mcq
+  q: "describe shows: Error: configmap \"notes-config\" not found, and the pod STATUS is
+    CreateContainerConfigError. What is the fix?"
+  options:
+  - Create the ConfigMap notes-config with the key the pod reads
+  - Pull the image again
+  - Add more CPU to the node
+  - Delete the pod in a loop until it works
+  answer: 0
+  explain: The container's env refers to a ConfigMap (or key) that does not exist. Create it and the
+    kubelet retries on its own; no pod deletion needed.
+- type: mcq
+  q: A container's Last State shows Terminated, Reason OOMKilled, Exit Code 137. What happened?
+  options:
+  - The image could not be found
+  - The app called exit(137) on purpose
+  - The node ran out of disk
+  - The container used more memory than its limit and the kernel killed it with SIGKILL
+  answer: 3
+  explain: 137 = 128 + 9 (SIGKILL). OOMKilled means the memory limit was exceeded. Raise the limit or
+    fix the memory use.
+- type: mcq
+  q: A Service returns connection refused for everyone and `kubectl get endpoints shop` shows
+    ENDPOINTS <none>, while the pods are Running 1/1. What do you check first?
+  options:
+  - The image tag
+  - Whether the Service selector matches the pods' labels
+  - The node's disk
+  - The CronJob schedule
+  answer: 1
+  explain: No endpoints with Ready pods means the selector matches nothing. Compare the Service's
+    spec.selector with kubectl get pods --show-labels.
+- type: mcq
+  q: The image has no shell, so kubectl exec -- sh fails. How do you look at its processes?
+  options:
+  - kubectl debug <pod> -it --image=busybox:1.36 --target=<container> -- sh
+  - kubectl logs --previous
+  - kubectl delete pod
+  - kubectl top pod
+  answer: 0
+  explain: kubectl debug adds an ephemeral container with your tools. --target shares the target
+    container's process namespace, so ps shows its processes and /proc/1/root its files.
+- type: mcq
+  q: describe for an ImagePullBackOff pod ends with "pull access denied ... repository does not exist
+    or may require authorization". Which is NOT a likely cause?
+  options:
+  - The image name is misspelled
+  - The registry is private and the pod has no imagePullSecret
+  - The container's memory limit is too low
+  - The repository was deleted
+  answer: 2
+  explain: Memory limits matter only after the container starts. Pull errors come from the name or
+    tag, registry auth, or the node's network path to the registry.
+- type: short
+  q: What exit code does a container usually show when its command does not exist (for example a typo
+    in command)?
+  answer: "127"
+  explain: The shell (or runtime) reports 127 for "command not found". 126 means found but not
+    executable; 1 is a normal app error; 137 is SIGKILL.
+- type: order
+  q: Put the debugging steps for a broken pod in the recommended order.
+  options:
+  - kubectl get pods -o wide
+  - kubectl describe pod
+  - kubectl get events --sort-by=.lastTimestamp
+  - kubectl logs --previous
+  - kubectl exec or kubectl debug
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Cheapest first. get shows the status word, describe and events explain scheduling, image
+    and config problems, logs show app errors, and exec/debug let you look inside.

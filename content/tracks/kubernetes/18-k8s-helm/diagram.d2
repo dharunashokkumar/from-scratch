@@ -1,0 +1,28 @@
+direction: right
+
+you: "you / CI runner\nhelm upgrade --install shop ./shop\n-f values-prod.yaml --set image.tag=1.28-alpine" {shape: person}
+
+chart: "chart ./shop (folder)" {
+  meta: "Chart.yaml\nname: shop, version: 0.1.0\nappVersion: 1.27-alpine" {shape: page}
+  vals: "values.yaml (defaults)\nreplicaCount: 2\nimage.tag: 1.27-alpine\nmessage: Welcome to Ravi's shop" {shape: page}
+  tpl: "templates/\n_helpers.tpl (labels)\nconfigmap.yaml\ndeployment.yaml\nservice.yaml\nblanks like .Values.replicaCount" {shape: page}
+}
+
+over: "overrides (later wins)\nvalues.yaml < -f file < --set" {style.fill: "#fff3bf"}
+
+helm: "helm (client binary, no server part)\n1. merge values\n2. render Go templates\n3. send objects to the API server\n4. --wait / --atomic: wait for Ready\n5. store the revision" {style.fill: "#e7f5ff"}
+
+ns: "namespace default (cluster)" {
+  objs: "rendered objects\nConfigMap shop-page\nService shop\nDeployment shop (2 or 3 pods)" {style.fill: "#d8f3dc"}
+  hist: "release history = Secrets\nsh.helm.release.v1.shop.v1  Install complete\nsh.helm.release.v1.shop.v2  Upgrade complete\nsh.helm.release.v1.shop.v3  Rollback to 1" {shape: cylinder; style.fill: "#ffe3e3"}
+}
+
+render: "helm template / helm lint\n(render or check locally,\nnothing sent)" {shape: page}
+
+you -> helm: "command"
+chart -> helm: "templates + defaults"
+over -> helm: "your values"
+helm -> ns.objs: "create / patch / delete"
+helm -> ns.hist: "write revision N+1"
+ns.hist -> helm: "helm rollback shop 1\nreads revision 1's manifest" {style.stroke-dash: 3}
+chart -> render: "preview" {style.stroke-dash: 3}

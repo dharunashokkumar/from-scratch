@@ -1,0 +1,193 @@
+id: k8s-deployments-replicasets-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      Write /lab/shop-deploy.yaml: a Deployment named shop with 3 replicas, a
+      selector app=shop, pod template labels app=shop, and one container named
+      web running nginx:1.27-alpine on containerPort 80. Apply it and wait until
+      the rollout is finished.
+    hint: >-
+      apiVersion: apps/v1, kind: Deployment. spec.selector.matchLabels and
+      spec.template.metadata.labels must both say app: shop. Then
+      kubectl apply -f /lab/shop-deploy.yaml and kubectl rollout status deploy/shop.
+    check: |
+      grep -q 'kind: Deployment' /lab/shop-deploy.yaml || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.selector.matchLabels.app}')" = shop || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.metadata.labels.app}')" = shop || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].name} {.spec.template.spec.containers[0].image}')" = "web nginx:1.27-alpine" || exit 1
+      kubectl rollout status deploy/shop --timeout=60s >/dev/null
+    solution: |
+      cat > /lab/shop-deploy.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+        labels:
+          app: shop
+      spec:
+        replicas: 3
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.27-alpine
+              ports:
+              - containerPort: 80
+      EOF
+      kubectl apply -f /lab/shop-deploy.yaml
+      kubectl rollout status deploy/shop --timeout=90s
+  - prompt: >-
+      Black Friday: scale shop to 5 replicas and wait for the rollout. Save the
+      names of the 5 pods into /lab/five-pods.txt (one per line, e.g.
+      kubectl get pods -l app=shop -o name). Then the rush is over: change the
+      file to replicas: 2, apply it, and wait until only 2 pods remain.
+    hint: >-
+      kubectl scale deploy/shop --replicas=5; kubectl rollout status deploy/shop;
+      kubectl get pods -l app=shop -o name > /lab/five-pods.txt. Then
+      sed -i 's/replicas: 3/replicas: 2/' /lab/shop-deploy.yaml and apply.
+    check: |
+      test "$(grep -c 'shop-' /lab/five-pods.txt 2>/dev/null)" -eq 5 || exit 1
+      grep -q 'replicas: 2' /lab/shop-deploy.yaml || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.replicas}')" = 2 || exit 1
+      rs=$(kubectl get rs -l app=shop -o jsonpath='{.items[0].metadata.name}')
+      test "$(kubectl get rs "$rs" -o jsonpath='{.spec.replicas}')" = 2 || exit 1
+      for i in $(seq 1 30); do
+        test "$(kubectl get deploy shop -o jsonpath='{.status.readyReplicas}')" = 2 && \
+        test "$(kubectl get deploy shop -o jsonpath='{.status.replicas}')" = 2 && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      kubectl scale deploy/shop --replicas=5
+      kubectl rollout status deploy/shop --timeout=90s
+      kubectl get pods -l app=shop -o name > /lab/five-pods.txt
+      sed -i 's/replicas: 3/replicas: 2/' /lab/shop-deploy.yaml
+      kubectl apply -f /lab/shop-deploy.yaml
+      kubectl rollout status deploy/shop --timeout=90s
+      for i in $(seq 1 30); do
+        [ "$(kubectl get pods -l app=shop --no-headers | wc -l)" -eq 2 ] && break
+        sleep 1
+      done
+  - prompt: >-
+      Delete one of the 2 shop pods. Write the name of the pod you deleted (just
+      the name, like shop-5798d55d58-abcde) into /lab/deleted.txt. Watch the
+      ReplicaSet create a replacement with a NEW name, and wait until 2 pods are
+      Ready again.
+    hint: >-
+      P=$(kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}');
+      kubectl delete pod $P; echo $P > /lab/deleted.txt; kubectl get pods -w (Ctrl-C to stop).
+    check: |
+      p=$(tr -d '[:space:]' < /lab/deleted.txt 2>/dev/null)
+      echo "$p" | grep -Eq '^shop-[a-z0-9]+-[a-z0-9]{5}$' || exit 1
+      ! kubectl get pod "$p" >/dev/null 2>&1 || exit 1
+      kubectl get rs -l app=shop -o name | while read -r rs; do kubectl describe "$rs"; done | grep -q "Created pod" || exit 1
+      for i in $(seq 1 30); do
+        test "$(kubectl get deploy shop -o jsonpath='{.status.readyReplicas}')" = 2 && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      P=$(kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}')
+      kubectl delete pod "$P" --wait=true
+      echo "$P" > /lab/deleted.txt
+      kubectl rollout status deploy/shop --timeout=90s
+      kubectl wait --for=condition=Ready pod -l app=shop --timeout=90s
+  - prompt: >-
+      Follow the owner chain with jsonpath. Pick any shop pod and write its owner
+      as Kind/name (for example ReplicaSet/shop-5798d55d58) into
+      /lab/owner-of-pod.txt. Then write the owner of that ReplicaSet the same way
+      (Deployment/shop) into /lab/owner-of-rs.txt.
+    hint: >-
+      kubectl get pod <pod> -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}'
+      and the same jsonpath on kubectl get rs <rs-name>.
+    check: |
+      rs=$(kubectl get rs -l app=shop -o jsonpath='{.items[0].metadata.name}')
+      test -n "$rs" || exit 1
+      test "$(tr -d '[:space:]' < /lab/owner-of-pod.txt 2>/dev/null)" = "ReplicaSet/$rs" || exit 1
+      test "$(tr -d '[:space:]' < /lab/owner-of-rs.txt 2>/dev/null)" = "Deployment/shop" || exit 1
+      test "$(kubectl get rs "$rs" -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}')" = "Deployment/shop"
+    solution: |
+      P=$(kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}')
+      kubectl get pod "$P" -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}{"\n"}' > /lab/owner-of-pod.txt
+      RS=$(kubectl get pod "$P" -o jsonpath='{.metadata.ownerReferences[0].name}')
+      kubectl get rs "$RS" -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}{"\n"}' > /lab/owner-of-rs.txt
+      cat /lab/owner-of-pod.txt /lab/owner-of-rs.txt
+  - prompt: >-
+      Adoption. Read the ReplicaSet's pod-template-hash label, then create a bare
+      pod named stray (image nginx:1.27-alpine) carrying BOTH labels app=shop and
+      pod-template-hash=<that hash>. The ReplicaSet adopts it, counts 3 pods for 2
+      wanted, and deletes one. Find out which pod it deleted (kubectl describe rs,
+      Events: "Deleted pod: ...") and write that pod name into /lab/adopt-deleted.txt.
+    hint: >-
+      H=$(kubectl get rs -l app=shop -o jsonpath='{.items[0].metadata.labels.pod-template-hash}');
+      kubectl run stray --image=nginx:1.27-alpine --labels=app=shop,pod-template-hash=$H;
+      then kubectl describe rs -l app=shop | tail -3. Usually it deletes stray itself,
+      because the newcomer is not Ready yet.
+    check: |
+      d=$(tr -d '[:space:]' < /lab/adopt-deleted.txt 2>/dev/null)
+      test -n "$d" || exit 1
+      gone=0
+      for i in $(seq 1 45); do kubectl get pod "$d" >/dev/null 2>&1 || { gone=1; break; }; sleep 1; done
+      test "$gone" = 1 || exit 1
+      kubectl get rs -l app=shop -o name | while read -r rs; do kubectl describe "$rs"; done | grep -q "Deleted pod: $d" || exit 1
+      if kubectl get pod stray >/dev/null 2>&1; then
+        # stray survived: it must have been adopted (or quarantined later in step 6)
+        test "$(kubectl get pod stray -o jsonpath='{.metadata.ownerReferences[0].kind}')" = ReplicaSet || \
+          test "$(kubectl get pod stray -o jsonpath='{.metadata.labels.app}')" = debug || exit 1
+      fi
+      for i in $(seq 1 30); do
+        test "$(kubectl get pods -l app=shop --no-headers 2>/dev/null | grep -vc Terminating)" -eq 2 && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      H=$(kubectl get rs -l app=shop -o jsonpath='{.items[0].metadata.labels.pod-template-hash}')
+      kubectl run stray --image=nginx:1.27-alpine --labels="app=shop,pod-template-hash=$H"
+      for i in $(seq 1 30); do
+        if ! kubectl get pod stray >/dev/null 2>&1; then echo stray > /lab/adopt-deleted.txt; break; fi
+        last=$(kubectl get events --field-selector reason=SuccessfulDelete --sort-by=.lastTimestamp -o jsonpath='{.items[-1:].message}')
+        if [ "$(kubectl get pods -l app=shop --no-headers | grep -vc Terminating)" -eq 2 ] && kubectl get pod stray -o jsonpath='{.metadata.ownerReferences[0].kind}' | grep -q ReplicaSet; then
+          echo "${last#Deleted pod: }" > /lab/adopt-deleted.txt; break
+        fi
+        sleep 1
+      done
+      kubectl wait --for=delete pod/"$(cat /lab/adopt-deleted.txt)" --timeout=60s || true
+      cat /lab/adopt-deleted.txt
+  - prompt: >-
+      Orphan on purpose (quarantine). Pick one shop pod that the ReplicaSet owns
+      and change its label to app=debug. Write its name into /lab/orphan.txt.
+      The ReplicaSet must release it (no ownerReferences, still Running) and
+      create a replacement, so 2 pods labelled app=shop are Ready again.
+    hint: >-
+      P=$(kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}');
+      kubectl label pod $P app=debug --overwrite; echo $P > /lab/orphan.txt;
+      kubectl get pods -L app
+    check: |
+      o=$(tr -d '[:space:]' < /lab/orphan.txt 2>/dev/null)
+      test -n "$o" || exit 1
+      test "$(kubectl get pod "$o" -o jsonpath='{.metadata.labels.app}')" = debug || exit 1
+      test -z "$(kubectl get pod "$o" -o jsonpath='{.metadata.ownerReferences}')" || exit 1
+      test "$(kubectl get pod "$o" -o jsonpath='{.status.phase}')" = Running || exit 1
+      for i in $(seq 1 30); do
+        test "$(kubectl get deploy shop -o jsonpath='{.status.readyReplicas}')" = 2 && \
+        test "$(kubectl get pods -l app=shop --no-headers 2>/dev/null | grep -vc Terminating)" -eq 2 && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      P=$(kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}')
+      kubectl label pod "$P" app=debug --overwrite
+      echo "$P" > /lab/orphan.txt
+      sleep 3
+      kubectl rollout status deploy/shop --timeout=90s
+      kubectl wait --for=condition=Ready pod -l app=shop --timeout=90s
+      kubectl get pods -L app

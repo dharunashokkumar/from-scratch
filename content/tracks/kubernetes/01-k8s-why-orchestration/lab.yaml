@@ -1,0 +1,136 @@
+id: k8s-why-orchestration-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      Meet your cluster. List its nodes with kubectl. Save the full wide listing
+      (`kubectl get nodes -o wide`) into /lab/nodes.txt, and save ONLY the node's
+      name (one word, nothing else) into /lab/node-name.txt.
+    hint: >-
+      kubectl get nodes -o wide > /lab/nodes.txt. For just the name:
+      kubectl get nodes -o jsonpath='{.items[0].metadata.name}' > /lab/node-name.txt
+      (or -o name, which prints node/lab, and cut the prefix).
+    check: |
+      test "$(tr -d '[:space:]' < /lab/node-name.txt 2>/dev/null)" = "$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')" || exit 1
+      grep -q 'INTERNAL-IP' /lab/nodes.txt || exit 1
+      grep -Eq '^lab +Ready ' /lab/nodes.txt
+    solution: |
+      kubectl get nodes -o wide > /lab/nodes.txt
+      kubectl get nodes -o jsonpath='{.items[0].metadata.name}' > /lab/node-name.txt
+  - prompt: >-
+      Every node reports facts about itself. Save the node's kubelet version into
+      /lab/kubelet-version.txt, its container runtime (for example
+      containerd://2.x) into /lab/runtime.txt, and how many CPUs it has
+      (status.capacity.cpu) into /lab/cpus.txt. One value per file.
+    hint: >-
+      They live under .status.nodeInfo and .status.capacity. Example:
+      kubectl get node lab -o jsonpath='{.status.nodeInfo.kubeletVersion}' > /lab/kubelet-version.txt
+      Run kubectl get node lab -o yaml | less to see all the fields.
+    check: |
+      test "$(tr -d '[:space:]' < /lab/kubelet-version.txt 2>/dev/null)" = "$(kubectl get node lab -o jsonpath='{.status.nodeInfo.kubeletVersion}')" || exit 1
+      test "$(tr -d '[:space:]' < /lab/runtime.txt 2>/dev/null)" = "$(kubectl get node lab -o jsonpath='{.status.nodeInfo.containerRuntimeVersion}')" || exit 1
+      test "$(tr -d '[:space:]' < /lab/cpus.txt 2>/dev/null)" = "$(kubectl get node lab -o jsonpath='{.status.capacity.cpu}')"
+    solution: |
+      kubectl get node lab -o jsonpath='{.status.nodeInfo.kubeletVersion}' > /lab/kubelet-version.txt
+      kubectl get node lab -o jsonpath='{.status.nodeInfo.containerRuntimeVersion}' > /lab/runtime.txt
+      kubectl get node lab -o jsonpath='{.status.capacity.cpu}' > /lab/cpus.txt
+  - prompt: >-
+      Tell Kubernetes what you WANT instead of what to DO. Write /lab/shop-deploy.yaml:
+      a Deployment named shop (apiVersion apps/v1) with replicas: 1, selector
+      matchLabels app=shop, and a pod template labelled app=shop with one container
+      named web running nginx:1.27-alpine on containerPort 80. Apply it, wait for the
+      rollout, then save the name of the pod it made into /lab/pod-before.txt.
+    hint: >-
+      The template is a pod spec wrapped inside the Deployment (spec.template). After
+      kubectl apply -f and kubectl rollout status deployment/shop, get the pod name
+      with kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}'.
+    check: |
+      kubectl rollout status deployment/shop --timeout=30s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}')" = nginx:1.27-alpine || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.selector.matchLabels.app}')" = shop || exit 1
+      grep -Eq '^shop-[a-z0-9]+-[a-z0-9]{5}$' /lab/pod-before.txt
+    solution: |
+      cat > /lab/shop-deploy.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.27-alpine
+              ports:
+              - containerPort: 80
+      EOF
+      kubectl apply -f /lab/shop-deploy.yaml
+      kubectl rollout status deployment/shop --timeout=60s
+      kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}' > /lab/pod-before.txt
+  - prompt: >-
+      Break it on purpose. Delete the pod whose name is in /lab/pod-before.txt. Then
+      wait until the Deployment has a Ready pod again and save the NEW pod's name into
+      /lab/pod-after.txt. The names must differ: Kubernetes noticed "I want 1, I have
+      0" and made a fresh pod.
+    hint: >-
+      kubectl delete pod $(cat /lab/pod-before.txt); kubectl rollout status
+      deployment/shop; kubectl wait --for=condition=Ready pod -l app=shop; then the
+      same jsonpath as before into /lab/pod-after.txt. Watch it live in a second
+      terminal with kubectl get pods -w.
+    check: |
+      before=$(tr -d '[:space:]' < /lab/pod-before.txt 2>/dev/null)
+      after=$(tr -d '[:space:]' < /lab/pod-after.txt 2>/dev/null)
+      test -n "$before" && test -n "$after" && test "$before" != "$after" || exit 1
+      ! kubectl get pod "$before" >/dev/null 2>&1 || exit 1
+      kubectl wait --for=condition=Ready "pod/$after" --timeout=30s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get pod "$after" -o jsonpath='{.metadata.labels.app} {.metadata.ownerReferences[0].kind}')" = "shop ReplicaSet"
+    solution: |
+      kubectl delete pod "$(cat /lab/pod-before.txt)" --timeout=60s
+      kubectl rollout status deployment/shop --timeout=60s
+      kubectl wait --for=condition=Ready pod -l app=shop --timeout=60s
+      kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}' > /lab/pod-after.txt
+  - prompt: >-
+      Change the desired state, not the pods. Edit /lab/shop-deploy.yaml so it says
+      replicas: 3, apply the same file again, and wait for the rollout. You never
+      start a pod yourself.
+    hint: >-
+      sed -i 's/replicas: 1/replicas: 3/' /lab/shop-deploy.yaml (or edit it), then
+      kubectl apply -f /lab/shop-deploy.yaml and kubectl rollout status deployment/shop.
+    check: |
+      grep -Eq '^ +replicas: 3$' /lab/shop-deploy.yaml || exit 1
+      kubectl rollout status deployment/shop --timeout=30s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.status.readyReplicas}')" = 3
+    solution: |
+      sed -i 's/replicas: 1/replicas: 3/' /lab/shop-deploy.yaml
+      kubectl apply -f /lab/shop-deploy.yaml
+      kubectl rollout status deployment/shop --timeout=60s
+  - prompt: >-
+      Now the imperative way, for contrast. Start a bare pod named hello with
+      `kubectl run hello --image=nginx:1.27-alpine`, wait until it is Ready, delete it,
+      and save what `kubectl get pod hello` then says (it prints the error on stderr)
+      into /lab/hello-gone.txt. Finally save `kubectl get pods -o name` into
+      /lab/final-pods.txt: three shop pods, no hello.
+    hint: >-
+      kubectl wait --for=condition=Ready pod/hello; kubectl delete pod hello;
+      kubectl get pod hello 2> /lab/hello-gone.txt (2> captures stderr). Nobody owns a
+      pod made by kubectl run, so nobody brings it back.
+    check: |
+      ! kubectl get pod hello >/dev/null 2>&1 || exit 1
+      grep -q 'NotFound' /lab/hello-gone.txt 2>/dev/null || exit 1
+      test "$(grep -c '^pod/shop-' /lab/final-pods.txt)" = 3 || exit 1
+      ! grep -q hello /lab/final-pods.txt
+    solution: |
+      kubectl run hello --image=nginx:1.27-alpine
+      kubectl wait --for=condition=Ready pod/hello --timeout=60s
+      kubectl delete pod hello --timeout=60s
+      kubectl get pod hello 2> /lab/hello-gone.txt || true
+      kubectl get pods -o name > /lab/final-pods.txt

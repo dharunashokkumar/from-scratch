@@ -1,0 +1,119 @@
+id: k8s-kubectl-yaml-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      Let kubectl write YAML for you. Without creating anything in the cluster, generate
+      a Deployment named shop with image nginx:1.27-alpine and 3 replicas, and save the
+      YAML into /lab/shop.yaml. Also save the name of your current kubeconfig context
+      into /lab/context.txt.
+    hint: >-
+      kubectl create deployment shop --image=nginx:1.27-alpine --replicas=3
+      --dry-run=client -o yaml > /lab/shop.yaml (dry-run=client = print, do not send).
+      kubectl config current-context > /lab/context.txt
+    check: |
+      test "$(tr -d '[:space:]' < /lab/context.txt 2>/dev/null)" = "$(kubectl config current-context)" || exit 1
+      test "$(kubectl create --dry-run=client -f /lab/shop.yaml -o jsonpath='{.kind} {.metadata.name} {.spec.replicas}' 2>/dev/null)" = "Deployment shop 3" || exit 1
+      kubectl create --dry-run=client -f /lab/shop.yaml -o jsonpath='{.spec.template.spec.containers[0].image}' | grep -Eqx 'nginx:1\.2[78]-alpine'
+    solution: |
+      kubectl create deployment shop --image=nginx:1.27-alpine --replicas=3 --dry-run=client -o yaml > /lab/shop.yaml
+      kubectl config current-context > /lab/context.txt
+  - prompt: >-
+      Look up a field before you use it: save `kubectl explain
+      deployment.spec.template.spec.containers.ports` into /lab/explain-ports.txt. Then
+      edit /lab/shop.yaml: give the pod template a second label tier: frontend (next to
+      app: shop under spec.template.metadata.labels) and give the container
+      containerPort 80. Apply the file and wait for the rollout.
+    hint: >-
+      Indentation is structure: tier: frontend must line up exactly under app: shop in
+      the TEMPLATE's labels (the deeper one). ports: goes inside the container item,
+      level with image: and name:, then "- containerPort: 80" one level deeper.
+      kubectl apply -f /lab/shop.yaml && kubectl rollout status deployment/shop
+    check: |
+      grep -q 'containerPort' /lab/explain-ports.txt 2>/dev/null || exit 1
+      grep -q 'tier: frontend' /lab/shop.yaml || exit 1
+      kubectl rollout status deployment/shop --timeout=30s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.metadata.labels.tier}')" = frontend || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].ports[0].containerPort}')" = 80 || exit 1
+      test "$(kubectl get pods -l app=shop,tier=frontend --field-selector=status.phase=Running -o name | wc -l)" -ge 3
+    solution: |
+      kubectl explain deployment.spec.template.spec.containers.ports > /lab/explain-ports.txt
+      cat > /lab/shop.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        labels:
+          app: shop
+        name: shop
+      spec:
+        replicas: 3
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+              tier: frontend
+          spec:
+            containers:
+            - image: nginx:1.27-alpine
+              name: nginx
+              ports:
+              - containerPort: 80
+      EOF
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deployment/shop --timeout=60s
+  - prompt: >-
+      Labels can be added to live objects. Label the Deployment shop with owner=ravi
+      (with a kubectl command, not in the file). Then select pods by label: save the
+      names of all pods that have BOTH app=shop and tier=frontend
+      (`-o name`) into /lab/frontend-pods.txt.
+    hint: >-
+      kubectl label deployment shop owner=ravi. A comma in -l means AND:
+      kubectl get pods -l app=shop,tier=frontend -o name > /lab/frontend-pods.txt
+    check: |
+      test "$(kubectl get deploy shop -o jsonpath='{.metadata.labels.owner}')" = ravi || exit 1
+      test "$(grep -c '^pod/shop-' /lab/frontend-pods.txt 2>/dev/null)" = 3 || exit 1
+      test "$(wc -l < /lab/frontend-pods.txt)" = 3
+    solution: |
+      kubectl label deployment shop owner=ravi
+      kubectl get pods -l app=shop,tier=frontend -o name > /lab/frontend-pods.txt
+  - prompt: >-
+      Pull exact values out with jsonpath. Save one line per shop pod, "NAME IP" (pod
+      name, a space, pod IP), into /lab/shop-ips.txt. Save just the Deployment's
+      container image into /lab/shop-image.txt.
+    hint: >-
+      kubectl get pods -l app=shop -o jsonpath='{range .items[*]}{.metadata.name} {.status.podIP}{"\n"}{end}' > /lab/shop-ips.txt
+      kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}' > /lab/shop-image.txt
+    check: |
+      test "$(grep -Ec '^shop-[a-z0-9]+-[a-z0-9]{5} [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' /lab/shop-ips.txt 2>/dev/null)" = 3 || exit 1
+      test "$(wc -l < /lab/shop-ips.txt)" = 3 || exit 1
+      test "$(tr -d '[:space:]' < /lab/shop-image.txt)" = nginx:1.27-alpine
+    solution: |
+      kubectl get pods -l app=shop -o jsonpath='{range .items[*]}{.metadata.name} {.status.podIP}{"\n"}{end}' > /lab/shop-ips.txt
+      kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}' > /lab/shop-image.txt
+  - prompt: >-
+      Preview before you change. In /lab/shop.yaml change the image to
+      nginx:1.28-alpine. Save what WOULD change (`kubectl diff -f /lab/shop.yaml`) into
+      /lab/shop.diff, then apply and wait for the rollout. Afterwards check that the
+      owner=ravi label you added by hand is still there (apply only manages the fields
+      in your file).
+    hint: >-
+      sed -i 's/nginx:1.27-alpine/nginx:1.28-alpine/' /lab/shop.yaml. kubectl diff exits
+      with code 1 when there ARE differences; that is normal. kubectl diff -f
+      /lab/shop.yaml > /lab/shop.diff; kubectl apply -f /lab/shop.yaml; kubectl rollout
+      status deployment/shop
+    check: |
+      grep -Eq '^-.*image: nginx:1\.27-alpine' /lab/shop.diff 2>/dev/null || exit 1
+      grep -Eq '^\+.*image: nginx:1\.28-alpine' /lab/shop.diff || exit 1
+      kubectl rollout status deployment/shop --timeout=60s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}')" = nginx:1.28-alpine || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.metadata.labels.owner}')" = ravi
+    solution: |
+      sed -i 's/nginx:1.27-alpine/nginx:1.28-alpine/' /lab/shop.yaml
+      kubectl diff -f /lab/shop.yaml > /lab/shop.diff || true
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deployment/shop --timeout=90s

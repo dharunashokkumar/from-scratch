@@ -1,0 +1,39 @@
+direction: right
+
+apply: "kubectl apply" {shape: hexagon}
+
+sched: "1. scheduler\nfind a node" {style.fill: "#e7f5ff"}
+pending: "Pending\nInsufficient cpu, nodeSelector,\ntaint, unbound PVC" {style.fill: "#ffe3e3"}
+
+kubelet: "2. kubelet prepares the pod" {
+  style.fill: "#e7f5ff"
+  vol: "mount volumes"
+  img: "pull image"
+  env: "build env from\nConfigMap / Secret"
+  vol -> img -> env
+}
+creating: "ContainerCreating (stuck)\nFailedMount" {style.fill: "#ffe3e3"}
+pull: "ErrImagePull\nImagePullBackOff" {style.fill: "#ffe3e3"}
+cfg: "CreateContainerConfigError" {style.fill: "#ffe3e3"}
+
+app: "3. your app runs" {style.fill: "#e7f5ff"}
+crash: "CrashLoopBackOff\nOOMKilled (exit 137)\nback-off 10s, 20s, 40s ... 5m" {style.fill: "#ffe3e3"}
+
+probe: "4. readiness probe" {style.fill: "#e7f5ff"}
+notready: "Running but 0/1 Ready\nService has no endpoints" {style.fill: "#ffe3e3"}
+
+ok: "Running 1/1\nin Service endpoints" {style.fill: "#d8f3dc"}
+
+order: "debugging order:\nget -> describe -> events ->\nlogs --previous -> exec -> debug" {shape: page; style.fill: "#fff3bf"}
+
+apply -> sched
+sched -> pending: "no node fits" {style.stroke-dash: 3}
+sched -> kubelet: "bound to node"
+kubelet.vol -> creating: "fails" {style.stroke-dash: 3}
+kubelet.img -> pull: "fails" {style.stroke-dash: 3}
+kubelet.env -> cfg: "fails" {style.stroke-dash: 3}
+kubelet -> app: "container started"
+app -> crash: "exits / killed" {style.stroke-dash: 3}
+app -> probe
+probe -> notready: "fails" {style.stroke-dash: 3}
+probe -> ok: "passes"

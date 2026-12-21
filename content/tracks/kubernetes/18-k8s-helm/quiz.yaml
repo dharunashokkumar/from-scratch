@@ -1,0 +1,94 @@
+questions:
+- type: mcq
+  q: Which sentence correctly separates chart, release and revision?
+  options:
+  - A chart is an installed copy, a release is the folder of templates, a revision is a values file
+  - A chart is the package (templates + values + Chart.yaml), a release is one installed copy of it with
+    a name, a revision is one version of that release's history
+  - Chart, release and revision are three names for the same thing
+  - A release is a Git tag of the chart, a revision is a pod restart
+  answer: 1
+  explain: One chart can be installed many times (releases shop and shop-staging). Every install, upgrade
+    and rollback of a release adds a revision.
+- type: mcq
+  q: The chart's values.yaml says replicaCount 2, prod.yaml says 4, and you run `helm upgrade shop ./shop
+    -f prod.yaml --set replicaCount=6`. How many replicas does the Deployment get?
+  options:
+  - '2'
+  - '4'
+  - '12'
+  - '6'
+  answer: 3
+  explain: 'Precedence, weakest to strongest: chart values.yaml < -f files (later files win) < --set.
+    The lab showed replicas: 6.'
+- type: mcq
+  q: What does `helm template shop ./shop` change in the cluster?
+  options:
+  - Nothing. It renders the templates locally and prints plain YAML
+  - It creates the objects but does not wait for them
+  - It creates revision 1 without the objects
+  - It deletes objects that are not in the chart
+  answer: 0
+  explain: helm template (like helm lint) never talks to the cluster. Use it to review exactly what an install
+    or upgrade would send.
+- type: mcq
+  q: Release shop has revisions 1 (install) and 2 (upgrade). You run `helm rollback shop 1`. What does `helm
+    history shop` show afterwards?
+  options:
+  - Only revision 1; revision 2 is deleted
+  - Revisions 1 and 2, with 1 marked deployed again
+  - Revisions 1, 2 and a new revision 3 with description "Rollback to 1"
+  - An empty history, because rollback resets the release
+  answer: 2
+  explain: Rollback re-applies revision 1's stored manifest as a NEW revision. History is never rewritten,
+    so you can audit what happened.
+- type: mcq
+  q: Where does Helm 3 keep a release's history by default?
+  options:
+  - In Tiller, a server pod in kube-system
+  - In Secrets of type helm.sh/release.v1 in the release's own namespace (sh.helm.release.v1.shop.v1, v2,
+    ...)
+  - In ~/.helm on the laptop that ran the install
+  - In etcd keys that kubectl cannot read
+  answer: 1
+  explain: Helm 3 has no server part. Each revision is one Secret in the release's namespace, so anyone
+    with the same kubeconfig and RBAC sees the same history, and read access to Secrets matters.
+- type: mcq
+  q: A CI pipeline deploys with `helm upgrade --install shop ./shop -f values-prod.yaml --set image.tag=$SHA
+    --atomic --timeout 5m`. The new image never becomes ready. What happens?
+  options:
+  - The pipeline passes and the broken pods stay
+  - Helm deletes the whole release
+  - Helm waits forever
+  - After 5 minutes Helm rolls the release back to the last good revision and exits with an error, so the
+    pipeline fails
+  answer: 3
+  explain: --install makes the first deploy and later deploys the same command; --atomic waits and rolls
+    back on failure (in the lab, revision 4 failed and revision 5 "Rollback to 3" was created).
+- type: mcq
+  q: Someone fixed prod with `kubectl edit deploy shop` (replicas 5), but the chart's values still say
+    3. What happens at the next `helm upgrade`?
+  options:
+  - Helm renders from values again, so replicas goes back to 3 and the hand edit is lost
+  - Helm refuses to upgrade until you undo the edit
+  - Helm keeps 5 because the live object wins
+  - Helm adds the edit to values.yaml automatically
+  answer: 0
+  explain: The chart plus its values is the source of truth. Put every change in values (or the chart),
+    never only in the live object.
+- type: short
+  q: Which helm command shows the values YOU supplied (not the chart defaults) for the current revision
+    of release shop? Give the command.
+  answer: helm get values shop
+  explain: helm get values shop prints USER-SUPPLIED VALUES; add --all for the merged result, --revision
+    N for an older revision, and helm get manifest shop for the rendered YAML.
+- type: order
+  q: Put a safe chart change in the right order.
+  options:
+  - helm upgrade --install shop ./shop -f values-prod.yaml --atomic
+  - helm lint ./shop
+  - helm history shop and curl the app to verify
+  - helm template shop ./shop -f values-prod.yaml and read the rendered YAML
+  answer: [1, 3, 0, 2]
+  explain: Check the chart, review exactly what will be sent, deploy with automatic rollback, then verify
+    from the release history and from the user's side.

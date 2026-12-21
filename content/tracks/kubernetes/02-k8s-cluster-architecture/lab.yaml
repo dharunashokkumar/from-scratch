@@ -1,0 +1,131 @@
+id: k8s-cluster-architecture-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      The cluster's own helpers run as pods in the kube-system namespace. Save the
+      list of those pods (`kubectl get pods -n kube-system -o wide`) into
+      /lab/system-pods.txt. Find CoreDNS (cluster DNS), metrics-server and the
+      local-path-provisioner (storage) in it.
+    hint: >-
+      -n picks the namespace. kubectl get pods -n kube-system -o wide > /lab/system-pods.txt.
+      Note what is NOT there: in k3s the API server, scheduler and controller manager
+      are not pods; they run inside the single k3s server process.
+    check: |
+      grep -q '^coredns-' /lab/system-pods.txt 2>/dev/null || exit 1
+      grep -q '^metrics-server-' /lab/system-pods.txt || exit 1
+      grep -q '^local-path-provisioner-' /lab/system-pods.txt || exit 1
+      grep -q 'NODE' /lab/system-pods.txt
+    solution: |
+      kubectl get pods -n kube-system -o wide > /lab/system-pods.txt
+  - prompt: >-
+      Ask the API server how it feels. Save the short answer of its readiness
+      endpoint (`kubectl get --raw /readyz`) into /lab/readyz.txt, and the detailed
+      list (`/readyz?verbose`) into /lab/readyz-verbose.txt. The detailed list shows
+      one line per internal check, including the datastore ("etcd").
+    hint: >-
+      kubectl get --raw /readyz > /lab/readyz.txt and
+      kubectl get --raw '/readyz?verbose' > /lab/readyz-verbose.txt (quote the ? for the shell).
+    check: |
+      test "$(tr -d '[:space:]' < /lab/readyz.txt 2>/dev/null)" = ok || exit 1
+      grep -qF '[+]etcd ok' /lab/readyz-verbose.txt || exit 1
+      grep -q 'readyz check passed' /lab/readyz-verbose.txt
+    solution: |
+      kubectl get --raw /readyz > /lab/readyz.txt
+      kubectl get --raw '/readyz?verbose' > /lab/readyz-verbose.txt
+  - prompt: >-
+      List every kind of object this API server knows. Save `kubectl api-resources`
+      into /lab/api-resources.txt, and ONLY the cluster-wide kinds (those that do not
+      live in a namespace) into /lab/cluster-scoped.txt.
+    hint: >-
+      kubectl api-resources > /lab/api-resources.txt and
+      kubectl api-resources --namespaced=false > /lab/cluster-scoped.txt. Nodes and
+      namespaces are cluster-wide; pods and deployments live inside a namespace.
+    check: |
+      grep -q '^pods ' /lab/api-resources.txt 2>/dev/null || exit 1
+      grep -q '^deployments ' /lab/api-resources.txt || exit 1
+      grep -q '^nodes ' /lab/cluster-scoped.txt 2>/dev/null || exit 1
+      grep -q '^namespaces ' /lab/cluster-scoped.txt || exit 1
+      ! grep -q '^pods ' /lab/cluster-scoped.txt
+    solution: |
+      kubectl api-resources > /lab/api-resources.txt
+      kubectl api-resources --namespaced=false > /lab/cluster-scoped.txt
+  - prompt: >-
+      Follow one apply through the whole machine. Write /lab/notes-deploy.yaml: a
+      Deployment named notes (1 replica, selector and pod label app=notes) with one
+      container named api, image python:3.12-alpine, command
+      ["python", "-m", "http.server", "5000"], containerPort 5000. Apply it, wait for
+      the rollout, then save `kubectl get events` into /lab/notes-events.txt. You
+      should see the deployment controller, the ReplicaSet controller, the scheduler
+      and the kubelet each leave a footprint.
+    hint: >-
+      kubectl apply -f /lab/notes-deploy.yaml; kubectl rollout status deployment/notes;
+      kubectl get events > /lab/notes-events.txt. Look for ScalingReplicaSet,
+      SuccessfulCreate, Scheduled, Pulled, Created, Started.
+    check: |
+      kubectl rollout status deployment/notes --timeout=30s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].name} {.spec.template.spec.containers[0].image}')" = "api python:3.12-alpine" || exit 1
+      for r in ScalingReplicaSet SuccessfulCreate Scheduled Pulled Created Started; do
+        grep -q "$r" /lab/notes-events.txt 2>/dev/null || exit 1
+      done
+    solution: |
+      cat > /lab/notes-deploy.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: notes
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: notes
+        template:
+          metadata:
+            labels:
+              app: notes
+          spec:
+            containers:
+            - name: api
+              image: python:3.12-alpine
+              command: ["python", "-m", "http.server", "5000"]
+              ports:
+              - containerPort: 5000
+      EOF
+      kubectl apply -f /lab/notes-deploy.yaml
+      kubectl rollout status deployment/notes --timeout=60s
+      kubectl get events > /lab/notes-events.txt
+  - prompt: >-
+      The kubelet reports the node's health as conditions. Save them into
+      /lab/node-conditions.txt as one line per condition in the form Type=Status
+      (for example Ready=True), nothing else on the line.
+    hint: >-
+      kubectl get node lab -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}' > /lab/node-conditions.txt
+    check: |
+      grep -qx 'Ready=True' /lab/node-conditions.txt 2>/dev/null || exit 1
+      grep -qx 'MemoryPressure=False' /lab/node-conditions.txt || exit 1
+      grep -qx 'DiskPressure=False' /lab/node-conditions.txt || exit 1
+      grep -qx 'PIDPressure=False' /lab/node-conditions.txt
+    solution: |
+      kubectl get node lab -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}' > /lab/node-conditions.txt
+  - prompt: >-
+      Go below Kubernetes to the container runtime. Save the container ID that
+      Kubernetes reports for the notes pod's api container
+      (.status.containerStatuses[0].containerID, it starts with containerd://) into
+      /lab/container-id.txt. Then save containerd's own view, `crictl ps --name api`,
+      into /lab/crictl.txt. The short ID crictl prints is the start of the same ID.
+    hint: >-
+      kubectl get pods -l app=notes -o jsonpath='{.items[0].status.containerStatuses[0].containerID}' > /lab/container-id.txt
+      then crictl ps --name api > /lab/crictl.txt. crictl talks to containerd directly,
+      without the API server.
+    check: |
+      id=$(tr -d '[:space:]' < /lab/container-id.txt 2>/dev/null)
+      case "$id" in containerd://*) ;; *) exit 1 ;; esac
+      test "$id" = "$(kubectl get pods -l app=notes -o jsonpath='{.items[0].status.containerStatuses[0].containerID}')" || exit 1
+      short=$(echo "${id#containerd://}" | cut -c1-13)
+      grep -q "^$short" /lab/crictl.txt 2>/dev/null || exit 1
+      grep -q 'notes-' /lab/crictl.txt
+    solution: |
+      kubectl get pods -l app=notes -o jsonpath='{.items[0].status.containerStatuses[0].containerID}' > /lab/container-id.txt
+      crictl ps --name api > /lab/crictl.txt

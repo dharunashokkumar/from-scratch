@@ -1,0 +1,85 @@
+questions:
+- type: mcq
+  q: "An HPA targets averageUtilization: 50 for CPU. Pods request cpu: 200m. What does 50% mean here?"
+  options:
+  - The node's total CPU is 50% busy
+  - The pods use on average 100m each (50% of their 200m request)
+  - The pods use on average 50% of their CPU limit
+  - Half of the pods are busy
+  answer: 1
+  explain: Resource utilization in an HPA is measured against the container REQUEST, averaged over
+    the target's pods. 50% of 200m is 100m per pod.
+- type: mcq
+  q: 3 pods run at 90% CPU utilization, target 50%, maxReplicas 10. How many replicas does the HPA
+    want?
+  options:
+  - "4"
+  - "5"
+  - "6"
+  - "10"
+  answer: 2
+  explain: ceil(3 x 90 / 50) = ceil(5.4) = 6, which is inside the 1..10 range.
+- type: mcq
+  q: 2 pods run at 400% CPU utilization, target 50%, maxReplicas 4. What happens?
+  options:
+  - The HPA scales to 4 and reports ScalingLimited (TooManyReplicas)
+  - The HPA scales to 16
+  - The HPA refuses to scale because 400% is impossible
+  - The HPA raises the CPU request
+  answer: 0
+  explain: The formula gives ceil(2 x 400/50) = 16, then it is clamped to maxReplicas 4, and the
+    condition ScalingLimited says the desired count is above the maximum.
+- type: mcq
+  q: "`kubectl get hpa shop` shows `cpu: <unknown>/50%` for 10 minutes, metrics-server works, and kubectl
+    top shows the pod. What is the most likely cause?"
+  options:
+  - The HPA needs a restart
+  - The Deployment has too few replicas
+  - The node is out of CPU
+  - The container has no CPU request, so a percentage cannot be computed
+  answer: 3
+  explain: describe shows ScalingActive False, FailedGetResourceMetric, "missing request for cpu".
+    Every container in the pod needs a CPU request for a Utilization target.
+- type: mcq
+  q: Load stopped 1 minute ago and CPU is now 1%, but the HPA still keeps 4 replicas. Why?
+  options:
+  - The HPA is broken
+  - The scale-down stabilization window (300 s by default) keeps the highest recommendation of the
+    last 5 minutes
+  - metrics-server keeps old numbers for 10 minutes
+  - minReplicas is 4
+  answer: 1
+  explain: To avoid flapping, the HPA scales down only to the highest replica count it recommended
+    during the last 300 seconds. Change it with behavior.scaleDown.stabilizationWindowSeconds.
+- type: mcq
+  q: Pods are Pending because no node has room for them after the HPA scaled up. Which component adds
+    nodes?
+  options:
+  - The VerticalPodAutoscaler
+  - metrics-server
+  - The cluster autoscaler (or Karpenter)
+  - The HPA itself
+  answer: 2
+  explain: The HPA only changes the replica count. The cluster autoscaler watches for Pending pods
+    that do not fit and adds nodes; the VPA changes requests.
+- type: short
+  q: Which command shows the current CPU and memory of each pod, read from metrics-server? (two words)
+  answer: kubectl top
+  explain: "`kubectl top pods` (and `kubectl top node`) read the Metrics API that metrics-server serves.
+    If it fails, HPAs on resource metrics show <unknown> too."
+- type: order
+  q: Put the HPA's work in one sync round in order.
+  options:
+  - Read current CPU usage of the target's pods from the Metrics API
+  - Divide by the pods' CPU requests to get current utilization
+  - Compute ceil(currentReplicas x current / target)
+  - Clamp to minReplicas..maxReplicas and apply the stabilization window
+  - Write the new replica count to the Deployment's scale
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Metrics first, then utilization against requests, then the formula, then limits and
+    stabilization, and only then the scale is updated.

@@ -1,0 +1,95 @@
+questions:
+- type: mcq
+  q: Why should Anu's notes API call Ravi's shop through a Service instead of a pod IP?
+  options:
+  - Pod IPs are encrypted and cannot be dialed
+  - Pod IPs change whenever a pod is replaced, and there are several pods; a Service gives one stable IP and DNS name that follows the live pods
+  - Pods only accept traffic from Services
+  - Services are faster than pod IPs because they cache responses
+  answer: 1
+  explain: Every replacement pod gets a new IP. The Service's ClusterIP and DNS name stay the same, and its
+    endpoint list is updated automatically to the Ready pods.
+- type: mcq
+  q: "A Service has port: 8080, targetPort: 80, and is of type NodePort with nodePort: 30080. What does
+    each number mean?"
+  options:
+  - 8080 on the pod, 80 on the ClusterIP, 30080 inside the container
+  - 80 on every node, 8080 on the pod, 30080 on the ClusterIP
+  - 8080 on the ClusterIP, 80 on the pod (where nginx listens), 30080 on every node's IP
+  - All three are aliases for the same port
+  answer: 2
+  explain: Clients inside the cluster dial ClusterIP:8080, outside clients dial nodeIP:30080, and both are
+    rewritten to podIP:80, the targetPort.
+- type: mcq
+  q: "kubectl get endpoints shop shows <none> and calls to the Service return \"Connection refused\". What is
+    the most likely cause?"
+  options:
+  - The Service selector matches no Ready pods (label typo, wrong namespace, or pods not Ready)
+  - CoreDNS is down
+  - The ClusterIP range is full
+  - kube-proxy is not installed
+  answer: 0
+  explain: Empty endpoints means the selector found no Ready pods. kube-proxy then installs a REJECT rule
+    for the ClusterIP, which is the "Connection refused". Compare the selector with kubectl get pods --show-labels.
+- type: mcq
+  q: In iptables mode, what does kube-proxy actually do when a pod sends a packet to a ClusterIP?
+  options:
+  - It receives the connection in a user-space proxy process and opens a new one to a pod
+  - It asks CoreDNS for a pod IP on every packet
+  - Nothing, the ClusterIP is a real interface on the node
+  - Nothing at packet time; earlier it wrote netfilter rules that pick a backend at random and DNAT the packet to podIP:targetPort
+  answer: 3
+  explain: kube-proxy only watches Services and EndpointSlices and writes rules. The kernel does the rewrite
+    (KUBE-SERVICES -> KUBE-SVC random pick -> KUBE-SEP DNAT), and conntrack reverses it for the reply.
+- type: mcq
+  q: What does a DNS lookup of a headless Service (clusterIP None) return?
+  options:
+  - The IPs of all Ready pods behind it
+  - One virtual ClusterIP
+  - A CNAME to an external name
+  - Nothing, headless Services have no DNS
+  answer: 0
+  explain: Without a ClusterIP there is nothing to proxy, so DNS returns every Ready pod IP and the client
+    chooses. StatefulSets use this for per-pod DNS names.
+- type: mcq
+  q: From a pod in namespace default, which name reaches the Service shop that lives in namespace payments?
+  options:
+  - shop
+  - shop.payments
+  - payments.shop
+  - shop.default.svc.cluster.local
+  answer: 1
+  explain: The short name only works inside the same namespace. shop.payments expands through the search
+    list to shop.payments.svc.cluster.local.
+- type: mcq
+  q: The endpoints list shows 10.42.0.56:8080, 10.42.0.58:8080, 10.42.0.61:8080 but every call gets
+    "Connection refused". nginx in the pods listens on 80. What is wrong?
+  options:
+  - The selector is wrong
+  - The pods are not Ready
+  - The targetPort is 8080 instead of 80
+  - DNS returns the wrong ClusterIP
+  answer: 2
+  explain: Endpoints present means the selector and readiness are fine. The traffic is DNATed to podIP:8080,
+    where nothing listens. Set targetPort to 80 (or to the named port http).
+- type: short
+  q: Which Service type gives an external IP through k3s ServiceLB or a cloud load balancer? (one word)
+  answer: LoadBalancer
+  explain: A LoadBalancer Service is a NodePort Service plus an external load balancer. k3s's ServiceLB runs
+    svclb pods that forward the port on the node IP; on a cloud the cloud controller provisions one.
+- type: order
+  q: Put the life of one request from the client pod to an nginx pod in order.
+  options:
+  - The client resolves shop.default.svc.cluster.local through CoreDNS to the ClusterIP
+  - The client sends a TCP SYN to ClusterIP:8080
+  - The node's KUBE-SERVICES rule matches and jumps to the Service chain
+  - A random KUBE-SEP rule DNATs the packet to podIP:80
+  - nginx answers and conntrack rewrites the reply source back to the ClusterIP
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: DNS first, then the kernel's netfilter rules written by kube-proxy do the load balancing and
+    address rewriting. No proxy process sits in the data path in iptables mode.

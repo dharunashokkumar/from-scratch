@@ -1,0 +1,82 @@
+questions:
+- type: mcq
+  q: Server 2 of 10 loses power. Its containers were started with `docker run --restart always`. What
+    happens to them?
+  options:
+  - Docker on server 1 restarts them automatically
+  - Nothing restarts them until a human acts, because the restart policy lived on server 2
+  - They move to the server with the most free memory
+  - They restart on server 2 as soon as the power is back, and nothing is lost
+  answer: 1
+  explain: A Docker restart policy is local to one machine's daemon. Rescheduling work onto OTHER
+    machines needs a cluster-wide orchestrator that knows the desired state.
+- type: mcq
+  q: Which statement is DECLARATIVE?
+  options:
+  - "`docker run -d nginx:1.27-alpine`"
+  - "`kubectl run hello --image=nginx:1.27-alpine`"
+  - "`docker stop shop`"
+  - "A file that says replicas: 3, applied with kubectl apply -f"
+  answer: 3
+  explain: Declarative means describing the end state and letting the system reach and keep it.
+    The other three are one-time orders (imperative).
+- type: mcq
+  q: A Deployment wants 3 pods. You delete one. What does the ReplicaSet controller do?
+  options:
+  - Creates a new pod with a new random name, because it now sees 2 and wants 3
+  - Restarts the deleted pod with the same name
+  - Waits for you to run kubectl apply again
+  - Scales the Deployment down to 2 to match reality
+  answer: 0
+  explain: The controller compares actual (2) with desired (3) and acts on the difference by creating a
+    fresh pod. Desired state never changes because of a deletion.
+- type: mcq
+  q: What is the main difference between Docker Compose and Kubernetes?
+  options:
+  - Compose cannot run more than one container
+  - Kubernetes cannot read YAML files
+  - Compose manages containers on one machine; Kubernetes schedules and heals them across many machines
+  - Compose is only for Windows
+  answer: 2
+  explain: Both are declarative, but Compose has no scheduler across hosts and cannot move work off a
+    dead server.
+- type: mcq
+  q: Your company uses Amazon EKS. What does "managed Kubernetes" mean there?
+  options:
+  - AWS runs and upgrades the control plane; you still own your apps and usually your worker nodes
+  - AWS writes your YAML for you
+  - There is no control plane at all
+  - You cannot use kubectl
+  answer: 0
+  explain: EKS, GKE and AKS operate the API server, etcd and controllers for you. Your Deployments,
+    Services and (often) node groups are still your job.
+- type: short
+  q: The loop that every controller runs is observe, compare, act, repeat. What is this pattern called
+    in Kubernetes? (two words)
+  answer: reconcile loop
+  explain: A reconcile (or control) loop keeps actual state matching desired state, like a thermostat.
+    Also accepted in conversation as "control loop".
+- type: mcq
+  q: You apply the exact same Deployment file twice in a row. What does the second apply print?
+  options:
+  - deployment.apps/shop created (a second Deployment)
+  - "deployment.apps/shop unchanged"
+  - An error, because shop already exists
+  - deployment.apps/shop deleted
+  answer: 1
+  explain: Declarative apply is idempotent. Nothing differs between the file and the stored object, so
+    there is no work to do.
+- type: order
+  q: Put the reconcile loop of a controller in order.
+  options:
+  - Read the actual state of the objects it manages
+  - Compare it with the desired state stored in the API server
+  - Create, update or delete things to close the gap
+  - Go back to the start and look again
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Observe, compare, act, repeat. Because it never stops, the loop fixes problems nobody
+    explicitly reported.

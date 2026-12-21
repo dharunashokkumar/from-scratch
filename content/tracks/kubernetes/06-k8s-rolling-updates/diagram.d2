@@ -1,0 +1,26 @@
+direction: right
+
+cmd: "kubectl set image deploy/shop\nweb=nginx:1.28-alpine" {shape: hexagon}
+
+deploy: "Deployment shop\nreplicas: 4\nstrategy: RollingUpdate\nmaxSurge 25% (=1)  maxUnavailable 25% (=1)\n-> at most 5 pods, at least 3 Ready" {style.fill: "#e7f5ff"}
+
+old: "old ReplicaSet shop-5798d55d58\nnginx:1.27-alpine (revision 1)" {
+  style.fill: "#fff3bf"
+  t: "4 -> 3 -> 2 -> 1 -> 0\n(kept at 0 for rollback)"
+}
+
+new: "new ReplicaSet shop-5c89bfcd55\nnginx:1.28-alpine (revision 2)" {
+  style.fill: "#d8f3dc"
+  t: "0 -> 1 -> 2 -> 3 -> 4\n(scaled up only as pods turn Ready)"
+}
+
+bad: "typo: nginx:9.9-missing\nnew RS stuck at 2 pods\nImagePullBackOff, never Ready\nold RS keeps 3 Ready pods serving\n-> ProgressDeadlineExceeded" {style.fill: "#ffe3e3"}
+
+undo: "kubectl rollout undo deploy/shop\n= scale an OLD ReplicaSet back up\n(a new revision number)" {shape: hexagon}
+
+cmd -> deploy: "pod template changed\n-> new pod-template-hash"
+deploy -> old: "scale down one step\nwhen Ready >= 3 allows"
+deploy -> new: "scale up one step\nwhen total < 5 allows"
+new -> bad: "if the image is broken" {style.stroke-dash: 3}
+bad -> undo: "you (or CI) decide" {style.stroke-dash: 3}
+undo -> old: "back to a known-good template"

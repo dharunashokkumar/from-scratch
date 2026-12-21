@@ -1,0 +1,99 @@
+questions:
+- type: mcq
+  q: Which component is the ONLY one that reads and writes etcd directly?
+  options:
+  - kube-scheduler
+  - kubelet
+  - kube-controller-manager
+  - kube-apiserver
+  answer: 3
+  explain: Every other component, kubectl included, goes through the API server, which authenticates,
+    authorizes, validates and then stores objects in etcd.
+- type: mcq
+  q: A new pod stays Pending and its events show no Scheduled line at all. Which component is the first
+    suspect?
+  options:
+  - kube-scheduler (down, or no node fits the pod)
+  - containerd
+  - kube-proxy
+  - CoreDNS
+  answer: 0
+  explain: Binding a pod to a node is the scheduler's job. If it is down, nothing writes the binding.
+    If it is up but no node fits, you see a FailedScheduling event instead.
+- type: mcq
+  q: What does the kubelet do?
+  options:
+  - Decides which node each pod goes to
+  - Runs on every node, starts the pods bound to that node through the container runtime, and reports
+    their status
+  - Stores the cluster state
+  - Creates ReplicaSets for Deployments
+  answer: 1
+  explain: The kubelet is the node agent. Scheduling is the scheduler's job, storage is etcd's, and
+    ReplicaSets are created by the deployment controller.
+- type: mcq
+  q: The whole control plane goes down for 10 minutes. What happens to Ravi's shop pods that were
+    already running?
+  options:
+  - They are deleted immediately
+  - They restart every few seconds
+  - They keep running and serving; you just cannot change or repair anything until it is back
+  - They move to another cluster
+  answer: 2
+  explain: Containers run on the nodes under the kubelet and runtime. A dead control plane stops
+    changes, scheduling and self-healing, not the running processes.
+- type: mcq
+  q: In the single-node k3s lab, why do you NOT see a kube-apiserver pod in kube-system?
+  options:
+  - k3s runs the API server, scheduler and controller manager inside its single k3s server process,
+    not as pods
+  - The API server is hidden by RBAC
+  - The lab has no API server
+  - It runs in the default namespace
+  answer: 0
+  explain: kubeadm clusters run them as static pods, so you can see them. k3s bundles them into one
+    binary and process; its log prints "Running kube-apiserver" and friends.
+- type: short
+  q: Which command-line tool talks directly to containerd over the CRI socket, so you can list containers
+    on a node even when the API server is broken?
+  answer: crictl
+  explain: "`crictl ps`, `crictl pods`, `crictl logs` speak the Container Runtime Interface directly.
+    The kubelet uses the same interface."
+- type: order
+  q: Put the steps after `kubectl apply -f notes-deploy.yaml` (a new Deployment) in order.
+  options:
+  - The API server authenticates, authorizes, validates and stores the Deployment in etcd
+  - The deployment controller creates a ReplicaSet
+  - The ReplicaSet controller creates a Pod with no node
+  - The scheduler binds the Pod to a node
+  - The kubelet on that node asks containerd to start the container and reports status
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Each step is a different component reacting to a watch on the API server; none of them
+    calls another directly.
+- type: mcq
+  q: Which part makes a Service's virtual IP reach the right pods on every node?
+  options:
+  - etcd
+  - The CNI plugin
+  - kube-scheduler
+  - kube-proxy
+  answer: 3
+  explain: kube-proxy watches Services and EndpointSlices and programs iptables or IPVS rules on each
+    node. The CNI plugin gives pods their own IPs and connects them (lesson 07).
+- type: mcq
+  q: "A teammate says: Kubernetes removed Docker support, so our Docker-built images will not run any
+    more. What is right?"
+  options:
+  - They are right; images must be rebuilt with Podman
+  - Only the dockershim (the kubelet talking to Docker Engine) was removed; Docker-built images are
+    standard OCI images and run on containerd
+  - Kubernetes only runs images from its own registry
+  - Docker images run only on Windows nodes
+  answer: 1
+  explain: The kubelet talks CRI to a runtime such as containerd or CRI-O. The image format is the OCI
+    standard, which Docker builds.

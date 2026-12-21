@@ -1,0 +1,38 @@
+direction: right
+
+ci: "CI pipeline\nshows token of\nServiceAccount ci-deployer" {shape: person}
+
+api: "API server (security desk)" {
+  authn: "1. authentication\nwho are you?\nsystem:serviceaccount:team-shop:ci-deployer"
+  authz: "2. authorization (RBAC)\nis any binding allowing\nVERB on RESOURCE in NAMESPACE?"
+  authn -> authz
+}
+
+shop: "namespace team-shop" {
+  sa: "ServiceAccount\nci-deployer" {style.fill: "#e7f5ff"}
+  role: "Role deployment-manager\napps: deployments, deployments/scale\nget list watch create update patch delete" {style.fill: "#fff3bf"}
+  rb: "RoleBinding\nci-deployer-manages-deployments" {style.fill: "#d8f3dc"}
+  dep: "Deployment shop\n+ Service shop"
+  rb -> role: "roleRef"
+  rb -> sa: "subject"
+}
+
+notes: "namespace team-notes" {
+  viewer: "ServiceAccount viewer" {style.fill: "#e7f5ff"}
+  rbv: "RoleBinding viewer-view\n-> ClusterRole view\n(read-only, only here)" {style.fill: "#d8f3dc"}
+  probe: "pod probe\nwget shop.team-shop works:\nnamespaces are not network walls"
+  rbv -> viewer: "subject"
+}
+
+cluster: "cluster-scoped" {
+  view: "ClusterRole view\n(no Secrets)" {style.fill: "#fff3bf"}
+  admin: "ClusterRole cluster-admin\nmaster key" {style.fill: "#ffe3e3"}
+  crb: "ClusterRoleBinding legacy-ci-admin\n= every verb, every namespace\n(remove it)" {style.fill: "#ffe3e3"}
+  crb -> admin
+}
+
+ci -> api.authn: "token"
+api.authz -> shop.rb: "patch deployments in team-shop: ALLOWED"
+api.authz -> notes: "deployments in team-notes: DENIED 403"
+notes.rbv -> cluster.view: "roleRef"
+notes.probe -> shop.dep: "DNS shop.team-shop"

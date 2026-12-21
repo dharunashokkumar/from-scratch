@@ -1,0 +1,37 @@
+direction: right
+
+before: "Without an orchestrator: you are the loop" {
+  you: "You, at 3 a.m.\nssh + docker run\non each box" {shape: person}
+  s1: "server 1\nshop, shop, notes" {style.fill: "#ffe3e3"}
+  s2: "server 2 (DEAD)\nshop, orders" {
+    style.fill: "#f1f3f5"
+    style.stroke-dash: 3
+  }
+  s3: "server 3\nnotes, orders" {style.fill: "#ffe3e3"}
+  you -> s1: "docker run"
+  you -> s2: "???"
+  you -> s3: "docker run"
+}
+
+after: "With Kubernetes: the cluster is the loop" {
+  want: "desired state (YAML)\nshop: 3 replicas\nimage nginx:1.27-alpine" {shape: page}
+  cp: "control plane\n(API server + etcd +\ncontrollers + scheduler)" {
+    shape: hexagon
+    style.fill: "#e7f5ff"
+  }
+  loop: "reconcile loop\n1. observe what runs\n2. compare with desired\n3. act on the difference\n4. repeat forever" {style.fill: "#fff3bf"}
+  n1: "node 1\nshop  notes" {style.fill: "#d8f3dc"}
+  n2: "node 2\nshop  orders" {style.fill: "#d8f3dc"}
+  n3: "node 3\nshop  notes" {style.fill: "#d8f3dc"}
+
+  want -> cp: "kubectl apply -f"
+  cp -> loop
+  loop -> n1: "schedule, restart"
+  loop -> n2: "schedule, restart"
+  loop -> n3: "schedule, restart"
+  n1 -> cp: "status" {style.stroke-dash: 3}
+  n2 -> cp: "status" {style.stroke-dash: 3}
+  n3 -> cp: "status" {style.stroke-dash: 3}
+}
+
+before -> after: "same apps, 10 servers, 50 containers"

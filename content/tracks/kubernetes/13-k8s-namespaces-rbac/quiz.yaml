@@ -1,0 +1,86 @@
+questions:
+- type: mcq
+  q: A pod in namespace team-notes runs `wget http://shop.team-shop` and gets Ravi's nginx page. What
+    does that show?
+  options:
+  - Namespaces scope names and RBAC, but they do not block network traffic by themselves
+  - The pod must have a RoleBinding in team-shop
+  - DNS is broken, it should have been refused
+  - team-notes and team-shop are the same namespace
+  answer: 0
+  explain: Services are reachable across namespaces as name.namespace. Blocking that needs
+    NetworkPolicies. RBAC only controls calls to the Kubernetes API, not app traffic.
+- type: mcq
+  q: You want the ServiceAccount viewer to read pods ONLY in team-notes, reusing the built-in ClusterRole
+    view. What do you create?
+  options:
+  - A ClusterRoleBinding to view
+  - A Role named view in team-notes
+  - A RoleBinding in team-notes whose roleRef is ClusterRole view
+  - Nothing, ServiceAccounts can read their own namespace by default
+  answer: 2
+  explain: A RoleBinding grants the rules of the Role or ClusterRole it references, but only inside the
+    binding's namespace. A ClusterRoleBinding would grant read access in every namespace.
+- type: mcq
+  q: What is the full user name the API server uses for the ServiceAccount ci-deployer in team-shop?
+  options:
+  - ci-deployer@team-shop
+  - team-shop/ci-deployer
+  - serviceaccount:ci-deployer
+  - system:serviceaccount:team-shop:ci-deployer
+  answer: 3
+  explain: ServiceAccounts authenticate as system:serviceaccount:NAMESPACE:NAME. That is the string you
+    pass to kubectl auth can-i --as=... and the one shown in 403 messages.
+- type: mcq
+  q: "A Role allows verbs [get, list, patch] on resources [deployments]. `kubectl scale deploy/shop
+    --replicas=2` as that ServiceAccount fails with 403. Why?"
+  options:
+  - The Role needs the verb scale
+  - kubectl scale patches the subresource deployments/scale, which the Role does not list
+  - Scaling is only allowed to cluster-admin
+  - The Deployment is in the wrong API group
+  answer: 1
+  explain: Subresources are separate in RBAC. Add "deployments/scale" to resources. Same idea for
+    pods/log and pods/exec.
+- type: mcq
+  q: "`kubectl auth can-i delete pods -n team-shop --as=system:serviceaccount:team-shop:ci-deployer`
+    prints no. What is its exit code?"
+  options:
+  - 1, so scripts and lab checks can use it directly
+  - 0, it always succeeds
+  - '403'
+  - '2'
+  answer: 0
+  explain: can-i prints yes or no and exits 0 for yes and 1 for no. That makes it handy in CI tests that
+    prove both what a robot can and cannot do.
+- type: mcq
+  q: Why is binding cluster-admin to a CI ServiceAccount dangerous?
+  options:
+  - It makes deployments slower
+  - It only works in the default namespace
+  - Whoever gets its token can do everything everywhere, including reading all Secrets and granting
+    themselves more access
+  - It disables the scheduler
+  answer: 2
+  explain: cluster-admin is the master key. CI tokens leak through logs, runners and settings. Give each
+    pipeline a Role with only the resources it deploys, in its own namespace.
+- type: short
+  q: Which built-in ClusterRole gives read access to most namespaced objects but NOT to Secrets? (one
+    word)
+  answer: view
+  explain: view reads pods, deployments, services, configmaps and more, but not Secrets. edit can change
+    most objects, admin also manages RBAC in a namespace, cluster-admin is everything.
+- type: order
+  q: Put the steps of handling one API request in order.
+  options:
+  - The client sends the request with its token or certificate
+  - Authentication works out who the caller is
+  - Authorization (RBAC) looks for a binding whose rules allow this verb, resource and namespace
+  - The request is allowed and applied, or refused with 403 Forbidden
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: First who (authentication), then may they (authorization). RBAC is deny by default, so if
+    no rule matches, the answer is 403.

@@ -1,0 +1,33 @@
+direction: right
+
+kubelet: "kubelet on node lab\nruns every probe itself\n(every periodSeconds)" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+pod: "container in a pod" {
+  startup: "1. startupProbe\n\"has it finished starting?\"\nfails x failureThreshold -> restart\nwhile not passed: others wait" {
+    style.fill: "#e7f5ff"
+  }
+  ready: "2. readinessProbe\n\"can it take traffic now?\"\nfail -> Ready=false\nNO restart" {
+    style.fill: "#d8f3dc"
+  }
+  live: "3. livenessProbe\n\"is it stuck?\"\nfail x failureThreshold -> kill,\nrestartCount + 1" {
+    style.fill: "#ffe3e3"
+  }
+  startup -> ready: "passed once"
+  startup -> live: "passed once"
+}
+
+eps: "EndpointSlice of Service shop\npod-a ready=true\npod-b ready=false (gets no traffic)" {
+  shape: page
+  style.fill: "#d8f3dc"
+}
+
+restart: "container restarted\nRESTARTS 1, 2, 3...\nthen CrashLoopBackOff" {
+  style.fill: "#ffe3e3"
+}
+
+kubelet -> pod.startup: "httpGet / tcpSocket /\nexec / grpc"
+pod.ready -> eps: "pod condition Ready\n-> endpoints controller"
+pod.live -> restart: "on failure"

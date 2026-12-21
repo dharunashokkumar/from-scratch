@@ -1,0 +1,164 @@
+id: k8s-rolling-updates-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      Write /lab/shop.yaml: a Deployment named shop with 4 replicas, selector and
+      template label app=shop, one container named web running nginx:1.27-alpine
+      on port 80, and the annotation kubernetes.io/change-cause: "shop 1.27 first
+      release" in the Deployment's metadata. Apply it and wait for the rollout.
+    hint: >-
+      metadata.annotations goes next to metadata.name. Then kubectl apply -f
+      /lab/shop.yaml and kubectl rollout status deploy/shop --timeout=90s.
+    check: |
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.replicas}')" = 4 || exit 1
+      kubectl get rs -l app=shop -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}' | grep -qx 'nginx:1.27-alpine' || exit 1
+      kubectl rollout history deploy/shop | grep -q 'shop 1.27 first release' || exit 1
+      kubectl rollout status deploy/shop --timeout=60s >/dev/null
+    solution: |
+      cat > /lab/shop.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+        annotations:
+          kubernetes.io/change-cause: "shop 1.27 first release"
+      spec:
+        replicas: 4
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.27-alpine
+              ports:
+              - containerPort: 80
+      EOF
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deploy/shop --timeout=90s
+  - prompt: >-
+      Upgrade shop to nginx:1.28-alpine with the change-cause "shop 1.28 upgrade".
+      Easiest: edit both lines in /lab/shop.yaml and apply once. Wait for the
+      rollout, then save the output of kubectl rollout history deploy/shop into
+      /lab/history.txt. It must list both revisions with their causes.
+    hint: >-
+      sed -i 's/nginx:1.27-alpine/nginx:1.28-alpine/; s/shop 1.27 first release/shop 1.28 upgrade/' /lab/shop.yaml;
+      kubectl apply -f /lab/shop.yaml; kubectl rollout status deploy/shop;
+      kubectl rollout history deploy/shop > /lab/history.txt
+    check: |
+      kubectl get rs -l app=shop -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}' | grep -qx 'nginx:1.28-alpine' || exit 1
+      grep -q 'shop 1.27 first release' /lab/history.txt || exit 1
+      grep -q 'shop 1.28 upgrade' /lab/history.txt || exit 1
+      kubectl rollout history deploy/shop | grep -q 'shop 1.28 upgrade'
+    solution: |
+      sed -i 's/nginx:1.27-alpine/nginx:1.28-alpine/; s/shop 1.27 first release/shop 1.28 upgrade/' /lab/shop.yaml
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deploy/shop --timeout=90s
+      kubectl rollout history deploy/shop > /lab/history.txt
+      cat /lab/history.txt
+  - prompt: >-
+      A typo reaches production. In /lab/shop.yaml set the image to
+      nginx:9.9-missing, the change-cause to "shop 9.9 typo", and add
+      progressDeadlineSeconds: 30 under spec. Apply it. Run kubectl rollout status
+      deploy/shop --timeout=90s and save what it prints (stdout and stderr) into
+      /lab/stuck.txt: it must say the deadline was exceeded. Then prove the
+      old version still serves: curl -sI one Ready 1.28 pod's IP and save the
+      output into /lab/still-serving.txt.
+    hint: >-
+      kubectl rollout status deploy/shop --timeout=90s > /lab/stuck.txt 2>&1.
+      Pod IPs: kubectl get pods -l app=shop -o wide. From the lab shell (the node)
+      curl -sI http://<pod-ip> works; the header Server: nginx/1.28.x proves the
+      old pods still answer.
+    check: |
+      kubectl get rs -l app=shop -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}' | grep -qx 'nginx:9.9-missing' || exit 1
+      grep -q 'exceeded its progress deadline' /lab/stuck.txt || exit 1
+      grep -q '200 OK' /lab/still-serving.txt || exit 1
+      grep -qi 'server: nginx/1.28' /lab/still-serving.txt || exit 1
+      kubectl rollout history deploy/shop | grep -q 'shop 9.9 typo'
+    solution: |
+      sed -i 's/nginx:1.28-alpine/nginx:9.9-missing/; s/shop 1.28 upgrade/shop 9.9 typo/' /lab/shop.yaml
+      grep -q progressDeadlineSeconds /lab/shop.yaml || sed -i 's/^  replicas: 4/  replicas: 4\n  progressDeadlineSeconds: 30/' /lab/shop.yaml
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deploy/shop --timeout=90s > /lab/stuck.txt 2>&1 || true
+      cat /lab/stuck.txt
+      kubectl get pods -l app=shop -o wide
+      for ip in $(kubectl get pods -l app=shop -o jsonpath='{range .items[?(@.spec.containers[0].image=="nginx:1.28-alpine")]}{.status.podIP}{"\n"}{end}'); do
+        if curl -sI -m 3 "http://$ip" > /lab/still-serving.txt && grep -q '200 OK' /lab/still-serving.txt; then break; fi
+      done
+      cat /lab/still-serving.txt
+  - prompt: >-
+      Roll back to the previous good revision with kubectl rollout undo and wait
+      until the rollout finishes. The broken ReplicaSet must end at 0 pods and
+      all 4 pods must run nginx:1.28-alpine again.
+    hint: >-
+      kubectl rollout undo deploy/shop; kubectl rollout status deploy/shop
+      --timeout=90s; kubectl get rs shows the 9.9-missing ReplicaSet at 0.
+    check: |
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}')" = nginx:1.28-alpine || exit 1
+      kubectl rollout status deploy/shop --timeout=60s >/dev/null || exit 1
+      bad=$(kubectl get rs -l app=shop -o jsonpath='{range .items[?(@.spec.template.spec.containers[0].image=="nginx:9.9-missing")]}{.spec.replicas}{end}')
+      test "$bad" = 0 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.status.updatedReplicas} {.status.readyReplicas}')" = "4 4"
+    solution: |
+      kubectl rollout undo deploy/shop
+      kubectl rollout status deploy/shop --timeout=120s
+      kubectl get rs
+      kubectl rollout history deploy/shop
+  - prompt: >-
+      Make the next deploy safe and keep git honest. Your /lab/shop.yaml still
+      says 9.9-missing, so the next apply would break production again. Fix it:
+      image nginx:1.28-alpine, change-cause "shop 1.28 upgrade", and a strategy
+      of type RollingUpdate with maxSurge: 1 and maxUnavailable: 0. Apply it and
+      wait. All 4 pods must stay on 1.28.
+    hint: >-
+      Under spec add strategy: / type: RollingUpdate / rollingUpdate: / maxSurge: 1 /
+      maxUnavailable: 0. Changing the strategy does not start a rollout, and the
+      template now equals the running one, so no new pods should appear.
+    check: |
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.strategy.type}')" = RollingUpdate || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.strategy.rollingUpdate.maxSurge}')" = 1 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.strategy.rollingUpdate.maxUnavailable}')" = 0 || exit 1
+      grep -q 'nginx:1.28-alpine' /lab/shop.yaml || exit 1
+      ! grep -q '9.9-missing' /lab/shop.yaml || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}')" = nginx:1.28-alpine || exit 1
+      kubectl rollout status deploy/shop --timeout=60s >/dev/null
+    solution: |
+      cat > /lab/shop.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+        annotations:
+          kubernetes.io/change-cause: "shop 1.28 upgrade"
+      spec:
+        replicas: 4
+        progressDeadlineSeconds: 30
+        strategy:
+          type: RollingUpdate
+          rollingUpdate:
+            maxSurge: 1
+            maxUnavailable: 0
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.28-alpine
+              ports:
+              - containerPort: 80
+      EOF
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deploy/shop --timeout=90s
+      kubectl get deploy shop -o jsonpath='{.spec.strategy}{"\n"}'

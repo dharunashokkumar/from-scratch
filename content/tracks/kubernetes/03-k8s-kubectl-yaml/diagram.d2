@@ -1,0 +1,35 @@
+direction: right
+
+cmd: "kubectl get pods -n default -l app=shop -o wide" {
+  shape: text
+  style.font-size: 20
+}
+
+parts: "Anatomy of a command" {
+  grid-columns: 5
+  verb: "verb\nget / apply / describe\nlogs / exec / delete" {style.fill: "#e7f5ff"}
+  res: "resource\npods, deploy, svc\n(+ optional name)" {style.fill: "#d8f3dc"}
+  ns: "-n NAMESPACE\nwhere to look" {style.fill: "#fff3bf"}
+  sel: "-l LABELS\nwhich ones\n(app=shop,tier=frontend)" {style.fill: "#fff3bf"}
+  out: "-o FORMAT\nwide, yaml, json,\nname, jsonpath" {style.fill: "#ffe3e3"}
+}
+
+cmd -> parts: "split it into"
+
+cfg: "kubeconfig\n(/etc/rancher/k3s/k3s.yaml)\ncluster URL + user cert\ncontext = cluster + user + namespace" {shape: page}
+
+yaml: "shop.yaml" {
+  shape: page
+  a: "apiVersion: apps/v1   (which API group/version)"
+  k: "kind: Deployment      (which type)"
+  m: "metadata:             (name, namespace, labels)"
+  s: "spec:                 (what YOU want)"
+  st: "status:              (what IS; written by the cluster)" {style.font-color: "#868e96"}
+}
+
+api: "API server" {shape: hexagon}
+
+parts -> cfg: "kubectl reads"
+cfg -> api: "HTTPS with your credentials"
+yaml -> api: "kubectl apply -f\n(create or update)"
+api -> yaml: "kubectl get -o yaml\n(spec + status)" {style.stroke-dash: 3}

@@ -1,0 +1,33 @@
+direction: right
+
+sts: "StatefulSet web (replicas 2)" {
+  style.fill: "#e7f5ff"
+  p0: "pod web-0\nstarts first" {style.fill: "#d8f3dc"}
+  p1: "pod web-1\nstarts after web-0 is Ready" {style.fill: "#d8f3dc"}
+  p0 -> p1: "ordered"
+}
+
+svc: "headless Service web\nclusterIP: None" {shape: hexagon}
+dns: "DNS\nweb-0.web -> web-0 IP\nweb-1.web -> web-1 IP" {style.fill: "#fff3bf"}
+
+disks: "volumeClaimTemplates: one PVC per pod" {
+  d0: "PVC data-web-0\nkept when web-0 dies" {shape: cylinder}
+  d1: "PVC data-web-1\nkept when web-1 dies" {shape: cylinder}
+}
+
+svc -> dns: "per-pod names"
+dns -> sts
+sts.p0 -> disks.d0: "same name, same disk"
+sts.p1 -> disks.d1
+
+node: "node lab" {
+  ds: "DaemonSet log-agent\nexactly 1 pod per node" {style.fill: "#ffe3e3"}
+}
+
+batch: "run to the end" {
+  cron: "CronJob orders-cleanup\nschedule */1 * * * *" {shape: hexagon}
+  job: "Job\ncompletions 3, parallelism 2\nbackoffLimit 4" {style.fill: "#fff3bf"}
+  pods: "pods exit 0\nCompleted 3/3" {style.fill: "#d8f3dc"}
+  cron -> job: "creates one Job per tick"
+  job -> pods: "creates pods until 3 succeed"
+}

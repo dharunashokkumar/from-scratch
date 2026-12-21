@@ -1,0 +1,56 @@
+direction: right
+
+client: "curl / browser\nHost: shop.local\nHost: notes.local\nHost: other.local" {
+  shape: person
+}
+
+node: "node lab: one IP, port 80 and 443" {
+  traefik: "Ingress controller\nTraefik pod in kube-system\nreads Ingress objects,\nroutes by Host + path" {
+    shape: hexagon
+    style.fill: "#fff3bf"
+  }
+
+  web: "Ingress web (rules only, no process)\nshop.local /api      Prefix -> notes:80\nshop.local /healthz  Exact  -> notes:80\nshop.local /         Prefix -> shop:80\nnotes.local /        Prefix -> notes:80\ntls: shop.local uses Secret shop-tls" {
+    shape: page
+    style.fill: "#e7f5ff"
+  }
+
+  fallback: "Ingress fallback\ndefaultBackend -> shop:80" {
+    shape: page
+    style.fill: "#e7f5ff"
+  }
+
+  shopsvc: "Service shop\nClusterIP port 80" {
+    style.fill: "#d8f3dc"
+  }
+  notessvc: "Service notes\nClusterIP port 80" {
+    style.fill: "#d8f3dc"
+  }
+
+  shoppods: "shop pods x2\nnginx: Ravi's shop page" {
+    style.fill: "#ffe3e3"
+  }
+  notespods: "notes pods x2\nnginx: Anu's notes API" {
+    style.fill: "#ffe3e3"
+  }
+
+  web -> traefik: "read through the API server" {
+    style.stroke-dash: 4
+  }
+  fallback -> traefik: "read through the API server" {
+    style.stroke-dash: 4
+  }
+  traefik -> shopsvc: "shop.local /, unknown hosts"
+  traefik -> notessvc: "notes.local, shop.local/api"
+  shopsvc -> shoppods
+  notessvc -> notespods
+}
+
+nomatch: "no rule and no default:\nTraefik itself answers\n404 page not found" {
+  style.fill: "#f1f3f5"
+}
+
+client -> node.traefik: "HTTP 80 / HTTPS 443"
+node.traefik -> nomatch: "no match" {
+  style.stroke-dash: 3
+}

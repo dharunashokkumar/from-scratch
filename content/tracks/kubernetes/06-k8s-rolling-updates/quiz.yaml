@@ -1,0 +1,100 @@
+questions:
+- type: mcq
+  q: Deployment shop has replicas 4 and the default strategy (maxSurge 25%, maxUnavailable 25%). During a
+    rolling update, what are the most pods and the fewest Ready pods allowed?
+  options:
+  - At most 4 pods, at least 4 Ready
+  - At most 5 pods, at least 3 Ready
+  - At most 8 pods, at least 0 Ready
+  - At most 6 pods, at least 2 Ready
+  answer: 1
+  explain: 25% of 4 is 1. maxSurge rounds up to 1, so 4 + 1 = 5 pods at most. maxUnavailable rounds down
+    to 1, so 4 - 1 = 3 Ready at least.
+- type: mcq
+  q: Which change starts a new rollout (a new ReplicaSet)?
+  options:
+  - kubectl scale deploy/shop --replicas=6
+  - Changing spec.strategy.rollingUpdate.maxSurge
+  - Changing the container image in spec.template
+  - Adding an annotation to the Deployment's own metadata
+  answer: 2
+  explain: Only a change to the pod template (spec.template) gives a new pod-template-hash and a new
+    ReplicaSet. Scaling, strategy and Deployment metadata do not.
+- type: mcq
+  q: Ravi pushes nginx:9.9-missing with the default strategy and 4 replicas. What does the shop look like a
+    minute later?
+  options:
+  - The old ReplicaSet still has 3 Ready pods serving; the new ReplicaSet has 2 pods in ImagePullBackOff;
+    the rollout is stuck
+  - All 4 pods are down because the old ones were deleted first
+  - Kubernetes rolled back to the last good revision automatically
+  - The Deployment is deleted because its image does not exist
+  answer: 0
+  explain: The controller may only remove old pods while enough Ready pods remain. New pods never become
+    Ready, so it stops at old 3 + new 2. Kubernetes never rolls back on its own; after
+    progressDeadlineSeconds it only sets Progressing=False, ProgressDeadlineExceeded.
+- type: mcq
+  q: Which strategy guarantees that Ready capacity never drops below the replica count during an update?
+  options:
+  - type Recreate
+  - RollingUpdate with maxSurge 0 and maxUnavailable 1
+  - RollingUpdate with maxSurge 25% and maxUnavailable 25%
+  - RollingUpdate with maxSurge 1 and maxUnavailable 0
+  answer: 3
+  explain: With maxUnavailable 0 no old pod is removed until a new pod is Ready, and maxSurge 1 gives room
+    for that one extra pod. Recreate kills everything first.
+- type: mcq
+  q: When is the Recreate strategy the right choice?
+  options:
+  - When two versions of the app must never run at the same time, for example a schema migration on start
+  - When you need zero downtime
+  - When the cluster has a lot of spare capacity
+  - Never, it is deprecated
+  answer: 0
+  explain: Recreate scales the old ReplicaSet to 0 and waits for its pods to disappear before starting new
+    ones. You accept a short outage to avoid mixed versions.
+- type: mcq
+  q: "History shows 3 shop 1.28 upgrade | 4 shop 1.28 again | 5 shop 9.9 typo. You run kubectl rollout
+    undo deploy/shop. What does history show afterwards?"
+  options:
+  - 3, 4, 5 and a new line 6 for the undo
+  - 3 shop 1.28 upgrade | 5 shop 9.9 typo | 6 shop 1.28 again
+  - Only 4, all other revisions are deleted
+  - 1, 2, 3 because numbering restarts
+  answer: 1
+  explain: There is one line per ReplicaSet. Undo scales up revision 4's ReplicaSet again and gives it the
+    next number, 6, so line 4 disappears.
+- type: mcq
+  q: You forget to update kubernetes.io/change-cause before a new rollout. What does rollout history show for
+    the new revision?
+  options:
+  - "<none>"
+  - An error, the rollout is refused
+  - The text of the previous change-cause, copied from the Deployment annotation
+  - The image name
+  answer: 2
+  explain: The Deployment's annotation is copied onto the new ReplicaSet. If you did not change it, the new
+    revision repeats the old text, which is misleading. Annotate every rollout.
+- type: short
+  q: "Which kubectl command waits for a rollout and exits non-zero if it fails or times out? (three words,
+    without the deployment name)"
+  answer: kubectl rollout status
+  explain: "`kubectl rollout status deploy/shop --timeout=120s` is what CI should run after every deploy, then
+    run `kubectl rollout undo` if it fails."
+- type: order
+  q: "Put a rolling update with maxSurge 1 and maxUnavailable 0 (4 replicas) in order, starting from the
+    image change."
+  options:
+  - kubectl set image creates a new ReplicaSet at 0
+  - New ReplicaSet scaled 0 -> 1 (5 pods in total)
+  - The new pod becomes Ready
+  - Old ReplicaSet scaled 4 -> 3
+  - Repeat until new is 4 and old is 0, then "successfully rolled out"
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: With maxUnavailable 0, an old pod is only removed after a new pod is Ready, so Ready capacity
+    stays at 4 the whole time.

@@ -1,0 +1,282 @@
+id: k8s-hpa-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait metrics
+  mkdir -p /lab/notes /lab/answers
+  cat > /lab/notes/server.py <<'PY'
+  import http.server
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+          n = sum(i * i for i in range(200000))   # a little CPU work per request
+          body = f"notes ok {n}\n".encode()
+          self.send_response(200)
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def log_message(self, *args):
+          pass
+
+  print("notes listening on :8080", flush=True)
+  http.server.ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+  PY
+  kubectl create configmap notes-code --from-file=server.py=/lab/notes/server.py
+  # Anu's Deployment: no resources yet (the learner adds them in step 1)
+  cat > /lab/notes.yaml <<'YAML'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: notes
+  spec:
+    replicas: 1
+    selector:
+      matchLabels:
+        app: notes
+    template:
+      metadata:
+        labels:
+          app: notes
+      spec:
+        containers:
+        - name: api
+          image: python:3.12-alpine
+          command: ["python", "/app/server.py"]
+          ports:
+          - containerPort: 8080
+          volumeMounts:
+          - name: code
+            mountPath: /app
+        volumes:
+        - name: code
+          configMap:
+            name: notes-code
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: notes
+  spec:
+    selector:
+      app: notes
+    ports:
+    - port: 80
+      targetPort: 8080
+  YAML
+  kubectl apply -f /lab/notes.yaml
+  # A load generator, ready to apply in step 3
+  cat > /lab/load.yaml <<'YAML'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: load
+  spec:
+    replicas: 1
+    selector:
+      matchLabels:
+        app: load
+    template:
+      metadata:
+        labels:
+          app: load
+      spec:
+        containers:
+        - name: hammer
+          image: busybox:1.36
+          command: ["sh", "-c", "while true; do wget -qO- http://notes >/dev/null; done"]
+  YAML
+  # Ravi's shop, created the quick way: no resources at all
+  kubectl create deployment shop --image=nginx:1.27-alpine
+  kubectl rollout status deploy/notes --timeout=120s
+  kubectl rollout status deploy/shop --timeout=120s
+steps:
+  - prompt: >-
+      /lab/notes.yaml runs Anu's notes API with no resources. Edit it so the
+      api container requests cpu 100m and memory 64Mi, with a memory limit of
+      128Mi, apply it, and wait for the rollout. These requests are the 100%
+      mark the HPA will measure against.
+    hint: "Under the container add resources: requests: {cpu: 100m, memory: 64Mi} and limits: {memory: 128Mi}. Then kubectl apply -f /lab/notes.yaml and kubectl rollout status deploy/notes."
+    check: |
+      test "$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}')" = 100m || exit 1
+      test "$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].resources.requests.memory}')" = 64Mi || exit 1
+      test "$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].resources.limits.memory}')" = 128Mi || exit 1
+      kubectl rollout status deploy/notes --timeout=60s >/dev/null
+    solution: |
+      cat > /lab/notes.yaml <<'YAML'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: notes
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: notes
+        template:
+          metadata:
+            labels:
+              app: notes
+          spec:
+            containers:
+            - name: api
+              image: python:3.12-alpine
+              command: ["python", "/app/server.py"]
+              ports:
+              - containerPort: 8080
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 64Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+              - name: code
+                mountPath: /app
+            volumes:
+            - name: code
+              configMap:
+                name: notes-code
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: notes
+      spec:
+        selector:
+          app: notes
+        ports:
+        - port: 80
+          targetPort: 8080
+      YAML
+      kubectl apply -f /lab/notes.yaml
+      kubectl rollout status deploy/notes --timeout=120s
+  - prompt: >-
+      Create an autoscaling/v2 HorizontalPodAutoscaler named notes for the
+      Deployment notes: minReplicas 1, maxReplicas 4, target CPU
+      averageUtilization 50. For the first 30-60 seconds it shows <unknown>
+      while metrics-server collects numbers. Wait until `kubectl get hpa notes`
+      shows a real percentage, then save `kubectl top pods -l app=notes` into
+      /lab/top-notes.txt.
+    hint: "Write /lab/hpa.yaml (scaleTargetRef apiVersion apps/v1, kind Deployment, name notes; metrics type Resource, resource name cpu, target type Utilization, averageUtilization 50) or use kubectl autoscale deployment notes --cpu-percent=50 --min=1 --max=4. Re-run kubectl get hpa notes until TARGETS is like cpu: 1%/50%."
+    check: |
+      test "$(kubectl get hpa notes -o jsonpath='{.spec.scaleTargetRef.kind}/{.spec.scaleTargetRef.name} {.spec.minReplicas} {.spec.maxReplicas}' 2>/dev/null)" = "Deployment/notes 1 4" || exit 1
+      test "$(kubectl get hpa notes -o jsonpath='{.spec.metrics[0].resource.name} {.spec.metrics[0].resource.target.averageUtilization}')" = "cpu 50" || exit 1
+      for i in $(seq 1 20); do
+        u=$(kubectl get hpa notes -o jsonpath='{.status.currentMetrics[0].resource.current.averageUtilization}')
+        [ -n "$u" ] && break
+        sleep 5
+      done
+      test -n "$u" || exit 1
+      grep -q '^notes-' /lab/top-notes.txt && grep -q 'CPU' /lab/top-notes.txt
+    solution: |
+      cat > /lab/hpa.yaml <<'YAML'
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: notes
+      spec:
+        scaleTargetRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: notes
+        minReplicas: 1
+        maxReplicas: 4
+        metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: 50
+      YAML
+      kubectl apply -f /lab/hpa.yaml
+      for i in $(seq 1 60); do
+        u=$(kubectl get hpa notes -o jsonpath='{.status.currentMetrics[0].resource.current.averageUtilization}')
+        [ -n "$u" ] && break
+        sleep 5
+      done
+      kubectl get hpa notes
+      for i in $(seq 1 30); do kubectl top pods -l app=notes > /lab/top-notes.txt 2>/dev/null && grep -q '^notes-' /lab/top-notes.txt && break; sleep 5; done
+      cat /lab/top-notes.txt
+  - prompt: >-
+      Make it busy: kubectl apply -f /lab/load.yaml starts a busybox loop that
+      calls the notes Service non-stop. Watch with
+      `kubectl get hpa notes -w` (Ctrl-C to stop) or re-run it every few
+      seconds. After about 30-90 seconds REPLICAS grows. As soon as REPLICAS
+      is 2 or more, save `kubectl get hpa notes` into /lab/hpa-scaled.txt. Work
+      out the formula yourself: ceil(replicas x current% / 50).
+    hint: "kubectl apply -f /lab/load.yaml; then repeat kubectl get hpa notes; kubectl top pods -l app=notes. When REPLICAS >= 2: kubectl get hpa notes > /lab/hpa-scaled.txt"
+    check: |
+      test -n "$(kubectl get hpa notes -o jsonpath='{.status.lastScaleTime}')" || exit 1
+      r=$(awk '$1=="notes" {print $(NF-1)}' /lab/hpa-scaled.txt 2>/dev/null)
+      test -n "$r" && test "$r" -ge 2
+    solution: |
+      kubectl apply -f /lab/load.yaml
+      kubectl rollout status deploy/load --timeout=90s
+      for i in $(seq 1 60); do
+        r=$(kubectl get hpa notes -o jsonpath='{.status.currentReplicas}')
+        [ "${r:-0}" -ge 2 ] && break
+        sleep 5
+      done
+      kubectl get hpa notes > /lab/hpa-scaled.txt
+      cat /lab/hpa-scaled.txt
+      kubectl top pods -l app=notes || true
+  - prompt: >-
+      Now the classic mistake. Ravi's shop Deployment was made with kubectl
+      create deployment and has no resources. Create an HPA named shop for it
+      (min 1, max 3, CPU 50%), wait about a minute, and find out why TARGETS
+      stays <unknown>. Write the Reason of the ScalingActive condition (one
+      word from kubectl describe hpa shop) into /lab/answers/shop-hpa.txt.
+    hint: "kubectl autoscale deployment shop --cpu-percent=50 --min=1 --max=3. Then kubectl describe hpa shop: under Conditions, ScalingActive is False with a Reason and a message that says what is missing."
+    check: |
+      test "$(kubectl get hpa shop -o jsonpath='{.spec.scaleTargetRef.name} {.spec.minReplicas} {.spec.maxReplicas} {.spec.metrics[0].resource.target.averageUtilization}' 2>/dev/null)" = "shop 1 3 50" || exit 1
+      grep -qi 'FailedGetResourceMetric' /lab/answers/shop-hpa.txt
+    solution: |
+      kubectl autoscale deployment shop --cpu-percent=50 --min=1 --max=3
+      for i in $(seq 1 40); do
+        kubectl get hpa shop -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].message}' | grep -q 'missing request' && break
+        sleep 5
+      done
+      kubectl describe hpa shop | sed -n '/Conditions/,$p'
+      kubectl get hpa shop -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].reason}' > /lab/answers/shop-hpa.txt
+      cat /lab/answers/shop-hpa.txt
+  - prompt: >-
+      Fix it: give the shop container a CPU request of 50m and a memory request
+      of 32Mi, wait for the rollout, and wait until the shop HPA shows a real
+      percentage (ScalingActive True). This takes 30-90 seconds after the new
+      pod starts.
+    hint: "kubectl set resources deploy/shop -c nginx --requests=cpu=50m,memory=32Mi, then kubectl rollout status deploy/shop and re-run kubectl get hpa shop."
+    check: |
+      test -n "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}')" || exit 1
+      for i in $(seq 1 20); do
+        s=$(kubectl get hpa shop -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].status}')
+        u=$(kubectl get hpa shop -o jsonpath='{.status.currentMetrics[0].resource.current.averageUtilization}')
+        [ "$s" = True ] && [ -n "$u" ] && exit 0
+        sleep 5
+      done
+      exit 1
+    solution: |
+      kubectl set resources deploy/shop -c nginx --requests=cpu=50m,memory=32Mi
+      kubectl rollout status deploy/shop --timeout=120s
+      for i in $(seq 1 60); do
+        s=$(kubectl get hpa shop -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].status}')
+        u=$(kubectl get hpa shop -o jsonpath='{.status.currentMetrics[0].resource.current.averageUtilization}')
+        [ "$s" = True ] && [ -n "$u" ] && break
+        sleep 5
+      done
+      kubectl get hpa shop
+  - prompt: >-
+      Stop the load (delete the load Deployment) and make the notes HPA shrink
+      faster: set spec.behavior.scaleDown.stabilizationWindowSeconds to 60 on
+      the notes HPA (the default is 300). Optional: watch REPLICAS drop back to
+      1 about a minute after the CPU falls.
+    hint: "kubectl delete deploy load. Add to /lab/hpa.yaml under spec: behavior: scaleDown: stabilizationWindowSeconds: 60, then kubectl apply -f /lab/hpa.yaml (or kubectl patch hpa notes --type merge -p '{\"spec\":{\"behavior\":{\"scaleDown\":{\"stabilizationWindowSeconds\":60}}}}')."
+    check: |
+      ! kubectl get deploy load >/dev/null 2>&1 || exit 1
+      test "$(kubectl get hpa notes -o jsonpath='{.spec.behavior.scaleDown.stabilizationWindowSeconds}')" = 60 || exit 1
+      test "$(kubectl get hpa notes -o jsonpath='{.spec.minReplicas} {.spec.maxReplicas}')" = "1 4"
+    solution: |
+      kubectl delete deploy load --wait=true
+      kubectl patch hpa notes --type merge -p '{"spec":{"behavior":{"scaleDown":{"stabilizationWindowSeconds":60}}}}'
+      kubectl get hpa notes -o jsonpath='{.spec.behavior.scaleDown}'; echo

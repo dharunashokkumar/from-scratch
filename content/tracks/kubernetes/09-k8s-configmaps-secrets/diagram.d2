@@ -1,0 +1,37 @@
+direction: right
+
+you: "you\nkubectl create / apply / patch" {
+  shape: person
+}
+
+api: "API server + etcd" {
+  cm: "ConfigMap shop-config\nTHEME: light -> dark\nCURRENCY: INR\nwelcome.txt: (2 lines)" {
+    shape: page
+    style.fill: "#e7f5ff"
+  }
+  sec: "Secret shop-db (type Opaque)\nDB_USER: cmF2aQ==\nDB_PASSWORD: czNjcmV0LXJhdmk=\nbase64 = encoding, NOT encryption" {
+    shape: page
+    style.fill: "#ffe3e3"
+  }
+}
+
+kubelet: "kubelet on node lab\ncopies values in at container start,\nrefreshes mounted files every sync" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+pod: "pod shop (nginx)" {
+  env: "env vars (frozen at start)\nTHEME=light\nDB_PASSWORD=s3cret-ravi\nchange needs rollout restart" {
+    style.fill: "#f1f3f5"
+  }
+  files: "files in /etc/shop (live)\nTHEME -> dark after ~1 min\nCURRENCY, welcome.txt\n(symlinks to ..data)" {
+    style.fill: "#d8f3dc"
+  }
+}
+
+you -> api.cm: "create / patch"
+you -> api.sec: "create"
+api.cm -> kubelet: "watch"
+api.sec -> kubelet: "watch"
+kubelet -> pod.env: "once, at container start"
+kubelet -> pod.files: "again and again (volume)"

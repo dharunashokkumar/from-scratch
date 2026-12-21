@@ -1,0 +1,85 @@
+questions:
+- type: mcq
+  q: Through the Traefik ingress, curl returns 503 with the body "no available server". What does that
+    tell you first?
+  options:
+  - DNS for shop.local is broken
+  - The Ingress rule matched, but the Service behind it has no ready endpoints
+  - The node is NotReady
+  - Traefik has no rule for this host
+  answer: 1
+  explain: Traefik found the route (no rule would be 404) but had no backend to send to. Next hop is kubectl
+    get endpoints for that Service.
+- type: mcq
+  q: kubectl get endpoints shop shows <none>, but kubectl get pods shows two Running, 1/1 READY pods labelled
+    app=shop. What is the most likely cause?
+  options:
+  - The readiness probe is failing
+  - The pods need a restart
+  - The Ingress points to the wrong host
+  - The Service selector does not match the pod labels (for example a typo like app=shpo)
+  answer: 3
+  explain: Ready pods that match the selector always appear in Endpoints. Compare kubectl get svc shop
+    -o wide (SELECTOR) with kubectl get pods --show-labels.
+- type: mcq
+  q: 'Pods stay in ContainerCreating and describe shows "FailedMount ... configmap references non-existent
+    config key: index.html". What is wrong?'
+  options:
+  - The configMap volume lists a key in items that the ConfigMap does not contain
+  - The image cannot be pulled
+  - The node is out of disk
+  - The readiness probe path is wrong
+  answer: 0
+  explain: With items, every listed key must exist (unless optional is true). The kubelet will not mount
+    the volume, so the container is never created. Fix the key, then the kubelet retries (or delete the
+    stuck pods).
+- type: mcq
+  q: Pods are Running but READY 0/1, and the events say "Readiness probe failed ... :8080 ... connection
+    refused" for an nginx container on port 80. What is the right fix?
+  options:
+  - Delete the readiness probe so the pods become ready
+  - Add a liveness probe on 8080
+  - Point the readiness probe at the port nginx listens on (80, or the named port http) and roll out
+  - Scale the Deployment to 4 replicas
+  answer: 2
+  explain: Deleting the probe would hide the symptom and let traffic reach pods before they can serve.
+    Fix the port; the pod template changes, so a rolling update replaces the pods.
+- type: mcq
+  q: You fixed the Service selector with kubectl edit and the shop came back. Why is the incident not over?
+  options:
+  - kubectl edit changes only one replica
+  - The next kubectl apply of shop.yaml (or the next CI deploy) brings the typo back; the fix must go into
+    the source file and kubectl diff should be empty
+  - Edited Services lose their ClusterIP
+  - Traefik caches the old selector for a day
+  answer: 1
+  explain: The file (or chart, or Git repo) is the source of truth. Fix it there, apply it, and prove with
+    kubectl diff -f shop.yaml that live and file agree.
+- type: mcq
+  q: Which follow-up belongs in a good blameless postmortem for this incident?
+  options:
+  - Ravi must be more careful with typos
+  - Restart the cluster every night
+  - Turn off readiness probes
+  - Run kubectl diff and a server-side dry-run in CI, smoke-test through the ingress after each deploy,
+    and alert when a Service has zero ready endpoints
+  answer: 3
+  explain: Good follow-ups change the system so the same mistake is caught automatically, instead of blaming
+    a person.
+- type: short
+  q: Which kubectl command lists the pod IPs a Service named shop currently sends traffic to? Give the
+    command.
+  answer: kubectl get endpoints shop
+  explain: kubectl get endpoints shop (or kubectl get endpointslices -l kubernetes.io/service-name=shop)
+    shows only ready pods that match the selector.
+- type: order
+  q: Put the outside-in triage steps for "the site behind the ingress is down" in order.
+  options:
+  - kubectl get endpoints shop
+  - "curl -H 'Host: shop.local' http://localhost/ (status and body)"
+  - kubectl describe pod (Events)
+  - kubectl describe ingress shop
+  - kubectl get svc shop -o wide and kubectl get pods --show-labels
+  answer: [1, 3, 0, 4, 2]
+  explain: Start from the user's view, then follow the request hop by hop - route, endpoints, selector
+    vs labels, and finally the pods' own events.

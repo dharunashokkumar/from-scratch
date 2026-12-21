@@ -1,0 +1,184 @@
+id: k8s-services-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+  # Ravi's shop: nginx that writes its own pod name into the page, so you can see who answered.
+  cat > /lab/shop-deploy.yaml <<'EOF'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: shop
+  spec:
+    replicas: 3
+    selector:
+      matchLabels:
+        app: shop
+    template:
+      metadata:
+        labels:
+          app: shop
+      spec:
+        containers:
+        - name: web
+          image: nginx:1.27-alpine
+          command: ["/bin/sh", "-c"]
+          args:
+          - echo "shop says hi from $HOSTNAME" > /usr/share/nginx/html/index.html && exec nginx -g "daemon off;"
+          ports:
+          - name: http
+            containerPort: 80
+  EOF
+steps:
+  - prompt: >-
+      /lab/shop-deploy.yaml is ready for you (3 nginx pods labelled app=shop,
+      listening on port 80). Apply it and wait for the rollout. Then write
+      /lab/shop-svc.yaml: a Service named shop of type ClusterIP that selects
+      app=shop and maps port 8080 (what clients dial) to targetPort 80 (where
+      nginx listens). Apply it.
+    hint: >-
+      apiVersion: v1, kind: Service, spec.type: ClusterIP, spec.selector.app: shop,
+      spec.ports: [{name: http, port: 8080, targetPort: 80}]. Check with
+      kubectl get svc shop and kubectl get endpoints shop.
+    check: |
+      kubectl rollout status deploy/shop --timeout=60s >/dev/null || exit 1
+      test "$(kubectl get svc shop -o jsonpath='{.spec.type}')" = ClusterIP || exit 1
+      test "$(kubectl get svc shop -o jsonpath='{.spec.ports[0].port} {.spec.ports[0].targetPort}')" = "8080 80" || exit 1
+      test -f /lab/shop-svc.yaml || exit 1
+      for i in $(seq 1 20); do
+        test "$(kubectl get svc shop -o jsonpath='{.spec.selector.app}')" = shop && \
+        test "$(kubectl get endpointslices -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.addresses[0]}{"\n"}{end}' | grep -c .)" -eq 3 && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      kubectl apply -f /lab/shop-deploy.yaml
+      kubectl rollout status deploy/shop --timeout=90s
+      cat > /lab/shop-svc.yaml <<'EOF'
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: shop
+      spec:
+        type: ClusterIP
+        selector:
+          app: shop
+        ports:
+        - name: http
+          port: 8080
+          targetPort: 80
+      EOF
+      kubectl apply -f /lab/shop-svc.yaml
+      sleep 2
+      kubectl get svc shop
+      kubectl get endpoints shop
+  - prompt: >-
+      Start a test client: a pod named client from busybox:1.36 that just runs
+      sleep 36000. From inside it, call the Service by its full DNS name
+      shop.default.svc.cluster.local on port 8080 six times and save all six
+      answers into /lab/answers.txt. Different pod names should show up: that is
+      the Service spreading the load.
+    hint: >-
+      kubectl run client --image=busybox:1.36 --restart=Never -- sleep 36000;
+      kubectl wait --for=condition=Ready pod/client; then
+      for i in 1 2 3 4 5 6; do kubectl exec client -- wget -qO- http://shop.default.svc.cluster.local:8080; done > /lab/answers.txt
+    check: |
+      test "$(kubectl get pod client -o jsonpath='{.spec.containers[0].image} {.status.phase}')" = "busybox:1.36 Running" || exit 1
+      test "$(grep -c '^shop says hi from shop-' /lab/answers.txt 2>/dev/null)" -ge 6 || exit 1
+      kubectl exec client -- wget -qO- -T 5 http://shop.default.svc.cluster.local:8080 | grep -q '^shop says hi from shop-'
+    solution: |
+      kubectl run client --image=busybox:1.36 --restart=Never -- sleep 36000
+      kubectl wait --for=condition=Ready pod/client --timeout=90s
+      kubectl exec client -- nslookup shop.default.svc.cluster.local
+      for i in 1 2 3 4 5 6; do kubectl exec client -- wget -qO- http://shop.default.svc.cluster.local:8080; done > /lab/answers.txt
+      cat /lab/answers.txt
+  - prompt: >-
+      Look behind the Service. Write the IPs of its endpoints (the pod IPs in the
+      EndpointSlice for shop) into /lab/endpoints.txt, one IP per line. Compare
+      them with kubectl get pods -l app=shop -o wide: they must be the same 3 IPs.
+    hint: >-
+      kubectl get endpointslices -l kubernetes.io/service-name=shop -o
+      jsonpath='{range .items[*].endpoints[*]}{.addresses[0]}{"\n"}{end}' > /lab/endpoints.txt
+    check: |
+      test -s /lab/endpoints.txt || exit 1
+      want=$(kubectl get pods -l app=shop -o jsonpath='{range .items[*]}{.status.podIP}{"\n"}{end}' | grep . | sort)
+      got=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' /lab/endpoints.txt | sort -u)
+      test "$(echo "$want" | wc -l)" -eq 3 || exit 1
+      test "$want" = "$got"
+    solution: |
+      kubectl get endpointslices -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.addresses[0]}{"\n"}{end}' > /lab/endpoints.txt
+      cat /lab/endpoints.txt
+      kubectl get pods -l app=shop -o wide
+  - prompt: >-
+      Reproduce the classic bug. Change the Service selector to app=shopp (a
+      typo). Save the output of kubectl get endpoints shop into
+      /lab/broken-endpoints.txt (it should say <none>) and save what the client
+      gets when it calls the Service (wget with -T 3, stdout and stderr) into
+      /lab/broken-call.txt. Then fix the selector back to app=shop and make sure
+      the 3 endpoints return.
+    hint: >-
+      kubectl patch svc shop -p '{"spec":{"selector":{"app":"shopp"}}}' (or edit
+      shop-svc.yaml and apply). kubectl exec client -- wget -qO- -T 3
+      http://shop:8080 > /lab/broken-call.txt 2>&1. Fix with the same patch and
+      app: shop.
+    check: |
+      grep -q '<none>' /lab/broken-endpoints.txt 2>/dev/null || exit 1
+      grep -qiE 'refused|timed out|error' /lab/broken-call.txt 2>/dev/null || exit 1
+      test "$(kubectl get svc shop -o jsonpath='{.spec.selector.app}')" = shop || exit 1
+      for i in $(seq 1 20); do
+        test "$(kubectl get endpointslices -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.addresses[0]}{"\n"}{end}' | grep -c .)" -eq 3 && \
+        kubectl exec client -- wget -qO- -T 5 http://shop:8080 | grep -q 'shop says hi' && exit 0
+        sleep 1
+      done
+      exit 1
+    solution: |
+      kubectl patch svc shop -p '{"spec":{"selector":{"app":"shopp"}}}'
+      for i in $(seq 1 20); do kubectl get endpoints shop | grep -q '<none>' && break; sleep 1; done
+      kubectl get endpoints shop > /lab/broken-endpoints.txt
+      for i in $(seq 1 10); do
+        kubectl exec client -- wget -qO- -T 3 http://shop:8080 > /lab/broken-call.txt 2>&1 || break
+        sleep 1
+      done
+      cat /lab/broken-endpoints.txt /lab/broken-call.txt
+      kubectl patch svc shop -p '{"spec":{"selector":{"app":"shop"}}}'
+      for i in $(seq 1 20); do kubectl get endpoints shop | grep -q ':80' && break; sleep 1; done
+      kubectl get endpoints shop
+  - prompt: >-
+      Expose shop outside the cluster. Write /lab/shop-nodeport.yaml: a Service
+      named shop-nodeport of type NodePort, selector app=shop, port 8080,
+      targetPort 80, nodePort 30080. Apply it. Find the node's InternalIP and curl
+      http://<node-ip>:30080 from the lab shell (you are on the node); save the
+      answer into /lab/nodeport.txt.
+    hint: >-
+      NODE_IP=$(kubectl get node lab -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}');
+      curl -s http://$NODE_IP:30080 > /lab/nodeport.txt. kubectl get svc shows
+      8080:30080/TCP.
+    check: |
+      test "$(kubectl get svc shop-nodeport -o jsonpath='{.spec.type}')" = NodePort || exit 1
+      test "$(kubectl get svc shop-nodeport -o jsonpath='{.spec.ports[0].port} {.spec.ports[0].targetPort} {.spec.ports[0].nodePort}')" = "8080 80 30080" || exit 1
+      test "$(kubectl get svc shop-nodeport -o jsonpath='{.spec.selector.app}')" = shop || exit 1
+      grep -q '^shop says hi from shop-' /lab/nodeport.txt 2>/dev/null || exit 1
+      ip=$(kubectl get node lab -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+      for i in $(seq 1 10); do curl -s -m 5 "http://$ip:30080" | grep -q '^shop says hi from shop-' && exit 0; sleep 1; done
+      exit 1
+    solution: |
+      cat > /lab/shop-nodeport.yaml <<'EOF'
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: shop-nodeport
+      spec:
+        type: NodePort
+        selector:
+          app: shop
+        ports:
+        - name: http
+          port: 8080
+          targetPort: 80
+          nodePort: 30080
+      EOF
+      kubectl apply -f /lab/shop-nodeport.yaml
+      NODE_IP=$(kubectl get node lab -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+      for i in $(seq 1 10); do curl -s -m 5 "http://$NODE_IP:30080" > /lab/nodeport.txt && grep -q 'shop says hi' /lab/nodeport.txt && break; sleep 1; done
+      cat /lab/nodeport.txt
+      kubectl get svc

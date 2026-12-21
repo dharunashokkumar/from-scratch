@@ -1,0 +1,46 @@
+direction: right
+
+yaml: "notes-pod.yaml\nkind: Pod\nname: notes\n2 containers" {shape: page}
+
+api: "kube-apiserver\n(stores the Pod in etcd)" {shape: hexagon}
+sched: "kube-scheduler\npicks node: lab" {shape: hexagon}
+
+node: "node: lab" {
+  kubelet: "kubelet\n(starts what is bound here)" {style.fill: "#e7f5ff"}
+
+  pod: "Pod notes  (IP 10.42.0.10, hostname notes)" {
+    style.fill: "#fff3bf"
+    pause: "pause container\nholds the network namespace" {style.fill: "#f1f3f5"}
+    init: "init container\n(runs first, must exit 0)" {
+      style.fill: "#ffe3e3"
+      style.stroke-dash: 3
+    }
+    api: "container: api\npython :5000" {style.fill: "#d8f3dc"}
+    poller: "container: poller\nbusybox wget" {style.fill: "#d8f3dc"}
+    vol: "volume (emptyDir)\nshared folder" {
+      shape: cylinder
+      style.fill: "#e7f5ff"
+    }
+
+    init -> api: "then the main\ncontainers start"
+    poller -> api: "localhost:5000\n(same network)"
+    api -> vol: mount
+    poller -> vol: mount
+    pause -> api: "shares net ns" {style.stroke-dash: 3}
+    pause -> poller: "shares net ns" {style.stroke-dash: 3}
+  }
+
+  kubelet -> pod: "create sandbox,\nrun containers,\nrestart per restartPolicy"
+}
+
+phases: "Pod phase:\nPending, then Running,\nthen Succeeded or Failed\n(Unknown = node lost)" {
+  shape: text
+  style.font-size: 16
+}
+
+yaml -> api: "kubectl apply -f"
+api -> sched: "unscheduled pod"
+sched -> api: "binding: notes -> lab"
+api -> node.kubelet: "watch: a pod for me"
+node.kubelet -> api: "status: phase, ready,\nrestartCount"
+node.pod -> phases

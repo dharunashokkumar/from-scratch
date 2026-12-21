@@ -1,0 +1,35 @@
+direction: right
+
+you: "you\nkubectl apply -f notes-deploy.yaml" {shape: person}
+
+cp: "Control plane (in k3s: one process, k3s server)" {
+  style.fill: "#e7f5ff"
+  api: "kube-apiserver\nthe only door: auth, validate,\nstore, serve watches" {shape: hexagon}
+  etcd: "etcd (k3s single node:\nSQLite via kine)\nthe cluster's memory" {shape: cylinder}
+  cm: "kube-controller-manager\ndeployment, replicaset,\nnode ... controllers" {style.fill: "#fff3bf"}
+  sched: "kube-scheduler\npicks a node for\neach new pod" {style.fill: "#fff3bf"}
+  ccm: "cloud-controller-manager\ntalks to the cloud API\n(load balancers, node info)" {
+    style.fill: "#f1f3f5"
+    style.stroke-dash: 3
+  }
+  api -> etcd: "1. read / write objects"
+  cm -> api: "watch + create ReplicaSet, Pods"
+  sched -> api: "watch + bind pod to node"
+  ccm -> api: watch {style.stroke-dash: 3}
+}
+
+node: "Worker node: lab" {
+  style.fill: "#d8f3dc"
+  kubelet: "kubelet\nruns the pods bound here,\nreports status" {shape: hexagon}
+  cri: "containerd (CRI)\npulls images,\nruns containers" {style.fill: "#ffffff"}
+  cni: "CNI (flannel)\ngives each pod an IP" {style.fill: "#ffffff"}
+  proxy: "kube-proxy\nService IP -> pod IP\nrules (iptables)" {style.fill: "#ffffff"}
+  pod: "pod notes-656487c64c-gch25\ncontainer api" {style.fill: "#fff3bf"}
+  kubelet -> cri: "CRI: create sandbox,\nstart container"
+  kubelet -> cni: "set up pod network"
+  cri -> pod
+}
+
+you -> cp.api: "HTTPS + kubeconfig"
+node.kubelet -> cp.api: "watch my pods,\npost status"
+node.proxy -> cp.api: "watch Services" {style.stroke-dash: 3}

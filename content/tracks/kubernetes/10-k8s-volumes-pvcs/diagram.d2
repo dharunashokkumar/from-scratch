@@ -1,0 +1,50 @@
+direction: right
+
+dev: "Anu (app team)\nwrites a PVC:\n\"I need 1Gi, RWO\"" {
+  shape: person
+}
+
+api: "API server + etcd" {
+  pvc: "PVC notes-data\n1Gi, ReadWriteOnce\nstorageClassName: local-path\nPending -> Bound" {
+    shape: page
+    style.fill: "#e7f5ff"
+  }
+  sc: "StorageClass local-path\nprovisioner: rancher.io/local-path\nreclaimPolicy: Delete\nWaitForFirstConsumer" {
+    shape: page
+    style.fill: "#fff3bf"
+  }
+  pv: "PV pvc-2e6e25de...\n1Gi RWO, Filesystem\nreclaim: Delete -> Retain\nclaimRef: default/notes-data" {
+    shape: page
+    style.fill: "#d8f3dc"
+  }
+}
+
+prov: "local-path provisioner pod\n(creates the folder + PV)" {
+  shape: hexagon
+}
+
+node: "node lab" {
+  dir: "/var/lib/rancher/k3s/storage/\npvc-2e6e25de..._default_notes-data/\nnotes.txt" {
+    shape: cylinder
+    style.fill: "#d8f3dc"
+  }
+  pod1: "pod notes-db (old)\n/data -> the folder\ndeleted" {
+    style.fill: "#f1f3f5"
+    style.stroke-dash: 3
+  }
+  pod2: "pod notes-db (new)\n/data -> same folder\nboth lines still there" {
+    style.fill: "#ffe3e3"
+  }
+  ed: "pod orders-shared\nwriter + reader share\nemptyDir work\n(gone when the pod goes)" {
+    style.fill: "#f1f3f5"
+  }
+}
+
+dev -> api.pvc: "kubectl apply"
+api.pvc -> api.sc: "names"
+api.sc -> prov: "first pod that uses the PVC\nis scheduled -> provision"
+prov -> node.dir: "mkdir"
+prov -> api.pv: "create PV"
+api.pv -> api.pvc: "bind (1 to 1)"
+node.pod1 -> node.dir: "mount"
+node.pod2 -> node.dir: "mount"

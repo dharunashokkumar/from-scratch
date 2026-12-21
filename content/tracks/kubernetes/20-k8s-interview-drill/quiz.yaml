@@ -1,0 +1,86 @@
+questions:
+- type: mcq
+  q: Which component is the only one that reads and writes etcd directly?
+  options:
+  - The kubelet
+  - The kube-apiserver
+  - The scheduler
+  - kubectl
+  answer: 1
+  explain: Everything else (kubectl, controllers, scheduler, kubelets) talks to the API server, which validates
+    and stores in etcd.
+- type: mcq
+  q: After `kubectl apply` of a new Deployment, which component decides which node each new pod runs on?
+  options:
+  - The ReplicaSet controller
+  - The kubelet on the least busy node
+  - The kube-scheduler, by setting the pod's nodeName (binding)
+  - kube-proxy
+  answer: 2
+  explain: The ReplicaSet controller creates pods with no node; the scheduler filters and scores nodes and
+    binds each pod; then that node's kubelet starts it.
+- type: mcq
+  q: A pod's readiness probe starts failing. What happens?
+  options:
+  - The pod is removed from the Service's endpoints; the container keeps running
+  - The container is restarted
+  - The pod is deleted and rescheduled on another node
+  - The Deployment rolls back
+  answer: 0
+  explain: Readiness controls traffic only. Liveness failures restart the container; neither deletes the pod.
+- type: mcq
+  q: A container's status shows Last State Terminated, Reason OOMKilled, Exit Code 137. What happened?
+  options:
+  - The CPU limit was exceeded
+  - The liveness probe failed
+  - The image is too large
+  - It used more memory than its memory limit, and the kernel killed it (SIGKILL = 128 + 9)
+  answer: 3
+  explain: Memory over the limit kills the container; CPU over the limit only throttles it. Raise the limit
+    or fix the leak; check usage with kubectl top.
+- type: mcq
+  q: 'A pod is Pending with the event "0/1 nodes are available: 1 Insufficient cpu". What is the cause?'
+  options:
+  - The image cannot be pulled
+  - The pod's CPU request is larger than any node's free allocatable CPU
+  - The container is using too much CPU
+  - The readiness probe is too slow
+  answer: 1
+  explain: Scheduling uses requests, not real usage. In the lab the pod asked for 64 CPUs on a 4-CPU node;
+    lowering the request to 100m let it schedule.
+- type: mcq
+  q: You need the image of every container of pod billing in namespace legacy, nothing else. Which command?
+  options:
+  - kubectl describe pod billing
+  - kubectl get pod billing -o yaml
+  - kubectl logs billing -n legacy
+  - kubectl get pod billing -n legacy -o jsonpath='{.spec.containers[*].image}'
+  answer: 3
+  explain: jsonpath prints exactly the fields you ask for; [*] means every container. Remember -n, or you
+    query the default namespace.
+- type: mcq
+  q: A new image tag does not exist. During the rolling update of a 4-replica Deployment, what do users see?
+  options:
+  - Nothing bad - old pods keep serving because new pods never become ready, so the rollout stalls; then
+    kubectl rollout undo
+  - A full outage, because all old pods are deleted first
+  - The Deployment switches to the latest tag automatically
+  - The cluster rejects the change at apply time
+  answer: 0
+  explain: maxUnavailable (25% of 4 = 1) limits how many old pods go away, and new pods must be Ready to
+    count. In the lab 3 old pods kept serving while 2 new ones sat in ImagePullBackOff.
+- type: short
+  q: Which kubectl command rolls the Deployment notes back to its previous revision?
+  answer: kubectl rollout undo deploy/notes
+  explain: kubectl rollout undo deployment/notes (add --to-revision=N for a specific one; kubectl rollout
+    history deploy/notes lists them). The rollback becomes a new revision.
+- type: order
+  q: Put the steps of `kubectl apply -f deploy.yaml` (new Deployment) in order.
+  options:
+  - The kubelet starts the containers and reports the pods Running and Ready
+  - The API server authenticates, authorizes, validates and stores the Deployment in etcd
+  - The scheduler binds each new pod to a node
+  - The Deployment and ReplicaSet controllers create a ReplicaSet and then pods
+  - The EndpointSlice controller adds the ready pods to the Service
+  answer: [1, 3, 2, 0, 4]
+  explain: API server and etcd, then controllers, then the scheduler, then the kubelet, then endpoints.

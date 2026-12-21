@@ -1,0 +1,28 @@
+direction: right
+
+pod: "new pod\nspec.nodeName empty\n(Pending)" {shape: oval}
+
+sched: "kube-scheduler" {
+  filter: "1. FILTER (hard rules)\nenough CPU/memory?\nnodeSelector / required node affinity\ntaints vs tolerations\nrequired pod (anti-)affinity\ncordoned?\ntopology spread DoNotSchedule" {style.fill: "#ffe3e3"}
+  score: "2. SCORE (soft rules)\npreferred affinity weights\nspread, balance\nPreferNoSchedule" {style.fill: "#d8f3dc"}
+  filter -> score: "nodes left"
+}
+
+none: "no node left\nPending + FailedScheduling\n\"0/1 nodes are available:\n1 node(s) had untolerated taint ...\"" {style.fill: "#fff3bf"}
+
+node: "node lab (the only node)" {
+  labels: "labels\nkubernetes.io/hostname=lab\ndisk=ssd (you add it)"
+  taints: "taints\ndedicated=payments:NoSchedule\nnode.kubernetes.io/unschedulable\n(cordon)"
+  kubelet: "kubelet starts containers"
+}
+
+ops: "node operations" {
+  cordon: "cordon = no new pods"
+  drain: "drain = cordon + evict pods\n(one node = outage)"
+  uncordon: "uncordon = open again"
+}
+
+pod -> sched.filter
+sched.filter -> none: "zero candidates"
+sched.score -> node.kubelet: "3. BIND\nspec.nodeName = lab"
+ops -> node.taints

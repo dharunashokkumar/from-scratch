@@ -1,0 +1,153 @@
+id: k8s-volumes-pvcs-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+steps:
+  - prompt: >-
+      Write /lab/orders-shared.yaml: a Pod named orders-shared with an emptyDir
+      volume named work and TWO busybox:1.36 containers. Container writer mounts
+      work at /work and runs
+      `i=1; while true; do echo "order $i packed" >> /work/log.txt; i=$((i+1)); sleep 5; done`
+      (use command: ["sh", "-c", "..."]). Container reader mounts the same
+      volume READ-ONLY at /input and just runs `sleep 3600`. Apply it. After a
+      few seconds `kubectl exec orders-shared -c reader -- cat /input/log.txt`
+      shows the lines the other container wrote.
+    hint: "volumes: - name: work, emptyDir: {}. Each container has volumeMounts: - name: work, mountPath: ... (reader adds readOnly: true). Inside the YAML string, escape the inner double quotes as \\\" or use single quotes around echo's text."
+    check: |
+      kubectl wait --for=condition=Ready pod/orders-shared --timeout=60s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get pod orders-shared -o jsonpath='{.spec.volumes[?(@.name=="work")].emptyDir}')" != "" || exit 1
+      test "$(kubectl get pod orders-shared -o jsonpath='{.spec.containers[?(@.name=="reader")].volumeMounts[0].readOnly}')" = true || exit 1
+      for i in $(seq 1 15); do
+        kubectl exec orders-shared -c reader -- cat /input/log.txt 2>/dev/null | grep -q 'order 1 packed' && exit 0
+        sleep 2
+      done
+      exit 1
+    solution: |
+      cat > /lab/orders-shared.yaml <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: orders-shared
+      spec:
+        containers:
+        - name: writer
+          image: busybox:1.36
+          command: ["sh", "-c", "i=1; while true; do echo \"order $i packed\" >> /work/log.txt; i=$((i+1)); sleep 5; done"]
+          volumeMounts:
+          - name: work
+            mountPath: /work
+        - name: reader
+          image: busybox:1.36
+          command: ["sh", "-c", "sleep 3600"]
+          volumeMounts:
+          - name: work
+            mountPath: /input
+            readOnly: true
+        volumes:
+        - name: work
+          emptyDir: {}
+      EOF
+      kubectl apply -f /lab/orders-shared.yaml
+      kubectl wait --for=condition=Ready pod/orders-shared --timeout=90s
+      sleep 3
+  - prompt: >-
+      Anu's notes need storage that outlives pods. Write /lab/notes-pvc.yaml: a
+      PersistentVolumeClaim named notes-data, accessModes ReadWriteOnce,
+      storageClassName local-path, request 1Gi. Apply it. Look at
+      `kubectl get pvc notes-data` and save its STATUS (just the word, from
+      `-o jsonpath='{.status.phase}'`) into /lab/pvc-phase-before.txt. No pod
+      uses it yet, so with WaitForFirstConsumer it is not bound yet.
+    hint: "kind: PersistentVolumeClaim, spec: accessModes: [ReadWriteOnce], storageClassName: local-path, resources: requests: storage: 1Gi. kubectl get pvc notes-data -o jsonpath='{.status.phase}' > /lab/pvc-phase-before.txt"
+    check: |
+      test "$(kubectl get pvc notes-data -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null)" = 1Gi || exit 1
+      test "$(kubectl get pvc notes-data -o jsonpath='{.spec.accessModes[0]}')" = ReadWriteOnce || exit 1
+      test "$(kubectl get pvc notes-data -o jsonpath='{.spec.storageClassName}')" = local-path || exit 1
+      test "$(tr -d '[:space:]' < /lab/pvc-phase-before.txt)" = Pending
+    solution: |
+      cat > /lab/notes-pvc.yaml <<'EOF'
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: notes-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 1Gi
+      EOF
+      kubectl apply -f /lab/notes-pvc.yaml
+      sleep 2
+      kubectl get pvc notes-data -o jsonpath='{.status.phase}' > /lab/pvc-phase-before.txt
+  - prompt: >-
+      Write /lab/notes-db.yaml: a Pod named notes-db, image busybox:1.36,
+      command ["sh", "-c", "sleep 3600"], mounting PVC notes-data at /data.
+      Apply it and wait until it is Ready. Then write a note into the volume:
+      `kubectl exec notes-db -- sh -c 'echo "Anu: buy milk" >> /data/notes.txt'`.
+      Now the PVC is Bound to a PV that local-path created for it.
+    hint: "volumes: - name: data, persistentVolumeClaim: {claimName: notes-data}; volumeMounts: - name: data, mountPath: /data. kubectl wait --for=condition=Ready pod/notes-db"
+    check: |
+      test "$(kubectl get pvc notes-data -o jsonpath='{.status.phase}' 2>/dev/null)" = Bound || exit 1
+      test "$(kubectl get pod notes-db -o jsonpath='{.spec.volumes[?(@.persistentVolumeClaim.claimName=="notes-data")].name}' 2>/dev/null)" != "" || exit 1
+      kubectl wait --for=condition=Ready pod/notes-db --timeout=60s >/dev/null 2>&1 || exit 1
+      kubectl exec notes-db -- cat /data/notes.txt 2>/dev/null | grep -qx 'Anu: buy milk'
+    solution: |
+      cat > /lab/notes-db.yaml <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: notes-db
+      spec:
+        containers:
+        - name: db
+          image: busybox:1.36
+          command: ["sh", "-c", "sleep 3600"]
+          volumeMounts:
+          - name: data
+            mountPath: /data
+        volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: notes-data
+      EOF
+      kubectl apply -f /lab/notes-db.yaml
+      kubectl wait --for=condition=Ready pod/notes-db --timeout=120s
+      kubectl exec notes-db -- sh -c 'echo "Anu: buy milk" >> /data/notes.txt'
+  - prompt: >-
+      Prove the data outlives the pod. (1) Save the current pod's UID into
+      /lab/old-uid.txt (`kubectl get pod notes-db -o jsonpath='{.metadata.uid}'`).
+      (2) Delete the pod notes-db. (3) Apply /lab/notes-db.yaml again and wait
+      for Ready: it is a brand-new pod with a new UID. (4) From the new pod
+      append a second line:
+      `kubectl exec notes-db -- sh -c 'echo "Ravi: restock 3 items" >> /data/notes.txt'`.
+      notes.txt now has both lines.
+    hint: "kubectl delete pod notes-db; kubectl apply -f /lab/notes-db.yaml; kubectl wait --for=condition=Ready pod/notes-db --timeout=90s"
+    check: |
+      test -s /lab/old-uid.txt || exit 1
+      new=$(kubectl get pod notes-db -o jsonpath='{.metadata.uid}' 2>/dev/null)
+      test -n "$new" && test "$new" != "$(tr -d '[:space:]' < /lab/old-uid.txt)" || exit 1
+      kubectl wait --for=condition=Ready pod/notes-db --timeout=60s >/dev/null 2>&1 || exit 1
+      test "$(kubectl exec notes-db -- cat /data/notes.txt 2>/dev/null | tr '\n' '|')" = "Anu: buy milk|Ravi: restock 3 items|"
+    solution: |
+      kubectl get pod notes-db -o jsonpath='{.metadata.uid}' > /lab/old-uid.txt
+      kubectl delete pod notes-db
+      kubectl apply -f /lab/notes-db.yaml
+      kubectl wait --for=condition=Ready pod/notes-db --timeout=120s
+      kubectl exec notes-db -- sh -c 'echo "Ravi: restock 3 items" >> /data/notes.txt'
+  - prompt: >-
+      The local-path StorageClass uses reclaimPolicy Delete: deleting the PVC
+      would delete the PV and Anu's notes with it. Protect the data: change the
+      reclaim policy of the PV that is bound to notes-data to Retain (patch the
+      PV, not the PVC). Do not delete anything.
+    hint: "PV=$(kubectl get pvc notes-data -o jsonpath='{.spec.volumeName}'); kubectl patch pv $PV -p '{\"spec\":{\"persistentVolumeReclaimPolicy\":\"Retain\"}}'"
+    check: |
+      pv=$(kubectl get pvc notes-data -o jsonpath='{.spec.volumeName}' 2>/dev/null)
+      test -n "$pv" || exit 1
+      test "$(kubectl get pv "$pv" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}')" = Retain || exit 1
+      test "$(kubectl get pv "$pv" -o jsonpath='{.status.phase}')" = Bound || exit 1
+      test "$(kubectl get pv "$pv" -o jsonpath='{.spec.volumeMode}')" = Filesystem
+    solution: |
+      PV=$(kubectl get pvc notes-data -o jsonpath='{.spec.volumeName}')
+      kubectl patch pv "$PV" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'

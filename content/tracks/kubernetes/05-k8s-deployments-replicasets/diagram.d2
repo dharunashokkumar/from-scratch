@@ -1,0 +1,32 @@
+direction: down
+
+you: "you: kubectl apply -f shop-deploy.yaml\nkubectl scale deploy/shop --replicas=N" {shape: person}
+
+api: "API server + etcd\n(stores desired state)" {shape: cylinder}
+
+cm: "kube-controller-manager" {
+  dc: "Deployment controller\nkeeps one RS per template,\nsets its replica count" {style.fill: "#e7f5ff"}
+  rc: "ReplicaSet controller\nloop: want N, have M?\ncreate or delete pods" {style.fill: "#fff3bf"}
+}
+
+deploy: "Deployment shop\nreplicas: 3\nselector: app=shop\ntemplate: nginx:1.27-alpine" {style.fill: "#e7f5ff"}
+
+rs: "ReplicaSet shop-5798d55d58\nreplicas: 3\nselector: app=shop,\npod-template-hash=5798d55d58\nownerReferences: Deployment/shop" {style.fill: "#fff3bf"}
+
+pods: "pods (each: ownerReferences = ReplicaSet/shop-5798d55d58)" {
+  p1: "shop-5798d55d58-2ntn4\nRunning 10.42.0.6" {style.fill: "#d8f3dc"}
+  p2: "shop-5798d55d58-8l79m\nRunning 10.42.0.8" {style.fill: "#d8f3dc"}
+  p3: "shop-5798d55d58-vpxnb\nRunning 10.42.0.7" {style.fill: "#d8f3dc"}
+}
+
+stray: "bare pod with matching labels\n-> ADOPTED, then one pod deleted\n(count 4 > 3)" {style.fill: "#ffe3e3"}
+orphan: "pod relabelled app=debug\n-> RELEASED, keeps running;\nRS creates a replacement" {style.fill: "#ffe3e3"}
+
+you -> api: "desired state"
+api -> deploy
+deploy -> rs: "owns (creates, scales)"
+rs -> pods: "owns (creates, deletes)\ncounts by label selector"
+cm.dc -> deploy: watches
+cm.rc -> rs: watches
+stray -> rs: "matches selector" {style.stroke-dash: 3}
+rs -> orphan: "no longer matches" {style.stroke-dash: 3}

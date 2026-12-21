@@ -1,0 +1,97 @@
+questions:
+- type: mcq
+  q: Ravi runs `kubectl delete pod shop-5798d55d58-8l79m`. The pod belongs to a Deployment with 3 replicas. What happens next?
+  options:
+  - The kubelet restarts the same pod with the same name and IP
+  - The ReplicaSet counts 2 pods for 3 wanted and creates a new pod with a new name and a new IP
+  - Nothing, the Deployment now has 2 replicas until you scale it again
+  - The Deployment is deleted too, because its pod was deleted
+  answer: 1
+  explain: A deleted pod never comes back. The ReplicaSet control loop sees want 3, have 2, and creates a
+    brand-new pod from the template. New name, new IP, same labels.
+- type: mcq
+  q: Which controller actually creates and deletes the pods of a Deployment?
+  options:
+  - The Deployment controller
+  - The scheduler
+  - The kubelet on the node
+  - The ReplicaSet controller
+  answer: 3
+  explain: The Deployment controller only creates ReplicaSets and sets their replica count. The ReplicaSet
+    controller compares its count with the pods matching its selector and creates or deletes pods. The
+    scheduler picks a node; the kubelet runs the containers.
+- type: mcq
+  q: How does a ReplicaSet decide which pods are "its" pods?
+  options:
+  - By the label selector (plus ownerReferences, to avoid stealing pods another controller owns)
+  - By the pod name prefix
+  - By the node the pods run on
+  - By the order the pods were created in
+  answer: 0
+  explain: Ownership starts with labels. The ReplicaSet counts pods that match its selector and either already
+    point to it in ownerReferences or have no controller owner (those it adopts).
+- type: mcq
+  q: "The ReplicaSet `shop-5798d55d58` has selector app=shop,pod-template-hash=5798d55d58. You run a bare pod
+    with only the label app=shop. What happens?"
+  options:
+  - The ReplicaSet adopts it and deletes one of its own pods
+  - The API server rejects the pod
+  - Nothing, it does not match the ReplicaSet selector because the hash label is missing, so it stays an orphan
+  - The Deployment adopts it directly
+  answer: 2
+  explain: The Deployment adds pod-template-hash to the ReplicaSet's selector. A pod without that label does
+    not match and is ignored by the ReplicaSet. It still matches app=shop, so a Service could send it
+    traffic, which is why such strays must be removed.
+- type: mcq
+  q: "You apply a Deployment whose selector says app: shop but whose template labels say app: web. What happens?"
+  options:
+  - The ReplicaSet creates pods forever because it never finds them
+  - The API server rejects it with "`selector` does not match template `labels`"
+  - 'Kubernetes rewrites the template labels to app: shop'
+  - It works, labels do not matter for Deployments
+  answer: 1
+  explain: The apps/v1 API validates that the selector matches the template labels, exactly to prevent a
+    controller that creates pods it can never count.
+- type: mcq
+  q: What is the pod-template-hash label for?
+  options:
+  - It tells each ReplicaSet of a Deployment apart, so the old-recipe and new-recipe ReplicaSets never count each other's pods
+  - It is a checksum used by the kubelet to verify the image
+  - It encrypts the pod spec in etcd
+  - It records which node the pod runs on
+  answer: 0
+  explain: The Deployment computes a hash of the pod template, puts it in the ReplicaSet name, its selector
+    and the pod labels. A new template (new image) gives a new hash and a new ReplicaSet.
+- type: mcq
+  q: You want to debug a misbehaving shop pod without it getting traffic or being killed, while the app keeps
+    3 healthy replicas. What is a clean way?
+  options:
+  - kubectl scale rs shop-5798d55d58 --replicas=4
+  - kubectl delete deploy shop
+  - kubectl edit the pod's image
+  - "Relabel the pod (app=debug): the ReplicaSet releases it and creates a replacement; the old pod keeps running for you"
+  answer: 3
+  explain: Changing the label takes the pod out of the selector. The ReplicaSet drops its ownerReference and
+    replaces it, and Services that select app=shop stop sending it traffic. Scaling the ReplicaSet by hand
+    is overwritten by the Deployment controller.
+- type: short
+  q: "Which kubectl flag deletes a Deployment but leaves its ReplicaSet and pods running? (flag with its value, like --x=y)"
+  answer: --cascade=orphan
+  explain: "`kubectl delete deploy shop --cascade=orphan` removes the owner but not the children; the garbage
+    collector strips their ownerReferences instead of deleting them."
+- type: order
+  q: Put the events in order, from your command to a running nginx container.
+  options:
+  - kubectl apply stores Deployment shop in etcd
+  - Deployment controller creates ReplicaSet shop-5798d55d58
+  - ReplicaSet controller sees want 3, have 0 and creates 3 pods
+  - Scheduler binds each pod to node lab
+  - Kubelet on lab starts the nginx containers
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Each controller only reacts to the object made by the step before it. That chain of small control
+    loops is how all of Kubernetes works.

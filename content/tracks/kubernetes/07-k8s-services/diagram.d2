@@ -1,0 +1,33 @@
+direction: right
+
+client: "pod client (busybox)\n10.42.0.30\nwget http://shop:8080" {style.fill: "#e7f5ff"}
+
+dns: "CoreDNS (Service kube-dns 10.43.0.10)\nshop.default.svc.cluster.local\n-> A 10.43.134.113" {shape: cylinder}
+
+svc: "Service shop (ClusterIP)\n10.43.134.113 port 8080 -> targetPort 80\nselector: app=shop" {style.fill: "#fff3bf"}
+
+eps: "EndpointSlice shop-ppm6k\n(only Ready pods matching app=shop)\n10.42.0.27, 10.42.0.28, 10.42.0.29 : 80" {style.fill: "#fff3bf"}
+
+node: "node lab: kube-proxy iptables rules" {
+  ks: "KUBE-SERVICES\ndst 10.43.134.113:8080 ?"
+  kv: "KUBE-SVC-BILY...\nrandom 1/3, 1/2, rest"
+  ksep: "KUBE-SEP-...\nDNAT -> podIP:80"
+  ks -> kv -> ksep
+}
+
+pods: "Deployment shop: 3 pods app=shop" {
+  p1: "10.42.0.27 nginx :80" {style.fill: "#d8f3dc"}
+  p2: "10.42.0.28 nginx :80" {style.fill: "#d8f3dc"}
+  p3: "10.42.0.29 nginx :80" {style.fill: "#d8f3dc"}
+}
+
+outside: "outside client\ncurl <nodeIP>:30080" {shape: person}
+np: "Service shop-nodeport (NodePort)\n8080:30080/TCP on every node" {style.fill: "#ffe3e3"}
+
+client -> dns: "1. resolve shop"
+client -> node.ks: "2. SYN to 10.43.134.113:8080"
+node.ksep -> pods.p2: "3. rewritten to 10.42.0.28:80"
+svc -> eps: "selector -> list"
+eps -> node: "kube-proxy watches,\nrewrites rules"
+outside -> np
+np -> node.kv: "KUBE-NODEPORTS -> same chain"

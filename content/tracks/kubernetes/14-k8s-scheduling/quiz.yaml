@@ -1,0 +1,83 @@
+questions:
+- type: mcq
+  q: In what order does the scheduler work for one new pod?
+  options:
+  - Score all nodes, then remove the ones that break hard rules
+  - Pick a random node, then retry if the kubelet refuses
+  - Filter out nodes that break hard rules, score the rest, bind the pod to the best one
+  - Ask each kubelet to bid for the pod
+  answer: 2
+  explain: Filter (hard rules like resources, taints, required affinity), then score (soft preferences),
+    then bind by writing spec.nodeName. If the filter leaves nothing, the pod stays Pending.
+- type: mcq
+  q: "A pod is Pending with `0/1 nodes are available - 1 node(s) had untolerated taint {dedicated:
+    payments}`. What is the most direct fix if this pod really is payments work?"
+  options:
+  - Add a toleration for dedicated=payments with the taint's effect to the pod
+  - Add nodeSelector dedicated=payments to the pod
+  - Raise the pod's CPU request
+  - Restart the kubelet
+  answer: 0
+  explain: A toleration lets the pod ignore that taint. A nodeSelector only matches node LABELS and does
+    nothing about taints. (Or remove the taint if the reservation is over.)
+- type: mcq
+  q: What is the difference between taint effects NoSchedule and NoExecute?
+  options:
+  - They are the same
+  - NoSchedule evicts running pods, NoExecute only blocks new ones
+  - NoSchedule only works on control-plane nodes
+  - NoSchedule blocks new pods without a toleration; NoExecute also evicts running pods without one
+  answer: 3
+  explain: NoSchedule leaves running pods alone. NoExecute evicts pods that do not tolerate it, after
+    tolerationSeconds if the toleration sets that. PreferNoSchedule is the soft version.
+- type: mcq
+  q: Deployment shop has 2 replicas and a REQUIRED pod anti-affinity on kubernetes.io/hostname. The
+    cluster has one node. What do you see?
+  options:
+  - Both pods run on the node
+  - One pod Running, one Pending with "didn't match pod anti-affinity rules"
+  - Both pods Pending
+  - The Deployment is rejected by the API server
+  answer: 1
+  explain: The first pod lands on the node; for the second, the only node already has an app=shop pod,
+    so the filter removes it. Use the preferred form or topology spread when replicas may outnumber nodes.
+- type: mcq
+  q: You run `kubectl cordon lab`. What happens to the pods already running on lab?
+  options:
+  - They keep running; only new pods cannot be scheduled there
+  - They are evicted at once
+  - They are restarted on the same node
+  - They are moved to another node automatically
+  answer: 0
+  explain: Cordon only sets spec.unschedulable (a NoSchedule taint). Drain is the command that also
+    evicts the running pods.
+- type: mcq
+  q: A pod has nodeSelector disk ssd and is Running. You remove the disk label from the node. What happens
+    to the pod?
+  options:
+  - It is evicted within a minute
+  - It becomes Pending
+  - It keeps running, because the rule is only checked at scheduling time (IgnoredDuringExecution)
+  - The node is cordoned
+  answer: 2
+  explain: Scheduling decisions are made once. Node selection rules are not re-checked for running pods.
+    Only NoExecute taints (and eviction for pressure) remove running pods.
+- type: short
+  q: Which field on a pod lists the taints it may ignore? (one word, the key under spec)
+  answer: tolerations
+  explain: spec.tolerations is a list of key, operator, value, effect (and optional tolerationSeconds).
+    Taints live on nodes in spec.taints.
+- type: order
+  q: Put a safe node maintenance in order.
+  options:
+  - kubectl cordon the node so no new pods land there
+  - kubectl drain the node (evicts pods, respects PodDisruptionBudgets)
+  - Patch and reboot the node
+  - kubectl uncordon the node so it takes pods again
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  explain: Drain cordons on its own too, but the order is the same. Without uncordon the node stays
+    SchedulingDisabled forever.

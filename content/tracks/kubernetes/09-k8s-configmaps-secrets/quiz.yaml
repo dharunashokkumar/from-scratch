@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: "A Secret shows DB_PASSWORD: czNjcmV0LXJhdmk= in kubectl get secret -o yaml. How protected is that password?"
+  options:
+  - Strongly, it is AES-encrypted
+  - It is encrypted with the cluster CA key
+  - Not at all against anyone who can read the Secret; base64 is an encoding that anyone can reverse with base64 -d
+  - It can only be decoded inside a pod
+  answer: 2
+  explain: base64 is encoding, not encryption. Protection comes from RBAC on Secrets, encryption at rest for etcd, tmpfs secret volumes and external secret managers.
+- type: mcq
+  q: You change THEME in a ConfigMap. The pod uses THEME as an env var (configMapKeyRef) and also mounts the ConfigMap at /etc/shop. What does the running container see a few minutes later?
+  options:
+  - The file /etc/shop/THEME has the new value; printenv THEME still shows the old one
+  - Both show the new value
+  - Neither changes until the node reboots
+  - The env var changes; the file does not
+  answer: 0
+  explain: The kubelet refreshes mounted ConfigMap files (about a minute in the lab). Env vars are copied into the process at start and never change; restart the pods (kubectl rollout restart).
+- type: mcq
+  q: Which mount of a ConfigMap NEVER receives updates while the pod runs?
+  options:
+  - A whole-ConfigMap volume at /etc/shop
+  - A Secret volume with defaultMode 0400
+  - A projected volume combining two ConfigMaps
+  - A single key mounted with subPath at /etc/nginx/nginx.conf
+  answer: 3
+  explain: subPath mounts are bind mounts of one file at start, so they never see updates. Whole-directory configMap, secret and projected volumes do.
+- type: mcq
+  q: "A pod sits in CreateContainerConfigError with event 'configmap \"orders-config\" not found'. What is happening?"
+  options:
+  - The image is missing
+  - The container references a ConfigMap that does not exist, so the kubelet cannot build its environment and does not start it
+  - The node is out of memory
+  - The ConfigMap is immutable
+  answer: 1
+  explain: Create the ConfigMap (in the same namespace) or mark the reference optional true. The pod starts by itself once it exists.
+- type: mcq
+  q: What does immutable true on a ConfigMap give you?
+  options:
+  - Edits to data are rejected, and the kubelet stops watching it, which reduces API server load
+  - The data is encrypted in etcd
+  - Pods restart automatically when it changes
+  - It can be shared across namespaces
+  answer: 0
+  explain: Immutable ConfigMaps and Secrets cannot be edited (delete and recreate, or use a new name). Kubelets do not watch them, which helps large clusters.
+- type: mcq
+  q: Which way of getting the shop's new env values into running pods is the normal one?
+  options:
+  - kubectl exec into each pod and export THEME=dark
+  - Delete the ConfigMap
+  - kubectl rollout restart deploy/shop (or change a checksum annotation in the pod template)
+  - Restart the kubelet
+  answer: 2
+  explain: A rollout restart adds a restartedAt annotation to the template, so the Deployment replaces pods gradually; new containers read the new values. exec export only changes one shell, not the app process.
+- type: mcq
+  q: A teammate wants to commit secret.yaml with base64 values to the Git repo "because it is encoded". What do you suggest?
+  options:
+  - Fine, base64 is safe enough for private repos
+  - Never commit real secrets; use Sealed Secrets or SOPS-encrypted files, or an external manager (Vault, cloud secret manager) via External Secrets Operator
+  - Commit it but with stringData instead of data
+  - Put the password in a ConfigMap instead
+  answer: 1
+  explain: Anything in Git history is effectively public to everyone with repo access, forever. Encrypt before committing or keep secrets in a dedicated secret store.
+- type: short
+  q: "Which kubectl create subcommand type makes an Opaque Secret from literals, as in kubectl create secret ____ shop-db --from-literal=DB_USER=ravi ?"
+  answer: generic
+  explain: "kubectl create secret generic makes an Opaque Secret. Other forms: kubectl create secret tls and kubectl create secret docker-registry."
+- type: order
+  q: Put the steps in order to roll a new THEME value into Ravi's running shop pods that read THEME as an env var.
+  options:
+  - kubectl patch configmap shop-config with THEME=dark
+  - kubectl rollout restart deploy/shop
+  - The Deployment creates new pods; their containers start and read THEME=dark
+  - Old pods are terminated
+  - kubectl exec deploy/shop -- printenv THEME prints dark
+  answer: [0, 1, 2, 3, 4]
+  explain: Change the source first, then restart. New pods start with the new value before the old ones go away (rolling update), then verify.

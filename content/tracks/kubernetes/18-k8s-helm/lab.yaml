@@ -1,0 +1,268 @@
+id: k8s-helm-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+  # A half-finished Helm chart for Ravi's shop in /lab/shop.
+  # Chart.yaml, _helpers.tpl, configmap.yaml and service.yaml are done.
+  # deployment.yaml still has two hard-coded values (marked TODO) and
+  # values.yaml has no replicaCount and no image block yet.
+  rm -rf /lab/shop
+  mkdir -p /lab/shop/templates
+  cat > /lab/shop/Chart.yaml <<'EOF'
+  apiVersion: v2
+  name: shop
+  description: Ravi's shop web front (nginx)
+  type: application
+  version: 0.1.0
+  appVersion: "1.27-alpine"
+  EOF
+  cat > /lab/shop/templates/_helpers.tpl <<'EOF'
+  {{/* Labels every object of this chart gets. */}}
+  {{- define "shop.labels" -}}
+  app.kubernetes.io/name: {{ .Chart.Name }}
+  app.kubernetes.io/instance: {{ .Release.Name }}
+  app.kubernetes.io/managed-by: {{ .Release.Service }}
+  helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+  {{- end }}
+
+  {{/* The smaller set used in selectors (must never change after install). */}}
+  {{- define "shop.selectorLabels" -}}
+  app.kubernetes.io/name: {{ .Chart.Name }}
+  app.kubernetes.io/instance: {{ .Release.Name }}
+  {{- end }}
+  EOF
+  cat > /lab/shop/templates/configmap.yaml <<'EOF'
+  apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: {{ .Release.Name }}-page
+    labels:
+      {{- include "shop.labels" . | nindent 4 }}
+  data:
+    index.html: |
+      <h1>{{ .Values.message }}</h1>
+  EOF
+  cat > /lab/shop/templates/service.yaml <<'EOF'
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: {{ .Release.Name }}
+    labels:
+      {{- include "shop.labels" . | nindent 4 }}
+  spec:
+    type: {{ .Values.service.type }}
+    selector:
+      {{- include "shop.selectorLabels" . | nindent 4 }}
+    ports:
+      - name: http
+        port: {{ .Values.service.port }}
+        targetPort: http
+  EOF
+  cat > /lab/shop/templates/deployment.yaml <<'EOF'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: {{ .Release.Name }}
+    labels:
+      {{- include "shop.labels" . | nindent 4 }}
+  spec:
+    replicas: 1                     # TODO: take it from values (replicaCount)
+    selector:
+      matchLabels:
+        {{- include "shop.selectorLabels" . | nindent 6 }}
+    template:
+      metadata:
+        labels:
+          {{- include "shop.selectorLabels" . | nindent 8 }}
+        annotations:
+          checksum/page: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      spec:
+        containers:
+          - name: nginx
+            image: nginx:1.27-alpine  # TODO: take it from values (image.repository and image.tag)
+            ports:
+              - name: http
+                containerPort: 80
+            {{- if .Values.env }}
+            env:
+              {{- range $key, $value := .Values.env }}
+              - name: {{ $key }}
+                value: {{ $value | quote }}
+              {{- end }}
+            {{- end }}
+            readinessProbe:
+              httpGet:
+                path: /
+                port: http
+            volumeMounts:
+              - name: page
+                mountPath: /usr/share/nginx/html
+        volumes:
+          - name: page
+            configMap:
+              name: {{ .Release.Name }}-page
+  EOF
+  cat > /lab/shop/values.yaml <<'EOF'
+  # Default values for the shop chart. Override with --set or -f.
+  service:
+    type: ClusterIP
+    port: 80
+  message: "Welcome to Ravi's shop"
+  env:
+    SHOP_CITY: Chennai
+  EOF
+steps:
+  - prompt: |
+      Ravi's chart is in /lab/shop (look at it: `find /lab/shop -type f`, `cat` each file).
+      Finish it so it is a real template:
+      1. In values.yaml add `replicaCount: 2` and an `image` block with
+         `repository: nginx` and `tag: "1.27-alpine"`.
+      2. In templates/deployment.yaml replace the two TODO lines so that
+         `replicas` comes from `.Values.replicaCount` and `image` is built from
+         `.Values.image.repository` and `.Values.image.tag` (form `nginx:1.27-alpine`).
+      3. Run `helm lint /lab/shop` until it says `0 chart(s) failed`.
+    hint: |
+      The lines become `  replicas: {{ .Values.replicaCount }}` and
+      `          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"`
+      (keep the exact indentation of the line you replace). Quote the tag in
+      values.yaml so YAML keeps it as text. Test with
+      `helm template t /lab/shop --set replicaCount=5 --show-only templates/deployment.yaml`.
+    check: |
+      fail() { echo "$1"; exit 1; }
+      d=/lab/shop/templates/deployment.yaml
+      grep -q '\.Values\.replicaCount' "$d" || fail "deployment.yaml does not use .Values.replicaCount yet"
+      grep -q '\.Values\.image\.tag' "$d" || fail "deployment.yaml does not use .Values.image.tag yet"
+      grep -q '\.Values\.image\.repository' "$d" || fail "deployment.yaml does not use .Values.image.repository yet"
+      helm lint /lab/shop >/dev/null 2>&1 || fail "helm lint /lab/shop reports errors"
+      def=$(helm template t /lab/shop --show-only templates/deployment.yaml 2>&1) || fail "helm template fails: $def"
+      echo "$def" | grep -Eq '^  replicas: 2$' || fail "with default values the Deployment should have replicas: 2"
+      echo "$def" | grep -Eq 'image: "?nginx:1\.27-alpine"?$' || fail "with default values the image should be nginx:1.27-alpine"
+      over=$(helm template t /lab/shop --set replicaCount=5 --set image.tag=1.28-alpine --show-only templates/deployment.yaml 2>&1)
+      echo "$over" | grep -Eq '^  replicas: 5$' || fail "--set replicaCount=5 does not change replicas"
+      echo "$over" | grep -Eq 'image: "?nginx:1\.28-alpine"?$' || fail "--set image.tag=1.28-alpine does not change the image"
+    solution: |
+      cat > /lab/shop/values.yaml <<'EOF'
+      # Default values for the shop chart. Override with --set or -f.
+      replicaCount: 2
+      image:
+        repository: nginx
+        tag: "1.27-alpine"
+      service:
+        type: ClusterIP
+        port: 80
+      message: "Welcome to Ravi's shop"
+      env:
+        SHOP_CITY: Chennai
+      EOF
+      sed -i 's|^  replicas: 1 .*|  replicas: {{ .Values.replicaCount }}|' /lab/shop/templates/deployment.yaml
+      sed -i 's|^          image: nginx:1.27-alpine .*|          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"|' /lab/shop/templates/deployment.yaml
+      helm lint /lab/shop
+  - prompt: |
+      See exactly what Helm would send to the cluster, without installing anything:
+      render the chart with release name `shop` and save the output to /lab/rendered.yaml.
+      Then read it: how many objects, what names, what did `{{ .Release.Name }}` become?
+    hint: "helm template <release-name> <chart-folder> prints the rendered YAML to stdout; redirect it with > /lab/rendered.yaml"
+    check: |
+      fail() { echo "$1"; exit 1; }
+      f=/lab/rendered.yaml
+      [ -s "$f" ] || fail "missing /lab/rendered.yaml"
+      [ "$(grep -c '^kind:' "$f")" -eq 3 ] || fail "expected 3 objects (ConfigMap, Service, Deployment) in $f"
+      for k in ConfigMap Service Deployment; do grep -q "^kind: $k$" "$f" || fail "no $k in $f"; done
+      grep -q '^  name: shop$' "$f" || fail "objects should be named after the release: shop"
+      grep -q '^  name: shop-page$' "$f" || fail "the ConfigMap should be named shop-page"
+      grep -Eq '^  replicas: 2$' "$f" || fail "rendered Deployment should have replicas: 2"
+      grep -Eq 'image: "?nginx:1\.27-alpine"?$' "$f" || fail "rendered image should be nginx:1.27-alpine"
+    solution: |
+      helm template shop /lab/shop > /lab/rendered.yaml
+      grep -E '^(kind|  name):' /lab/rendered.yaml
+  - prompt: |
+      Install the chart as a release named `shop` in the default namespace and make
+      Helm wait until the pods are ready. Then look at it with `helm list`,
+      `helm status shop` and `kubectl get deploy,svc,cm,pods`, and curl the Service's
+      ClusterIP to see Ravi's page.
+    hint: "helm install shop /lab/shop --wait --timeout 120s. The ClusterIP: kubectl get svc shop -o jsonpath='{.spec.clusterIP}'"
+    check: |
+      fail() { echo "$1"; exit 1; }
+      helm status shop >/dev/null 2>&1 || fail "no release named shop (helm list)"
+      [ "$(helm status shop -o json | jq -r .info.status)" = deployed ] || fail "release shop is not in status deployed"
+      [ "$(helm history shop -o json | jq -r '.[] | select(.revision==1) | .description')" = "Install complete" ] || fail "revision 1 of shop should be the install"
+      [ "$(kubectl get deploy shop -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}')" = Helm ] || fail "Deployment shop is missing or not managed by Helm"
+      kubectl rollout status deploy/shop --timeout=90s >/dev/null || fail "Deployment shop is not ready"
+      ip=$(kubectl get svc shop -o jsonpath='{.spec.clusterIP}')
+      ok=""
+      for i in $(seq 1 20); do curl -s -m 3 "http://$ip/" | grep -q "Ravi's shop" && { ok=1; break; }; sleep 1; done
+      [ -n "$ok" ] || fail "curl to Service shop ($ip) does not return Ravi's page"
+    solution: |
+      helm install shop /lab/shop --wait --timeout 120s
+      helm list
+      kubectl get deploy,svc,cm,pods -l app.kubernetes.io/instance=shop
+      curl -s "http://$(kubectl get svc shop -o jsonpath='{.spec.clusterIP}')/"
+  - prompt: |
+      Black Friday: Ravi needs 3 replicas and the new nginx 1.28. Upgrade the release
+      `shop` with `--set` (do not edit values.yaml): `replicaCount=3` and
+      `image.tag=1.28-alpine`. Wait for it, then compare `helm history shop` and
+      `helm get values shop` with what you saw before.
+    hint: "helm upgrade shop /lab/shop --set replicaCount=3 --set image.tag=1.28-alpine --wait --timeout 120s"
+    check: |
+      fail() { echo "$1"; exit 1; }
+      [ "$(helm history shop -o json | jq 'length')" -ge 2 ] || fail "helm history shop should have at least 2 revisions"
+      v=$(helm get values shop --revision 2 -o json 2>/dev/null) || fail "revision 2 of shop does not exist yet"
+      [ "$(echo "$v" | jq -r .replicaCount)" = 3 ] || fail "revision 2 should set replicaCount=3 (helm get values shop --revision 2)"
+      [ "$(echo "$v" | jq -r .image.tag)" = 1.28-alpine ] || fail "revision 2 should set image.tag=1.28-alpine"
+      [ "$(helm history shop -o json | jq -r '.[] | select(.revision==2) | .description')" = "Upgrade complete" ] || fail "revision 2 is not a completed upgrade"
+    solution: |
+      helm upgrade shop /lab/shop --set replicaCount=3 --set image.tag=1.28-alpine --wait --timeout 120s
+      helm history shop
+      helm get values shop
+      kubectl get deploy shop -o jsonpath='{.spec.replicas} {.spec.template.spec.containers[0].image}{"\n"}'
+  - prompt: |
+      Ravi says 1.28 breaks his cache headers. Roll the release back to revision 1
+      (2 replicas, nginx 1.27) and wait for it. Then read `helm history shop`: did the
+      rollback delete revision 2, or add a new revision? Also list the Secrets in the
+      namespace: where does Helm keep this history?
+    hint: "helm rollback shop 1 --wait --timeout 120s, then kubectl get secrets -l owner=helm,name=shop"
+    check: |
+      fail() { echo "$1"; exit 1; }
+      [ "$(helm history shop -o json | jq 'length')" -ge 3 ] || fail "helm history shop should have at least 3 revisions after a rollback"
+      [ "$(helm history shop -o json | jq -r '.[] | select(.revision==3) | .description')" = "Rollback to 1" ] || fail "revision 3 should be 'Rollback to 1'"
+      [ "$(kubectl get secrets -l owner=helm,name=shop -o name | wc -l)" -ge 3 ] || fail "expected at least 3 release Secrets (sh.helm.release.v1.shop.vN)"
+    solution: |
+      helm rollback shop 1 --wait --timeout 120s
+      helm history shop
+      kubectl get secrets -l owner=helm,name=shop
+      kubectl get deploy shop -o jsonpath='{.spec.replicas} {.spec.template.spec.containers[0].image}{"\n"}'
+  - prompt: |
+      Now deploy the way a CI pipeline does. Create /lab/values-prod.yaml that sets
+      `replicaCount: 2`, `message: "Welcome to Ravi's shop - prod"` and adds
+      `SHOP_ENV: prod` under `env` (keep `SHOP_CITY: Chennai`). Then run one command that
+      installs the release if it is missing or upgrades it if it exists, using that file,
+      waiting, and rolling back by itself if the upgrade fails. Curl the Service: the page
+      must say `- prod`.
+    hint: "helm upgrade --install shop /lab/shop -f /lab/values-prod.yaml --atomic --wait --timeout 120s (--atomic implies --wait)"
+    check: |
+      fail() { echo "$1"; exit 1; }
+      f=/lab/values-prod.yaml
+      [ -s "$f" ] || fail "missing $f"
+      grep -q 'prod' "$f" || fail "$f should set a message ending in - prod"
+      v=$(helm get values shop -o json)
+      echo "$v" | jq -r .message | grep -q -- '- prod$' || fail "the deployed release does not use message ...- prod (helm get values shop)"
+      [ "$(echo "$v" | jq -r .env.SHOP_ENV)" = prod ] || fail "the deployed release should set env.SHOP_ENV=prod"
+      [ "$(helm status shop -o json | jq -r .info.status)" = deployed ] || fail "release shop is not deployed"
+      [ "$(helm history shop -o json | jq 'length')" -ge 4 ] || fail "expected at least 4 revisions"
+      kubectl rollout status deploy/shop --timeout=90s >/dev/null || fail "Deployment shop is not ready"
+      ip=$(kubectl get svc shop -o jsonpath='{.spec.clusterIP}')
+      ok=""
+      for i in $(seq 1 30); do curl -s -m 3 "http://$ip/" | grep -q -- "shop - prod" && { ok=1; break; }; sleep 1; done
+      [ -n "$ok" ] || fail "curl to Service shop does not show the prod page yet"
+    solution: |
+      cat > /lab/values-prod.yaml <<'EOF'
+      replicaCount: 2
+      message: "Welcome to Ravi's shop - prod"
+      env:
+        SHOP_CITY: Chennai
+        SHOP_ENV: prod
+      EOF
+      helm upgrade --install shop /lab/shop -f /lab/values-prod.yaml --atomic --wait --timeout 120s
+      helm history shop
+      curl -s "http://$(kubectl get svc shop -o jsonpath='{.spec.clusterIP}')/"

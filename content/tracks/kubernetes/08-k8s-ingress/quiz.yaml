@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: You apply a perfectly valid Ingress to a fresh kubeadm cluster with no add-ons. Requests to the host still fail. Why?
+  options:
+  - Ingress objects need a restart of the API server
+  - Kubernetes ships no Ingress controller; the Ingress is only rules until a controller (Traefik, ingress-nginx...) reads it
+  - Ingress only works with NodePort Services
+  - The Ingress must be in kube-system
+  answer: 1
+  explain: The Ingress resource is data in the API server. A controller pod watches it and does the proxying. k3s bundles Traefik; most other clusters need you to install one.
+- type: mcq
+  q: "An Ingress has two paths for host shop.local: /api (Prefix) -> notes and / (Prefix) -> shop. Where does GET shop.local/api/list go, and what path does the backend receive?"
+  options:
+  - shop, path /api/list
+  - notes, path /list
+  - notes, path /api/list
+  - shop, path /list
+  answer: 2
+  explain: The most specific (longest) matching path wins, so /api. The path is passed through unchanged unless you configure a controller-specific rewrite.
+- type: mcq
+  q: "A path /healthz has pathType Exact. Which request matches it?"
+  options:
+  - /healthz/live
+  - /healthz/
+  - /healthzz
+  - /healthz
+  answer: 3
+  explain: Exact matches only that exact path, case-sensitive. /healthz/ and /healthz/live do not match; they fall through to other rules (in the lab, to / and the shop's nginx 404).
+- type: mcq
+  q: "curl -H 'Host: shop.local' http://localhost/ returns the plain text '404 page not found' (no HTML). What is the most likely meaning in the lab?"
+  options:
+  - Traefik found no rule for that host/path (or the rule's backend Service does not exist)
+  - The shop's nginx has no index.html
+  - The pod is OOMKilled
+  - The TLS certificate expired
+  answer: 0
+  explain: That plain-text 404 is Traefik's own. An HTML 404 page signed by nginx would mean the request was routed and the app lacks the page.
+- type: mcq
+  q: "kubectl get ingress shows your Ingress with an empty ADDRESS column for minutes. What do you check first?"
+  options:
+  - The pod's memory limit
+  - The Secret's base64 encoding
+  - spec.ingressClassName against kubectl get ingressclass; no controller claimed this Ingress
+  - The Deployment's revision history
+  answer: 2
+  explain: The controller writes the address into the Ingress status when it claims it. Empty ADDRESS usually means the class name matches no running controller.
+- type: mcq
+  q: How do you serve HTTPS for shop.local through an Ingress?
+  options:
+  - Put the certificate text in an annotation
+  - Create a Secret of type kubernetes.io/tls with tls.crt and tls.key in the Ingress's namespace, and list it under spec.tls with the host
+  - Mount the certificate into every shop pod and keep the Ingress on HTTP
+  - Set pathType to Https
+  answer: 1
+  explain: TLS terminates at the controller. spec.tls maps hosts to a TLS Secret in the same namespace. Hosts without a matching entry get the controller's default (fake) certificate.
+- type: mcq
+  q: What is the main idea of the Gateway API compared with Ingress?
+  options:
+  - Split roles (Gateway owned by the platform team, HTTPRoute by app teams) and standard fields for features that Ingress left to annotations, such as header matching and traffic splitting
+  - It removes the need for any controller
+  - It only supports TCP, not HTTP
+  - It is the old API that Ingress replaced
+  answer: 0
+  explain: Gateway API (gateway.networking.k8s.io) is the successor design. It still needs a controller implementing it; it makes advanced routing portable.
+- type: short
+  q: "Which curl option lets you test an Ingress rule for host notes.local when there is no DNS for it? Give the option with its value, as used against http://localhost/."
+  answer: "-H 'Host: notes.local'"
+  explain: "The controller routes by the HTTP Host header. curl -H 'Host: notes.local' http://localhost/ fakes what a browser sends. For HTTPS use --resolve notes.local:443:127.0.0.1 so SNI matches too."
+- type: order
+  q: Put the hops of a request from a browser to Ravi's shop pod in order.
+  options:
+  - DNS resolves shop.example.com to the load balancer IP
+  - Cloud or node load balancer on port 443
+  - Ingress controller pod (TLS ends here, Host and path matched)
+  - Service shop endpoints (ready pod IPs)
+  - shop pod nginx on port 80
+  answer: [0, 1, 2, 3, 4]
+  explain: DNS gives the address, the load balancer forwards to the controller, the controller matches rules and picks a ready endpoint of the backend Service, and the pod answers.

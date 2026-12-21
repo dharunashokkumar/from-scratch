@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: Two containers in one pod share an emptyDir. The pod is deleted and its Deployment creates a new one. What is in the emptyDir of the new pod?
+  options:
+  - The same files, emptyDir is persistent
+  - Nothing; an emptyDir lives exactly as long as its pod
+  - Only the files of the first container
+  - The files, but read-only
+  answer: 1
+  explain: emptyDir survives container restarts inside the pod, but it is created empty for each new pod and deleted with the pod.
+- type: mcq
+  q: Which object does an app team normally write to ask for storage, and which object represents the real disk?
+  options:
+  - StorageClass asks, PVC is the disk
+  - PV asks, PVC is the disk
+  - PVC asks, PV is the disk
+  - Pod asks, StorageClass is the disk
+  answer: 2
+  explain: A PersistentVolumeClaim is the namespaced request; a PersistentVolume (often created by a provisioner from a StorageClass) is the cluster-wide object for the real storage. They bind one to one.
+- type: mcq
+  q: You apply a PVC using the k3s local-path StorageClass and it stays Pending with event WaitForFirstConsumer. What should you do?
+  options:
+  - Nothing is wrong; create a pod that uses the PVC and it will be provisioned and bound
+  - Delete and recreate the PVC
+  - Change the access mode to ReadWriteMany
+  - Restart the API server
+  answer: 0
+  explain: volumeBindingMode WaitForFirstConsumer delays provisioning until a pod using the claim is scheduled, so the volume is created on (or in the zone of) the node the pod runs on.
+- type: mcq
+  q: A Deployment with 3 replicas mounts one ReadWriteOnce PVC backed by a cloud disk. Pods land on 3 different nodes. What happens?
+  options:
+  - All 3 pods share the disk read-write
+  - The disk is copied to each node
+  - The PVC is split into 3 parts
+  - Only pods on the node where the disk is attached can start; the others stay stuck in ContainerCreating or Pending with attach/affinity errors
+  answer: 3
+  explain: RWO means one node at a time. For per-replica storage use a StatefulSet with volumeClaimTemplates; for shared read-write across nodes you need RWX storage such as NFS or CephFS.
+- type: mcq
+  q: The StorageClass has reclaimPolicy Delete. You delete the PVC (no pod uses it). What happens to the data?
+  options:
+  - The PV and the underlying storage are deleted, the data is gone
+  - The PV becomes Released and keeps the data
+  - The PV becomes Available for the next claim with the data inside
+  - Nothing until the node reboots
+  answer: 0
+  explain: Delete removes the PV and the backing storage. Retain keeps the PV in phase Released with the data, for an admin to recover.
+- type: mcq
+  q: Why is hostPath dangerous for normal application pods?
+  options:
+  - It is slower than emptyDir
+  - It only works on Windows nodes
+  - It exposes the node's own filesystem (in the lab the pod read the cluster-admin kubeconfig) and ties data to one node
+  - It cannot be mounted read-only
+  answer: 2
+  explain: hostPath gives a pod direct access to node files, often as root, breaking isolation. Pod Security baseline forbids it; keep it for node agents only.
+- type: mcq
+  q: What does access mode ReadWriteOncePod (RWOP) add compared with ReadWriteOnce?
+  options:
+  - Many nodes may read
+  - Only a single pod in the whole cluster may mount the volume, not just a single node
+  - The volume is encrypted
+  - The volume is in memory
+  answer: 1
+  explain: RWO allows several pods on the same node. RWOP (GA in 1.29, CSI volumes) allows exactly one pod, useful for single-writer guarantees.
+- type: short
+  q: "Which PV field do you patch to Retain so that deleting the PVC keeps the data? (the field name under spec)"
+  answer: persistentVolumeReclaimPolicy
+  explain: "kubectl patch pv <name> -p '{\"spec\":{\"persistentVolumeReclaimPolicy\":\"Retain\"}}'. The StorageClass reclaimPolicy only sets the default for new PVs."
+- type: order
+  q: Put the dynamic provisioning steps for Anu's notes-data PVC (local-path, WaitForFirstConsumer) in order.
+  options:
+  - PVC notes-data is created and stays Pending
+  - A pod that mounts notes-data is created and the scheduler picks node lab
+  - The local-path provisioner makes a folder on lab and creates a PV
+  - The PV and the PVC are bound to each other
+  - The kubelet mounts the folder into the container at /data
+  answer: [0, 1, 2, 3, 4]
+  explain: The claim waits for a consumer, scheduling decides the node, the provisioner makes storage there, binding ties claim and volume, then the kubelet mounts it.

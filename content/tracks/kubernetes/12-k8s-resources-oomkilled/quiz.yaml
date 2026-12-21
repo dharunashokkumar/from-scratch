@@ -1,0 +1,87 @@
+questions:
+- type: mcq
+  q: Which component uses a container's REQUESTS, and when?
+  options:
+  - The kubelet, to kill the container when it uses more
+  - The scheduler, before the pod runs, to pick a node with enough unbooked room
+  - The API server, to reject pods that use too much at run time
+  - The kube-proxy, to share CPU between Services
+  answer: 1
+  explain: Requests are a booking. The scheduler adds up the requests already on each node and only
+    places the pod where allocatable minus booked is big enough. It does not look at live usage.
+- type: mcq
+  q: A container has limits.cpu 500m and tries to use 2 full cores for a minute. What happens?
+  options:
+  - It is OOMKilled with exit code 137
+  - The pod is evicted from the node
+  - Nothing, CPU limits are only documentation
+  - It is throttled to half a core and keeps running, only slower
+  answer: 3
+  explain: CPU is compressible. The kernel CFS quota gives it 50 ms of CPU per 100 ms period. The app
+    gets slower (higher latency) but is not killed. Only memory over the limit kills.
+- type: mcq
+  q: "kubectl describe pod shows `Last State: Terminated, Reason: OOMKilled, Exit Code: 137`. What does
+    137 mean?"
+  options:
+  - 128 + 9, the process was killed by SIGKILL (signal 9) from the kernel OOM killer
+  - The app returned error code 137 from main()
+  - The image could not be pulled 137 times
+  - The liveness probe failed 137 times
+  answer: 0
+  explain: Exit codes above 128 mean "killed by signal (code - 128)". 137 - 128 = 9 = SIGKILL, which the
+    OOM killer sends when the container's memory reaches its limit.
+- type: mcq
+  q: The orders worker is OOMKilled at 64Mi. A teammate raises only requests.memory to 512Mi and keeps
+    limits.memory at 64Mi. What happens?
+  options:
+  - The pod now runs, because it has more memory booked
+  - The API server rejects the change, because a request may not be bigger than its limit
+  - The pod becomes Guaranteed
+  - The pod is moved to a bigger node automatically
+  answer: 1
+  explain: 'Validation fails with "must be less than or equal to memory limit of 64Mi". And even a valid
+    bigger request would not help: the LIMIT is what the kernel enforces.'
+- type: mcq
+  q: Which pod is in QoS class Guaranteed?
+  options:
+  - One container with requests cpu 100m, memory 64Mi and no limits
+  - One container with no resources at all
+  - Two containers, each with requests == limits for both cpu and memory
+  - One container with limits only for memory
+  answer: 2
+  explain: Guaranteed needs every container to have cpu and memory limits with requests equal to them
+    (a request left out is copied from the limit). Anything with some resources but not that is
+    Burstable; nothing at all is BestEffort.
+- type: mcq
+  q: A pod with requests.cpu "64" on a 4-CPU node. What do you see?
+  options:
+  - The create is rejected with "exceeded quota"
+  - The pod starts and is throttled to 4 CPUs
+  - The pod stays Pending with a FailedScheduling event "0/1 nodes are available - 1 Insufficient cpu"
+  - The pod is OOMKilled
+  answer: 2
+  explain: No node has 64 CPUs free, so the scheduler cannot place it and keeps it Pending. "exceeded
+    quota" is a different error that comes from a ResourceQuota at create time, and then the pod never
+    exists.
+- type: short
+  q: Which namespaced object fills in default requests and limits for containers that do not set any?
+    (the kind name)
+  answer: LimitRange
+  explain: A LimitRange with default and defaultRequest writes those values into every new container
+    that has none, and can also enforce min and max. A ResourceQuota only caps the namespace total.
+- type: order
+  q: Put the life of an OOMKilled worker in order.
+  options:
+  - The scheduler binds the pod to a node where its requests fit
+  - The kubelet writes the memory limit into the container cgroup
+  - The process allocates past the limit and the kernel OOM killer sends SIGKILL
+  - The kubelet records reason OOMKilled, exit code 137 and restarts the container
+  - After repeated crashes the pod shows CrashLoopBackOff with growing waits
+  answer:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  explain: Requests matter at scheduling, limits matter at run time in the cgroup, the kernel kills, the
+    kubelet records it and restarts, and the back-off grows 10 s, 20 s, 40 s ... up to 5 minutes.

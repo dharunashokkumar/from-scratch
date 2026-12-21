@@ -1,0 +1,256 @@
+id: k8s-probes-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+  cat > /lab/shop-svc.yaml <<'EOF'
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: shop
+  spec:
+    selector:
+      app: shop
+    ports:
+    - port: 80
+      targetPort: 80
+  EOF
+  kubectl apply -f /lab/shop-svc.yaml
+  # Anu's notes API needs 25 s to load its index before it listens on 8080.
+  # Its liveness probe gives it only ~9 s. Step 4 applies this file as it is.
+  cat > /lab/notes.yaml <<'EOF'
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: notes
+  spec:
+    replicas: 1
+    selector:
+      matchLabels:
+        app: notes
+    template:
+      metadata:
+        labels:
+          app: notes
+      spec:
+        terminationGracePeriodSeconds: 2
+        containers:
+        - name: api
+          image: python:3.12-alpine
+          command: ["sh", "-c", "echo loading notes index...; sleep 25; echo ready on 8080; exec python -m http.server 8080"]
+          ports:
+          - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 3
+            failureThreshold: 3
+  EOF
+steps:
+  - prompt: >-
+      A Service named shop (selector app=shop) already exists. Write
+      /lab/shop.yaml: Deployment shop, 2 replicas, label app=shop, container
+      nginx, image nginx:1.27-alpine, port 80, with
+      command: ["sh", "-c", "echo ok > /usr/share/nginx/html/ready.html && exec nginx -g 'daemon off;'"]
+      so each pod serves a file /ready.html. Add a readinessProbe: httpGet path
+      /ready.html port 80, periodSeconds 2, failureThreshold 1. Apply it and
+      wait for the rollout. Both pods appear as ready endpoints of the Service.
+    hint: "readinessProbe sits at the same level as image and ports: readinessProbe: {httpGet: {path: /ready.html, port: 80}, periodSeconds: 2, failureThreshold: 1}. Then kubectl rollout status deploy/shop."
+    check: |
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.path}' 2>/dev/null)" = /ready.html || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.replicas}')" = 2 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.status.readyReplicas}')" -ge 1 2>/dev/null || exit 1
+      kubectl get endpointslices -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.conditions.ready}{"\n"}{end}' | grep -q true
+    solution: |
+      cat > /lab/shop.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: nginx
+              image: nginx:1.27-alpine
+              command: ["sh", "-c", "echo ok > /usr/share/nginx/html/ready.html && exec nginx -g 'daemon off;'"]
+              ports:
+              - containerPort: 80
+              readinessProbe:
+                httpGet:
+                  path: /ready.html
+                  port: 80
+                periodSeconds: 2
+                failureThreshold: 1
+      EOF
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deploy/shop --timeout=120s
+  - prompt: >-
+      Break readiness in ONE shop pod without restarting it. Save the name of
+      the first shop pod into /lab/unready-pod.txt
+      (`kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}'`),
+      then delete /usr/share/nginx/html/ready.html inside that pod with
+      kubectl exec. Within a few seconds that pod shows READY 0/1 but stays
+      Running with 0 restarts, and the Service's EndpointSlice marks it
+      ready=false, so it gets no traffic.
+    hint: "P=$(cat /lab/unready-pod.txt); kubectl exec $P -- rm /usr/share/nginx/html/ready.html. Watch with kubectl get pods -l app=shop and kubectl get endpointslices -l kubernetes.io/service-name=shop -o yaml."
+    check: |
+      p=$(tr -d '[:space:]' < /lab/unready-pod.txt 2>/dev/null)
+      test -n "$p" || exit 1
+      for i in $(seq 1 15); do
+        if [ "$(kubectl get pod "$p" -o jsonpath='{.status.phase} {.status.containerStatuses[0].ready} {.status.containerStatuses[0].restartCount}' 2>/dev/null)" = "Running false 0" ] &&
+           kubectl get endpointslices -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.targetRef.name}={.conditions.ready}{"\n"}{end}' | grep -qx "$p=false" &&
+           kubectl get endpointslices -l kubernetes.io/service-name=shop -o jsonpath='{range .items[*].endpoints[*]}{.targetRef.name}={.conditions.ready}{"\n"}{end}' | grep -q "=true"; then
+          exit 0
+        fi
+        sleep 2
+      done
+      exit 1
+    solution: |
+      kubectl get pods -l app=shop -o jsonpath='{.items[0].metadata.name}' > /lab/unready-pod.txt
+      kubectl exec "$(cat /lab/unready-pod.txt)" -- rm /usr/share/nginx/html/ready.html
+      sleep 6
+  - prompt: >-
+      Now a liveness probe. Ravi's orders worker sometimes gets stuck. Write
+      /lab/orders.yaml: Deployment orders, 1 replica, label app=orders,
+      terminationGracePeriodSeconds 5, container worker, image busybox:1.36,
+      command ["sh", "-c", "touch /tmp/healthy; echo worker started; sleep 20; rm /tmp/healthy; echo stuck; sleep 3600"],
+      and a livenessProbe that runs `cat /tmp/healthy` (exec) with
+      initialDelaySeconds 5, periodSeconds 5, failureThreshold 2. Apply it and
+      wait about 40 seconds: the kubelet kills the stuck container and starts
+      it again, so RESTARTS goes from 0 to 1 (and keeps climbing later).
+    hint: "livenessProbe: {exec: {command: [\"cat\", \"/tmp/healthy\"]}, initialDelaySeconds: 5, periodSeconds: 5, failureThreshold: 2}. Watch kubectl get pods -l app=orders -w and kubectl describe pod -l app=orders (Last State: Terminated, Exit Code 137)."
+    check: |
+      kubectl get deploy orders -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.exec.command}' 2>/dev/null | grep -q '/tmp/healthy' || exit 1
+      for i in $(seq 1 30); do
+        r=$(kubectl get pods -l app=orders -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null)
+        [ "${r:-0}" -ge 1 ] && exit 0
+        sleep 3
+      done
+      exit 1
+    solution: |
+      cat > /lab/orders.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orders
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: orders
+        template:
+          metadata:
+            labels:
+              app: orders
+          spec:
+            terminationGracePeriodSeconds: 5
+            containers:
+            - name: worker
+              image: busybox:1.36
+              command: ["sh", "-c", "touch /tmp/healthy; echo worker started; sleep 20; rm /tmp/healthy; echo stuck; sleep 3600"]
+              livenessProbe:
+                exec:
+                  command: ["cat", "/tmp/healthy"]
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                failureThreshold: 2
+      EOF
+      kubectl apply -f /lab/orders.yaml
+      for i in $(seq 1 40); do
+        r=$(kubectl get pods -l app=orders -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null)
+        [ "${r:-0}" -ge 1 ] && break
+        sleep 3
+      done
+  - prompt: >-
+      Anu's notes API (/lab/notes.yaml, written by the setup) needs 25 seconds
+      to load before it listens on 8080, but its liveness probe gives up after
+      about 9 seconds. Apply the file AS IT IS and watch
+      `kubectl get pods -l app=notes -w`: it is killed again and again
+      (RESTARTS climbs, then CrashLoopBackOff) and never becomes ready. When it
+      has restarted at least once, save the kubelet's Killing events into
+      /lab/notes-events.txt:
+      `kubectl get events --field-selector reason=Killing > /lab/notes-events.txt`.
+    hint: "kubectl apply -f /lab/notes.yaml, wait ~15 s, then save the events. Look for 'Container api failed liveness probe, will be restarted'."
+    check: |
+      kubectl get deploy notes >/dev/null 2>&1 || exit 1
+      grep -q 'Container api failed liveness probe' /lab/notes-events.txt
+    solution: |
+      kubectl apply -f /lab/notes.yaml
+      for i in $(seq 1 40); do
+        r=$(kubectl get pods -l app=notes -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null)
+        [ "${r:-0}" -ge 1 ] && break
+        sleep 2
+      done
+      kubectl get events --field-selector reason=Killing > /lab/notes-events.txt
+  - prompt: >-
+      Fix notes WITHOUT making the liveness probe slower. Add a startupProbe to
+      the api container in /lab/notes.yaml: httpGet path / port 8080,
+      periodSeconds 2, failureThreshold 30 (up to 60 s to start). While the
+      startup probe has not succeeded, liveness and readiness are not run. Also
+      add a readinessProbe (httpGet / port 8080, periodSeconds 3). Apply and
+      wait for the rollout (about 30 s). The new pod becomes 1/1 Ready with 0
+      restarts.
+    hint: "startupProbe: {httpGet: {path: /, port: 8080}, periodSeconds: 2, failureThreshold: 30} next to livenessProbe. kubectl apply -f /lab/notes.yaml && kubectl rollout status deploy/notes --timeout=120s"
+    check: |
+      fth=$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].startupProbe.failureThreshold}' 2>/dev/null)
+      per=$(kubectl get deploy notes -o jsonpath='{.spec.template.spec.containers[0].startupProbe.periodSeconds}' 2>/dev/null)
+      test -n "$fth" && test -n "$per" && test $((fth * per)) -ge 30 || exit 1
+      kubectl rollout status deploy/notes --timeout=60s >/dev/null 2>&1 || exit 1
+      ok=0
+      for p in $(kubectl get pods -l app=notes -o jsonpath='{range .items[?(@.status.containerStatuses[0].ready==true)]}{.metadata.name}{" "}{end}'); do
+        test "$(kubectl get pod "$p" -o jsonpath='{.status.containerStatuses[0].restartCount}')" = 0 || exit 1
+        ok=1
+      done
+      test $ok = 1
+    solution: |
+      cat > /lab/notes.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: notes
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: notes
+        template:
+          metadata:
+            labels:
+              app: notes
+          spec:
+            terminationGracePeriodSeconds: 2
+            containers:
+            - name: api
+              image: python:3.12-alpine
+              command: ["sh", "-c", "echo loading notes index...; sleep 25; echo ready on 8080; exec python -m http.server 8080"]
+              ports:
+              - containerPort: 8080
+              startupProbe:
+                httpGet:
+                  path: /
+                  port: 8080
+                periodSeconds: 2
+                failureThreshold: 30
+              readinessProbe:
+                httpGet:
+                  path: /
+                  port: 8080
+                periodSeconds: 3
+              livenessProbe:
+                httpGet:
+                  path: /
+                  port: 8080
+                periodSeconds: 3
+                failureThreshold: 3
+      EOF
+      kubectl apply -f /lab/notes.yaml
+      kubectl rollout status deploy/notes --timeout=150s

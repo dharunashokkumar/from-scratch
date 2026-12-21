@@ -1,0 +1,33 @@
+id: kubernetes
+title: Kubernetes from zero
+summary: >-
+  From "why can't I just run docker run on ten servers?" to fixing a broken
+  cluster under a timer. You learn what the control plane and the kubelet
+  really do, run pods, Deployments and Services, roll out and roll back, wire
+  config, secrets and storage, set probes and resource limits, lock things
+  down with namespaces and RBAC, steer the scheduler, autoscale, package apps
+  with Helm, and practise the CrashLoopBackOff / Pending / OOMKilled debugging
+  that DevOps and SRE interviews ask. Every lab runs for real against its own
+  single-node k3s cluster.
+order:
+  - k8s-why-orchestration
+  - k8s-cluster-architecture
+  - k8s-kubectl-yaml
+  - k8s-pods
+  - k8s-deployments-replicasets
+  - k8s-rolling-updates
+  - k8s-services
+  - k8s-ingress
+  - k8s-configmaps-secrets
+  - k8s-volumes-pvcs
+  - k8s-probes
+  - k8s-resources-oomkilled
+  - k8s-namespaces-rbac
+  - k8s-scheduling
+  - k8s-statefulsets-daemonsets-jobs
+  - k8s-hpa
+  - k8s-debugging
+  - k8s-helm
+  - k8s-incident-drill
+  - k8s-interview-drill
+prerequisites: [linux, networking, docker]

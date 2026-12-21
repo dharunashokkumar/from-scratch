@@ -1,0 +1,149 @@
+id: k8s-configmaps-secrets-lab
+kind: terminal
+env: k8s:k3s
+setup: |
+  lab-wait
+  printf "Welcome to Ravi's shop!\nFree delivery above 500 rupees.\n" > /lab/welcome.txt
+steps:
+  - prompt: >-
+      Create a ConfigMap named shop-config with THREE keys: THEME=light and
+      CURRENCY=INR from literals, and welcome.txt from the file
+      /lab/welcome.txt (the setup wrote it). Use one kubectl create command.
+      Look at it with `kubectl get configmap shop-config -o yaml`.
+    hint: "kubectl create configmap shop-config --from-literal=THEME=light --from-literal=CURRENCY=INR --from-file=/lab/welcome.txt (the file name becomes the key)."
+    check: |
+      test "$(kubectl get configmap shop-config -o jsonpath='{.data.CURRENCY}' 2>/dev/null)" = INR || exit 1
+      kubectl get configmap shop-config -o jsonpath='{.data.THEME}' | grep -Eqx 'light|dark' || exit 1
+      kubectl get configmap shop-config -o jsonpath='{.data.welcome\.txt}' | grep -q "Welcome to Ravi's shop!"
+    solution: |
+      kubectl create configmap shop-config --from-literal=THEME=light --from-literal=CURRENCY=INR --from-file=/lab/welcome.txt
+  - prompt: >-
+      Create a generic Secret named shop-db with DB_USER=ravi and
+      DB_PASSWORD=s3cret-ravi. Then prove that base64 is NOT encryption: read
+      the stored DB_PASSWORD value from the Secret with kubectl and decode it,
+      saving the decoded text into /lab/decoded.txt.
+    hint: "kubectl create secret generic shop-db --from-literal=... ; then kubectl get secret shop-db -o jsonpath='{.data.DB_PASSWORD}' | base64 -d > /lab/decoded.txt"
+    check: |
+      test "$(kubectl get secret shop-db -o jsonpath='{.type}' 2>/dev/null)" = Opaque || exit 1
+      test "$(kubectl get secret shop-db -o jsonpath='{.data.DB_USER}' | base64 -d)" = ravi || exit 1
+      test "$(kubectl get secret shop-db -o jsonpath='{.data.DB_PASSWORD}' | base64 -d)" = s3cret-ravi || exit 1
+      test "$(tr -d '\n' < /lab/decoded.txt)" = s3cret-ravi
+    solution: |
+      kubectl create secret generic shop-db --from-literal=DB_USER=ravi --from-literal=DB_PASSWORD=s3cret-ravi
+      kubectl get secret shop-db -o jsonpath='{.data.DB_PASSWORD}' | base64 -d > /lab/decoded.txt
+  - prompt: >-
+      Write /lab/shop.yaml: a Deployment named shop, 1 replica, label app=shop,
+      container nginx with image nginx:1.27-alpine. Give it (a) env var THEME
+      from key THEME of ConfigMap shop-config, (b) env var DB_PASSWORD from key
+      DB_PASSWORD of Secret shop-db, (c) the whole ConfigMap shop-config mounted
+      read-only as files under /etc/shop. Apply it and wait for the rollout.
+      Then `kubectl exec deploy/shop -- printenv THEME DB_PASSWORD` and
+      `kubectl exec deploy/shop -- cat /etc/shop/welcome.txt` show the values.
+    hint: "env: - name: THEME, valueFrom: configMapKeyRef: {name: shop-config, key: THEME}; same shape with secretKeyRef for DB_PASSWORD. volumes: - name: config, configMap: {name: shop-config}; volumeMounts: - name: config, mountPath: /etc/shop, readOnly: true."
+    check: |
+      kubectl rollout status deploy/shop --timeout=90s >/dev/null 2>&1 || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="THEME")].valueFrom.configMapKeyRef.name}')" = shop-config || exit 1
+      test "$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="DB_PASSWORD")].valueFrom.secretKeyRef.name}')" = shop-db || exit 1
+      kubectl exec deploy/shop -- printenv THEME 2>/dev/null | grep -Eqx 'light|dark' || exit 1
+      test "$(kubectl exec deploy/shop -- printenv DB_PASSWORD 2>/dev/null)" = s3cret-ravi || exit 1
+      kubectl exec deploy/shop -- cat /etc/shop/welcome.txt 2>/dev/null | grep -q "Free delivery above 500 rupees."
+    solution: |
+      cat > /lab/shop.yaml <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: shop
+        template:
+          metadata:
+            labels:
+              app: shop
+          spec:
+            containers:
+            - name: nginx
+              image: nginx:1.27-alpine
+              env:
+              - name: THEME
+                valueFrom:
+                  configMapKeyRef:
+                    name: shop-config
+                    key: THEME
+              - name: DB_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: shop-db
+                    key: DB_PASSWORD
+              volumeMounts:
+              - name: config
+                mountPath: /etc/shop
+                readOnly: true
+            volumes:
+            - name: config
+              configMap:
+                name: shop-config
+      EOF
+      kubectl apply -f /lab/shop.yaml
+      kubectl rollout status deploy/shop --timeout=120s
+  - prompt: >-
+      Ravi switches the shop to the dark theme. Change THEME in ConfigMap
+      shop-config to dark (kubectl edit, kubectl patch, or re-create it with
+      --dry-run=client -o yaml | kubectl apply -f -). Do NOT restart anything.
+      Wait until the mounted file `kubectl exec deploy/shop -- cat /etc/shop/THEME`
+      prints dark (this takes up to about a minute or two: the kubelet refreshes
+      mounted ConfigMaps on its own schedule). Then save the output of
+      `kubectl exec deploy/shop -- printenv THEME` into /lab/env-before-restart.txt.
+      It still says light: env vars are copied once, when the container starts.
+    hint: "kubectl patch configmap shop-config --type=merge -p '{\"data\":{\"THEME\":\"dark\"}}'. Then repeat the cat every few seconds (or: until kubectl exec deploy/shop -- cat /etc/shop/THEME | grep -q dark; do sleep 5; done)."
+    check: |
+      test "$(kubectl get configmap shop-config -o jsonpath='{.data.THEME}')" = dark || exit 1
+      test "$(tr -d '[:space:]' < /lab/env-before-restart.txt)" = light || exit 1
+      for i in $(seq 1 20); do
+        test "$(kubectl exec deploy/shop -- cat /etc/shop/THEME 2>/dev/null)" = dark && exit 0
+        sleep 3
+      done
+      exit 1
+    solution: |
+      kubectl patch configmap shop-config --type=merge -p '{"data":{"THEME":"dark"}}'
+      for i in $(seq 1 60); do
+        test "$(kubectl exec deploy/shop -- cat /etc/shop/THEME 2>/dev/null)" = dark && break
+        sleep 5
+      done
+      kubectl exec deploy/shop -- printenv THEME > /lab/env-before-restart.txt
+  - prompt: >-
+      Make the running app see the new env value: restart the Deployment's pods
+      with a rollout restart and wait for it to finish. Now
+      `kubectl exec deploy/shop -- printenv THEME` prints dark.
+    hint: "kubectl rollout restart deploy/shop && kubectl rollout status deploy/shop"
+    check: |
+      kubectl rollout status deploy/shop --timeout=90s >/dev/null 2>&1 || exit 1
+      kubectl get deploy shop -o jsonpath='{.spec.template.metadata.annotations}' | grep -q 'kubectl.kubernetes.io/restartedAt' || exit 1
+      test "$(kubectl exec deploy/shop -- printenv THEME 2>/dev/null)" = dark
+    solution: |
+      kubectl rollout restart deploy/shop
+      kubectl rollout status deploy/shop --timeout=120s
+  - prompt: >-
+      Some settings must never change by accident. Create an IMMUTABLE ConfigMap
+      named shop-flags with PROMO=off (write it as YAML with `immutable: true`
+      and apply it). Then try to change PROMO to on with kubectl patch and save
+      the error message into /lab/immutable-error.txt (hint: 2>).
+    hint: "YAML: apiVersion v1, kind ConfigMap, metadata.name shop-flags, data: {PROMO: \"off\"} (quote off, or YAML reads it as false), immutable: true. Then kubectl patch configmap shop-flags --type=merge -p '{\"data\":{\"PROMO\":\"on\"}}' 2> /lab/immutable-error.txt"
+    check: |
+      test "$(kubectl get configmap shop-flags -o jsonpath='{.immutable}' 2>/dev/null)" = true || exit 1
+      test "$(kubectl get configmap shop-flags -o jsonpath='{.data.PROMO}')" = off || exit 1
+      grep -q 'immutable' /lab/immutable-error.txt
+    solution: |
+      cat > /lab/flags.yaml <<'EOF'
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: shop-flags
+      data:
+        PROMO: "off"
+      immutable: true
+      EOF
+      kubectl apply -f /lab/flags.yaml
+      kubectl patch configmap shop-flags --type=merge -p '{"data":{"PROMO":"on"}}' 2> /lab/immutable-error.txt || true
