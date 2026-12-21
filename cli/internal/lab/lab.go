@@ -106,6 +106,9 @@ func DockerImage(env string) string {
 	if env == EnvPostgres {
 		return PostgresImage
 	}
+	if env == EnvDind {
+		return DindImage
+	}
 	s := strings.TrimPrefix(env, "docker:")
 	if s == "" || strings.ContainsAny(s, ":/@") {
 		return s
@@ -195,6 +198,7 @@ type step struct {
 	Check    string
 	Hints    []string // revealed one at a time
 	Solution string   // offered after failed checks, never in --check mode
+	Rubric   []string // self-review list shown after the step passes
 	Goal     bool     // the break-fix goal
 }
 
@@ -210,7 +214,7 @@ func steps(s *protocol.LabSpec, checkMode bool) []step {
 		if strings.TrimSpace(st.Hint) != "" {
 			h = []string{st.Hint}
 		}
-		out = append(out, step{Prompt: st.Prompt, Check: st.Check, Hints: h, Solution: st.Solution})
+		out = append(out, step{Prompt: st.Prompt, Check: st.Check, Hints: h, Solution: st.Solution, Rubric: st.Rubric})
 	}
 	if s.Check != "" {
 		p := s.Goal
@@ -249,7 +253,13 @@ func (r *Runner) Run(ctx context.Context) (*Outcome, error) {
 	r.printf("Lab %s (%s, env %s)\nWork dir: %s\n\n", spec.ID, spec.Kind, orDash(spec.Env), r.O.Dir)
 	var out *Outcome
 	switch spec.Kind {
-	case "terminal", "break-fix", "sql":
+	case "terminal", "break-fix", "sql", "design":
+		if spec.Kind == "design" && spec.Env == "" {
+			// A design lab without a container is pen-and-paper work.
+			r.printSteps(spec)
+			r.printf("\nThis design lab has no automated checks here. Work through the steps above.\n")
+			return &Outcome{}, nil
+		}
 		switch {
 		case DockerImage(spec.Env) != "":
 			out, err = r.runDocker(ctx, spec)
@@ -332,7 +342,11 @@ func (r *Runner) walkSteps(ctx context.Context, spec *protocol.LabSpec, run chec
 		return out, nil
 	}
 	if len(spec.Rubric) > 0 {
-		r.printf("A good fix:\n")
+		label := "A good fix:"
+		if spec.Kind == "design" {
+			label = "A strong answer has:"
+		}
+		r.printf("%s\n", label)
 		for _, x := range spec.Rubric {
 			r.printf("  - %s\n", strings.TrimSpace(x))
 		}
@@ -422,7 +436,15 @@ stepLoop:
 			if ok {
 				out.StepsPassed++
 				fmt.Fprintf(&out.Log, "step %d: PASS\n", i+1)
-				r.printf("  PASS\n\n")
+				r.printf("  PASS\n")
+				if len(s.Rubric) > 0 && !r.O.Check {
+					// Shown only after the pass: before, it would give the answer away.
+					r.printf("  Self-review: a strong answer has\n")
+					for _, x := range s.Rubric {
+						r.printf("    [ ] %s\n", strings.TrimSpace(x))
+					}
+				}
+				r.printf("\n")
 				break
 			}
 			fails++

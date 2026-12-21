@@ -164,12 +164,22 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 	if state == "running" {
 		r.printf("Reusing running lab container %s (pass --fresh to start over).\n", name)
 	} else {
-		if priv {
+		rs := RunSpec{Name: name, LessonID: r.O.LessonID, Image: image, Privileged: priv, Postgres: spec.Env == EnvPostgres, Dind: spec.Env == EnvDind, CapArgs: caps}
+		switch {
+		case rs.Dind:
+			tar, err := r.ensureDind(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rs.ImagesTar = tar
+			if err := r.ensureInternalNet(ctx); err != nil {
+				return nil, err
+			}
+		case priv:
 			if err := r.ensureSystemdImage(ctx); err != nil {
 				return nil, err
 			}
 		}
-		rs := RunSpec{Name: name, LessonID: r.O.LessonID, Image: image, Privileged: priv, Postgres: spec.Env == EnvPostgres, CapArgs: caps}
 		if !priv {
 			rs.WorkDir = r.O.Dir
 		}
@@ -193,7 +203,14 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 	}()
 
 	if created {
-		if priv {
+		if spec.Env == EnvDind {
+			if err := r.waitDind(ctx, name); err != nil {
+				return nil, err
+			}
+			if err := r.copyWorkDir(ctx, name); err != nil {
+				return nil, err
+			}
+		} else if priv {
 			if err := r.waitSystemd(ctx, name); err != nil {
 				return nil, err
 			}
@@ -213,12 +230,16 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 		if strings.TrimSpace(script) != "" {
 			r.printf("Running lab setup (with network access)...\n")
 			// The script goes in on stdin so no copy is left in /lab.
-			out, err := r.docker(ctx, script, setupArgs(name)...)
+			sctx, cancel := context.WithTimeout(ctx, 10*time.Minute) // Docker lab 20 builds a 500 MB image
+			out, err := r.docker(sctx, script, setupArgs(name)...)
+			cancel()
 			if err != nil {
 				return nil, fmt.Errorf("lab setup failed: %v\n%s", err, clip(out, 4000))
 			}
 		}
-		if NeedsNetwork(spec) {
+		if spec.Env == EnvDind {
+			r.printf("Setup done; this lab has no network (base images are preloaded).\n")
+		} else if NeedsNetwork(spec) {
 			r.printf("The lab keeps network access (a step needs the internet).\n")
 		} else if out, err := r.docker(ctx, "", "network", "disconnect", "bridge", name); err != nil {
 			r.printf("warning: could not disconnect the lab from the network, so it still has network access: %s\n", strings.TrimSpace(out))
@@ -234,7 +255,11 @@ func (r *Runner) runDocker(ctx context.Context, spec *protocol.LabSpec) (*Outcom
 		r.printf("\nOpen another terminal and get a root shell in the lab:\n    %s\n(or: fromscratch lab %s --shell)\n%s\n\n", ShellHint(name), r.O.LessonID, where)
 	}
 	run := func(ctx context.Context, check string) (bool, string, error) {
-		cctx, cancel := context.WithTimeout(ctx, r.O.CheckTimeout)
+		to := r.O.CheckTimeout
+		if spec.Env == EnvDind && to < 90*time.Second {
+			to = 90 * time.Second // some checks wait for a container to turn healthy
+		}
+		cctx, cancel := context.WithTimeout(ctx, to)
 		defer cancel()
 		out, err := r.docker(cctx, "", checkArgs(name, check)...)
 		if err == nil {
@@ -268,7 +293,8 @@ func (r *Runner) removeContainer(ctx context.Context, name string, priv bool) (s
 		_, _ = r.docker(cctx, "", "exec", name, "bash", "-c", PrivCleanup)
 		cancel()
 	}
-	return r.docker(ctx, "", "rm", "-f", name)
+	// -v also removes the anonymous /var/lib/docker volume of dind labs.
+	return r.docker(ctx, "", "rm", "-f", "-v", name)
 }
 
 // waitPostgres waits for the postgres image's first-start init to finish

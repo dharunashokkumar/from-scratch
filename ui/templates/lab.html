@@ -32,6 +32,7 @@
     <li>
       <p>{{.Prompt}}</p>
       {{- with .Hint}}<details><summary>Hint</summary><p>{{.}}</p></details>{{end}}
+      {{- with .Rubric}}<details class="rubric"><summary>Self-review, after your check passes</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
     </li>
     {{- end}}
   </ol>

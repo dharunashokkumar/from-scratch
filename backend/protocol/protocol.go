@@ -123,11 +123,12 @@ type LabSpec struct {
 }
 
 type LabStep struct {
-	Prompt   string `json:"prompt"`
-	Hint     string `json:"hint,omitempty"`
-	Check    string `json:"check"`
-	Solution string `json:"solution,omitempty"` // shown by the CLI only after failed checks
-	Internet bool   `json:"internet,omitempty"` // step needs network access
+	Prompt   string   `json:"prompt"`
+	Hint     string   `json:"hint,omitempty"`
+	Check    string   `json:"check"`
+	Solution string   `json:"solution,omitempty"` // shown by the CLI only after failed checks
+	Internet bool     `json:"internet,omitempty"` // step needs network access
+	Rubric   []string `json:"rubric,omitempty"`   // self-review list; the CLI shows it only after the step passes
 }
 
 type LabTest struct {

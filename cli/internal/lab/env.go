@@ -17,8 +17,18 @@ const (
 	// (DBMS track). Learner shell, setup and checks run as root in /lab with
 	// PGUSER=postgres PGDATABASE=lab (set on the container, so docker exec
 	// inherits them).
-	EnvPostgres   = "docker:postgres-17"
-	PostgresImage = "postgres:17"
+	EnvPostgres = "docker:postgres-17"
+	// EnvDind: Ubuntu 24.04 with its own Docker daemon (Docker track).
+	// Privileged like the systemd env; no network; base images come from a
+	// local `docker save` tar mounted read-only. Built from dind/ (a copy of
+	// content/tracks/docker/.lab-env, kept in sync by TestDindFilesMatchContent).
+	EnvDind   = "docker:dind"
+	DindImage = "fromscratch/lab-dind:1"
+	// LabInternalNet is a Docker network created with --internal: lab
+	// containers get a real interface and address (labs use hostname -i) but
+	// no route to the internet.
+	LabInternalNet = "fromscratch-lab-internal"
+	PostgresImage  = "postgres:17"
 
 	// SystemdImage is built locally on first use from systemdDockerfile.
 	// Bump the tag when the Dockerfile changes.
@@ -44,10 +54,10 @@ CMD ["/sbin/init"]
 `
 
 // PrivilegedWarning is printed on every run of a privileged lab.
-const PrivilegedWarning = "WARNING: this lab runs a PRIVILEGED container (systemd needs it): it can access this machine's kernel and devices. Use a throwaway VM, not your main machine."
+const PrivilegedWarning = "WARNING: this lab runs a PRIVILEGED container (systemd or a Docker daemon inside needs it): it can access this machine's kernel and devices. Use a throwaway VM, not your main machine."
 
 // Privileged reports whether a lab env needs a privileged container.
-func Privileged(env string) bool { return env == EnvUbuntuSystemd }
+func Privileged(env string) bool { return env == EnvUbuntuSystemd || env == EnvDind }
 
 // PrivContainerName is the container name for a privileged lab; the distinct
 // prefix keeps them easy to find (docker ps --filter name=fs-lab-priv-).
@@ -97,8 +107,10 @@ type RunSpec struct {
 	LessonID   string
 	WorkDir    string // mounted at /lab, unprivileged envs only
 	Image      string
-	Privileged bool // systemd env
-	Postgres   bool // postgres-17 env: image entrypoint is the server (PID 1)
+	Privileged bool   // systemd env
+	Postgres   bool   // postgres-17 env: image entrypoint is the server (PID 1)
+	Dind       bool   // docker:dind env (also Privileged)
+	ImagesTar  string // dind: host path of the base-images tar
 	CapArgs    []string
 }
 
@@ -111,8 +123,28 @@ func DockerRunArgs(s RunSpec) []string {
 		"--name", s.Name,
 		"--hostname", "lab",
 		"--label", "fromscratch.lab=" + s.LessonID,
-		"--network", "bridge",
 		"--cpus", "2", // OS track: races and CPU affinity need real parallelism
+	}
+	if !s.Dind {
+		a = append(a, "--network", "bridge")
+	}
+	if s.Dind {
+		// A Docker daemon inside: privileged, its own /var/lib/docker volume
+		// (overlay on overlay breaks builds), no network (base images are
+		// preloaded from the tar), work dir copied in, never mounted.
+		a = append(a,
+			"--label", "fromscratch.privileged=1",
+			"--privileged",
+			"--network", LabInternalNet,
+			"-v", "/var/lib/docker",
+			"--memory", "2g",
+			"--pids-limit", "2048",
+		)
+		if s.ImagesTar != "" {
+			a = append(a, "-v", s.ImagesTar+":/lab-images/images.tar:ro")
+		}
+		a = append(a, s.CapArgs...)
+		return append(a, "-w", "/lab", s.Image)
 	}
 	if s.Privileged {
 		// systemd as PID 1: no --init, cgroups from the host.

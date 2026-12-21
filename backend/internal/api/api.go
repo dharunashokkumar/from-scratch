@@ -282,7 +282,7 @@ func LabSpec(l *content.Lesson) protocol.LabSpec {
 		Hints: lab.Hints, Rubric: lab.Rubric, Solution: lab.Solution, TimeLimitMinutes: lab.TimeLimitMinutes, Needs: lab.Needs, MayPassEarly: lab.MayPassEarly,
 	}
 	for _, s := range lab.Steps {
-		spec.Steps = append(spec.Steps, protocol.LabStep{Prompt: s.Prompt, Hint: s.Hint, Check: s.Check, Solution: s.Solution, Internet: s.Internet})
+		spec.Steps = append(spec.Steps, protocol.LabStep{Prompt: s.Prompt, Hint: s.Hint, Check: s.Check, Solution: s.Solution, Internet: s.Internet, Rubric: s.Rubric})
 	}
 	for _, t := range lab.Tests {
 		spec.Tests = append(spec.Tests, protocol.LabTest{Name: t.Name, Input: t.Input, Expected: t.Expected})

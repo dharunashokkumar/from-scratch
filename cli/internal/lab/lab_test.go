@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -178,7 +179,7 @@ func TestOtherKindPrintsSteps(t *testing.T) {
 	f.specs["d"] = protocol.LabSpec{ID: "d", Kind: "design", Steps: []protocol.LabStep{{Prompt: "Draw the system"}}}
 	var out bytes.Buffer
 	o, err := (&Runner{C: c, O: Options{LessonID: "d", Dir: t.TempDir(), Out: &out}}).Run(context.Background())
-	if err != nil || o.Checked || !strings.Contains(out.String(), "Draw the system") || !strings.Contains(out.String(), "not available yet") {
+	if err != nil || o.Checked || !strings.Contains(out.String(), "Draw the system") || !strings.Contains(out.String(), "no automated checks") {
 		t.Fatalf("%v %s", err, out.String())
 	}
 }
@@ -587,5 +588,82 @@ func TestPostgresRunArgs(t *testing.T) {
 	}
 	if strings.Contains(a, "--init") || strings.Contains(a, "sleep infinity") || strings.Contains(a, "--privileged") {
 		t.Errorf("postgres must be PID 1, unprivileged: %s", a)
+	}
+}
+
+func TestDindRunArgs(t *testing.T) {
+	if !Privileged(EnvDind) || DockerImage(EnvDind) != DindImage {
+		t.Fatal("dind must be privileged and map to DindImage")
+	}
+	a := strings.Join(DockerRunArgs(RunSpec{Name: "fs-lab-priv-d1", LessonID: "d1", Image: DindImage, Privileged: true, Dind: true, ImagesTar: "/c/t.tar"}), " ")
+	for _, want := range []string{"--privileged", "--network " + LabInternalNet, "-v /var/lib/docker", "-v /c/t.tar:/lab-images/images.tar:ro", "-w /lab " + DindImage} {
+		if !strings.Contains(a, want) {
+			t.Errorf("dind args lack %q: %s", want, a)
+		}
+	}
+	for _, bad := range []string{"bridge", "--cgroupns", "/sys/fs/cgroup", ":/lab "} {
+		if strings.Contains(a, bad) {
+			t.Errorf("dind args must not contain %q: %s", bad, a)
+		}
+	}
+	if got := DindBaseImages(); len(got) != 7 || got[len(got)-1] != "registry:2" {
+		t.Errorf("base images: %v", got)
+	}
+}
+
+// The CLI embeds a copy of content/tracks/docker/.lab-env; fail when they drift.
+func TestDindFilesMatchContent(t *testing.T) {
+	src := filepath.Join("..", "..", "..", "content", "tracks", "docker", ".lab-env")
+	if _, err := os.Stat(src); err != nil {
+		t.Skip("content/tracks/docker/.lab-env not present")
+	}
+	for _, f := range []string{"Dockerfile", "lab-entrypoint", "images.txt"} {
+		want, err := os.ReadFile(filepath.Join(src, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := dindFiles.ReadFile("dind/" + f)
+		if string(got) != string(want) {
+			t.Errorf("cli/internal/lab/dind/%s differs from content/tracks/docker/.lab-env/%s: copy it over", f, f)
+		}
+	}
+}
+
+func TestStepRubricAfterPass(t *testing.T) {
+	f, c := newLabServer(t)
+	f.specs["d1"] = protocol.LabSpec{ID: "d1", Kind: "design", Env: "local", Steps: []protocol.LabStep{
+		{Prompt: "Write the answer", Check: "test -f ans.txt", Rubric: []string{"names the bottleneck"}}}}
+	dir := t.TempDir()
+	var out bytes.Buffer
+	// --check never prints the rubric.
+	if _, err := (&Runner{C: c, O: Options{LessonID: "d1", Dir: dir, Check: true, Yes: true, Out: &out}}).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "names the bottleneck") {
+		t.Fatalf("rubric leaked in --check:\n%s", out.String())
+	}
+	spec := f.specs["d1"]
+	if steps(&spec, false)[0].Rubric[0] != "names the bottleneck" {
+		t.Fatal("rubric not carried into steps")
+	}
+	// Interactive: hidden while failing, shown once the check passes.
+	dir2 := t.TempDir()
+	out.Reset()
+	in, w := io.Pipe()
+	go func() {
+		w.Write([]byte("\n")) // first check: fails
+		time.Sleep(200 * time.Millisecond)
+		os.WriteFile(filepath.Join(dir2, "ans.txt"), []byte("x"), 0o644)
+		w.Write([]byte("\n")) // second check: passes
+		w.Close()
+	}()
+	if _, err := (&Runner{C: c, O: Options{LessonID: "d1", Dir: dir2, Yes: true, In: in, Out: &out}}).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	pass := strings.Index(s, "PASS")
+	rub := strings.Index(s, "names the bottleneck")
+	if pass < 0 || rub < pass {
+		t.Fatalf("rubric must appear only after PASS:\n%s", s)
 	}
 }

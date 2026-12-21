@@ -97,8 +97,9 @@ type LabStep struct {
 	Hint   string `yaml:"hint" json:"hint,omitempty"`
 	Check  string `yaml:"check" json:"check"`
 
-	Solution string `yaml:"solution" json:"-"`                  // model answer for this step; never serialised
-	Internet bool   `yaml:"internet" json:"internet,omitempty"` // step needs network access
+	Solution string   `yaml:"solution" json:"-"`                  // model answer for this step; never serialised
+	Internet bool     `yaml:"internet" json:"internet,omitempty"` // step needs network access
+	Rubric   []string `yaml:"rubric" json:"rubric,omitempty"`     // what a strong answer has; shown after the step passes
 }
 
 type LabTest struct {
