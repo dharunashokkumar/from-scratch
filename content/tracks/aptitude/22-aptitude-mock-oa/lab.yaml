@@ -5,6 +5,10 @@ title: Full mock OA (TCS-NQT-foundation style, 40 minutes)
 kind: terminal
 env: docker:ubuntu-24.04
 time_limit_minutes: 40
+marking:
+  correct: 1
+  wrong: -0.25
+  blank: 0
 setup: |
   # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
   mkdir -p /lab/answers
