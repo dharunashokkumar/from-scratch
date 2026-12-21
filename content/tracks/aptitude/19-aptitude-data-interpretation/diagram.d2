@@ -1,0 +1,36 @@
+direction: right
+
+data: "Data set" {
+  table: "Table\nexact numbers"
+  bar: "Bar chart\nread the height"
+  line: "Line graph\nups and downs"
+  pie: "Pie chart\nslices of a total"
+}
+
+read: "Read first:\nunits, total, series,\nwhich rows" {shape: hexagon}
+data -> read
+
+type: "What does the\nquestion ask?" {shape: diamond}
+read -> type
+
+f: "Formula" {
+  change: "Percent change\n(new - old) / OLD x 100"
+  of: "A is what % of B\nA / B x 100"
+  share: "Share\npart / total x 100"
+  angle: "Pie angle\nshare x 3.6 degrees"
+  ratio: "Ratio\nA : B, cancel"
+  avg: "Average\nsum / count"
+}
+type -> f.change: "grew / fell"
+type -> f.of: "compare two"
+type -> f.share: "part of whole"
+type -> f.angle: "degrees"
+type -> f.ratio: "ratio"
+type -> f.avg: "average"
+
+opts: "Options far apart?" {shape: diamond}
+f -> opts
+approx: "Round to friendly numbers\n1/8 = 12.5%, 1/3 = 33.3%" {style.fill: "#d8f3dc"}
+exact: "Compute exactly\ncancel before dividing" {style.fill: "#fff3bf"}
+opts -> approx: yes
+opts -> exact: "no, close"

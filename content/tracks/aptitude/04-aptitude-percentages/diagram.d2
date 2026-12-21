@@ -1,0 +1,28 @@
+direction: right
+
+old: "Old value\n(the base)" {shape: hexagon}
+
+up: "Increase r%\nmultiply by (1 + r/100)\n+10% -> x 1.10" {style.fill: "#d8f3dc"}
+down: "Decrease r%\nmultiply by (1 - r/100)\n-20% -> x 0.80" {style.fill: "#ffe3e3"}
+new: "New value" {shape: hexagon}
+
+old -> up
+old -> down
+up -> new
+down -> new
+new -> old: "reverse: divide by the multiplier" {style.stroke-dash: 4}
+
+chain: Chains of changes {
+  succ: "Two changes a%, b%\nnet = a + b + ab/100\n+20 then -20 -> -4%"
+  rep: "Same r% for n years\nstart x (1 + r/100)^n\n20000 x 1.1^3 = 26620"
+}
+new -> chain: "change again\n(on the NEW value)"
+
+base: Change of base {
+  more: "A is r% more than B\n-> B is r/(100+r) less than A\n25% more -> 20% less"
+  less: "A is r% less than B\n-> B is r/(100-r) more than A\n20% less -> 25% more"
+}
+old -> base: "compare two values"
+
+spend: "Spend = price x consumption\nprice up r%, same spend\n-> cut use by r/(100+r)" {style.fill: "#fff3bf"}
+base -> spend: "same formula"

@@ -1,0 +1,88 @@
+questions:
+- type: mcq
+  q: A class of 30 students elects a class representative AND a deputy (two different posts). Which expression
+    counts the ways?
+  options:
+  - 30C2
+  - 30P2
+  - 30!
+  - 2^30
+  answer: 1
+  explain: 'Two different posts, so order matters: 30 choices for representative, then 29 for deputy.
+    30 x 29 = 870 = 30P2. 30C2 = 435 would treat the two posts as the same job.'
+- type: short
+  q: 6 friends meet and every pair shakes hands exactly once. How many handshakes happen?
+  answer: '15'
+  explain: 'A handshake is a pair with no order: 6C2 = (6 x 5) / 2 = 15.'
+- type: mcq
+  q: How many different arrangements can be made with all the letters of BALLOON?
+  options:
+  - '1260'
+  - '5040'
+  - '2520'
+  - '630'
+  answer: 0
+  explain: 7 letters; L twice and O twice. 7! / (2! x 2!) = 5040 / 4 = 1260. 5040 forgets both repeats,
+    2520 forgets one.
+- type: short
+  q: In how many ways can 9 people sit around a round table? (Rotations count as the same seating.)
+  answer: '40320'
+  explain: 'Fix one person; arrange the other 8: (9 - 1)! = 8! = 40320.'
+- type: mcq
+  q: How many different necklaces can be made from 5 different beads? (A necklace can be turned and flipped
+    over.)
+  options:
+  - '24'
+  - '120'
+  - '12'
+  - '60'
+  answer: 2
+  explain: 'Circle: (5 - 1)! = 24. Flipping a necklace gives the same necklace, so divide by 2: 12.'
+- type: mcq
+  q: Which of these is equal to 12C10?
+  options:
+  - 12P2
+  - 12C2
+  - 10C2
+  - 12! / 10!
+  answer: 1
+  explain: 'Choosing 10 to keep is the same as choosing 2 to leave out: nCr = nC(n-r), so 12C10 = 12C2
+    = 66. 12P2 and 12!/10! are both 132.'
+- type: short
+  q: A committee of 3 is chosen from 4 men and 3 women. How many committees have at least one woman?
+  answer: '31'
+  explain: 'All committees: 7C3 = 35. With no woman: 4C3 = 4. 35 - 4 = 31.'
+- type: order
+  q: Put the steps of the bundle method (items that must stay together) in the right order.
+  options:
+  - 'Count the units: the bundle counts as one item, plus every other item'
+  - Tie the items that must be together into one bundle
+  - Multiply the arrangements of the units by the arrangements inside the bundle
+  - 'Arrange the units: (number of units)! ways'
+  answer:
+  - 1
+  - 0
+  - 3
+  - 2
+  explain: Make the bundle, count the units, arrange the units, then multiply by the ways the bundle's
+    own items can be arranged.
+- type: mcq
+  q: 7 identical sweets are shared among 3 children so that every child gets at least one. In how many
+    ways?
+  options:
+  - '21'
+  - '36'
+  - '35'
+  - '15'
+  answer: 3
+  explain: 'Stars and bars with each child at least one: (7 - 1)C(3 - 1) = 6C2 = 15. 21 = 7C2 is a common
+    slip; 36 = 9C2 allows zero.'
+- type: mcq
+  q: How many diagonals does an octagon (8 sides) have?
+  options:
+  - '28'
+  - '20'
+  - '16'
+  - '40'
+  answer: 1
+  explain: 'Pairs of corners: 8C2 = 28. Remove the 8 sides: 20. Formula n(n - 3) / 2 = 8 x 5 / 2 = 20.'

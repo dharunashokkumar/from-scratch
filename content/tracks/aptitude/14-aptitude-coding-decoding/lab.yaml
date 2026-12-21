@@ -1,0 +1,210 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-coding-decoding-lab
+title: Coding-decoding practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 13
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-coding-decoding-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve coding-decoding questions, easy first. Write the alphabet with positions (A1 ... Z26) on your rough sheet before you start.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. In a certain code, CAT is written as DBU. How is DOG written in that code?
+     (a) EPH
+     (b) CNF
+     (c) EOH
+     (d) FPH
+
+  Q02. In a code language, ACE is written as 135. How is BIG written?
+
+  Q03. In a code, MOUSE is written as ESUOM. How is CABLE written?
+     (a) ELABC
+     (b) ELBAC
+     (c) EBLAC
+     (d) CELBA
+
+  Q04. In a code, the value of a word is the sum of the positions of its letters (A = 1 ... Z = 26). CAB has value 6. What is the value of FACE?
+
+  Q05. In a code, RIVER is written as PGTCP. How is BOAT written in the same code?
+     (a) DQCV
+     (b) ZNYR
+     (c) ZMYR
+     (d) ZMZR
+
+  Q06. In a code, A is written as Z, B as Y, C as X, and so on (the alphabet reversed). How is LIGHT written?
+     (a) ORTSG
+     (b) OQTSG
+     (c) ORUSG
+     (d) MJHIU
+
+  Q07. If sky is called sea, sea is called water, water is called air, air is called cloud and cloud is called rain, then what do fish live in?
+     (a) water
+     (b) sea
+     (c) air
+     (d) cloud
+
+  Q08. In a code language, 'ka lu mo' means 'red rose smells', 'mo zi ta' means 'rose is pretty' and 'ta pi ka' means 'pretty red flower'. Which code means 'smells'?
+     (a) ka
+     (b) lu
+     (c) mo
+     (d) zi
+
+  Q09. In a code, FRIEND is written as HUMJTK. How is CANDLE written?
+     (a) EDRIRL
+     (b) EDRJRL
+     (c) DCQHQK
+     (d) EDQIRL
+
+  Q10. In a code, PENCIL is written as EPCNLI. How is MARKET written?
+     (a) AMRKTE
+     (b) TEKRAM
+     (c) AMKRTE
+     (d) MAKRET
+
+  Q11. In a code, each digit is written as a symbol: 2 = M, 3 = @, 4 = K, 5 = #, 6 = P, 7 = &. Rule: if the first digit is odd and the last digit is even, the codes of the first and last digits are swapped. How is 734256 written?
+     (a) &@KM#P
+     (b) P@KM#&
+     (c) P@MK#&
+     (d) &@KMP#
+
+  Q12. In a code, every letter is replaced by its position counted from the END of the alphabet (Z = 1, Y = 2, ... A = 26), and the code of a word is the sum of these numbers. What is the code of DOG?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. In a certain code, CAT is written as DBU. How is DOG written in that code?
+       (a) EPH
+       (b) CNF
+       (c) EOH
+       (d) FPH
+
+    Answer with the option letter: answer 1 <letter>
+  hint: Compare C with D, A with B, T with U. How far did each letter move?
+  check: test "$(lab-hash 1)" = a2abcc7f0777bd46
+- prompt: |-
+    Q02. In a code language, ACE is written as 135. How is BIG written?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: Each letter is replaced by its position in the alphabet.
+  check: test "$(lab-hash 2)" = aa3576230ffd8546
+- prompt: |-
+    Q03. In a code, MOUSE is written as ESUOM. How is CABLE written?
+       (a) ELABC
+       (b) ELBAC
+       (c) EBLAC
+       (d) CELBA
+
+    Answer with the option letter: answer 3 <letter>
+  hint: Read MOUSE and ESUOM side by side. What happened to the order?
+  check: test "$(lab-hash 3)" = 1c9cf5489b43afe7
+- prompt: |-
+    Q04. In a code, the value of a word is the sum of the positions of its letters (A = 1 ... Z = 26). CAB has value 6. What is the value of FACE?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: F is the 6th letter.
+  check: test "$(lab-hash 4)" = 3fe384c5664a1c6c
+- prompt: |-
+    Q05. In a code, RIVER is written as PGTCP. How is BOAT written in the same code?
+       (a) DQCV
+       (b) ZNYR
+       (c) ZMYR
+       (d) ZMZR
+
+    Answer with the option letter: answer 5 <letter>
+  hint: Every letter moves back by the same amount. What comes 2 letters before A? Go round the circle.
+  check: test "$(lab-hash 5)" = 3a10a33d63e511c8
+- prompt: |-
+    Q06. In a code, A is written as Z, B as Y, C as X, and so on (the alphabet reversed). How is LIGHT written?
+       (a) ORTSG
+       (b) OQTSG
+       (c) ORUSG
+       (d) MJHIU
+
+    Answer with the option letter: answer 6 <letter>
+  hint: A letter and its code always add up to 27 in positions (A1 + Z26).
+  check: test "$(lab-hash 6)" = 5b2c76d40fef6cc2
+- prompt: |-
+    Q07. If sky is called sea, sea is called water, water is called air, air is called cloud and cloud is called rain, then what do fish live in?
+       (a) water
+       (b) sea
+       (c) air
+       (d) cloud
+
+    Answer with the option letter: answer 7 <letter>
+  hint: 'Fish really live in water. Now ask: what is water CALLED in this language?'
+  check: test "$(lab-hash 7)" = 6f91daa078307aa2
+- prompt: |-
+    Q08. In a code language, 'ka lu mo' means 'red rose smells', 'mo zi ta' means 'rose is pretty' and 'ta pi ka' means 'pretty red flower'. Which code means 'smells'?
+       (a) ka
+       (b) lu
+       (c) mo
+       (d) zi
+
+    Answer with the option letter: answer 8 <letter>
+  hint: A word that appears in two sentences has its code in both sentences. Find the codes for red and
+    rose first.
+  check: test "$(lab-hash 8)" = e776ffa4d6d5a99d
+- prompt: |-
+    Q09. In a code, FRIEND is written as HUMJTK. How is CANDLE written?
+       (a) EDRIRL
+       (b) EDRJRL
+       (c) DCQHQK
+       (d) EDQIRL
+
+    Answer with the option letter: answer 9 <letter>
+  hint: Find the shift for each letter separately. Is it the same for every letter?
+  check: test "$(lab-hash 9)" = 7fe1f1589813c149
+- prompt: |-
+    Q10. In a code, PENCIL is written as EPCNLI. How is MARKET written?
+       (a) AMRKTE
+       (b) TEKRAM
+       (c) AMKRTE
+       (d) MAKRET
+
+    Answer with the option letter: answer 10 <letter>
+  hint: 'Split PENCIL into pairs: PE NC IL. What happened inside each pair?'
+  check: test "$(lab-hash 10)" = 51d83d22ed5c4a1f
+- prompt: |-
+    Q11. In a code, each digit is written as a symbol: 2 = M, 3 = @, 4 = K, 5 = #, 6 = P, 7 = &. Rule: if the first digit is odd and the last digit is even, the codes of the first and last digits are swapped. How is 734256 written?
+       (a) &@KM#P
+       (b) P@KM#&
+       (c) P@MK#&
+       (d) &@KMP#
+
+    Answer with the option letter: answer 11 <letter>
+  hint: 'Code every digit first. Then check the rule: is 7 odd? is 6 even?'
+  check: test "$(lab-hash 11)" = 171c41b0c243bcfd
+- prompt: |-
+    Q12. In a code, every letter is replaced by its position counted from the END of the alphabet (Z = 1, Y = 2, ... A = 26), and the code of a word is the sum of these numbers. What is the code of DOG?
+
+    Answer with the number only, no units: answer 12 <number>
+  hint: Position from the end = 27 - position from the start.
+  check: test "$(lab-hash 12)" = cc27c34e2809ad53

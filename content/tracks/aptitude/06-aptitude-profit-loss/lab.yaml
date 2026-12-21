@@ -1,0 +1,169 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-profit-loss-lab
+title: Profit, loss and discount practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 15
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-profit-loss-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve profit, loss and discount questions, easy first. Profit and loss % are on CP, discount % is on MP.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Anu buys a bag for Rs 450 and sells it for Rs 540. What is Anu's profit percent?
+
+  Q02. Ravi sells a table for Rs 1,170 at a loss of 10%. What was the cost price in rupees?
+
+  Q03. A shirt is marked Rs 1,200 and sold at a 15% discount. What is the selling price in rupees?
+
+  Q04. A shop offers 'buy 4, get 1 free'. What is the effective discount percent?
+
+  Q05. Two successive discounts of 25% and 20% are equal to a single discount of
+     (a) 35%
+     (b) 40%
+     (c) 42%
+     (d) 45%
+
+  Q06. Priya marks goods 40% above cost price and then gives a 10% discount. What is Priya's profit percent?
+
+  Q07. The cost price of 15 notebooks equals the selling price of 12 notebooks. What is the profit percent?
+
+  Q08. Kumar sells two cycles at Rs 4,800 each. On one Kumar gains 20% and on the other Kumar loses 20%. What is the overall result?
+     (a) No profit, no loss
+     (b) 2% gain
+     (c) 2% loss
+     (d) 4% loss
+
+  Q09. An article costs Rs 600. At what marked price (in rupees) should it be listed so that after a 20% discount the seller still makes a 20% profit?
+
+  Q10. A grocer sells rice at 10% above cost price and also uses an 880 g weight in place of 1 kg. What is the grocer's total gain percent?
+     (a) 25%
+     (b) 20%
+     (c) 12.5%
+     (d) 35%
+
+  Q11. Meena sells a watch for Rs 1,440 at a loss of 10%. At what price should Meena sell it to gain 15%?
+     (a) Rs 1,656
+     (b) Rs 1,821.6
+     (c) Rs 1,840
+     (d) Rs 1,872
+
+  Q12. Anu sells a lamp at 20% profit. Had Anu bought it for 10% less and sold it for Rs 60 less, Anu would have made a 25% profit. What is the cost price in rupees?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Anu buys a bag for Rs 450 and sells it for Rs 540. What is Anu's profit percent?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Profit divided by the cost price, times 100.
+  check: test "$(lab-hash 1)" = 2e4e7583226fa02c
+- prompt: |-
+    Q02. Ravi sells a table for Rs 1,170 at a loss of 10%. What was the cost price in rupees?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: A 10% loss means SP is 0.9 of CP. Go backwards by dividing.
+  check: test "$(lab-hash 2)" = dc9bb8e4ce6f675f
+- prompt: |-
+    Q03. A shirt is marked Rs 1,200 and sold at a 15% discount. What is the selling price in rupees?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: Discount is taken from the marked price.
+  check: test "$(lab-hash 3)" = 4f833fd536f04217
+- prompt: |-
+    Q04. A shop offers 'buy 4, get 1 free'. What is the effective discount percent?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: You pay for some items and carry home more. What fraction is free?
+  check: test "$(lab-hash 4)" = 1e1f5c49cb18e929
+- prompt: |-
+    Q05. Two successive discounts of 25% and 20% are equal to a single discount of
+       (a) 35%
+       (b) 40%
+       (c) 42%
+       (d) 45%
+
+    Answer with the option letter: answer 5 <letter>
+  hint: The second discount is taken from the price left after the first.
+  check: test "$(lab-hash 5)" = 7575c13923f99b7b
+- prompt: |-
+    Q06. Priya marks goods 40% above cost price and then gives a 10% discount. What is Priya's profit percent?
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: Take CP = 100 and chain the two changes.
+  check: test "$(lab-hash 6)" = 54ad8c47a16e7053
+- prompt: |-
+    Q07. The cost price of 15 notebooks equals the selling price of 12 notebooks. What is the profit percent?
+
+    Answer with the number only, no units: answer 7 <number>
+  hint: Let each notebook cost Rs 1. How much does each one sell for?
+  check: test "$(lab-hash 7)" = b851548949548898
+- prompt: |-
+    Q08. Kumar sells two cycles at Rs 4,800 each. On one Kumar gains 20% and on the other Kumar loses 20%. What is the overall result?
+       (a) No profit, no loss
+       (b) 2% gain
+       (c) 2% loss
+       (d) 4% loss
+
+    Answer with the option letter: answer 8 <letter>
+  hint: Find each cost price first. Equal SPs do not mean equal CPs.
+  check: test "$(lab-hash 8)" = 44537b6bff47a750
+- prompt: |-
+    Q09. An article costs Rs 600. At what marked price (in rupees) should it be listed so that after a 20% discount the seller still makes a 20% profit?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: Write the SP you want, then the SP after discount, and set them equal.
+  check: test "$(lab-hash 9)" = e4d888ae0cebbd54
+- prompt: |-
+    Q10. A grocer sells rice at 10% above cost price and also uses an 880 g weight in place of 1 kg. What is the grocer's total gain percent?
+       (a) 25%
+       (b) 20%
+       (c) 12.5%
+       (d) 35%
+
+    Answer with the option letter: answer 10 <letter>
+  hint: The grocer is paid for 1000 g at 1.1 times cost but only gives 880 g.
+  check: test "$(lab-hash 10)" = 14cb7fa7e657c337
+- prompt: |-
+    Q11. Meena sells a watch for Rs 1,440 at a loss of 10%. At what price should Meena sell it to gain 15%?
+       (a) Rs 1,656
+       (b) Rs 1,821.6
+       (c) Rs 1,840
+       (d) Rs 1,872
+
+    Answer with the option letter: answer 11 <letter>
+  hint: Find the cost price first. The 10% loss is on CP, not on 1440.
+  check: test "$(lab-hash 11)" = fc154f70889f2cba
+- prompt: |-
+    Q12. Anu sells a lamp at 20% profit. Had Anu bought it for 10% less and sold it for Rs 60 less, Anu would have made a 25% profit. What is the cost price in rupees?
+
+    Answer with the number only, no units: answer 12 <number>
+  hint: Let CP = x. Write the new CP and the new SP, then use the 25% condition.
+  check: test "$(lab-hash 12)" = cde477babeca7704

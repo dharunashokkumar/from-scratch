@@ -1,0 +1,37 @@
+direction: down
+
+read: "Read the sentence\nwhat is compared? same units?" {shape: hexagon}
+
+kind: "Which kind?" {shape: diamond}
+read -> kind
+
+simple: "Plain ratio\na : b (: c)"
+chain: "Two ratios share a term\nmatch it with the LCM\n2:3 and 4:5 -> 8:12:15"
+coins: "Coins\nvalue of one set =\ncount x coin value"
+ages: "Ages\nthe gap never changes\nset up (5x - 4) : (7x - 4)"
+partner: "Partnership\ncapital x months"
+vary: "Variation\ndirect: y/x fixed\ninverse: x*y fixed"
+
+kind -> simple
+kind -> chain
+kind -> coins
+kind -> ages
+kind -> partner
+kind -> vary
+
+parts: "Add the parts\n8 + 8 + 5 = 21" {style.fill: "#fff3bf"}
+simple -> parts
+chain -> parts
+coins -> parts: "parts = sets"
+partner -> parts
+
+one: "One part\ntotal / parts  (or difference / difference of parts)\n42000 / 21 = 2000" {style.fill: "#d8f3dc"}
+parts -> one
+ages -> one: "solve for x"
+
+share: "Each share = its parts x one part\n16000, 16000, 10000"
+one -> share
+vary -> share: "scale"
+
+check: "Check\nshares add to the total?\nshares in the given ratio?" {shape: diamond}
+share -> check

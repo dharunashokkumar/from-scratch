@@ -1,0 +1,25 @@
+direction: down
+
+s: "Read the whole sentence once\n(meaning first)"
+c1: "1. Subject-verb agreement\ntrue subject? each / neither-nor / the number of"
+c2: "2. Tense\nmatches the time words?\n(yesterday, since, by the time)"
+c3: "3. Articles\na / an by SOUND, the = specific"
+c4: "4. Prepositions\nsince / for, fixed pairs,\nnone after discuss / reach"
+c5: "5. Pronouns\nbetween you and me, taller than I"
+c6: "6. Modifiers\n-ing phrase next to its doer"
+c7: "7. Parallelism and comparisons\nsame form in lists, any OTHER"
+err: "Error found:\nmark that part" {style.fill: "#ffe3e3"}
+none: "All checks pass:\n'No error'" {style.fill: "#d8f3dc"}
+
+s -> c1 -> c2 -> c3 -> c4 -> c5 -> c6 -> c7 -> none
+c1 -> err: broken
+c2 -> err: broken
+c3 -> err: broken
+c4 -> err: broken
+
+pj: "Para-jumble" {
+  o: "Find the opener\n(no it / this / then)"
+  p: "Find linked pairs\n(the X after a X)"
+  e: "Find the closer\n(finally, thus)"
+  o -> p -> e
+}

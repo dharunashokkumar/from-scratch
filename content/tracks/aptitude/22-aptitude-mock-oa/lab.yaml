@@ -1,0 +1,582 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-mock-oa-lab
+title: Full mock OA (TCS-NQT-foundation style, 40 minutes)
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 40
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-mock-oa-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Full timed mock OA: 30 questions in 4 sections. Section A Quant (Q1-Q10, 14 min), Section B Logical reasoning (Q11-Q20, 14 min), Section C Verbal (Q21-Q26, 6 min), Section D Data interpretation (Q27-Q30, 6 min). Total 40 minutes.
+  Practice marking: +1 for a correct answer, -0.25 for a wrong one, 0 for a skip. Keep to the section times; skip and move on when a question passes 2 minutes.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q01. A laptop costs Rs 45,000. Its price is raised by 20%, and then a discount of 15% is given on the new price. What is the final price in rupees?
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q02. Ravi and Anu share Rs 7,200 in the ratio 5 : 3. How much more does Ravi get than Anu?
+     (a) Rs 1,600
+     (b) Rs 1,800
+     (c) Rs 2,000
+     (d) Rs 2,700
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q03. A shopkeeper buys 20 pens for Rs 300 and sells each pen for Rs 18. What is the profit percent?
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q04. What is the difference (in rupees) between the compound interest and the simple interest on Rs 10,000 for 2 years at 10% per annum (compounded yearly)?
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q05. The average of six numbers is 42. When one number, 57, is removed, what is the average of the remaining five numbers?
+     (a) 37
+     (b) 38
+     (c) 40
+     (d) 39
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q06. A can finish a job in 12 days and B in 18 days. They work together for 4 days, and then A leaves. In how many more days will B finish the job?
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q07. A train 240 m long passes a 360 m long platform completely in 30 seconds. What is the speed of the train?
+     (a) 72 km/h
+     (b) 64 km/h
+     (c) 68 km/h
+     (d) 80 km/h
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q08. What is the remainder when 7 to the power 45 is divided by 5?
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q09. A committee of 3 is to be chosen from 5 boys and 4 girls. In how many ways can it be chosen if it must include at least one girl?
+
+  [Section A: Quant (10 Qs, 14 min)]
+  Q10. Two fair dice are thrown. What is the probability that the sum of the numbers is a multiple of 4?
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q11. Find the next number: 2, 10, 30, 68, 130, ?
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q12. Find the next letter: Z, X, U, Q, L, ?
+     (a) G
+     (b) F
+     (c) E
+     (d) H
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q13. In a code language, CODE is written as DPEF. How is LOGIC written in that code?
+     (a) MPHJD
+     (b) MPHID
+     (c) NPHJD
+     (d) MQHJD
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q14. Pointing to a girl in a photograph, Kumar says, "She is the daughter of my father's father's only son." How is the girl related to Kumar?
+     (a) Cousin
+     (b) Niece
+     (c) Sister
+     (d) Aunt
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q15. Anu walks 5 km north, turns right and walks 3 km, turns right and walks 13 km, then turns left and walks 3 km. How far (in km, straight line) is Anu from the starting point?
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q16. Ravi, Anu, Kumar, Priya and Meena sit in a row facing north. Priya and Ravi sit at the two ends. Kumar sits second to the right of Anu. Who sits in the middle?
+     (a) Anu
+     (b) Meena
+     (c) Kumar
+     (d) Ravi
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q17. Six friends Ravi, Anu, Kumar, Priya, Meena and Arjun sit around a round table facing the centre. Anu sits opposite Ravi. Kumar sits immediately to the right of Ravi. Meena sits second to the left of Kumar. Priya is not a neighbour of Kumar. Who sits opposite Meena?
+     (a) Arjun
+     (b) Kumar
+     (c) Priya
+     (d) Anu
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q18. Statements: All bottles are jars. No jar is a cup. Some cups are plates.
+  Conclusions:
+    I. Some plates are not bottles.
+    II. No bottle is a cup.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q19. What is the cost of one pen?
+    I. 3 pens and 2 pencils cost Rs 41.
+    II. 2 pens and 3 pencils cost Rs 34.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  [Section B: Logical reasoning (10 Qs, 14 min)]
+  Q20. Find the odd one out: 29, 41, 51, 59
+     (a) 29
+     (b) 41
+     (c) 51
+     (d) 59
+
+  [Section C: Verbal (6 Qs, 6 min)]
+  Q21. Find the part with an error (choose (d) if there is no error):
+  One of my friends / have won a scholarship / to study in Germany.
+     (a) One of my friends
+     (b) have won a scholarship
+     (c) to study in Germany.
+     (d) No error
+
+  [Section C: Verbal (6 Qs, 6 min)]
+  Q22. Fill in the blank: The final result depends ___ how well the team works together.
+     (a) in
+     (b) at
+     (c) with
+     (d) on
+
+  [Section C: Verbal (6 Qs, 6 min)]
+  Q23. Choose the best replacement for the part in brackets: [If I would have known] about the test, I would have prepared better.
+     (a) If I had known
+     (b) If I have known
+     (c) If I knew
+     (d) No improvement
+
+  [Section C: Verbal (6 Qs, 6 min)]
+  Q24. Choose the word closest in meaning to ABUNDANT.
+     (a) scarce
+     (b) plentiful
+     (c) heavy
+     (d) hidden
+
+  [Section C: Verbal (6 Qs, 6 min)]
+  Q25. Choose the word most nearly OPPOSITE in meaning to EXPAND.
+     (a) contract
+     (b) enlarge
+     (c) explain
+     (d) spread
+
+  [Section C: Verbal (6 Qs, 6 min)]
+  Q26. Arrange the sentences in the right order.
+  P: Within a week, the empty field had become a small vegetable garden.
+  Q: Last June, a group of hostel students asked the warden if they could use the empty field behind the mess.
+  R: The warden agreed, on one condition: the students would have to water the plants themselves.
+  S: Everyone signed up, and the very next day they began clearing the stones.
+     (a) QSRP
+     (b) RQSP
+     (c) QRSP
+     (d) QRPS
+
+  [Section D: Data interpretation (4 Qs, 6 min)]
+  Q27. Students placed from four departments of a college
+
+    Department    2024    2025
+    CSE            128     160
+    ECE             80      96
+    Mech            60      54
+    Civil           32      90
+
+  By what percent did CSE placements increase from 2024 to 2025?
+
+  [Section D: Data interpretation (4 Qs, 6 min)]
+  Q28. Students placed from four departments of a college
+
+    Department    2024    2025
+    CSE            128     160
+    ECE             80      96
+    Mech            60      54
+    Civil           32      90
+
+  What percent of all 2025 placements came from CSE?
+
+  [Section D: Data interpretation (4 Qs, 6 min)]
+  Q29. Students placed from four departments of a college
+
+    Department    2024    2025
+    CSE            128     160
+    ECE             80      96
+    Mech            60      54
+    Civil           32      90
+
+  Which department had the highest percent increase from 2024 to 2025?
+     (a) CSE
+     (b) ECE
+     (c) Mech
+     (d) Civil
+
+  [Section D: Data interpretation (4 Qs, 6 min)]
+  Q30. Students placed from four departments of a college
+
+    Department    2024    2025
+    CSE            128     160
+    ECE             80      96
+    Mech            60      54
+    Civil           32      90
+
+  What is the ratio of total placements in 2024 to total placements in 2025?
+     (a) 3 : 4
+     (b) 4 : 5
+     (c) 2 : 3
+     (d) 5 : 6
+  EOF_SHEET
+steps:
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q01. A laptop costs Rs 45,000. Its price is raised by 20%, and then a discount of 15% is given on the new price. What is the final price in rupees?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: 'Two changes multiply: 1.2 x 0.85.'
+  check: test "$(lab-hash 1)" = 17562c5153dc561b
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q02. Ravi and Anu share Rs 7,200 in the ratio 5 : 3. How much more does Ravi get than Anu?
+       (a) Rs 1,600
+       (b) Rs 1,800
+       (c) Rs 2,000
+       (d) Rs 2,700
+
+    Answer with the option letter: answer 2 <letter>
+  hint: 'Find one part first: 7,200 / 8.'
+  check: test "$(lab-hash 2)" = 870a99b0bcf42666
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q03. A shopkeeper buys 20 pens for Rs 300 and sells each pen for Rs 18. What is the profit percent?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: 'Work per pen: cost price of one pen first.'
+  check: test "$(lab-hash 3)" = 843fc07f30f3cfc9
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q04. What is the difference (in rupees) between the compound interest and the simple interest on Rs 10,000 for 2 years at 10% per annum (compounded yearly)?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: For 2 years the gap is the interest earned on the first year's interest.
+  check: test "$(lab-hash 4)" = 8d88d4cb32c7408b
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q05. The average of six numbers is 42. When one number, 57, is removed, what is the average of the remaining five numbers?
+       (a) 37
+       (b) 38
+       (c) 40
+       (d) 39
+
+    Answer with the option letter: answer 5 <letter>
+  hint: Average x count = total.
+  check: test "$(lab-hash 5)" = 7419f793935eb574
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q06. A can finish a job in 12 days and B in 18 days. They work together for 4 days, and then A leaves. In how many more days will B finish the job?
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: 'Use LCM 36 as the total work: A does 3 units a day, B does 2.'
+  check: test "$(lab-hash 6)" = 3429ba211c2497af
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q07. A train 240 m long passes a 360 m long platform completely in 30 seconds. What is the speed of the train?
+       (a) 72 km/h
+       (b) 64 km/h
+       (c) 68 km/h
+       (d) 80 km/h
+
+    Answer with the option letter: answer 7 <letter>
+  hint: The train covers its own length plus the platform.
+  check: test "$(lab-hash 7)" = 0178c7a92c787d2c
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q08. What is the remainder when 7 to the power 45 is divided by 5?
+
+    Answer with the number only, no units: answer 8 <number>
+  hint: Remainders of 7, 7^2, 7^3, ... by 5 repeat in a cycle.
+  check: test "$(lab-hash 8)" = dc263f048613536b
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q09. A committee of 3 is to be chosen from 5 boys and 4 girls. In how many ways can it be chosen if it must include at least one girl?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: At least one = all ways minus the ways with none.
+  check: test "$(lab-hash 9)" = 89e869527ce519c0
+- prompt: |-
+    [Section A: Quant (10 Qs, 14 min)]
+    Q10. Two fair dice are thrown. What is the probability that the sum of the numbers is a multiple of 4?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 10 <your answer>
+  hint: 'Sums 4, 8 and 12: count the pairs for each.'
+  check: case "$(lab-hash 10)" in 78355301d4cc3325|9e3e961241479fe2) exit 0;; *) exit 1;; esac
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q11. Find the next number: 2, 10, 30, 68, 130, ?
+
+    Answer with the number only, no units: answer 11 <number>
+  hint: Compare each term with 1, 8, 27, 64, 125.
+  check: test "$(lab-hash 11)" = 5d580359ca72b258
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q12. Find the next letter: Z, X, U, Q, L, ?
+       (a) G
+       (b) F
+       (c) E
+       (d) H
+
+    Answer with the option letter: answer 12 <letter>
+  hint: Write each letter's position in the alphabet and look at the gaps.
+  check: test "$(lab-hash 12)" = 997aac42f112cb76
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q13. In a code language, CODE is written as DPEF. How is LOGIC written in that code?
+       (a) MPHJD
+       (b) MPHID
+       (c) NPHJD
+       (d) MQHJD
+
+    Answer with the option letter: answer 13 <letter>
+  hint: Compare each letter of CODE with DPEF.
+  check: test "$(lab-hash 13)" = 963701cd394d5fe3
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q14. Pointing to a girl in a photograph, Kumar says, "She is the daughter of my father's father's only son." How is the girl related to Kumar?
+       (a) Cousin
+       (b) Niece
+       (c) Sister
+       (d) Aunt
+
+    Answer with the option letter: answer 14 <letter>
+  hint: 'Work from the inside: who is my father''s father''s only son?'
+  check: test "$(lab-hash 14)" = 8db7d6933914ebfa
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q15. Anu walks 5 km north, turns right and walks 3 km, turns right and walks 13 km, then turns left and walks 3 km. How far (in km, straight line) is Anu from the starting point?
+
+    Answer with the number only, no units: answer 15 <number>
+  hint: Track east-west and north-south separately.
+  check: test "$(lab-hash 15)" = 4e8af30df0d3180b
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q16. Ravi, Anu, Kumar, Priya and Meena sit in a row facing north. Priya and Ravi sit at the two ends. Kumar sits second to the right of Anu. Who sits in the middle?
+       (a) Anu
+       (b) Meena
+       (c) Kumar
+       (d) Ravi
+
+    Answer with the option letter: answer 16 <letter>
+  hint: Place Priya and Ravi first; then try every spot for Anu.
+  check: test "$(lab-hash 16)" = d16d0bc38f8d84a7
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q17. Six friends Ravi, Anu, Kumar, Priya, Meena and Arjun sit around a round table facing the centre. Anu sits opposite Ravi. Kumar sits immediately to the right of Ravi. Meena sits second to the left of Kumar. Priya is not a neighbour of Kumar. Who sits opposite Meena?
+       (a) Arjun
+       (b) Kumar
+       (c) Priya
+       (d) Anu
+
+    Answer with the option letter: answer 17 <letter>
+  hint: Fix Ravi's seat. Facing the centre, a person's right is the anticlockwise side.
+  check: test "$(lab-hash 17)" = f6c62f03a608a737
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q18. Statements: All bottles are jars. No jar is a cup. Some cups are plates.
+    Conclusions:
+      I. Some plates are not bottles.
+      II. No bottle is a cup.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 18 <letter>
+  hint: Chain the first two, then link cups and plates.
+  check: test "$(lab-hash 18)" = 7870ffd11a2dbb7b
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q19. What is the cost of one pen?
+      I. 3 pens and 2 pencils cost Rs 41.
+      II. 2 pens and 3 pencils cost Rs 34.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 19 <letter>
+  hint: 'Two unknowns: how many different equations does each statement give?'
+  check: test "$(lab-hash 19)" = 8d269494e3ffac0f
+- prompt: |-
+    [Section B: Logical reasoning (10 Qs, 14 min)]
+    Q20. Find the odd one out: 29, 41, 51, 59
+       (a) 29
+       (b) 41
+       (c) 51
+       (d) 59
+
+    Answer with the option letter: answer 20 <letter>
+  hint: What kind of number are most of them?
+  check: test "$(lab-hash 20)" = 62bc156467bffedf
+- prompt: |-
+    [Section C: Verbal (6 Qs, 6 min)]
+    Q21. Find the part with an error (choose (d) if there is no error):
+    One of my friends / have won a scholarship / to study in Germany.
+       (a) One of my friends
+       (b) have won a scholarship
+       (c) to study in Germany.
+       (d) No error
+
+    Answer with the option letter: answer 21 <letter>
+  hint: What is the true subject?
+  check: test "$(lab-hash 21)" = 9ba44d60e43a98ec
+- prompt: |-
+    [Section C: Verbal (6 Qs, 6 min)]
+    Q22. Fill in the blank: The final result depends ___ how well the team works together.
+       (a) in
+       (b) at
+       (c) with
+       (d) on
+
+    Answer with the option letter: answer 22 <letter>
+  hint: A fixed verb + preposition pair.
+  check: test "$(lab-hash 22)" = c556f7d369c2a584
+- prompt: |-
+    [Section C: Verbal (6 Qs, 6 min)]
+    Q23. Choose the best replacement for the part in brackets: [If I would have known] about the test, I would have prepared better.
+       (a) If I had known
+       (b) If I have known
+       (c) If I knew
+       (d) No improvement
+
+    Answer with the option letter: answer 23 <letter>
+  hint: 'An unreal past condition: which tense goes in the if-part?'
+  check: test "$(lab-hash 23)" = 311e40ad94724c42
+- prompt: |-
+    [Section C: Verbal (6 Qs, 6 min)]
+    Q24. Choose the word closest in meaning to ABUNDANT.
+       (a) scarce
+       (b) plentiful
+       (c) heavy
+       (d) hidden
+
+    Answer with the option letter: answer 24 <letter>
+  hint: Think of 'abundant rainfall'.
+  check: test "$(lab-hash 24)" = e41de8ae486c730f
+- prompt: |-
+    [Section C: Verbal (6 Qs, 6 min)]
+    Q25. Choose the word most nearly OPPOSITE in meaning to EXPAND.
+       (a) contract
+       (b) enlarge
+       (c) explain
+       (d) spread
+
+    Answer with the option letter: answer 25 <letter>
+  hint: Expand = grow bigger. What makes something smaller?
+  check: test "$(lab-hash 25)" = 3d8f16d59c7c5658
+- prompt: |-
+    [Section C: Verbal (6 Qs, 6 min)]
+    Q26. Arrange the sentences in the right order.
+    P: Within a week, the empty field had become a small vegetable garden.
+    Q: Last June, a group of hostel students asked the warden if they could use the empty field behind the mess.
+    R: The warden agreed, on one condition: the students would have to water the plants themselves.
+    S: Everyone signed up, and the very next day they began clearing the stones.
+       (a) QSRP
+       (b) RQSP
+       (c) QRSP
+       (d) QRPS
+
+    Answer with the option letter: answer 26 <letter>
+  hint: Find the opener, then the reply to the request.
+  check: test "$(lab-hash 26)" = 8f6c91f51dc2979c
+- prompt: |-
+    [Section D: Data interpretation (4 Qs, 6 min)]
+    Q27. Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    By what percent did CSE placements increase from 2024 to 2025?
+
+    Answer with the number only, no units: answer 27 <number>
+  hint: Change / old value x 100.
+  check: test "$(lab-hash 27)" = 8488d32a5272254c
+- prompt: |-
+    [Section D: Data interpretation (4 Qs, 6 min)]
+    Q28. Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    What percent of all 2025 placements came from CSE?
+
+    Answer with the number only, no units: answer 28 <number>
+  hint: Add the 2025 column first.
+  check: test "$(lab-hash 28)" = e7e273f804329867
+- prompt: |-
+    [Section D: Data interpretation (4 Qs, 6 min)]
+    Q29. Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    Which department had the highest percent increase from 2024 to 2025?
+       (a) CSE
+       (b) ECE
+       (c) Mech
+       (d) Civil
+
+    Answer with the option letter: answer 29 <letter>
+  hint: Compute change / 2024 value for each; a fall is negative.
+  check: test "$(lab-hash 29)" = 700371caec938f68
+- prompt: |-
+    [Section D: Data interpretation (4 Qs, 6 min)]
+    Q30. Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    What is the ratio of total placements in 2024 to total placements in 2025?
+       (a) 3 : 4
+       (b) 4 : 5
+       (c) 2 : 3
+       (d) 5 : 6
+
+    Answer with the option letter: answer 30 <letter>
+  hint: Add each column, then cancel.
+  check: test "$(lab-hash 30)" = f531c8d0eb5828d0

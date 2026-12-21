@@ -1,0 +1,306 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-data-sufficiency-lab
+title: Data sufficiency practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 15
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-data-sufficiency-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  12 data sufficiency questions. Do NOT solve fully: decide which statements give exactly one answer. Options for every question:
+  (a) I alone, not II (b) II alone, not I (c) each alone (d) both together, neither alone (e) not even both together.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. What is Ravi's present age (in whole years)?
+    I. Ravi is 4 years older than Anu.
+    II. Anu is 20 years old.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q02. x is a positive integer. What is x?
+    I. 3x + 5 = 26.
+    II. x squared is 49.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q03. n is a positive integer. Is n even?
+    I. 3n is an even number.
+    II. n + 4 is a multiple of 3.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q04. The ages of Priya and Meena are in the ratio 3 : 4. What is Meena's age?
+    I. The sum of their ages is 35 years.
+    II. Five years from now the ratio of their ages will be 4 : 5.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q05. In a class of 40 students (no ties), what is Kumar's rank from the top?
+    I. Anu is 10th from the top and Kumar is below Anu.
+    II. Kumar is 15th from the bottom.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q06. Among P, Q, R and S (all heights different), who is the tallest?
+    I. P is taller than Q and taller than R.
+    II. S is shorter than R.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q07. What is the two-digit number?
+    I. The sum of its digits is 9.
+    II. The number is odd.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q08. Five students took a test. Every score is a multiple of 10 from 40 to 100. What is the average score?
+    I. The total of the five scores is 360.
+    II. The highest score is 90 and the lowest is 50.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q09. x and y are positive integers. What is x + y?
+    I. x - y = 4.
+    II. 2x + 2y = 20.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q10. What is Anu's present age (in whole years)?
+    I. Five years ago Anu was 15 years old.
+    II. Ten years from now Anu's age will be 1.5 times Anu's present age.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q11. Kumar, Priya and Meena sit in a row of three seats facing north. Who sits in the middle?
+    I. Kumar does not sit at the left end.
+    II. Priya sits somewhere to the right of Meena.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+
+  Q12. x and y are non-zero integers. Is x > y?
+    I. x squared is greater than y squared.
+    II. x + y > 0.
+     (a) Statement I alone is sufficient, but statement II alone is not
+     (b) Statement II alone is sufficient, but statement I alone is not
+     (c) Each statement alone is sufficient
+     (d) Both statements together are sufficient, but neither alone is
+     (e) Both statements together are not sufficient
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. What is Ravi's present age (in whole years)?
+      I. Ravi is 4 years older than Anu.
+      II. Anu is 20 years old.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 1 <letter>
+  hint: Does either statement give a number on its own?
+  check: test "$(lab-hash 1)" = 4bc95e11d20ed599
+- prompt: |-
+    Q02. x is a positive integer. What is x?
+      I. 3x + 5 = 26.
+      II. x squared is 49.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 2 <letter>
+  hint: 'Positive integer: does II leave one value?'
+  check: test "$(lab-hash 2)" = 6761eb9ff4f25514
+- prompt: |-
+    Q03. n is a positive integer. Is n even?
+      I. 3n is an even number.
+      II. n + 4 is a multiple of 3.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 3 <letter>
+  hint: A yes/no question is answered when the answer is ALWAYS yes or ALWAYS no.
+  check: test "$(lab-hash 3)" = 3d95a94ffb007bc8
+- prompt: |-
+    Q04. The ages of Priya and Meena are in the ratio 3 : 4. What is Meena's age?
+      I. The sum of their ages is 35 years.
+      II. Five years from now the ratio of their ages will be 4 : 5.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 4 <letter>
+  hint: Call the ages 3k and 4k. Does each statement fix k?
+  check: test "$(lab-hash 4)" = 4cbf62005e03a216
+- prompt: |-
+    Q05. In a class of 40 students (no ties), what is Kumar's rank from the top?
+      I. Anu is 10th from the top and Kumar is below Anu.
+      II. Kumar is 15th from the bottom.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 5 <letter>
+  hint: Rank from top + rank from bottom = total + 1.
+  check: test "$(lab-hash 5)" = 1f1bc274d25c3de8
+- prompt: |-
+    Q06. Among P, Q, R and S (all heights different), who is the tallest?
+      I. P is taller than Q and taller than R.
+      II. S is shorter than R.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 6 <letter>
+  hint: With I alone, can S still beat P?
+  check: test "$(lab-hash 6)" = 4c71660bb85f6fb1
+- prompt: |-
+    Q07. What is the two-digit number?
+      I. The sum of its digits is 9.
+      II. The number is odd.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 7 <letter>
+  hint: List the numbers that fit both.
+  check: test "$(lab-hash 7)" = 8e5eae51d3f16f78
+- prompt: |-
+    Q08. Five students took a test. Every score is a multiple of 10 from 40 to 100. What is the average score?
+      I. The total of the five scores is 360.
+      II. The highest score is 90 and the lowest is 50.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 8 <letter>
+  hint: Average = total / count. Which statement gives the total?
+  check: test "$(lab-hash 8)" = b8a33235d6c4a65e
+- prompt: |-
+    Q09. x and y are positive integers. What is x + y?
+      I. x - y = 4.
+      II. 2x + 2y = 20.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 9 <letter>
+  hint: Is x + y hiding inside one statement?
+  check: test "$(lab-hash 9)" = 189220db4a70c2f2
+- prompt: |-
+    Q10. What is Anu's present age (in whole years)?
+      I. Five years ago Anu was 15 years old.
+      II. Ten years from now Anu's age will be 1.5 times Anu's present age.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 10 <letter>
+  hint: Write each statement as an equation in Anu's age a.
+  check: test "$(lab-hash 10)" = eb3d4d3412e2d1e7
+- prompt: |-
+    Q11. Kumar, Priya and Meena sit in a row of three seats facing north. Who sits in the middle?
+      I. Kumar does not sit at the left end.
+      II. Priya sits somewhere to the right of Meena.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 11 <letter>
+  hint: List every seating that obeys both statements.
+  check: test "$(lab-hash 11)" = 20afe5e1056a5540
+- prompt: |-
+    Q12. x and y are non-zero integers. Is x > y?
+      I. x squared is greater than y squared.
+      II. x + y > 0.
+       (a) Statement I alone is sufficient, but statement II alone is not
+       (b) Statement II alone is sufficient, but statement I alone is not
+       (c) Each statement alone is sufficient
+       (d) Both statements together are sufficient, but neither alone is
+       (e) Both statements together are not sufficient
+
+    Answer with the option letter: answer 12 <letter>
+  hint: x squared minus y squared = (x - y)(x + y).
+  check: test "$(lab-hash 12)" = c33d1fd827da95d1

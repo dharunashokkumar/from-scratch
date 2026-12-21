@@ -1,0 +1,77 @@
+questions:
+- type: mcq
+  q: What is the simple interest on Rs 4,000 at 5% per annum for 3 years?
+  options:
+  - Rs 600
+  - Rs 630.50
+  - Rs 650
+  - Rs 400
+  answer: 0
+  explain: SI = 4000 x 5 x 3 / 100 = 600. Rs 630.50 is the compound interest (4000 x 1.157625 - 4000),
+    the trap for mixing SI and CI.
+- type: short
+  q: What is the compound interest (compounded yearly) on Rs 10,000 at 20% per annum for 2 years? (number
+    only)
+  answer: '4400'
+  explain: 10000 x 1.2 x 1.2 = 14400. CI = 14400 - 10000 = 4400.
+- type: mcq
+  q: Money is lent at 12% per annum compounded half-yearly for 2 years. Which rate and number of periods
+    do you use?
+  options:
+  - 12% for 2 periods
+  - 6% for 4 periods
+  - 6% for 2 periods
+  - 24% for 1 period
+  answer: 1
+  explain: Half-yearly means the rate is halved (6%) and the number of periods is doubled (4).
+- type: short
+  q: What is the difference between CI and SI on Rs 20,000 at 6% per annum for 2 years? (number only)
+  answer: '72'
+  explain: For 2 years, CI - SI = P x (R/100)^2 = 20000 x 0.0036 = 72.
+- type: mcq
+  q: A sum doubles in 6 years at compound interest. In how many years will it become 8 times?
+  options:
+  - 24 years
+  - 12 years
+  - 36 years
+  - 18 years
+  answer: 3
+  explain: Under CI growth multiplies. 2x in 6 years, 4x in 12, 8x in 18.
+- type: mcq
+  q: A sum doubles in 6 years at simple interest. In how many years will it become 4 times?
+  options:
+  - 12 years
+  - 18 years
+  - 24 years
+  - 36 years
+  answer: 1
+  explain: Doubling means interest = P in 6 years. 4 times needs interest = 3P, so 3 x 6 = 18 years. 12
+    is the CI-style trap.
+- type: mcq
+  q: What is the effective annual rate of 10% per annum compounded half-yearly?
+  options:
+  - 10.5%
+  - 10%
+  - 10.25%
+  - 21%
+  answer: 2
+  explain: Two half-years at 5%. 1.05 x 1.05 = 1.1025, so 10.25% a year.
+- type: order
+  q: Put the steps for a quarterly compound interest question in order.
+  options:
+  - Multiply P by (1 + rate per quarter) once for each quarter
+  - Write P, the yearly rate and the number of years from the question
+  - 'Convert to quarters: rate per quarter = yearly rate / 4, number of quarters = years x 4'
+  - Subtract P from the amount to get the CI
+  answer:
+  - 1
+  - 2
+  - 0
+  - 3
+  explain: Read the data, convert both the rate and the time to quarters, grow P once per quarter, then
+    CI = amount - P.
+- type: short
+  q: Using the rule of 72, about how many years does money take to double at 6% compound interest? (number
+    only)
+  answer: '12'
+  explain: 72 / 6 = 12 years. It is an estimate; the exact value is about 11.9 years.

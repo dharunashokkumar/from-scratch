@@ -1,0 +1,170 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-interest-lab
+title: Simple and compound interest practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 15
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-interest-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve simple and compound interest questions, easy first. Rates are per annum unless the question says otherwise.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Ravi deposits Rs 6,000 at 8% per annum simple interest for 3 years. What is the interest in rupees?
+
+  Q02. A sum amounts to Rs 7,280 in 4 years at 10% per annum simple interest. What is the sum in rupees?
+
+  Q03. At what rate percent per annum will a sum double itself in 8 years at simple interest?
+
+  Q04. What is the compound interest on Rs 5,000 at 10% per annum for 2 years, compounded yearly?
+
+  Q05. A sum at simple interest amounts to Rs 6,600 in 2 years and to Rs 7,200 in 4 years. What is the rate percent per annum?
+
+  Q06. Find the amount in rupees on Rs 8,000 at 10% per annum compounded half-yearly for 1 year.
+
+  Q07. What is the difference between compound interest and simple interest on Rs 12,000 at 5% per annum for 2 years?
+     (a) Rs 25
+     (b) Rs 30
+     (c) Rs 60
+     (d) Rs 300
+
+  Q08. The difference between CI and SI on a sum for 2 years at 10% per annum is Rs 45. What is the sum?
+     (a) Rs 4,500
+     (b) Rs 450
+     (c) Rs 9,000
+     (d) Rs 4,050
+
+  Q09. What is the difference between CI and SI on Rs 10,000 at 10% per annum for 3 years?
+     (a) Rs 300
+     (b) Rs 331
+     (c) Rs 310
+     (d) Rs 321
+
+  Q10. What is the effective annual rate of interest when 20% per annum is compounded half-yearly?
+     (a) 20%
+     (b) 22%
+     (c) 20.5%
+     (d) 21%
+
+  Q11. What is the compound interest in rupees on Rs 16,000 at 20% per annum compounded quarterly for 6 months?
+
+  Q12. Kumar borrows Rs 4,200 at 10% per annum compound interest and repays it in two equal yearly instalments. What is each instalment in rupees?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Ravi deposits Rs 6,000 at 8% per annum simple interest for 3 years. What is the interest in rupees?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Find one year's interest first.
+  check: test "$(lab-hash 1)" = 18268586ab85ce9d
+- prompt: |-
+    Q02. A sum amounts to Rs 7,280 in 4 years at 10% per annum simple interest. What is the sum in rupees?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: In 4 years at 10%, the amount is what percent of the principal?
+  check: test "$(lab-hash 2)" = 139814d2aa1c85a7
+- prompt: |-
+    Q03. At what rate percent per annum will a sum double itself in 8 years at simple interest?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: Doubling means the interest equals the principal.
+  check: test "$(lab-hash 3)" = 3bf2bb57d53d27bc
+- prompt: |-
+    Q04. What is the compound interest on Rs 5,000 at 10% per annum for 2 years, compounded yearly?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: Year 2's interest is on the bigger deposit.
+  check: test "$(lab-hash 4)" = 788dc28883e95665
+- prompt: |-
+    Q05. A sum at simple interest amounts to Rs 6,600 in 2 years and to Rs 7,200 in 4 years. What is the rate percent per annum?
+
+    Answer with the number only, no units: answer 5 <number>
+  hint: The extra money between year 2 and year 4 is two years of interest.
+  check: test "$(lab-hash 5)" = 701121ac8acd1043
+- prompt: |-
+    Q06. Find the amount in rupees on Rs 8,000 at 10% per annum compounded half-yearly for 1 year.
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: Half the rate, double the periods.
+  check: test "$(lab-hash 6)" = f6d4c1a5f1ef6ef2
+- prompt: |-
+    Q07. What is the difference between compound interest and simple interest on Rs 12,000 at 5% per annum for 2 years?
+       (a) Rs 25
+       (b) Rs 30
+       (c) Rs 60
+       (d) Rs 300
+
+    Answer with the option letter: answer 7 <letter>
+  hint: The difference is interest on the first year's interest.
+  check: test "$(lab-hash 7)" = a1920aba6a9f03e7
+- prompt: |-
+    Q08. The difference between CI and SI on a sum for 2 years at 10% per annum is Rs 45. What is the sum?
+       (a) Rs 4,500
+       (b) Rs 450
+       (c) Rs 9,000
+       (d) Rs 4,050
+
+    Answer with the option letter: answer 8 <letter>
+  hint: For 2 years the difference is P x (R/100)^2.
+  check: test "$(lab-hash 8)" = 5310bc1ff6aa18ed
+- prompt: |-
+    Q09. What is the difference between CI and SI on Rs 10,000 at 10% per annum for 3 years?
+       (a) Rs 300
+       (b) Rs 331
+       (c) Rs 310
+       (d) Rs 321
+
+    Answer with the option letter: answer 9 <letter>
+  hint: Either compute both, or use the 3-year shortcut P x (R/100)^2 x (3 + R/100).
+  check: test "$(lab-hash 9)" = e53c6778c67975af
+- prompt: |-
+    Q10. What is the effective annual rate of interest when 20% per annum is compounded half-yearly?
+       (a) 20%
+       (b) 22%
+       (c) 20.5%
+       (d) 21%
+
+    Answer with the option letter: answer 10 <letter>
+  hint: Grow Rs 100 through two half-years.
+  check: test "$(lab-hash 10)" = b0f2c465e1a6e898
+- prompt: |-
+    Q11. What is the compound interest in rupees on Rs 16,000 at 20% per annum compounded quarterly for 6 months?
+
+    Answer with the number only, no units: answer 11 <number>
+  hint: Rate per quarter is a quarter of 20%. How many quarters in 6 months?
+  check: test "$(lab-hash 11)" = 6b5dcd2756cd0116
+- prompt: |-
+    Q12. Kumar borrows Rs 4,200 at 10% per annum compound interest and repays it in two equal yearly instalments. What is each instalment in rupees?
+
+    Answer with the number only, no units: answer 12 <number>
+  hint: After year 1 the borrower owes 1.1 times the loan and pays one instalment; the rest grows again
+    for year 2.
+  check: test "$(lab-hash 12)" = 7e710f98f6cc25f7

@@ -1,0 +1,32 @@
+direction: down
+
+q: "Read the question\nvalue question or yes/no?\nnote hidden facts (positive, integer, all different)"
+one: "Test I ALONE\nexactly one value?\n(or always the same yes/no)" {shape: diamond}
+q -> one
+
+ad: "Answer is (a) or (c)" {style.fill: "#d8f3dc"}
+bce: "Answer is (b), (d) or (e)" {style.fill: "#fff3bf"}
+one -> ad: yes
+one -> bce: no
+
+two1: "Test II ALONE\n(forget I completely)" {shape: diamond}
+two2: "Test II ALONE\n(forget I completely)" {shape: diamond}
+ad -> two1
+bce -> two2
+
+c: "(c) each alone" {style.fill: "#d8f3dc"}
+a: "(a) I alone" {style.fill: "#d8f3dc"}
+two1 -> c: sufficient
+two1 -> a: not
+
+b: "(b) II alone" {style.fill: "#d8f3dc"}
+both: "Test BOTH together" {shape: diamond}
+two2 -> b: sufficient
+two2 -> both: not
+
+d: "(d) both together" {style.fill: "#fff3bf"}
+e: "(e) not even both" {style.fill: "#ffe3e3"}
+both -> d: "one answer"
+both -> e: "still 2+ answers"
+
+rule: "Sufficient = ONE value left\nNever compute the final number" {shape: text}

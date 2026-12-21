@@ -1,0 +1,30 @@
+direction: down
+
+alone: "Alone times\nRavi 12 days, Anu 18 days"
+lcm: "Total work = LCM(12, 18)\n= 36 tiles" {style.fill: "#fff3bf"}
+rates: "Rates (tiles per day)\nRavi 36/12 = 3, Anu 36/18 = 2"
+
+alone -> lcm -> rates
+
+phase: Split the timeline into phases {
+  direction: right
+  p1: "Phase 1: together\n5 a day x 4 days = 20" {style.fill: "#d8f3dc"}
+  p2: "Phase 2: Anu alone\n16 left / 2 a day = 8 days" {style.fill: "#d8f3dc"}
+  p1 -> p2: "Ravi leaves"
+}
+
+rates -> phase
+ans: "Total 4 + 8 = 12 days" {shape: oval}
+phase -> ans
+
+kinds: Same method, other shapes {
+  pipes: "Pipes: inlet +rate\noutlet or leak -rate"
+  men: "Man-days\nM1 D1 H1 / W1 = M2 D2 H2 / W2"
+  wages: "Wages\nshare = ratio of units done"
+  eff: "Efficiency\ntwice as fast = half the time"
+}
+
+rates -> kinds.pipes
+rates -> kinds.wages
+rates -> kinds.eff
+alone -> kinds.men: "people x days"

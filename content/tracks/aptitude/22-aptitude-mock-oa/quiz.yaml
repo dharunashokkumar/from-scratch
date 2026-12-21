@@ -1,0 +1,84 @@
+questions:
+- type: short
+  q: Marking is +1 for correct and -0.25 for wrong. You attempt 24 questions and get 18 right. What is
+    your score?
+  answer: '16.5'
+  explain: Wrong = 24 - 18 = 6. Score = 18 - 6 x 0.25 = 18 - 1.5 = 16.5.
+- type: mcq
+  q: With +1 / -0.25 marking, a question has 4 options and you can rule out 2 of them. Should you guess?
+  options:
+  - No, never guess under negative marking
+  - 'Yes: the expected gain is 0.5 x 1 - 0.5 x 0.25 = +0.375'
+  - Only if it is the last question
+  - Yes, because the expected gain is exactly 0
+  answer: 1
+  explain: With two options left, p = 1/2. Expected value = 0.5 - 0.125 = 0.375, well above 0 (a skip).
+- type: mcq
+  q: Under +1 / -0.25 marking, what is the expected value of a completely blind guess on a 5-option question?
+  options:
+  - '+0.25'
+  - '-0.05'
+  - '+0.05'
+  - '0'
+  answer: 3
+  explain: p = 1/5. EV = 0.2 x 1 - 0.8 x 0.25 = 0.2 - 0.2 = 0. Break-even, so skipping costs nothing.
+- type: mcq
+  q: You have spent 2 minutes on a quant question and are not close to the answer. What is the best move?
+  options:
+  - Keep going, the time is already spent
+  - Guess immediately and never come back
+  - Mark it, write a one-line note, and move to the next question
+  - Restart the question from the beginning
+  answer: 2
+  explain: 'The 2-minute rule: mark and move, keep a note so the second pass starts fast. Sunk time is
+    not a reason to stay.'
+- type: short
+  q: A section has 10 questions and 14 minutes. How many seconds per question is that on average?
+  answer: '84'
+  explain: 14 x 60 = 840 seconds; 840 / 10 = 84 seconds.
+- type: mcq
+  q: 'In an error log, you write: ''Knew the formula, but used minutes instead of hours.'' Which error
+    type is this?'
+  options:
+  - Concept gap
+  - Misread (units)
+  - Time
+  - Guess
+  answer: 1
+  explain: You knew the method; you misread the unit. The fix is to underline units while reading, not
+    to relearn the topic.
+- type: order
+  q: Put the after-test routine in order.
+  options:
+  - Fix the top two error types with the topic lessons
+  - 'Score yourself: correct, wrong, accuracy, attempt rate'
+  - Retake a mock after about a week
+  - Write one error-log row for each wrong, skipped or slow question
+  answer:
+  - 1
+  - 3
+  - 0
+  - 2
+  explain: Score first, then log every mistake, then fix the biggest patterns, then test again.
+- type: mcq
+  q: Meena attempts all 30 questions with 60% accuracy. Ravi attempts 20 with 95% accuracy (both +1 /
+    -0.25). What should Meena work on first?
+  options:
+  - 'Accuracy: slow down, check, and skip earlier on doubtful questions'
+  - 'Speed: attempt more questions'
+  - Nothing, attempting all is always best
+  - Only the verbal section
+  answer: 0
+  explain: 'Meena: 18 right, 12 wrong, score 15. Ravi: 19 right, 1 wrong, score 18.75. Meena''s wrong
+    answers cost 3 marks and a lot of time; accuracy comes first.'
+- type: mcq
+  q: A test has NO negative marking. One minute is left and three questions are still blank. What should
+    you do?
+  options:
+  - Leave them blank to stay safe
+  - Answer only one carefully
+  - Spend the minute re-checking old answers
+  - Mark an answer for all three, using elimination if you can
+  answer: 3
+  explain: With no penalty, a blank always scores 0 and a guess scores 0 or 1. Never leave a question
+    blank in such a test.

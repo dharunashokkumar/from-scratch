@@ -1,0 +1,34 @@
+direction: down
+
+s: "Series: write the terms,\nthen test in this order" {shape: oval}
+
+t1: "1. Differences equal?\n7, 12, 17, 22 -> +5" {shape: diamond}
+t2: "2. Second differences equal?\n2, 5, 10, 17 -> +3 +5 +7" {shape: diamond}
+t3: "3. Ratios equal or growing?\n3, 6, 12 -> x2\n2, 4, 12, 48 -> x2 x3 x4" {shape: diamond}
+t4: "4. Multiply-add?\n2, 5, 11, 23 -> x2 +1" {shape: diamond}
+t5: "5. Near squares, cubes, primes?\n0, 3, 8, 15 -> n^2 - 1" {shape: diamond}
+t6: "6. Sum of previous two?\n3, 4, 7, 11, 18" {shape: diamond}
+t7: "7. Up and down?\nsplit odd and even places" {shape: diamond}
+
+check: "Check the rule on EVERY link,\nthen apply it once" {shape: hexagon; style.fill: "#d8f3dc"}
+skip: "Nothing fits in 60 s:\ntry the options, or mark and move on" {style.fill: "#ffe3e3"}
+
+letters: "Letters? Convert first:\nA=1 ... Z=26, EJOTY = 5 10 15 20 25\nsolve as numbers, convert back" {style.fill: "#fff3bf"}
+
+s -> letters: "letters"
+letters -> t1
+s -> t1: "numbers"
+t1 -> check: yes
+t1 -> t2: no
+t2 -> check: yes
+t2 -> t3: no
+t3 -> check: yes
+t3 -> t4: no
+t4 -> check: yes
+t4 -> t5: no
+t5 -> check: yes
+t5 -> t6: no
+t6 -> check: yes
+t6 -> t7: no
+t7 -> check: yes
+t7 -> skip: no

@@ -1,0 +1,26 @@
+direction: right
+
+fam: "Blood relations: draw the chart" {
+  direction: down
+  key: "+ male   - female   = couple\n| parent above child\nsame row = same generation" {shape: page}
+  g1: "Grandfather(+) = Grandmother(-)"
+  g2: "Father(+) = Mother(-)      Aunt(-)"
+  g3: "YOU      Cousin (Aunt's child)"
+  g1 -> g2: "children"
+  g2 -> g3: "children"
+  read: "Read the sentence from the FAR end:\n'son of the only daughter of MY father'\n-> start at 'my father', one link at a time" {style.fill: "#fff3bf"}
+  gender: "Gender not stated?\nanswer 'child' / 'cannot be determined'" {style.fill: "#ffe3e3"}
+}
+
+dir: "Direction sense: keep a table" {
+  direction: down
+  compass: "N up, E right, S down, W left\ncorners: NE, NW, SE, SW" {shape: circle}
+  turn: "Turn from your CURRENT facing\nright = clockwise, left = anticlockwise\nfacing S + right -> W" {shape: diamond}
+  track: "Totals after every walk:\n(East, North)\nN9 E4 S3 E4 -> (8, 6)" {shape: rectangle}
+  tri: "Straight-line distance\nsqrt(8^2 + 6^2) = 10\n3-4-5, 6-8-10, 5-12-13" {shape: hexagon; style.fill: "#d8f3dc"}
+  sun: "Shadows: morning -> points West\nevening -> points East" {style.fill: "#e7f5ff"}
+  compass -> turn
+  turn -> track
+  track -> tri
+  sun -> turn: "find the facing"
+}

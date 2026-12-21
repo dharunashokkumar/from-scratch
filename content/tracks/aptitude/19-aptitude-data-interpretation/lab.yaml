@@ -1,0 +1,369 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-data-interpretation-lab
+title: Data interpretation practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 16
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-data-interpretation-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  12 questions on three data sets: a table, a pie chart and a line graph (charts are shown as plain tables). Numbers only, no units or % signs; option questions take the letter.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Laptop sales of a shop (units sold per year)
+
+    Year     Brand P   Brand Q
+    2021       240       160
+    2022       300       220
+    2023       360       270
+    2024       330       364
+    2025       420       336
+
+  By what percent did Brand P's sales increase from 2021 to 2022?
+
+  Q02. Laptop sales of a shop (units sold per year)
+
+    Year     Brand P   Brand Q
+    2021       240       160
+    2022       300       220
+    2023       360       270
+    2024       330       364
+    2025       420       336
+
+  By what percent did Brand Q's sales increase from 2021 to 2022?
+
+  Q03. Laptop sales of a shop (units sold per year)
+
+    Year     Brand P   Brand Q
+    2021       240       160
+    2022       300       220
+    2023       360       270
+    2024       330       364
+    2025       420       336
+
+  What is the ratio of Brand P's total sales to Brand Q's total sales over the five years?
+     (a) 10 : 9
+     (b) 11 : 9
+     (c) 9 : 11
+     (d) 4 : 3
+
+  Q04. Laptop sales of a shop (units sold per year)
+
+    Year     Brand P   Brand Q
+    2021       240       160
+    2022       300       220
+    2023       360       270
+    2024       330       364
+    2025       420       336
+
+  Brand Q's sales in 2025 are what percent of Brand P's sales in 2025?
+
+  Q05. Laptop sales of a shop (units sold per year)
+
+    Year     Brand P   Brand Q
+    2021       240       160
+    2022       300       220
+    2023       360       270
+    2024       330       364
+    2025       420       336
+
+  What is the average number of Brand Q laptops sold per year over the five years?
+
+  Q06. Laptop sales of a shop (units sold per year)
+
+    Year     Brand P   Brand Q
+    2021       240       160
+    2022       300       220
+    2023       360       270
+    2024       330       364
+    2025       420       336
+
+  In which year was Brand P's lead over Brand Q (P minus Q) the largest?
+     (a) 2021
+     (b) 2022
+     (c) 2023
+     (d) 2025
+
+  Q07. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+    Head          Share of total
+    Rent              25%
+    Food              30%
+    Education         15%
+    Transport         10%
+    Savings           20%
+
+  How much money (in rupees) does the family spend on Food?
+
+  Q08. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+    Head          Share of total
+    Rent              25%
+    Food              30%
+    Education         15%
+    Transport         10%
+    Savings           20%
+
+  If this data is drawn as a pie chart, what is the central angle (in degrees) of the Rent slice?
+     (a) 90
+     (b) 108
+     (c) 54
+     (d) 72
+
+  Q09. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+    Head          Share of total
+    Rent              25%
+    Food              30%
+    Education         15%
+    Transport         10%
+    Savings           20%
+
+  By how many rupees does the spending on Food exceed the spending on Education?
+
+  Q10. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+    Head          Share of total
+    Rent              25%
+    Food              30%
+    Education         15%
+    Transport         10%
+    Savings           20%
+
+  Next month the family's total rises by 10% and Savings stay at 20% of the total. How many rupees will they save next month?
+
+  Q11. Output of a factory, January to June (tonnes; a line graph shown as a table)
+
+    Month    Jan   Feb   Mar   Apr   May   Jun
+    Output   120   150   135   180   162   213
+
+  In which month was the percent increase over the previous month the largest?
+     (a) February
+     (b) March
+     (c) June
+     (d) April
+
+  Q12. Output of a factory, January to June (tonnes; a line graph shown as a table)
+
+    Month    Jan   Feb   Mar   Apr   May   Jun
+    Output   120   150   135   180   162   213
+
+  What is the average monthly output (in tonnes) from January to June?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    By what percent did Brand P's sales increase from 2021 to 2022?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Percent change = change / OLD value x 100.
+  check: test "$(lab-hash 1)" = 45467a696944b95d
+- prompt: |-
+    Q02. Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    By what percent did Brand Q's sales increase from 2021 to 2022?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: Divide by the 2021 value, not the 2022 value.
+  check: test "$(lab-hash 2)" = d4de456e506c01f8
+- prompt: |-
+    Q03. Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    What is the ratio of Brand P's total sales to Brand Q's total sales over the five years?
+       (a) 10 : 9
+       (b) 11 : 9
+       (c) 9 : 11
+       (d) 4 : 3
+
+    Answer with the option letter: answer 3 <letter>
+  hint: Add each column, then cancel the common factor.
+  check: test "$(lab-hash 3)" = be591801e4f408b0
+- prompt: |-
+    Q04. Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    Brand Q's sales in 2025 are what percent of Brand P's sales in 2025?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: '''A is what percent of B'' = A / B x 100.'
+  check: test "$(lab-hash 4)" = e656c6d7725eb734
+- prompt: |-
+    Q05. Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    What is the average number of Brand Q laptops sold per year over the five years?
+
+    Answer with the number only, no units: answer 5 <number>
+  hint: Total of the Q column divided by 5.
+  check: test "$(lab-hash 5)" = f64af5d1a1d6ee97
+- prompt: |-
+    Q06. Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    In which year was Brand P's lead over Brand Q (P minus Q) the largest?
+       (a) 2021
+       (b) 2022
+       (c) 2023
+       (d) 2025
+
+    Answer with the option letter: answer 6 <letter>
+  hint: Write P - Q for every year, keeping the sign.
+  check: test "$(lab-hash 6)" = c63d9a529ab790b8
+- prompt: |-
+    Q07. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    How much money (in rupees) does the family spend on Food?
+
+    Answer with the number only, no units: answer 7 <number>
+  hint: '30% of 48,000: find 10% first.'
+  check: test "$(lab-hash 7)" = 5e39d0098d9693a3
+- prompt: |-
+    Q08. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    If this data is drawn as a pie chart, what is the central angle (in degrees) of the Rent slice?
+       (a) 90
+       (b) 108
+       (c) 54
+       (d) 72
+
+    Answer with the option letter: answer 8 <letter>
+  hint: A full circle is 360 degrees = 100%.
+  check: test "$(lab-hash 8)" = 4d2feb823547cfa0
+- prompt: |-
+    Q09. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    By how many rupees does the spending on Food exceed the spending on Education?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: Subtract the percentages first, then convert once.
+  check: test "$(lab-hash 9)" = fbc0ebb2960a6e2f
+- prompt: |-
+    Q10. Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    Next month the family's total rises by 10% and Savings stay at 20% of the total. How many rupees will they save next month?
+
+    Answer with the number only, no units: answer 10 <number>
+  hint: New total first, then 20% of it.
+  check: test "$(lab-hash 10)" = 433be66496f116b9
+- prompt: |-
+    Q11. Output of a factory, January to June (tonnes; a line graph shown as a table)
+
+      Month    Jan   Feb   Mar   Apr   May   Jun
+      Output   120   150   135   180   162   213
+
+    In which month was the percent increase over the previous month the largest?
+       (a) February
+       (b) March
+       (c) June
+       (d) April
+
+    Answer with the option letter: answer 11 <letter>
+  hint: Compute change / previous month for each rise; falls are negative.
+  check: test "$(lab-hash 11)" = a382312522996d07
+- prompt: |-
+    Q12. Output of a factory, January to June (tonnes; a line graph shown as a table)
+
+      Month    Jan   Feb   Mar   Apr   May   Jun
+      Output   120   150   135   180   162   213
+
+    What is the average monthly output (in tonnes) from January to June?
+
+    Answer with the number only, no units: answer 12 <number>
+  hint: Add the six values, divide by 6.
+  check: test "$(lab-hash 12)" = 3f6f135db0edadbc

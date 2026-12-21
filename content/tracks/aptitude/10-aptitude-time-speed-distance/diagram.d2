@@ -1,0 +1,43 @@
+direction: right
+
+tri: "distance = speed x time" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+units: "Units first\nkm/h x 5/18 = m/s\nm/s x 18/5 = km/h\n(72 km/h = 20 m/s)"
+
+tri -> units
+
+movers: "How many movers?" {shape: diamond}
+units -> movers
+
+one: "One mover\nuse its own speed"
+two: "Two movers\nrelative speed" {shape: diamond}
+movers -> one: "one"
+movers -> two: "two"
+
+opp: "towards each other\nadd: s1 + s2"
+same: "same direction\nsubtract: s1 - s2"
+two -> opp
+two -> same
+
+len: "Anything with length?" {shape: diamond}
+one -> len
+opp -> len
+same -> len
+
+pole: "pole or man\ndistance = train length"
+plat: "platform, bridge, other train\ndistance = sum of lengths"
+len -> pole: "no"
+len -> plat: "yes"
+
+water: Boats and streams {
+  down: "downstream = b + s"
+  up: "upstream = b - s"
+  back: "b = (d + u) / 2\ns = (d - u) / 2"
+  down -> back
+  up -> back
+}
+
+one -> water: "on a river"

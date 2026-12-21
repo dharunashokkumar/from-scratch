@@ -1,0 +1,76 @@
+questions:
+- type: mcq
+  q: "Marking is +1 for right and -0.25 for wrong, with 4 options. What is the expected value of a completely blind guess?"
+  options:
+  - "-0.0625"
+  - "0"
+  - "+0.0625"
+  - "+0.25"
+  answer: 2
+  explain: "P(right) = 1/4, P(wrong) = 3/4. EV = 1/4 x 1 - 3/4 x 0.25 = 0.25 - 0.1875 = 0.0625 = 1/16. Slightly positive."
+- type: mcq
+  q: "A section has 30 questions and 36 minutes. You keep 6 minutes for the end. How long can you spend on each question?"
+  options:
+  - "60 s"
+  - "50 s"
+  - "72 s"
+  - "80 s"
+  answer: 0
+  explain: "Working time = 36 - 6 = 30 minutes = 1800 seconds. 1800 / 30 = 60 seconds a question. (72 s is the trap: it forgets the 6 minutes kept aside.)"
+- type: short
+  q: "Marking is +1 / -1/3 with 4 options. You rule out one option and guess among the other three. What is the expected value of the guess? Give a fraction like 1/8."
+  answer: "1/9"
+  explain: "P(right) = 1/3, P(wrong) = 2/3. EV = 1/3 - 2/3 x 1/3 = 3/9 - 2/9 = 1/9. Positive, so the guess is worth taking (a blind guess here would be exactly 0)."
+- type: mcq
+  q: "There is NO negative marking. One minute is left and four questions are unanswered. What should you do?"
+  options:
+  - "Leave them blank to stay safe"
+  - "Solve one of them carefully"
+  - "Guess only those where you removed an option"
+  - "Guess all four"
+  answer: 3
+  explain: "With no penalty a wrong answer costs 0, so every guess has positive expected value (+1/4 each on 4 options). Four quick guesses beat one careful attempt in one minute."
+- type: order
+  q: "Put the two-pass method in order."
+  options:
+  - "Pass 2: marked questions, shortest first"
+  - "Read the time, number of questions and marking scheme"
+  - "Last minute: guess by the EV rule and check every answer is saved"
+  - "10-second look at each question: do now, mark or skip"
+  answer: [1, 3, 0, 2]
+  explain: "Rules and budget first, then the quick look and pass 1 (do the easy ones), then pass 2 on marked questions, then the last-minute guessing and save check."
+- type: short
+  q: "Marking is +1 / -0.25. Meena attempts 50 questions and gets 41 right. What is Meena's score?"
+  answer: "38.75"
+  explain: "Wrong = 50 - 41 = 9. Score = 41 - 9 x 0.25 = 41 - 2.25 = 38.75."
+- type: mcq
+  q: "Cut-off is 50% in EACH of three 20-question sections. Kumar scores 18, 9 and 16. What happens?"
+  options:
+  - "Out, because section 2 is below the cut-off"
+  - "Clears, because the total 43/60 is above 50%"
+  - "Out, because the total is below 75%"
+  - "Clears, because two of three sections are above 50%"
+  answer: 0
+  explain: "Section 2: 9/20 = 45%, below 50%. A sectional cut-off must be cleared in every section, so a good total does not save Kumar."
+- type: mcq
+  q: "A test has 5 options per question. What penalty per wrong answer makes a blind guess worth exactly 0 on average?"
+  options:
+  - "1/3"
+  - "1/4"
+  - "1/5"
+  - "1/6"
+  answer: 1
+  explain: "EV = 1/5 - 4/5 x p = 0 gives p = 1/4. In general the break-even penalty is 1/(k - 1) for k options."
+- type: mcq
+  q: "The options are 280, 300, 320 and 340. The question asks for 49.6% of 598. What is the best approach?"
+  options:
+  - "Multiply 0.496 x 598 exactly"
+  - "Approximate: about half of 600 is 300"
+  - "Find 1% of 598, then multiply by 49.6"
+  - "Skip it: decimals take too long"
+  answer: 1
+  explain: "The options are 20 apart, so an estimate is enough: 49.6% is about 50% and 598 is about 600, giving 300 (exact value 296.6, still closest to 300)."
+- type: short
+  q: "Marking is +2 for right and -0.5 for wrong. Ravi attempts 30 questions and scores 45. How many did Ravi get right?"
+  answer: "24"
+  explain: "If all 30 were right the score would be 60. Each wrong answer costs 2 + 0.5 = 2.5. 60 - 45 = 15, 15 / 2.5 = 6 wrong, so 24 right. Check: 48 - 3 = 45."

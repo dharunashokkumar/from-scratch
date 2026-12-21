@@ -1,0 +1,78 @@
+questions:
+- type: mcq
+  q: What is the average of all whole numbers from 1 to 49?
+  options:
+  - '24'
+  - '25'
+  - '24.5'
+  - '50'
+  answer: 1
+  explain: Evenly spaced numbers average to (first + last) / 2 = (1 + 49) / 2 = 25.
+- type: short
+  q: The average of 4 numbers is 25. When a fifth number is added, the average becomes 27. What is the
+    fifth number?
+  answer: '35'
+  explain: Old total 4 x 25 = 100. New total 5 x 27 = 135. Fifth number = 35. Fast check - 27 + 4 x 2
+    = 35.
+- type: mcq
+  q: Ravi cycles to the market at 30 km/h and returns the same way at 20 km/h. What is Ravi's average speed?
+  options:
+  - 25 km/h
+  - 26 km/h
+  - 24 km/h
+  - 22 km/h
+  answer: 2
+  explain: Equal distances, so 2 x 30 x 20 / (30 + 20) = 1200 / 50 = 24. 25 is the simple-average trap.
+- type: short
+  q: A class has 20 boys with average marks 60 and 30 girls with average marks 70. What is the class average?
+  answer: '66'
+  explain: Totals 1200 + 2100 = 3300 for 50 students, so 66. It leans towards 70 because there are more
+    girls.
+- type: mcq
+  q: Sugar at Rs 40/kg is mixed with sugar at Rs 55/kg so that the mixture costs Rs 50/kg. In what ratio
+    (cheap to dear) are they mixed?
+  options:
+  - '2:1'
+  - '3:2'
+  - '1:3'
+  - '1:2'
+  answer: 3
+  explain: Alligation - cheap to dear = (55 - 50) to (50 - 40) = 5 to 10 = 1:2. Check - 40 + 2 x 55 =
+    150 for 3 kg = 50.
+- type: mcq
+  q: The average weight of 10 boys rises by 1.5 kg when a new boy replaces one who weighs 50 kg. What
+    does the new boy weigh?
+  options:
+  - 65 kg
+  - 51.5 kg
+  - 60 kg
+  - 75 kg
+  answer: 0
+  explain: The count stays 10, so the total rose by 10 x 1.5 = 15 kg. New boy = 50 + 15 = 65 kg.
+- type: short
+  q: A can holds 30 L of milk. 3 L is taken out and replaced with water, and this is done twice in all.
+    How many litres of milk are left?
+  answer: '24.3'
+  explain: Each round keeps 27/30 = 0.9 of the milk. 30 x 0.9 x 0.9 = 24.3 L. 24 L (taking 3 L of pure
+    milk each time) is the trap.
+- type: mcq
+  q: Kumar's average is 40 runs after 5 innings. Which calculation gives the runs Kumar needs in the 6th
+    innings to make the average 42?
+  options:
+  - 42 - 40
+  - (42 - 40) x 6
+  - 42 x 6 - 40 x 5
+  - 42 x 5 - 40 x 6
+  answer: 2
+  explain: Needed total after 6 innings = 42 x 6 = 252. Old total = 40 x 5 = 200. Runs needed = 252 -
+    200 = 52.
+- type: mcq
+  q: Why is the average speed for equal distances at 40 km/h and 60 km/h less than 50 km/h?
+  options:
+  - More time is spent at the slower speed
+  - Speeds can never be averaged
+  - The two distances are different
+  - The answer 50 is only rounded
+  answer: 0
+  explain: Average speed is total distance / total time. The slower leg takes longer, so it gets more
+    weight and pulls the average down to 48.

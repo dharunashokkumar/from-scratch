@@ -1,0 +1,99 @@
+questions:
+- type: mcq
+  q: Which word usually signals a TURN in the passage, where the next idea matters more?
+  options:
+  - therefore
+  - for example
+  - however
+  - such as
+  answer: 2
+  explain: However (like but, yet, although) turns the argument. Therefore signals a conclusion; for example
+    and such as introduce support.
+- type: mcq
+  q: In a main-idea question, an option states one true fact from the second paragraph only. What kind
+    of wrong option is it?
+  options:
+  - Too broad
+  - Too narrow
+  - Out of scope
+  - Opposite
+  answer: 1
+  explain: It is true but covers only part of the passage, so it is too narrow for a main idea.
+- type: mcq
+  q: 'An inference answer must be:'
+  options:
+  - possible in real life
+  - the author's personal opinion
+  - a quote from the first line
+  - certainly true from what the passage says
+  answer: 3
+  explain: An inference is not stated in the same words but must follow for sure from the text. 'Possible'
+    is the classic trap.
+- type: mcq
+  q: 'Passage: ''The library will close at 6 pm on weekdays from next month, instead of 9 pm, because
+    the reading room is being repaired. Students who need evening study space may use the seminar hall,
+    which will stay open until 10 pm.'' What can be inferred?'
+  options:
+  - Students will still have a place to study in the evening.
+  - The library will close for good.
+  - The seminar hall is closed on weekdays.
+  - The repairs will finish next month.
+  answer: 0
+  explain: The seminar hall stays open until 10 pm for evening study, so evening study space remains.
+    The other options are not supported (b, d) or contradicted (c).
+- type: mcq
+  q: '''The new attendance rule got a cool response from the students.'' Here ''cool'' most nearly means:'
+  options:
+  - low in temperature
+  - fashionable
+  - unenthusiastic
+  - calm and skilful
+  answer: 2
+  explain: A response to a rule is not cold in temperature or fashionable; 'a cool response' means an
+    unenthusiastic one. Vocabulary in context beats the dictionary's first meaning.
+- type: mcq
+  q: '''The report, while careful, misses the most obvious cause.'' The writer''s tone towards the report
+    is:'
+  options:
+  - mildly critical
+  - furious
+  - admiring
+  - completely neutral
+  answer: 0
+  explain: '''While careful'' gives some credit and ''misses the most obvious cause'' criticises: mildly
+    critical. Furious is too extreme.'
+- type: order
+  q: Put the one-pass reading method in order.
+  options:
+  - Write a one-line summary of the passage
+  - Glance at the question stems
+  - Read the passage once, noting one line per paragraph
+  - Answer each question by going back to the exact lines
+  answer:
+  - 1
+  - 2
+  - 0
+  - 3
+  explain: Stems first (what to watch for), one reading with notes, a summary, then answer from the lines.
+- type: mcq
+  q: 'Argument: ''The college should add more buses on route 5, because route 5 buses are overcrowded
+    every morning.'' Which is an assumption the argument needs?'
+  options:
+  - Route 5 is the longest route.
+  - Buses are cheaper than trains.
+  - Most students live near route 5.
+  - Adding buses would reduce the crowding.
+  answer: 3
+  explain: 'Negation test: if adding buses would NOT reduce crowding, the reason no longer supports the
+    conclusion. The other options are not needed.'
+- type: mcq
+  q: 'An option says: ''The passage proves that solar panels always save money.'' The passage only says
+    they often cut bills. What kind of wrong option is this?'
+  options:
+  - A vocabulary-in-context option
+  - An extreme option
+  - A title option
+  - A tone option
+  answer: 1
+  explain: 'Words like ''proves'' and ''always'' go further than the passage. That is the extreme-option
+    trap: the passage says ''often'', not ''always''.'

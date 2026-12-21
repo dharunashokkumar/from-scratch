@@ -1,0 +1,74 @@
+questions:
+- type: mcq
+  q: "What is 12.5% of 480?"
+  options:
+  - "60"
+  - "48"
+  - "64"
+  - "56"
+  answer: 0
+  explain: "12.5% = 1/8. 480 / 8 = 60."
+- type: short
+  q: "A is 20% less than B. By what percent is B more than A? (Number only.)"
+  answer: "25"
+  accept: ["25%"]
+  explain: "Let B = 100, then A = 80. B is 20 more than A, and the base is now A = 80: 20/80 = 25%. Formula: r/(100 - r) = 20/80."
+- type: mcq
+  q: "A price rises 10% and then rises 10% again. What is the total rise?"
+  options:
+  - "20%"
+  - "21%"
+  - "22%"
+  - "19%"
+  answer: 1
+  explain: "1.1 x 1.1 = 1.21, a 21% rise. Formula: 10 + 10 + 10 x 10/100 = 21. The second 10% is counted on the already-raised price."
+- type: short
+  q: "After a 25% increase, a jacket costs Rs 750. What was the price before the increase? (Number only.)"
+  answer: "600"
+  explain: "Divide by the multiplier: 750 / 1.25 = 600. Check: 25% of 600 = 150, 600 + 150 = 750. (Taking 25% off 750 gives the wrong 562.5.)"
+- type: mcq
+  q: "A bank's interest rate goes from 5% to 6%. Which description is correct?"
+  options:
+  - "A rise of 1%"
+  - "A rise of 6 percentage points"
+  - "A rise of 1 percentage point, which is a 20% rise in the rate"
+  - "A rise of 20 percentage points"
+  answer: 2
+  explain: "6 - 5 = 1 percentage point. As a relative change it is 1/5 = 20% of the old rate."
+- type: short
+  q: "A car worth Rs 5,00,000 loses 10% of its value every year. What is it worth after 2 years? (Number only.)"
+  answer: "405000"
+  accept: ["4,05,000", "405,000"]
+  explain: "500000 x 0.9 x 0.9 = 500000 x 0.81 = 405000."
+- type: mcq
+  q: "The price of sugar falls 20%. With the same money, by what percent can a family increase the sugar it buys?"
+  options:
+  - "16.67%"
+  - "20%"
+  - "15%"
+  - "25%"
+  answer: 3
+  explain: "Spend = price x quantity. Price x 0.8, so quantity can be x 1/0.8 = 1.25, a 25% increase. Formula: r/(100 - r) = 20/80."
+- type: order
+  q: "After a 15% discount a watch costs Rs 850. Put the steps to find the original price in order."
+  options:
+  - "Divide 850 by 0.85"
+  - "Write the multiplier for a 15% fall: 0.85"
+  - "Check: 15% of the answer subtracted from it gives 850"
+  - "Answer: Rs 1,000"
+  answer: [1, 0, 3, 2]
+  explain: "Multiplier first, then divide (never add 15% back), then the answer 1000, then check: 1000 - 150 = 850."
+- type: short
+  q: "In an election between two candidates, the winner gets 55% of the valid votes and wins by 3,000 votes. How many valid votes were there? (Number only.)"
+  answer: "30000"
+  accept: ["30,000"]
+  explain: "Loser gets 45%. The gap 55 - 45 = 10% of valid votes = 3000, so valid votes = 30000."
+- type: mcq
+  q: "The price of petrol rises 25% and a driver cuts the petrol they use by 20%. What happens to the money the driver spends on petrol?"
+  options:
+  - "It rises 5%"
+  - "It falls 5%"
+  - "No change"
+  - "It rises 2.5%"
+  answer: 2
+  explain: "Spend multiplier = 1.25 x 0.8 = 1.00. A 20% cut exactly balances a 25% rise (20 = 25/125 x 100)."

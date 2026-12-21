@@ -1,0 +1,32 @@
+direction: right
+
+core: "average = total / count\ntotal = average x count" {
+  shape: hexagon
+  style.fill: "#fff3bf"
+}
+
+q: "What changed?" {shape: diamond}
+
+core -> q
+
+join: "someone joins\ncount + 1, total + joiner"
+leave: "someone leaves\ncount - 1, total - leaver"
+repl: "someone replaced\ncount same,\ntotal + (new - old)"
+groups: "two groups merge\nweighted average\nleans to the bigger group"
+speed: "equal distances,\ntwo speeds\n2xy / (x + y)"
+
+q -> join
+q -> leave
+q -> repl
+q -> groups
+q -> speed
+
+mix: Mixtures {
+  allig: "alligation (see-saw)\ncheap : dear =\n(dear - mean) : (mean - cheap)" {style.fill: "#d8f3dc"}
+  conc: "concentration\nkeep the unchanged part fixed"
+  jug: "remove x of V and refill, k times\nleft = start x (1 - x/V)^k" {style.fill: "#ffe3e3"}
+}
+
+groups -> mix.allig: "ratio unknown,\nmean known"
+mix.allig -> mix.conc
+mix.conc -> mix.jug

@@ -1,0 +1,33 @@
+direction: right
+
+q: "A calculation in a question" {shape: hexagon}
+opts: "Options far apart?" {shape: diamond}
+q -> opts
+
+approx: "Approximate\nround to friendly numbers\npick the nearest option" {style.fill: "#d8f3dc"}
+opts -> approx: "yes"
+
+exact: Exact: which shortcut? {
+  base: "Near 10 / 100 / 1000\n(100+a)(100+b) = 100(100+a+b) + ab"
+  five: "Square of n5\nn(n+1) then 25"
+  mult: "x5 x25 x125\nx10 /2, x100 /4, x1000 /8"
+  nine: "x9 x99\nx10 - n, x100 - n"
+  eleven: "x11\na | a+b | b"
+  mid: "Equal distance from a middle\nm^2 - d^2"
+  frac: "Percent like 12.5%\nuse the fraction table: 1/8"
+}
+opts -> exact: "no"
+
+order: "Long expression?\nVBODMAS: bar, brackets, of,\n/ x left to right, + - left to right" {shape: diamond}
+exact -> order
+
+check: Check before you click {
+  ds: "Digit sum\n(sum A x sum B) matches sum of answer"
+  last: "Last digit\n37 x 43 must end in 1"
+  size: "Size\nis the answer about right?"
+}
+order -> check
+approx -> check.size
+
+done: "Click the option" {shape: hexagon}
+check -> done

@@ -1,0 +1,161 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-series-lab
+title: Number and letter series practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 14
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-series-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve series questions, easy first. Write the gaps under the terms before you guess.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Find the next number: 3, 7, 11, 15, ?
+
+  Q02. Find the next number: 2, 6, 18, 54, ?
+
+  Q03. Find the next number: 4, 6, 9, 13, 18, ?
+
+  Q04. Find the next number: 3, 7, 15, 31, 63, ?
+
+  Q05. Find the next number: 2, 9, 28, 65, ?
+
+  Q06. Find the next number: 2, 3, 5, 7, 11, 13, ?
+
+  Q07. Find the next number: 2, 5, 7, 12, 19, 31, ?
+
+  Q08. Find the next number: 5, 20, 7, 18, 9, 16, ?
+
+  Q09. Find the next number: 2, 4, 12, 48, 240, ?
+
+  Q10. Find the wrong number in the series: 3, 5, 9, 17, 33, 64, 129
+     (a) 17
+     (b) 33
+     (c) 64
+     (d) 129
+
+  Q11. Find the next letter: D, I, N, S, ?
+     (a) W
+     (b) X
+     (c) Y
+     (d) Z
+
+  Q12. Find the next term: B2, D4, F6, H8, ?
+     (a) I9
+     (b) J12
+     (c) K11
+     (d) J10
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Find the next number: 3, 7, 11, 15, ?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Write the difference between each pair of neighbours.
+  check: test "$(lab-hash 1)" = c7091d2a94220c6e
+- prompt: |-
+    Q02. Find the next number: 2, 6, 18, 54, ?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: The differences grow fast. Try dividing each term by the one before it.
+  check: test "$(lab-hash 2)" = 926f035a1fa9368f
+- prompt: |-
+    Q03. Find the next number: 4, 6, 9, 13, 18, ?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: 'First differences: 2, 3, 4, 5, ... What comes next in that list?'
+  check: test "$(lab-hash 3)" = d995b1d0827c41c1
+- prompt: |-
+    Q04. Find the next number: 3, 7, 15, 31, 63, ?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: Each term is close to double the one before. How far from double?
+  check: test "$(lab-hash 4)" = e5b662af8c2fa865
+- prompt: |-
+    Q05. Find the next number: 2, 9, 28, 65, ?
+
+    Answer with the number only, no units: answer 5 <number>
+  hint: Compare each term with 1, 8, 27, 64.
+  check: test "$(lab-hash 5)" = ff5b6b59bcd182e9
+- prompt: |-
+    Q06. Find the next number: 2, 3, 5, 7, 11, 13, ?
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: 'These numbers have exactly two factors: 1 and themselves.'
+  check: test "$(lab-hash 6)" = 375c0b4b70ffbb1a
+- prompt: |-
+    Q07. Find the next number: 2, 5, 7, 12, 19, 31, ?
+
+    Answer with the number only, no units: answer 7 <number>
+  hint: Look at each term together with the TWO terms before it.
+  check: test "$(lab-hash 7)" = 6d8a0f0b44ca7921
+- prompt: |-
+    Q08. Find the next number: 5, 20, 7, 18, 9, 16, ?
+
+    Answer with the number only, no units: answer 8 <number>
+  hint: The numbers jump up and down. Split the series into the odd places and the even places.
+  check: test "$(lab-hash 8)" = 4419f10acb893e14
+- prompt: |-
+    Q09. Find the next number: 2, 4, 12, 48, 240, ?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: Divide each term by the one before it. Do the multipliers make a pattern?
+  check: test "$(lab-hash 9)" = 6524783df51b42b8
+- prompt: |-
+    Q10. Find the wrong number in the series: 3, 5, 9, 17, 33, 64, 129
+       (a) 17
+       (b) 33
+       (c) 64
+       (d) 129
+
+    Answer with the option letter: answer 10 <letter>
+  hint: Find a rule that fits most of the terms (try x 2 and then adjust). Which term breaks it?
+  check: test "$(lab-hash 10)" = 1c228b22207998ee
+- prompt: |-
+    Q11. Find the next letter: D, I, N, S, ?
+       (a) W
+       (b) X
+       (c) Y
+       (d) Z
+
+    Answer with the option letter: answer 11 <letter>
+  hint: 'Turn letters into positions: A = 1, B = 2, ... Z = 26.'
+  check: test "$(lab-hash 11)" = 1fefa571db23b735
+- prompt: |-
+    Q12. Find the next term: B2, D4, F6, H8, ?
+       (a) I9
+       (b) J12
+       (c) K11
+       (d) J10
+
+    Answer with the option letter: answer 12 <letter>
+  hint: Treat the letter part and the number part as two separate series.
+  check: test "$(lab-hash 12)" = 8813a49d332ac0b2

@@ -1,0 +1,95 @@
+questions:
+- type: mcq
+  q: Profit percent and loss percent are calculated on which price?
+  options:
+  - Selling price (SP)
+  - Marked price (MP)
+  - Cost price (CP)
+  - The discount
+  answer: 2
+  explain: Profit % = profit / CP x 100. The CP is the shopkeeper's own money, so it is the base. Discount
+    % is the one that uses the MP.
+- type: short
+  q: Ravi buys a book for Rs 640 and sells it for Rs 720. What is Ravi's profit percent? (number only)
+  answer: '12.5'
+  accept:
+  - 12.5%
+  explain: Profit = 720 - 640 = 80. Profit % = 80 / 640 x 100 = 12.5.
+- type: mcq
+  q: An article is sold for Rs 1,980 at a profit of 10%. What is its cost price?
+  options:
+  - Rs 1,782
+  - Rs 1,800
+  - Rs 1,818
+  - Rs 2,178
+  answer: 1
+  explain: SP = 1.1 x CP, so CP = 1980 / 1.1 = 1800. Rs 1,782 is the trap (10% taken off the SP).
+- type: mcq
+  q: Two successive discounts of 30% and 20% are equal to a single discount of
+  options:
+  - 44%
+  - 50%
+  - 46%
+  - 56%
+  answer: 0
+  explain: 30 + 20 - (30 x 20)/100 = 44. Check on Rs 100 - 70 - 56, so 44 off in total. 50% is the added
+    trap.
+- type: short
+  q: A trader marks goods 25% above cost and then gives a 20% discount. What is the trader's profit percent? (number
+    only, 0 if none)
+  answer: '0'
+  accept:
+  - 0%
+  - no profit no loss
+  explain: 1.25 x 0.8 = 1.00, so SP equals CP. No profit, no loss.
+- type: mcq
+  q: Kumar sells two fans at Rs 3,000 each, one at 20% profit and the other at 20% loss. Overall Kumar makes
+  options:
+  - a 4% loss
+  - no profit and no loss
+  - a 4% gain
+  - a 2% loss
+  answer: 0
+  explain: CPs are 3000/1.2 = 2500 and 3000/0.8 = 3750, total 6250. SP total 6000. Loss 250 = 4% of 6250.
+    Shortcut 20 x 20 / 100 = 4% loss.
+- type: mcq
+  q: A dealer claims to sell at cost price but uses a 950 g weight for 1 kg. The dealer's gain percent is about
+  options:
+  - 5%
+  - 4.76%
+  - 5.5%
+  - 5.26%
+  answer: 3
+  explain: Gain = 50 g on the 950 g the dealer actually gives. 50 / 950 x 100 = 5.26%. Dividing by 1000 gives
+    the 5% trap.
+- type: order
+  q: Put the steps for a "markup then discount" question in order.
+  options:
+  - Using CP = 100, write the marked price and then the selling price
+  - Take CP = 100 if no value is given
+  - 'Subtract 100 from the selling price: that number is the profit %'
+  - Turn the markup and the discount into multipliers (x1.4, x0.9)
+  answer:
+  - 1
+  - 3
+  - 0
+  - 2
+  explain: Fix CP = 100 first, write the multipliers, apply them in order (100 x 1.4 = 140 marked, 140
+    x 0.9 = 126 selling), and with CP = 100 the profit 26 is directly 26%.
+- type: mcq
+  q: A shop offers "buy 5, get 3 free". What is the effective discount?
+  options:
+  - 60%
+  - 30%
+  - 40%
+  - 37.5%
+  answer: 3
+  explain: You pay for 5 but take 8, so 3 of 8 are free. 3/8 = 37.5%. 60% (3/5) is the trap.
+- type: short
+  q: The cost price of 20 pens equals the selling price of 16 pens. What is the profit percent? (number
+    only)
+  answer: '25'
+  accept:
+  - 25%
+  explain: Let each pen cost Rs 1. 20 rupees come back from 16 pens, so each sells at 20/16 = 1.25. Profit
+    25%. The base is the 16 sold.

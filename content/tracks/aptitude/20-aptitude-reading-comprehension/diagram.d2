@@ -1,0 +1,31 @@
+direction: right
+
+stems: "1. Glance at the\nquestion stems (10 s)"
+read: "2. Read ONCE\none-line note per paragraph\nwatch: but / however / therefore"
+sum: "3. One-line summary"
+stems -> read -> sum
+
+type: "4. Which question type?" {shape: diamond}
+sum -> type
+
+look: "Where to look" {
+  whole: "Main idea / purpose / title\n-> your summary"
+  line: "Detail / NOT / vocab\n-> the exact line"
+  infer: "Inference / assumption\n-> lines on that topic,\nmust be CERTAIN"
+  tone: "Tone\n-> judgement words"
+}
+type -> look.whole
+type -> look.line
+type -> look.infer
+type -> look.tone
+
+elim: "5. Eliminate for a named reason" {
+  n: "too narrow"
+  b: "too broad"
+  x: "extreme words"
+  o: "out of scope"
+  p: "opposite"
+}
+look -> elim
+pick: "6. Pick the survivor\n(closest to the text, least extreme)" {style.fill: "#d8f3dc"}
+elim -> pick

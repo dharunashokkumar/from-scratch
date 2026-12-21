@@ -1,0 +1,161 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-speed-math-lab
+title: Speed math practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 12
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-speed-math-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Tables, squares and cubes, multiplication shortcuts, approximation, digit sums and VBODMAS. 12 questions, about 12 minutes, no calculator.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Work out 17 x 14.
+
+  Q02. Work out 65 squared.
+
+  Q03. Work out 48 x 25.
+
+  Q04. Work out 73 x 11.
+
+  Q05. What is 1/16 written as a percent?
+     (a) 6.25%
+     (b) 6.5%
+     (c) 5.25%
+     (d) 16%
+
+  Q06. Work out 96 x 103 using base 100.
+
+  Q07. Work out 345 x 99.
+
+  Q08. What is 13 cubed?
+
+  Q09. Approximately, 49.8% of 1203 + 24.9 x 8.03 is closest to:
+     (a) 700
+     (b) 760
+     (c) 800
+     (d) 840
+
+  Q10. Evaluate 48 / 6 x 2 + 3^2 - [12 - (8 - 2)]. (3^2 means 3 squared.)
+
+  Q11. Only one of these passes the digit-sum check for 4378 x 29. Which one is it?
+     (a) 125962
+     (b) 126962
+     (c) 127962
+     (d) 126972
+
+  Q12. Using the fraction table, work out 87.5% of 640 plus 16 2/3% of 444.
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Work out 17 x 14.
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: 17 x 10 + 17 x 4.
+  check: test "$(lab-hash 1)" = 0aea65ad6fd1919b
+- prompt: |-
+    Q02. Work out 65 squared.
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: 'A number ending in 5: n x (n + 1), then write 25.'
+  check: test "$(lab-hash 2)" = 391c4794966282c6
+- prompt: |-
+    Q03. Work out 48 x 25.
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: 25 is 100 divided by 4.
+  check: test "$(lab-hash 3)" = a927fc7ab3e26df9
+- prompt: |-
+    Q04. Work out 73 x 11.
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: Outer digits stay; the middle is their sum. Watch the carry.
+  check: test "$(lab-hash 4)" = a0b63980d5ecc823
+- prompt: |-
+    Q05. What is 1/16 written as a percent?
+       (a) 6.25%
+       (b) 6.5%
+       (c) 5.25%
+       (d) 16%
+
+    Answer with the option letter: answer 5 <letter>
+  hint: Half of 1/8, and 1/8 is 12.5%.
+  check: test "$(lab-hash 5)" = cf6170f85dfe366a
+- prompt: |-
+    Q06. Work out 96 x 103 using base 100.
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: 'Deviations -4 and +3. One below, one above: what happens to their product?'
+  check: test "$(lab-hash 6)" = 5ede429cd1367206
+- prompt: |-
+    Q07. Work out 345 x 99.
+
+    Answer with the number only, no units: answer 7 <number>
+  hint: x 100, then take away one 345.
+  check: test "$(lab-hash 7)" = b896cf26827ebb38
+- prompt: |-
+    Q08. What is 13 cubed?
+
+    Answer with the number only, no units: answer 8 <number>
+  hint: 13 x 13 = 169, then x 13.
+  check: test "$(lab-hash 8)" = fd511fa3d325fffc
+- prompt: |-
+    Q09. Approximately, 49.8% of 1203 + 24.9 x 8.03 is closest to:
+       (a) 700
+       (b) 760
+       (c) 800
+       (d) 840
+
+    Answer with the option letter: answer 9 <letter>
+  hint: Round 49.8% to a half and the others to friendly numbers.
+  check: test "$(lab-hash 9)" = 3d74083694b8cebd
+- prompt: |-
+    Q10. Evaluate 48 / 6 x 2 + 3^2 - [12 - (8 - 2)]. (3^2 means 3 squared.)
+
+    Answer with the number only, no units: answer 10 <number>
+  hint: Innermost bracket first, then the power, then / and x left to right.
+  check: test "$(lab-hash 10)" = 11cd5c5dd22a5aec
+- prompt: |-
+    Q11. Only one of these passes the digit-sum check for 4378 x 29. Which one is it?
+       (a) 125962
+       (b) 126962
+       (c) 127962
+       (d) 126972
+
+    Answer with the option letter: answer 11 <letter>
+  hint: Digit sum of 4378 times digit sum of 29, then reduce to one digit.
+  check: test "$(lab-hash 11)" = df8bc0936f8044fb
+- prompt: |-
+    Q12. Using the fraction table, work out 87.5% of 640 plus 16 2/3% of 444.
+
+    Answer with the number only, no units: answer 12 <number>
+  hint: 87.5% = 7/8 and 16 2/3% = 1/6.
+  check: test "$(lab-hash 12)" = b6edd881c4407c89

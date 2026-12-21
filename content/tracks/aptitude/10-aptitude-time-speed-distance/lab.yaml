@@ -1,0 +1,169 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-time-speed-distance-lab
+title: Time, speed and distance practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 16
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-time-speed-distance-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve questions on speed units, trains, boats, races, meeting and chasing, easy first. Fix the units before you calculate.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Convert 72 km/h into metres per second.
+
+  Q02. A car covers 225 km in 4 hours 30 minutes. What is its speed in km/h?
+
+  Q03. A train 150 m long runs at 54 km/h. In how many seconds does it pass a signal pole?
+
+  Q04. A train 200 m long runs at 72 km/h. In how many seconds does it cross a 300 m long platform?
+
+  Q05. Two trains 120 m and 180 m long run on parallel tracks in opposite directions at 50 km/h and 40 km/h. In how many seconds do they cross each other completely?
+
+  Q06. The same two trains (120 m at 50 km/h and 180 m at 40 km/h) now run in the same direction. How long does the faster train take to pass the slower one completely?
+     (a) 30 seconds
+     (b) 108 seconds
+     (c) 120 seconds
+     (d) 96 seconds
+
+  Q07. A boat goes 30 km downstream in 2 hours and comes back the same 30 km upstream in 3 hours. What is the speed of the stream in km/h?
+
+  Q08. Ravi drives 60 km at 30 km/h and then 90 km at 45 km/h. What is Ravi's average speed for the whole trip?
+     (a) 37.5 km/h
+     (b) 36 km/h
+     (c) 38 km/h
+     (d) 40 km/h
+
+  Q09. In a 500 m race A beats B by 50 m. In a 500 m race B beats C by 25 m. By how many metres would A beat C in a 500 m race?
+     (a) 75 m
+     (b) 77.5 m
+     (c) 72.5 m
+     (d) 70 m
+
+  Q10. Walking at 4 km/h, Priya reaches college 10 minutes late. Walking at 5 km/h, Priya reaches 5 minutes early. How far is the college in km?
+
+  Q11. A thief leaves a town at 8 am on a bike at 40 km/h. The police leave the same town at 9 am on the same road at 60 km/h. How many km from the town do the police catch the thief?
+
+  Q12. Towns P and Q are 255 km apart. Anu leaves P at 9 am towards Q at 45 km/h. Kumar leaves Q at 10 am towards P at 60 km/h. How many hours after Anu starts do they meet?
+     (a) 2.5 hours
+     (b) 3.5 hours
+     (c) 4 hours
+     (d) 3 hours
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Convert 72 km/h into metres per second.
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Multiply km/h by 5/18.
+  check: test "$(lab-hash 1)" = e6ad0747967c061f
+- prompt: |-
+    Q02. A car covers 225 km in 4 hours 30 minutes. What is its speed in km/h?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: Write 30 minutes as a fraction of an hour.
+  check: test "$(lab-hash 2)" = 8f8351acab75b5b2
+- prompt: |-
+    Q03. A train 150 m long runs at 54 km/h. In how many seconds does it pass a signal pole?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: Convert the speed to m/s. The distance is only the train's length.
+  check: test "$(lab-hash 3)" = 76110912d1888f44
+- prompt: |-
+    Q04. A train 200 m long runs at 72 km/h. In how many seconds does it cross a 300 m long platform?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: The tail must also leave the platform.
+  check: test "$(lab-hash 4)" = 826982020b19d8f1
+- prompt: |-
+    Q05. Two trains 120 m and 180 m long run on parallel tracks in opposite directions at 50 km/h and 40 km/h. In how many seconds do they cross each other completely?
+
+    Answer with the number only, no units: answer 5 <number>
+  hint: 'Opposite directions: add the speeds. Distance: add the lengths.'
+  check: test "$(lab-hash 5)" = f232917a670380fc
+- prompt: |-
+    Q06. The same two trains (120 m at 50 km/h and 180 m at 40 km/h) now run in the same direction. How long does the faster train take to pass the slower one completely?
+       (a) 30 seconds
+       (b) 108 seconds
+       (c) 120 seconds
+       (d) 96 seconds
+
+    Answer with the option letter: answer 6 <letter>
+  hint: 'Same direction: subtract the speeds.'
+  check: test "$(lab-hash 6)" = 78f2e64807a3b62e
+- prompt: |-
+    Q07. A boat goes 30 km downstream in 2 hours and comes back the same 30 km upstream in 3 hours. What is the speed of the stream in km/h?
+
+    Answer with the number only, no units: answer 7 <number>
+  hint: Find the downstream and upstream speeds first. The stream is half their difference.
+  check: test "$(lab-hash 7)" = 8e8000875227068f
+- prompt: |-
+    Q08. Ravi drives 60 km at 30 km/h and then 90 km at 45 km/h. What is Ravi's average speed for the whole trip?
+       (a) 37.5 km/h
+       (b) 36 km/h
+       (c) 38 km/h
+       (d) 40 km/h
+
+    Answer with the option letter: answer 8 <letter>
+  hint: Total distance over total time.
+  check: test "$(lab-hash 8)" = a8ce3bc58f153959
+- prompt: |-
+    Q09. In a 500 m race A beats B by 50 m. In a 500 m race B beats C by 25 m. By how many metres would A beat C in a 500 m race?
+       (a) 75 m
+       (b) 77.5 m
+       (c) 72.5 m
+       (d) 70 m
+
+    Answer with the option letter: answer 9 <letter>
+  hint: When A finishes, where is B? When B is there, where is C?
+  check: test "$(lab-hash 9)" = 80ab0d2fb6d5a0c8
+- prompt: |-
+    Q10. Walking at 4 km/h, Priya reaches college 10 minutes late. Walking at 5 km/h, Priya reaches 5 minutes early. How far is the college in km?
+
+    Answer with the number only, no units: answer 10 <number>
+  hint: 'One late and one early: the two times differ by 10 + 5 minutes.'
+  check: test "$(lab-hash 10)" = 5adc2ae1c8f68ef9
+- prompt: |-
+    Q11. A thief leaves a town at 8 am on a bike at 40 km/h. The police leave the same town at 9 am on the same road at 60 km/h. How many km from the town do the police catch the thief?
+
+    Answer with the number only, no units: answer 11 <number>
+  hint: Find the thief's lead at 9 am, then close it at the difference of speeds.
+  check: test "$(lab-hash 11)" = d69be0d3b7b9283a
+- prompt: |-
+    Q12. Towns P and Q are 255 km apart. Anu leaves P at 9 am towards Q at 45 km/h. Kumar leaves Q at 10 am towards P at 60 km/h. How many hours after Anu starts do they meet?
+       (a) 2.5 hours
+       (b) 3.5 hours
+       (c) 4 hours
+       (d) 3 hours
+
+    Answer with the option letter: answer 12 <letter>
+  hint: Move Anu forward to 10 am first, then both close the gap together.
+  check: test "$(lab-hash 12)" = 89bdb7d43b861f19

@@ -1,0 +1,94 @@
+questions:
+- type: mcq
+  q: The number of students absent today ___ unusually high.
+  options:
+  - are
+  - is
+  - were
+  - have been
+  answer: 1
+  explain: '''The number of'' is one number, so the verb is singular: is. (''A number of students are
+    ...'' would be plural.)'
+- type: mcq
+  q: Either the teachers or the principal ___ going to speak at the meeting.
+  options:
+  - are
+  - were
+  - is
+  - have
+  answer: 2
+  explain: 'With either ... or, the verb agrees with the nearer subject, ''the principal'' (singular):
+    is.'
+- type: short
+  q: 'Fill in the article (a or an): Meena is studying for ___ MBA.'
+  answer: an
+  explain: MBA is read 'em-bee-ay', which starts with a vowel sound, so 'an'.
+- type: mcq
+  q: Which sentence is correct?
+  options:
+  - We discussed about the plan.
+  - We discussed on the plan.
+  - We discussed regarding the plan.
+  - We discussed the plan.
+  answer: 3
+  explain: '''Discuss'' takes its object directly, with no preposition.'
+- type: mcq
+  q: 'Choose the correct version: ''Having finished the exam, the hall was left by the students.'''
+  options:
+  - Having finished the exam, the students left the hall.
+  - Having finished the exam, the hall was empty.
+  - The hall, having finished the exam, was left.
+  - No improvement
+  answer: 0
+  explain: The students finished the exam, so 'the students' must come right after the comma. The other
+    versions make the hall finish the exam.
+- type: mcq
+  q: By the time the doctor arrived, the patient ___.
+  options:
+  - recovered
+  - has recovered
+  - had recovered
+  - recovers
+  answer: 2
+  explain: '''By the time'' + past: the earlier action takes the past perfect, had recovered.'
+- type: order
+  q: Put these sentences in the right order to make a paragraph.
+  options:
+  - By the end of the holidays, however, the whole family was asking for Ravi's dosas.
+  - Ravi decided to learn cooking during the summer holidays.
+  - Undeterred, Ravi kept practising every morning.
+  - The first attempt, a plate of upma, was too salty to eat.
+  answer:
+  - 1
+  - 3
+  - 2
+  - 0
+  explain: 'Opener: the decision. Then the first attempt fails, then ''Undeterred'' (it reacts to the
+    failure), then ''By the end ... however'' closes.'
+- type: mcq
+  q: Choose the word most nearly OPPOSITE in meaning to SCARCE.
+  options:
+  - rare
+  - plentiful
+  - costly
+  - small
+  answer: 1
+  explain: 'Scarce = in short supply. Opposite: plentiful. ''Rare'' is a synonym planted as a trap.'
+- type: mcq
+  q: The course teaches students to plan, to write and ___.
+  options:
+  - testing
+  - to test
+  - tested
+  - for testing
+  answer: 1
+  explain: 'The list is ''to plan, to write and to test'': the same form for every item.'
+- type: mcq
+  q: Kumar is taller than ___ (in formal written English).
+  options:
+  - me
+  - myself
+  - mine
+  - I
+  answer: 3
+  explain: The full sentence is 'taller than I am', so the subject form 'I' is correct in formal English.

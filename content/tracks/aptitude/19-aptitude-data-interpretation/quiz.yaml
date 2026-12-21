@@ -1,0 +1,91 @@
+questions:
+- type: mcq
+  q: Sales rose from 80 units to 100 units. What is the percent increase?
+  options:
+  - 20%
+  - 25%
+  - 80%
+  - 125%
+  answer: 1
+  explain: 'Change 20 on the OLD value 80: 20/80 = 25%. Dividing by 100 (the new value) gives the planted
+    wrong answer 20%.'
+- type: short
+  q: A pie chart slice has a central angle of 54 degrees. What percent of the total is it? (number only)
+  answer: '15'
+  accept:
+  - 15%
+  explain: 54 / 360 x 100 = 15.
+- type: mcq
+  q: A pie chart shows a total of Rs 60,000. The Food slice is 35%. How much is spent on Food?
+  options:
+  - Rs 21,000
+  - Rs 19,500
+  - Rs 22,500
+  - Rs 20,000
+  answer: 0
+  explain: 10% of 60,000 = 6,000; 35% = 3.5 x 6,000 = 21,000.
+- type: short
+  q: 'Monthly output (tonnes): 120, 150, 135, 180, 162, 213. What is the average?'
+  answer: '160'
+  explain: 'Sum = 960, and 960 / 6 = 160. Assumed-mean check with 160: -40, -10, -25, +20, +2, +53 adds
+    to 0.'
+- type: mcq
+  q: Rent was 20% of a family's spending last year and 25% this year. By what percent did the Rent SHARE
+    itself grow?
+  options:
+  - 5%
+  - 20%
+  - 4%
+  - 25%
+  answer: 3
+  explain: It rose by 5 percentage points, which is 5/20 = 25% of the old share. 5% is the planted 'points'
+    answer.
+- type: mcq
+  q: 'Which item had the biggest PERCENT rise? A: 200 to 250, B: 80 to 100, C: 50 to 65, D: 120 to 150'
+  options:
+  - A
+  - B
+  - C
+  - D
+  answer: 2
+  explain: A, B and D all rose 25% (50/200, 20/80, 30/120). C rose 15/50 = 30%. A had the biggest jump
+    in units (50) but not in percent.
+- type: short
+  q: 'Brand P sold 1650 units in total and Brand Q 1350. Write the ratio P : Q in lowest terms, like 3:2.'
+  answer: '11:9'
+  accept:
+  - '11 : 9'
+  explain: 'Divide both by 150: 11 : 9.'
+- type: order
+  q: Put the steps for a DI question in a good order.
+  options:
+  - Calculate, cancelling before dividing
+  - Read the title, units and totals
+  - Mark the numbers the question needs
+  - Compare your result with the options and pick the match
+  answer:
+  - 1
+  - 2
+  - 0
+  - 3
+  explain: Understand the chart, pick out only the numbers you need, calculate with cancelling, then match
+    against the options.
+- type: mcq
+  q: In 2025 Brand Q sold 336 and Brand P sold 420. Q's sales are what percent of P's?
+  options:
+  - 75%
+  - 80%
+  - 84%
+  - 125%
+  answer: 1
+  explain: '336/420: divide both by 84 to get 4/5 = 80%. 125% is P as a percent of Q (the base swapped).'
+- type: mcq
+  q: The options are 400, 320, 480 and 360. Which is closest to 49.6% of 801?
+  options:
+  - '400'
+  - '320'
+  - '480'
+  - '360'
+  answer: 0
+  explain: 49.6% is almost one half and 801 is almost 800, so about 400 (exactly 397.3). The options are
+    far apart, so rounding is safe.

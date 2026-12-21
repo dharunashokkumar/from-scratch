@@ -1,0 +1,169 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-time-work-lab
+title: Time and work practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 15
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-time-work-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve time and work, man-days, wages and pipes questions, easy first. Use the LCM (total units) method.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. A can finish a job in 10 days and B in 15 days. How many days do they take working together?
+
+  Q02. A and B together can finish a job in 12 days. A alone can finish it in 20 days. How many days would B alone take?
+
+  Q03. A, B and C can finish a job alone in 10, 12 and 15 days. How many days do they take working together?
+
+  Q04. A is twice as efficient as B. Together they finish a job in 14 days. How many days would A alone take?
+     (a) 21 days
+     (b) 28 days
+     (c) 42 days
+     (d) 18 days
+
+  Q05. 12 men can finish a job in 18 days. How many days would 8 men take to finish the same job?
+
+  Q06. 10 men working 8 hours a day build a 40 m wall in 12 days. How many days will 15 men working 6 hours a day take to build a 60 m wall?
+
+  Q07. A can finish a job in 20 days and B in 30 days. They start together, and A leaves after 6 days. B finishes the rest. How many days does the whole job take?
+
+  Q08. A can do a job in 6 days and B in 12 days. They do it together and are paid Rs 1,800. What is A's share?
+     (a) Rs 900
+     (b) Rs 1,200
+     (c) Rs 600
+     (d) Rs 1,350
+
+  Q09. Pipe A fills a tank in 10 hours and pipe B empties it in 15 hours. Both are opened on an empty tank. In how many hours is it full?
+
+  Q10. A pipe can fill a tank in 6 hours. Because of a leak at the bottom it takes 8 hours to fill. In how many hours can the leak alone empty the full tank?
+     (a) 14 hours
+     (b) 2 hours
+     (c) 24 hours
+     (d) 48 hours
+
+  Q11. Pipes A and B fill a tank in 12 hours and 15 hours. Pipe C empties it in 20 hours. All three are opened together on an empty tank. In how many hours is it full?
+
+  Q12. A can finish a job in 18 days and B in 24 days. They start together. After some days A leaves, and B finishes the rest in 10 days. How many days does the whole job take?
+     (a) 14 days
+     (b) 15 days
+     (c) 18 days
+     (d) 16 days
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. A can finish a job in 10 days and B in 15 days. How many days do they take working together?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Call the job LCM(10, 15) units and add the daily rates.
+  check: test "$(lab-hash 1)" = 390c63f575be31a9
+- prompt: |-
+    Q02. A and B together can finish a job in 12 days. A alone can finish it in 20 days. How many days would B alone take?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: Subtract rates, not days.
+  check: test "$(lab-hash 2)" = 84e8728a11758bbc
+- prompt: |-
+    Q03. A, B and C can finish a job alone in 10, 12 and 15 days. How many days do they take working together?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: LCM of 10, 12 and 15 as the total units.
+  check: test "$(lab-hash 3)" = b2887e86da187cb4
+- prompt: |-
+    Q04. A is twice as efficient as B. Together they finish a job in 14 days. How many days would A alone take?
+       (a) 21 days
+       (b) 28 days
+       (c) 42 days
+       (d) 18 days
+
+    Answer with the option letter: answer 4 <letter>
+  hint: Give A a rate of 2 and B a rate of 1. How big is the job?
+  check: test "$(lab-hash 4)" = 6d948cf698103bc6
+- prompt: |-
+    Q05. 12 men can finish a job in 18 days. How many days would 8 men take to finish the same job?
+
+    Answer with the number only, no units: answer 5 <number>
+  hint: Total man-days stays the same.
+  check: test "$(lab-hash 5)" = 2e9fcf75495dddfa
+- prompt: |-
+    Q06. 10 men working 8 hours a day build a 40 m wall in 12 days. How many days will 15 men working 6 hours a day take to build a 60 m wall?
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: Men x days x hours / work is the same on both sides.
+  check: test "$(lab-hash 6)" = 6868c297e5493523
+- prompt: |-
+    Q07. A can finish a job in 20 days and B in 30 days. They start together, and A leaves after 6 days. B finishes the rest. How many days does the whole job take?
+
+    Answer with the number only, no units: answer 7 <number>
+  hint: Count the units done in the 6 days together, then the time B needs for what is left.
+  check: test "$(lab-hash 7)" = d38f2eda248f9c54
+- prompt: |-
+    Q08. A can do a job in 6 days and B in 12 days. They do it together and are paid Rs 1,800. What is A's share?
+       (a) Rs 900
+       (b) Rs 1,200
+       (c) Rs 600
+       (d) Rs 1,350
+
+    Answer with the option letter: answer 8 <letter>
+  hint: Pay is shared in the ratio of work done each day.
+  check: test "$(lab-hash 8)" = 8dd2181e07008356
+- prompt: |-
+    Q09. Pipe A fills a tank in 10 hours and pipe B empties it in 15 hours. Both are opened on an empty tank. In how many hours is it full?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: An emptying pipe has a negative rate.
+  check: test "$(lab-hash 9)" = 3f2c093074a52357
+- prompt: |-
+    Q10. A pipe can fill a tank in 6 hours. Because of a leak at the bottom it takes 8 hours to fill. In how many hours can the leak alone empty the full tank?
+       (a) 14 hours
+       (b) 2 hours
+       (c) 24 hours
+       (d) 48 hours
+
+    Answer with the option letter: answer 10 <letter>
+  hint: Leak rate = rate without leak minus rate with leak.
+  check: test "$(lab-hash 10)" = b87aaab7405d4c1c
+- prompt: |-
+    Q11. Pipes A and B fill a tank in 12 hours and 15 hours. Pipe C empties it in 20 hours. All three are opened together on an empty tank. In how many hours is it full?
+
+    Answer with the number only, no units: answer 11 <number>
+  hint: LCM of 12, 15 and 20; C counts as negative.
+  check: test "$(lab-hash 11)" = b4df60aa3bc066b0
+- prompt: |-
+    Q12. A can finish a job in 18 days and B in 24 days. They start together. After some days A leaves, and B finishes the rest in 10 days. How many days does the whole job take?
+       (a) 14 days
+       (b) 15 days
+       (c) 18 days
+       (d) 16 days
+
+    Answer with the option letter: answer 12 <letter>
+  hint: B's last 10 days do a known number of units. The rest was done at the together rate.
+  check: test "$(lab-hash 12)" = 3e5f7b6706a7322a

@@ -1,0 +1,105 @@
+questions:
+- type: mcq
+  q: You test statement I alone and it gives exactly one value. Before you look at II, which options are
+    still possible?
+  options:
+  - (a) or (c)
+  - (b), (d) or (e)
+  - (a) only
+  - (c) or (d)
+  answer: 0
+  explain: If I alone works, the answer can only be (a) (II does not work) or (c) (II also works). That
+    is the AD half of the AD/BCE grid.
+- type: mcq
+  q: 'x is an integer. What is x? I: x squared = 64. II: x < 0.'
+  options:
+  - (a) I alone is sufficient
+  - (b) II alone is sufficient
+  - (c) Each alone is sufficient
+  - (d) Both together are needed
+  - (e) Not sufficient even together
+  answer: 3
+  explain: I alone gives 8 or -8. II alone allows every negative integer. Together only -8 is left, so
+    both are needed.
+- type: mcq
+  q: 'n is a positive integer. Is n odd? I: n is a prime number greater than 2. II: n squared is odd.'
+  options:
+  - (a) I alone is sufficient
+  - (b) II alone is sufficient
+  - (c) Each alone is sufficient
+  - (d) Both together are needed
+  - (e) Not sufficient even together
+  answer: 2
+  explain: 'Every prime above 2 is odd: always yes. If n squared is odd then n is odd: always yes. Each
+    alone answers the question.'
+- type: short
+  q: In a class of 30 students (no ties), Meena is 12th from the top. What is Meena's rank from the bottom?
+  answer: '19'
+  explain: Rank from top + rank from bottom = total + 1, so 30 + 1 - 12 = 19.
+- type: mcq
+  q: For a yes/no question, statement I shows the answer is always 'no'. What is statement I?
+  options:
+  - Not sufficient, because the answer is not yes
+  - Sufficient
+  - Sufficient only together with II
+  - Impossible to judge
+  answer: 1
+  explain: Sufficient means the question has one fixed answer. A sure 'no' is a fixed answer.
+- type: mcq
+  q: 'a and b are numbers. What is a + b? I: 3a + 3b = 27. II: a - b = 1.'
+  options:
+  - (a) I alone is sufficient
+  - (b) II alone is sufficient
+  - (c) Each alone is sufficient
+  - (d) Both together are needed
+  - (e) Not sufficient even together
+  answer: 0
+  explain: 'I: divide by 3, a + b = 9 directly. II alone leaves many pairs with different sums. Only I.'
+- type: mcq
+  q: 'How many girls are in the class? I: The ratio of boys to girls is 5 : 3. II: There are more boys
+    than girls.'
+  options:
+  - (a) I alone is sufficient
+  - (b) II alone is sufficient
+  - (c) Each alone is sufficient
+  - (d) Both together are needed
+  - (e) Not sufficient even together
+  answer: 4
+  explain: A ratio needs one real number (a total or a difference) to fix the multiplier. II adds no number.
+    Girls could be 3, 6, 9, ... Not sufficient even together.
+- type: order
+  q: Put the data sufficiency steps in order.
+  options:
+  - Test both statements together only if still needed
+  - Read the question and note hidden facts (positive, integer, all different)
+  - Test statement II alone, forgetting statement I
+  - Test statement I alone
+  - Tick the letter without computing the final value
+  answer:
+  - 1
+  - 3
+  - 2
+  - 0
+  - 4
+  explain: Question first, then I alone, then II alone from scratch, then both together, then mark the
+    letter.
+- type: mcq
+  q: Which pair of statements is really only ONE equation?
+  options:
+  - x + y = 10 and x - y = 2
+  - x + y = 10 and 3x + 3y = 30
+  - x = 2y and y = 5
+  - xy = 12 and x = 3
+  answer: 1
+  explain: 3x + 3y = 30 is x + y = 10 multiplied by 3. It adds no new information.
+- type: mcq
+  q: 'Children stand in one row. What is Ravi''s position from the left? I: Ravi is 7th from the right.
+    II: There are 20 children in the row.'
+  options:
+  - (a) I alone is sufficient
+  - (b) II alone is sufficient
+  - (c) Each alone is sufficient
+  - (d) Both together are needed
+  - (e) Not sufficient even together
+  answer: 3
+  explain: 'I needs the total; II gives no position. Together: 20 + 1 - 7 = 14th from the left.'

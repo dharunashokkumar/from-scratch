@@ -1,0 +1,32 @@
+direction: right
+
+start: "Instructions screen\nmarking, timers, can I go back?\nwrite finish times on rough sheet" {shape: rectangle}
+
+a: "A: Quant\n10 Qs, 14 min\nends 14:00" {style.fill: "#d8f3dc"}
+b: "B: Reasoning\n10 Qs, 14 min\nends 28:00" {style.fill: "#fff3bf"}
+c: "C: Verbal\n6 Qs, 6 min\nends 34:00" {style.fill: "#e7f5ff"}
+d: "D: DI\n4 Qs, 6 min\nends 40:00" {style.fill: "#ffe3e3"}
+start -> a -> b -> c -> d
+
+loop: "Inside every section" {
+  direction: down
+  p1: "Pass 1: answer in order"
+  t: "Past 2 minutes?" {shape: diamond}
+  mark: "Mark it, write a one-line note,\nmove on"
+  p2: "Pass 2: marked questions"
+  g: "Still blank at the end:\nruled out an option? -> guess\nno idea, 5 options -> skip" {shape: diamond}
+  p1 -> t
+  t -> mark: yes
+  t -> p1: "no, answer it"
+  mark -> p2
+  p2 -> g
+}
+a -> loop: "same method"
+
+after: "After the test" {
+  s: "Score: correct - 0.25 x wrong\naccuracy, attempt rate"
+  log: "Error log: concept / slip /\nmisread / time / guess"
+  fix: "Fix the top 2 error types,\nretake in a week"
+  s -> log -> fix
+}
+d -> after

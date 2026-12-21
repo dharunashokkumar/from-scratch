@@ -1,0 +1,330 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-syllogisms-lab
+title: Syllogisms practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 14
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-syllogisms-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  12 syllogism questions. Take every statement as true, even if it sounds odd. For each one pick:
+  (a) only I follows (b) only II follows (c) both follow (d) neither follows (e) either I or II follows.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Statements: All pens are books. All books are bags.
+  Conclusions:
+    I. All pens are bags.
+    II. Some bags are pens.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q02. Statements: Some cups are plates. All plates are spoons.
+  Conclusions:
+    I. Some cups are spoons.
+    II. All spoons are cups.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q03. Statements: All kings are queens. Some queens are jacks.
+  Conclusions:
+    I. Some kings are jacks.
+    II. Some queens are kings.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q04. Statements: All cats are dogs. Some dogs are rats.
+  Conclusions:
+    I. Some cats are rats.
+    II. All rats are dogs.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q05. Statements: No pen is an ink. No ink is a nib.
+  Conclusions:
+    I. No pen is a nib.
+    II. Some pens are nibs.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q06. Statements: No apple is a mango. All mangoes are fruits.
+  Conclusions:
+    I. No apple is a fruit.
+    II. Some fruits are not apples.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q07. Statements: All doctors are singers. No singer is a dancer.
+  Conclusions:
+    I. No doctor is a dancer.
+    II. Some dancers are doctors.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q08. Statements: Some trains are buses. Some buses are cars.
+  Conclusions:
+    I. Some trains are cars.
+    II. No train is a car.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q09. Statements: Some fans are coolers. No cooler is a heater.
+  Conclusions:
+    I. No fan is a heater.
+    II. Some fans being heaters is a possibility.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q10. Statements: All chairs are tables. Some tables are sofas.
+  Conclusions:
+    I. Some chairs being sofas is a possibility.
+    II. All sofas being chairs is a possibility.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q11. Statements: Only a few books are files. All files are pins.
+  Conclusions:
+    I. Some books are not files.
+    II. All books are pins.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+
+  Q12. Statements: Some keys are locks. All locks are doors. No door is a window.
+  Conclusions:
+    I. All keys are doors.
+    II. Some windows are keys.
+     (a) Only conclusion I follows
+     (b) Only conclusion II follows
+     (c) Both I and II follow
+     (d) Neither I nor II follows
+     (e) Either I or II follows
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Statements: All pens are books. All books are bags.
+    Conclusions:
+      I. All pens are bags.
+      II. Some bags are pens.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 1 <letter>
+  hint: Draw pens inside books, books inside bags.
+  check: test "$(lab-hash 1)" = 3f4e293b2b6f72f7
+- prompt: |-
+    Q02. Statements: Some cups are plates. All plates are spoons.
+    Conclusions:
+      I. Some cups are spoons.
+      II. All spoons are cups.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 2 <letter>
+  hint: The cups that are plates sit inside spoons.
+  check: test "$(lab-hash 2)" = ac25c20ddccd8e35
+- prompt: |-
+    Q03. Statements: All kings are queens. Some queens are jacks.
+    Conclusions:
+      I. Some kings are jacks.
+      II. Some queens are kings.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 3 <letter>
+  hint: All + Some gives nothing between kings and jacks. Look at the first statement alone for II.
+  check: test "$(lab-hash 3)" = bd833c8984015028
+- prompt: |-
+    Q04. Statements: All cats are dogs. Some dogs are rats.
+    Conclusions:
+      I. Some cats are rats.
+      II. All rats are dogs.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 4 <letter>
+  hint: Try a drawing where rats overlap dogs but stay away from cats and stick out of dogs.
+  check: test "$(lab-hash 4)" = e590c6aa3ec15204
+- prompt: |-
+    Q05. Statements: No pen is an ink. No ink is a nib.
+    Conclusions:
+      I. No pen is a nib.
+      II. Some pens are nibs.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 5 <letter>
+  hint: No + No gives nothing definite. Are I and II opposites about the same two words?
+  check: test "$(lab-hash 5)" = e71100f1ddfa8044
+- prompt: |-
+    Q06. Statements: No apple is a mango. All mangoes are fruits.
+    Conclusions:
+      I. No apple is a fruit.
+      II. Some fruits are not apples.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 6 <letter>
+  hint: Where do the mangoes sit? Inside fruits and outside apples.
+  check: test "$(lab-hash 6)" = 5841007376731d1d
+- prompt: |-
+    Q07. Statements: All doctors are singers. No singer is a dancer.
+    Conclusions:
+      I. No doctor is a dancer.
+      II. Some dancers are doctors.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 7 <letter>
+  hint: Doctors sit inside singers, and singers are far away from dancers.
+  check: test "$(lab-hash 7)" = d89dd402ae874ec2
+- prompt: |-
+    Q08. Statements: Some trains are buses. Some buses are cars.
+    Conclusions:
+      I. Some trains are cars.
+      II. No train is a car.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 8 <letter>
+  hint: Some + Some gives nothing definite. Check if I and II are an opposite pair.
+  check: test "$(lab-hash 8)" = 67e66ba25f59695d
+- prompt: |-
+    Q09. Statements: Some fans are coolers. No cooler is a heater.
+    Conclusions:
+      I. No fan is a heater.
+      II. Some fans being heaters is a possibility.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 9 <letter>
+  hint: The part of fans outside coolers is free. Can it touch heaters?
+  check: test "$(lab-hash 9)" = aff46f66a7c5ffaa
+- prompt: |-
+    Q10. Statements: All chairs are tables. Some tables are sofas.
+    Conclusions:
+      I. Some chairs being sofas is a possibility.
+      II. All sofas being chairs is a possibility.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 10 <letter>
+  hint: For each possibility, try to draw ONE picture where it is true and no statement breaks.
+  check: test "$(lab-hash 10)" = 66554fa552c2fc75
+- prompt: |-
+    Q11. Statements: Only a few books are files. All files are pins.
+    Conclusions:
+      I. Some books are not files.
+      II. All books are pins.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 11 <letter>
+  hint: '''Only a few A are B'' means two facts: some A are B, and some A are not B.'
+  check: test "$(lab-hash 11)" = ee097283f4fec480
+- prompt: |-
+    Q12. Statements: Some keys are locks. All locks are doors. No door is a window.
+    Conclusions:
+      I. All keys are doors.
+      II. Some windows are keys.
+       (a) Only conclusion I follows
+       (b) Only conclusion II follows
+       (c) Both I and II follow
+       (d) Neither I nor II follows
+       (e) Either I or II follows
+
+    Answer with the option letter: answer 12 <letter>
+  hint: 'Chain: keys-locks-doors-windows. Which parts of keys are free?'
+  check: test "$(lab-hash 12)" = d71636cee8993038

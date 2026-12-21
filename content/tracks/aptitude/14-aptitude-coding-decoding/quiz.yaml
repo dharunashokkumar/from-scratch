@@ -1,0 +1,91 @@
+questions:
+- type: mcq
+  q: In a code, APPLE is written as BQQMF. How is MANGO written?
+  options:
+  - NBOHP
+  - LZMFN
+  - NBOGP
+  - OBOHP
+  answer: 0
+  explain: 'Every letter moves +1 (A->B, P->Q, L->M, E->F). MANGO: M->N, A->B, N->O, G->H, O->P = NBOHP.'
+- type: short
+  q: In a code, a word's value is the sum of its letter positions (A = 1 ... Z = 26). What is the value
+    of BAG?
+  answer: '10'
+  explain: B = 2, A = 1, G = 7. 2 + 1 + 7 = 10.
+- type: mcq
+  q: In a code, A is written as Z, B as Y, C as X, and so on. How is DOG written?
+  options:
+  - WKT
+  - XLT
+  - WLT
+  - WLS
+  answer: 2
+  explain: Positions add to 27. D = 4 -> 23 = W. O = 15 -> 12 = L. G = 7 -> 20 = T. Answer WLT.
+- type: mcq
+  q: If TABLE is written as ELBAT, how is CHAIR written?
+  options:
+  - RIACH
+  - RAIHC
+  - CHIAR
+  - RIAHC
+  answer: 3
+  explain: ELBAT is TABLE backwards. CHAIR backwards is RIAHC.
+- type: short
+  q: In a code, every letter is moved one place BACK (B -> A, C -> B). A chit says GNLD. What is the plain
+    word?
+  answer: HOME
+  accept:
+  - home
+  - Home
+  explain: 'Decoding reverses the rule: move every letter one place FORWARD. G->H, N->O, L->M, D->E =
+    HOME.'
+- type: mcq
+  q: If green is called blue, blue is called white, white is called yellow and yellow is called red, what
+    is the colour of milk in this language?
+  options:
+  - white
+  - blue
+  - yellow
+  - red
+  answer: 2
+  explain: 'Milk is really white. In this language white is called yellow. Translate once: yellow.'
+- type: mcq
+  q: '''dop ki la'' means ''we love cricket'', ''la ro su'' means ''cricket is fun'' and ''su ki pa''
+    means ''fun we have''. What is the code for ''love''?'
+  options:
+  - ki
+  - dop
+  - la
+  - ro
+  answer: 1
+  explain: Sentences 1 and 2 share cricket and la, so cricket = la. Sentences 1 and 3 share we and ki,
+    so we = ki. In 'dop ki la' the leftover code dop = love.
+- type: mcq
+  q: In a digit-to-symbol code with conditions (for example 'if the first digit is even, swap the first
+    and last symbols'), what do you test the conditions against?
+  options:
+  - The coded symbols after the plain coding
+  - The answer options
+  - The original digits
+  - The number of digits in the code
+  answer: 2
+  explain: Conditions talk about the original digits, so test them on the digits before coding. Testing
+    the symbols is the classic slip.
+- type: short
+  q: In a code, the 1st letter moves +1, the 2nd +2, the 3rd +3. How is SUN written?
+  answer: TWQ
+  accept:
+  - twq
+  - Twq
+  explain: S (19) + 1 = 20 = T. U (21) + 2 = 23 = W. N (14) + 3 = 17 = Q. Answer TWQ.
+- type: mcq
+  q: In a code, COLD is written as DQOH. How is WARM written?
+  options:
+  - XCUQ
+  - XBTP
+  - XCUP
+  - YCUQ
+  answer: 0
+  explain: 'Moves are +1, +2, +3, +4 (C->D, O->Q, L->O, D->H). WARM: W+1 = X, A+2 = C, R+3 = U, M+4 =
+    Q = XCUQ.'

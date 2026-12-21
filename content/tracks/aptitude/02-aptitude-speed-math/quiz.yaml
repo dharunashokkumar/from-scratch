@@ -1,0 +1,71 @@
+questions:
+- type: mcq
+  q: "What is the fastest way to work out 64 x 25 in your head?"
+  options:
+  - "64 x 20 + 64 x 5"
+  - "6400 / 4"
+  - "Long multiplication on rough paper"
+  - "(60 + 4) x 25"
+  answer: 1
+  explain: "25 = 100 / 4, so 64 x 25 = 6400 / 4 = 1600. One step instead of two or three."
+- type: short
+  q: "Work out 85 squared."
+  answer: "7225"
+  explain: "Number ending in 5: n = 8, 8 x 9 = 72, then write 25: 7225."
+- type: mcq
+  q: "Use base 100 to find 98 x 107."
+  options:
+  - "10514"
+  - "10586"
+  - "10486"
+  - "10496"
+  answer: 2
+  explain: "Deviations -2 and +7. Cross: 98 + 7 = 105, so 10500. Product of deviations (-2)(+7) = -14. 10500 - 14 = 10486. 10514 is the trap of adding 14."
+- type: short
+  q: "Evaluate 24 / 4 x 2 + 3."
+  answer: "15"
+  explain: "/ and x have equal rank, go left to right: 24 / 4 = 6, 6 x 2 = 12, then 12 + 3 = 15. Doing 4 x 2 first gives the wrong 6."
+- type: mcq
+  q: "What is 3/8 as a percent?"
+  options:
+  - "37.5%"
+  - "38.5%"
+  - "33.3%"
+  - "12.5%"
+  answer: 0
+  explain: "1/8 = 12.5%, so 3/8 = 3 x 12.5% = 37.5%."
+- type: order
+  q: "Put these in the order VBODMAS says to do them (after anything under a bar)."
+  options:
+  - "Add and subtract, left to right"
+  - "Brackets, innermost first"
+  - "Divide and multiply, left to right"
+  - "'of'"
+  answer: [1, 3, 2, 0]
+  explain: "B (brackets), O (of), D and M together left to right, then A and S together left to right."
+- type: mcq
+  q: "Without multiplying fully, which option can be 523 x 47? (Use digit sums.)"
+  options:
+  - "24481"
+  - "24591"
+  - "25581"
+  - "24581"
+  answer: 3
+  explain: "523 -> 10 -> 1, 47 -> 11 -> 2, 1 x 2 = 2. Option digit sums: 24481 -> 1, 24591 -> 3, 25581 -> 3, 24581 -> 20 -> 2. Only 24581 matches (and it is the true product)."
+- type: short
+  q: "Work out 38 x 42 using the middle-number trick."
+  answer: "1596"
+  explain: "Middle 40, distance 2. 40^2 - 2^2 = 1600 - 4 = 1596."
+- type: mcq
+  q: "Which of these can NOT be a perfect square?"
+  options:
+  - "1444"
+  - "2209"
+  - "3127"
+  - "5776"
+  answer: 2
+  explain: "No perfect square ends in 2, 3, 7 or 8, so 3127 is out at a glance. The others are 38^2, 47^2 and 76^2."
+- type: short
+  q: "Using the fraction table, work out 12.5% of 720 plus 33 1/3% of 159."
+  answer: "143"
+  explain: "12.5% = 1/8, so 720 / 8 = 90. 33 1/3% = 1/3, so 159 / 3 = 53. 90 + 53 = 143."

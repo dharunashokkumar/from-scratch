@@ -1,0 +1,31 @@
+direction: down
+
+q: "Counting question:\n'in how many ways...?'" {shape: oval}
+order: "Does the ORDER matter?\n(captain vs vice, digits of a number,\nletters of a word, seats in a line)" {shape: diamond}
+q -> order
+
+arr: Arrange (permutation) {
+  style.fill: "#d8f3dc"
+  all: "all n things\nn!"
+  some: "r of n things\nnPr = n!/(n-r)!"
+  rep: "some items alike\nn!/(p! q!)"
+  tog: "must be together\nbundle: units! x inside!"
+  apart: "no two together\nothers!, then gaps"
+  circ: "round table\n(n-1)!\ngarland: (n-1)!/2"
+}
+
+sel: Choose (combination) {
+  style.fill: "#fff3bf"
+  ncr: "pick r of n\nnCr = n!/(r!(n-r)!)"
+  mix: "2 men AND 2 women\nmultiply the nCr pieces"
+  least: "at least one\nall - none"
+  pairs: "pairs, handshakes, lines\nnC2"
+  dist: "identical sweets to kids\nstars and bars (n-1)C(r-1)"
+}
+
+order -> arr: "yes: a list"
+order -> sel: "no: a group"
+
+rules: "Joining pieces:\nAND (then) = multiply\nOR (either) = add" {shape: hexagon; style.fill: "#e7f5ff"}
+arr -> rules
+sel -> rules

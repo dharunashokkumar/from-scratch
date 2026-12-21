@@ -1,0 +1,70 @@
+questions:
+  - type: mcq
+    q: "In a row facing North, what does 'X sits second to the right of Y' mean?"
+    options:
+      - "X sits in the very next seat to Y's right"
+      - "Exactly one seat is between them, and X is on Y's right"
+      - "X sits two seats to Y's left"
+      - "X sits anywhere to the right of Y"
+    answer: 1
+    explain: "Second to the right: skip one seat to Y's right, then X. Drawn: Y _ X."
+  - type: mcq
+    q: "People sit in a row facing South. Which way does each person's LEFT hand point?"
+    options: ["North", "East", "West", "South"]
+    answer: 1
+    explain: "Facing South, your right hand points West and your left hand points East. That is why a South-facing row is drawn flipped."
+  - type: mcq
+    q: "People sit around a round table facing the centre. A person's immediate LEFT neighbour is:"
+    options:
+      - "The next person clockwise"
+      - "The next person anticlockwise"
+      - "The person opposite"
+      - "It depends on how many people there are"
+    answer: 0
+    explain: "Facing the centre, left = clockwise and right = anticlockwise. Facing outward it flips."
+  - type: short
+    q: "8 people sit around a round table at equal distances. Seats are numbered 1 to 8 clockwise and Ravi sits in seat 1. Which seat is opposite Ravi?"
+    answer: "5"
+    explain: "Opposite = n/2 = 4 seats away. 1 + 4 = seat 5."
+  - type: mcq
+    q: "People sit around a round table facing OUTWARD. P is to the immediate right of Q. Where is P from Q?"
+    options:
+      - "The next seat anticlockwise"
+      - "The seat opposite"
+      - "The next seat clockwise"
+      - "Two seats clockwise"
+    answer: 2
+    explain: "Facing outward, right = clockwise (the flip of facing the centre). Immediate right = the next seat clockwise."
+  - type: order
+    q: "Put the steps for solving an arrangement puzzle in order."
+    options:
+      - "Split into cases on a two-choice clue"
+      - "Place the sure clues"
+      - "Use the negative clues to kill cases"
+      - "Draw the shape and write the facing"
+      - "Check every clue against the final arrangement"
+    answer: [3, 1, 0, 2, 4]
+    explain: "Draw, place sure clues, split on two-choice clues, kill cases with negative clues, then check every clue once."
+  - type: short
+    q: "In a 5-floor building (floor 1 is the ground floor), Kumar lives on floor 2 and Meena lives two floors above Kumar. On which floor does Meena live?"
+    answer: "4"
+    explain: "Two floors above floor 2 = floor 4. 'Above' counts upward from the ground floor = 1."
+  - type: mcq
+    q: "Ravi, Anu and Kumar sit in a row facing North. Anu is not at an end. Kumar sits to the left of Anu. Who sits at the right end?"
+    options: ["Anu", "Kumar", "Ravi", "Cannot be determined"]
+    answer: 2
+    explain: "Anu is not at an end, so Anu is in the middle. Kumar is to Anu's left: the left end. Ravi takes the right end. Only one arrangement fits."
+  - type: mcq
+    q: "Five people sit in a row. Priya is at the left end and Meena is at the right end. How many people sit between Priya and Meena?"
+    options: ["2", "3", "4", "5"]
+    answer: 1
+    explain: "Seats 1 and 5. Seats strictly between them: 2, 3, 4 = 3 people."
+  - type: mcq
+    q: "Which kind of clue is mostly used to kill (eliminate) cases?"
+    options:
+      - "Sure clues that fix a seat"
+      - "Linked clues about placed people"
+      - "The question asked at the end"
+      - "Negative clues, like 'does not sit next to'"
+    answer: 3
+    explain: "Negative clues only forbid positions, so they rarely place anyone but are perfect for rubbing out a case that breaks them."

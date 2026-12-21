@@ -1,0 +1,92 @@
+questions:
+- type: mcq
+  q: How is your father's sister's son related to you?
+  options:
+  - Nephew
+  - Cousin
+  - Brother
+  - Uncle
+  answer: 1
+  explain: 'Father''s sister = paternal aunt. Her son is on your generation, the child of your aunt: a
+    cousin.'
+- type: mcq
+  q: Pointing to a woman, Ravi (a man) says, "She is the wife of my mother's only son." How is the woman
+    related to Ravi?
+  options:
+  - Sister
+  - Mother
+  - Sister-in-law
+  - Wife
+  answer: 3
+  explain: Ravi is a man, so his mother's only son is Ravi himself. The woman is Ravi's wife.
+- type: mcq
+  q: 'A $ B means A is the father of B. A # B means A is the sister of B. If X # Y $ Z, how is X related
+    to Z?'
+  options:
+  - Aunt (father's sister)
+  - Mother
+  - Sister
+  - Grandmother
+  answer: 0
+  explain: 'X # Y: X is Y''s sister. Y $ Z: Y is Z''s father. So X is the sister of Z''s father: Z''s
+    paternal aunt.'
+- type: short
+  q: Anu walks 8 km towards South, turns left and walks 6 km. How far is Anu from the start (in km)?
+  answer: '10'
+  explain: 'South 8 and then (facing South, left = East) East 6. The two walks are at right angles: sqrt(64
+    + 36) = 10.'
+- type: mcq
+  q: Kumar faces West. Kumar turns right, then turns back (180 degrees). Which way does Kumar face now?
+  options:
+  - North
+  - East
+  - South
+  - West
+  answer: 2
+  explain: West, right turn -> North. Turning back from North -> South.
+- type: mcq
+  q: One evening Meena stands facing away from the sun. In which direction does Meena's shadow point?
+  options:
+  - West
+  - East
+  - North
+  - South
+  answer: 1
+  explain: 'Evening sun is in the West. A shadow points away from the sun: East. (Facing away from the
+    sun, Meena faces East, so the shadow is in front.)'
+- type: mcq
+  q: P is to the South of Q. Q is to the West of R. In which direction is P from R?
+  options:
+  - North-East
+  - South-East
+  - North-West
+  - South-West
+  answer: 3
+  explain: 'Draw R. Q is to its left (West). P is below Q (South). From R, P is down and to the left:
+    South-West.'
+- type: mcq
+  q: Anu faces South and turns right. Which way does Anu face now?
+  options:
+  - North
+  - East
+  - West
+  - South
+  answer: 2
+  explain: 'Facing South, your right hand points West. A right turn is a quarter turn clockwise: N ->
+    E -> S -> W, so from South you face West.'
+- type: short
+  q: Ravi walks 5 km East, turns right and walks 12 km. How far is Ravi from the start (in km)?
+  answer: '13'
+  explain: East 5, then (facing East, right = South) South 12. sqrt(25 + 144) = sqrt(169) = 13. A (5,
+    12, 13) triangle.
+- type: mcq
+  q: Pointing to a man, Anu (a woman) says, "His brother's father is the only son of my grandfather."
+    How is the man related to Anu? (Take 'my grandfather' as her father's father.)
+  options:
+  - Cousin
+  - Brother
+  - Father
+  - Uncle
+  answer: 1
+  explain: 'The only son of Anu''s paternal grandfather is Anu''s father. The man''s brother''s father
+    is the man''s own father. So the man''s father is Anu''s father: he is Anu''s brother.'

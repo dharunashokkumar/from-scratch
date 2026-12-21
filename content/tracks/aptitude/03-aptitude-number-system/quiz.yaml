@@ -1,0 +1,71 @@
+questions:
+- type: mcq
+  q: "Which of these is neither prime nor composite?"
+  options:
+  - "2"
+  - "1"
+  - "9"
+  - "15"
+  answer: 1
+  explain: "A prime has exactly two factors and a composite has more than two. 1 has only one factor, so it is neither. 2 is prime (the only even prime); 9 and 15 are composite."
+- type: short
+  q: "How many factors does 72 have?"
+  answer: "12"
+  explain: "72 = 2^3 x 3^2. Number of factors = (3+1)(2+1) = 12: 1, 2, 3, 4, 6, 8, 9, 12, 18, 24, 36, 72."
+- type: mcq
+  q: "Three lights blink every 8, 12 and 18 seconds. They blink together now. After how many seconds do they next blink together?"
+  options:
+  - "36 s"
+  - "48 s"
+  - "72 s"
+  - "144 s"
+  answer: 2
+  explain: "'Together again' means LCM. 8 = 2^3, 12 = 2^2 x 3, 18 = 2 x 3^2. LCM = 2^3 x 3^2 = 72."
+- type: short
+  q: "What is the unit (last) digit of 3^47?"
+  answer: "7"
+  explain: "Last digits of powers of 3 cycle 3, 9, 7, 1 (length 4). 47 = 4 x 11 + 3, so place 3: 7."
+- type: short
+  q: "How many zeros are at the end of 200! ?"
+  answer: "49"
+  explain: "Count the 5s: 200/5 = 40, 200/25 = 8, 200/125 = 1, 200/625 = 0. 40 + 8 + 1 = 49."
+- type: mcq
+  q: "What is the remainder when 2^31 is divided by 5?"
+  options:
+  - "3"
+  - "1"
+  - "2"
+  - "4"
+  answer: 0
+  explain: "Remainders of 2^1, 2^2, 2^3, 2^4 by 5: 2, 4, 3, 1 (cycle length 4). 31 = 4 x 7 + 3, so place 3: remainder 3."
+- type: order
+  q: "Put the steps for the remainder of a big power in order."
+  options:
+  - "Divide the power by the cycle length"
+  - "Compute the remainders of a^1, a^2, ... carrying only the remainder"
+  - "Read the remainder at that place in the cycle"
+  - "Stop when the remainder comes back to 1"
+  answer: [1, 3, 0, 2]
+  explain: "Walk the rounds, stop when the cycle closes, divide the power by the cycle length (not by the divisor), then read the place."
+- type: mcq
+  q: "What is the largest number that divides 230, 410 and 770 and leaves the same remainder each time?"
+  options:
+  - "90"
+  - "180"
+  - "360"
+  - "50"
+  answer: 1
+  explain: "Same remainder -> HCF of the differences: 410 - 230 = 180, 770 - 410 = 360, 770 - 230 = 540. HCF = 180. Check: each leaves remainder 50."
+- type: mcq
+  q: "The HCF of two numbers is 6 and their LCM is 180. One number is 36. What is the other?"
+  options:
+  - "20"
+  - "24"
+  - "45"
+  - "30"
+  answer: 3
+  explain: "For two numbers HCF x LCM = product: 6 x 180 = 1080 = 36 x other, so other = 30. Check: HCF(36, 30) = 6, LCM = 180."
+- type: short
+  q: "What is the remainder when 17^23 is divided by 18?"
+  answer: "17"
+  explain: "17 is 18 - 1, so 17 behaves like -1. (-1)^23 = -1, and a remainder of -1 means 18 - 1 = 17."

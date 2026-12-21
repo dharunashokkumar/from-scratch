@@ -1,0 +1,67 @@
+questions:
+- type: mcq
+  q: A can finish a job in 20 days and B in 30 days. How many days do they take working together?
+  options:
+  - 25 days
+  - 12 days
+  - 10 days
+  - 50 days
+  answer: 1
+  explain: LCM 60 units. A 3 a day, B 2 a day, together 5 a day. 60 / 5 = 12. Shortcut 20 x 30 / 50 = 12.
+- type: short
+  q: A and B together finish a job in 10 days. A alone takes 15 days. How many days does B alone take?
+  answer: '30'
+  explain: LCM 30 units. Together 3 a day, A 2 a day, so B 1 a day. B alone 30 days.
+- type: mcq
+  q: A is three times as efficient as B. B alone takes 24 days. How long does A alone take?
+  options:
+  - 72 days
+  - 12 days
+  - 8 days
+  - 6 days
+  answer: 2
+  explain: Three times the rate means one third of the time. 24 / 3 = 8 days. 72 is the swapped-ratio trap.
+- type: short
+  q: 9 men can finish a job in 20 days. In how many days can 12 men finish it?
+  answer: '15'
+  explain: Total effort 9 x 20 = 180 man-days. 180 / 12 = 15 days.
+- type: mcq
+  q: A pipe fills a tank in 8 hours and an outlet empties it in 12 hours. If both are open on an empty tank, when is it full?
+  options:
+  - 20 hours
+  - 4 hours
+  - 10 hours
+  - 24 hours
+  answer: 3
+  explain: LCM 24 units. Inlet +3, outlet -2, net +1 an hour. 24 hours.
+- type: mcq
+  q: A can do a job in 10 days and B in 15 days. They do it together and are paid Rs 3,000. What is B's share?
+  options:
+  - Rs 1,200
+  - Rs 1,800
+  - Rs 1,500
+  - Rs 2,000
+  answer: 0
+  explain: Rates 3 and 2 (LCM 30). Pay is split 3 - 2, so B gets 2/5 of 3000 = 1200. 1500 (equal split) is the trap.
+- type: order
+  q: Put the steps of the LCM method for a "someone leaves midway" question in order.
+  options:
+  - Divide the units left by the rate of those still working
+  - Take the LCM of the alone times as the total units
+  - Find each worker's units per day
+  - Count the units done while everyone worked together
+  answer: [1, 2, 3, 0]
+  explain: Total units, then rates, then the first phase, then the time for what is left.
+- type: short
+  q: A tap fills a tank in 3 hours. Because of a leak it takes 4 hours. How many hours would the leak take to empty the full tank?
+  answer: '12'
+  explain: LCM 12 units. Tap +4 an hour, tap with leak +3, so the leak is -1. 12 hours.
+- type: mcq
+  q: "Together 12 days, A alone 20 days. A student writes: B alone = 20 - 12 = 8 days. What is wrong?"
+  options:
+  - Days cannot be subtracted; rates must be (B takes 30 days)
+  - Nothing, 8 days is correct
+  - The student should add the days - 32 days
+  - The student should average the days - 16 days
+  answer: 0
+  explain: LCM 60. Together 5 a day, A 3 a day, B 2 a day, so B alone takes 30 days. Days are not additive; rates are.

@@ -1,0 +1,35 @@
+id: aptitude
+title: Aptitude from zero
+summary: >-
+  Quantitative aptitude, logical reasoning, data interpretation and verbal
+  ability for Indian campus and off-campus online assessments (TCS NQT,
+  Infosys, Accenture, Wipro, Cognizant, Capgemini and product-company OAs).
+  Every lesson starts with a picture and a caveman explanation that traces a
+  full worked problem line by line, then a long step-by-step Learn section
+  with shortcuts, then a timed practice set with automatic answer checks, a
+  quiz and the questions interviewers ask about it. Ends with a full timed
+  mock OA with section timers.
+order:
+  - aptitude-oa-strategy
+  - aptitude-speed-math
+  - aptitude-number-system
+  - aptitude-percentages
+  - aptitude-ratio-proportion
+  - aptitude-profit-loss
+  - aptitude-interest
+  - aptitude-averages-mixtures
+  - aptitude-time-work
+  - aptitude-time-speed-distance
+  - aptitude-permutations-combinations
+  - aptitude-probability
+  - aptitude-series
+  - aptitude-coding-decoding
+  - aptitude-blood-relations-directions
+  - aptitude-seating-puzzles
+  - aptitude-syllogisms
+  - aptitude-data-sufficiency
+  - aptitude-data-interpretation
+  - aptitude-reading-comprehension
+  - aptitude-sentence-correction
+  - aptitude-mock-oa
+prerequisites: []

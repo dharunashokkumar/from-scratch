@@ -1,0 +1,171 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-permutations-combinations-lab
+title: Permutations and combinations practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 16
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-permutations-combinations-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve counting questions, easy first. Decide "order matters or not" before you touch a formula.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. The hostel canteen sells 4 kinds of snacks and 3 kinds of drinks. Ravi buys exactly one snack AND one drink. In how many different ways can Ravi choose?
+
+  Q02. In how many ways can 5 students stand in a single line for a group photo?
+
+  Q03. How many 3-digit numbers can be formed from the digits 1, 2, 3, 4, 5, 6, 7 if no digit may be repeated?
+
+  Q04. Kumar must pick 3 friends out of 8 to come along to a cricket match. In how many ways can Kumar pick them?
+
+  Q05. How many different arrangements (words, with or without meaning) can be made with all the letters of the word LEVEL?
+
+  Q06. In how many ways can the letters of the word ORANGE be arranged so that the vowels always come together?
+     (a) 120
+     (b) 144
+     (c) 720
+     (d) 36
+
+  Q07. How many diagonals does a polygon with 10 sides (a decagon) have?
+     (a) 45
+     (b) 40
+     (c) 90
+     (d) 35
+
+  Q08. In how many ways can 7 friends sit around a round dining table? (Two seatings are the same if one is just a rotation of the other.)
+
+  Q09. A committee of 4 is to be chosen from 5 men and 4 women. In how many ways can it be chosen if it must have at least one woman?
+
+  Q10. Priya has 6 identical chocolates to give to 3 children. Every child must get at least one chocolate. In how many ways can Priya give them out?
+     (a) 20
+     (b) 15
+     (c) 10
+     (d) 6
+
+  Q11. 4 boys and 3 girls stand in a row. In how many arrangements are no two girls standing next to each other?
+     (a) 1440
+     (b) 720
+     (c) 5040
+     (d) 144
+
+  Q12. In how many ways can the letters of the word COMPUTER be arranged so that the vowels occupy only the even positions (2nd, 4th, 6th, 8th)?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. The hostel canteen sells 4 kinds of snacks and 3 kinds of drinks. Ravi buys exactly one snack AND one drink. In how many different ways can Ravi choose?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: 'Two choices made one after the other (AND): multiply.'
+  check: test "$(lab-hash 1)" = 749fc44bca57cfdf
+- prompt: |-
+    Q02. In how many ways can 5 students stand in a single line for a group photo?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: First place has 5 choices, the next has one fewer, and so on.
+  check: test "$(lab-hash 2)" = 8d9892fd7ec194f1
+- prompt: |-
+    Q03. How many 3-digit numbers can be formed from the digits 1, 2, 3, 4, 5, 6, 7 if no digit may be repeated?
+
+    Answer with the number only, no units: answer 3 <number>
+  hint: 'Order matters (123 and 321 are different numbers): this is 7P3.'
+  check: test "$(lab-hash 3)" = 08781091cc1f4a93
+- prompt: |-
+    Q04. Kumar must pick 3 friends out of 8 to come along to a cricket match. In how many ways can Kumar pick them?
+
+    Answer with the number only, no units: answer 4 <number>
+  hint: 'A group has no order: Anu-Ravi-Meena is the same group as Meena-Anu-Ravi.'
+  check: test "$(lab-hash 4)" = e356af4eef7c58a9
+- prompt: |-
+    Q05. How many different arrangements (words, with or without meaning) can be made with all the letters of the word LEVEL?
+
+    Answer with the number only, no units: answer 5 <number>
+  hint: '5 letters, but L appears twice and E appears twice: divide by the repeats.'
+  check: test "$(lab-hash 5)" = abf267404478d5d0
+- prompt: |-
+    Q06. In how many ways can the letters of the word ORANGE be arranged so that the vowels always come together?
+       (a) 120
+       (b) 144
+       (c) 720
+       (d) 36
+
+    Answer with the option letter: answer 6 <letter>
+  hint: Tie the vowels O, A, E into one bundle. Arrange the bundle with the other letters, then arrange
+    inside the bundle.
+  check: test "$(lab-hash 6)" = 0a2ea1c71a4e4ea3
+- prompt: |-
+    Q07. How many diagonals does a polygon with 10 sides (a decagon) have?
+       (a) 45
+       (b) 40
+       (c) 90
+       (d) 35
+
+    Answer with the option letter: answer 7 <letter>
+  hint: Any 2 corners make a line. Some of those lines are sides, not diagonals.
+  check: test "$(lab-hash 7)" = ecd2285612b7c24f
+- prompt: |-
+    Q08. In how many ways can 7 friends sit around a round dining table? (Two seatings are the same if one is just a rotation of the other.)
+
+    Answer with the number only, no units: answer 8 <number>
+  hint: In a circle there is no first seat. Fix one person, then arrange the rest.
+  check: test "$(lab-hash 8)" = 17814a9753716a89
+- prompt: |-
+    Q09. A committee of 4 is to be chosen from 5 men and 4 women. In how many ways can it be chosen if it must have at least one woman?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: Count all committees, then take away the ones with no woman at all.
+  check: test "$(lab-hash 9)" = 967bc8c6c4c19d54
+- prompt: |-
+    Q10. Priya has 6 identical chocolates to give to 3 children. Every child must get at least one chocolate. In how many ways can Priya give them out?
+       (a) 20
+       (b) 15
+       (c) 10
+       (d) 6
+
+    Answer with the option letter: answer 10 <letter>
+  hint: 'First give each child 1. Then share the remaining 3 freely: stars and bars.'
+  check: test "$(lab-hash 10)" = 6bfd296b25231a53
+- prompt: |-
+    Q11. 4 boys and 3 girls stand in a row. In how many arrangements are no two girls standing next to each other?
+       (a) 1440
+       (b) 720
+       (c) 5040
+       (d) 144
+
+    Answer with the option letter: answer 11 <letter>
+  hint: Stand the boys first. The girls go into the gaps between and around the boys.
+  check: test "$(lab-hash 11)" = 3a18df82ea8c60b9
+- prompt: |-
+    Q12. In how many ways can the letters of the word COMPUTER be arranged so that the vowels occupy only the even positions (2nd, 4th, 6th, 8th)?
+
+    Answer with the number only, no units: answer 12 <number>
+  hint: There are 4 even places for 3 vowels. Place the vowels first, then the 5 consonants in the 5 places
+    left.
+  check: test "$(lab-hash 12)" = 6fe3c9bad95fac07

@@ -1,0 +1,39 @@
+direction: down
+
+p: "P(event) = ways you want / all equally likely ways\n(always between 0 and 1)" {shape: rectangle; style.fill: "#e7f5ff"}
+
+total: "Step 1: count ALL outcomes" {
+  coins: "n coins: 2^n"
+  dice: "2 dice: 36 ordered pairs"
+  cards: "1 card: 52\n(4 suits x 13)"
+  bag: "bag: nCr ways to draw r"
+}
+
+kw: "Step 2: what do the words say?" {shape: diamond}
+
+least: "'at least one'\n1 - P(none)" {style.fill: "#d8f3dc"}
+or: "'A or B'\nP(A) + P(B) - P(both)" {style.fill: "#fff3bf"}
+and: "'A and B'\nmultiply" {style.fill: "#ffe3e3"}
+odds: "'odds a : b'\nP = a / (a + b)"
+
+indep: "independent\n(coins, different people)\nP(A) x P(B)"
+dep: "without replacement\nupdate the bag:\n3/5 x 2/4"
+with: "with replacement\nsame bag: 5/8 x 5/8"
+
+reduce: "Step 3: reduce to lowest terms\nand check P + P(not) = 1" {shape: hexagon}
+
+p -> total
+total -> kw
+kw -> least
+kw -> or
+kw -> and
+kw -> odds
+and -> indep
+and -> dep
+and -> with
+least -> reduce
+or -> reduce
+indep -> reduce
+dep -> reduce
+with -> reduce
+odds -> reduce

@@ -1,0 +1,40 @@
+direction: down
+
+read: "Read the statements\nwrite each term as one letter" {shape: rectangle}
+basic: "Draw the BASIC diagram\nminimum overlaps, dots in sure regions"
+types: "Statement shapes" {
+  grid-columns: 2
+  all: "All A are B\nA inside B" {style.fill: "#d8f3dc"}
+  some: "Some A are B\noverlap with a dot" {style.fill: "#fff3bf"}
+  no: "No A is B\ncircles apart" {style.fill: "#ffe3e3"}
+  somenot: "Some A are not B\ndot in A outside B" {style.fill: "#e7f5ff"}
+}
+read -> types: "translate"
+types -> basic
+
+kind: "Plain conclusion or\n'... is a possibility'?" {shape: diamond}
+basic -> kind
+
+plain: "Plain: true in the basic diagram?" {shape: diamond}
+break: "Try to BREAK it\nredraw without breaking a statement"
+follows: "Definitely follows" {style.fill: "#d8f3dc"}
+fails: "Does not follow alone" {style.fill: "#ffe3e3"}
+kind -> plain: plain
+plain -> break: yes
+plain -> fails: no
+break -> follows: "cannot break it"
+break -> fails: "broke it"
+
+pair: "Two failed conclusions:\nsame two terms AND\nSome/No or All/Some-not?" {shape: diamond}
+either: "Either I or II follows" {style.fill: "#fff3bf"}
+neither: "Neither follows" {style.fill: "#ffe3e3"}
+fails -> pair
+pair -> either: yes
+pair -> neither: no
+
+pos: "Possibility: can you draw ONE\nlegal picture where it is true?" {shape: diamond}
+posyes: "Possibility follows" {style.fill: "#d8f3dc"}
+posno: "Possibility does not follow\n(a definite fact forbids it)" {style.fill: "#ffe3e3"}
+kind -> pos: possibility
+pos -> posyes: yes
+pos -> posno: no

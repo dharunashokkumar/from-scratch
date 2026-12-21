@@ -1,0 +1,77 @@
+questions:
+- type: short
+  q: 'Find the next number: 5, 11, 17, 23, ?'
+  answer: '29'
+  explain: Differences are +6 each time. 23 + 6 = 29.
+- type: mcq
+  q: 'Find the next number: 1, 4, 9, 16, 25, ?'
+  options:
+  - '30'
+  - '36'
+  - '49'
+  - '35'
+  answer: 1
+  explain: 'Squares: 1^2, 2^2, 3^2, 4^2, 5^2. Next 6^2 = 36. (Differences +3, +5, +7, +9, +11 give the
+    same answer.)'
+- type: mcq
+  q: 'Find the next number: 2, 6, 12, 20, 30, ?'
+  options:
+  - '40'
+  - '36'
+  - '42'
+  - '44'
+  answer: 2
+  explain: 'Differences +4, +6, +8, +10, so next +12: 30 + 12 = 42. Second view: n x (n + 1) = 1x2, 2x3,
+    3x4, 4x5, 5x6, next 6x7 = 42.'
+- type: short
+  q: 'Find the next number: 3, 5, 9, 17, 33, ?'
+  answer: '65'
+  explain: 'Rule x 2 - 1: 3x2-1 = 5, 5x2-1 = 9, 9x2-1 = 17, 17x2-1 = 33, 33x2-1 = 65. (Differences 2,
+    4, 8, 16 double, so next difference 32.)'
+- type: mcq
+  q: 'Find the wrong number: 1, 8, 27, 64, 124, 216'
+  options:
+  - '124'
+  - '8'
+  - '64'
+  - '216'
+  answer: 0
+  explain: 'Cubes: 1, 8, 27, 64, 125, 216. The 5th term should be 5^3 = 125, not 124.'
+- type: mcq
+  q: 'Find the next letter: B, E, H, K, ?'
+  options:
+  - M
+  - N
+  - O
+  - L
+  answer: 1
+  explain: 'Positions 2, 5, 8, 11: +3 each. 11 + 3 = 14 = N.'
+- type: short
+  q: 'Find the next number: 1, 20, 3, 18, 5, 16, ?'
+  answer: '7'
+  explain: 'Two series mixed. Odd places 1, 3, 5 (+2); even places 20, 18, 16 (-2). The 7th term is in
+    the odd places: 5 + 2 = 7.'
+- type: mcq
+  q: You see a new number series. Which test do you try first?
+  options:
+  - Ratios (next / previous)
+  - Compare with primes
+  - Differences (next - previous)
+  - Compare with cubes
+  answer: 2
+  explain: Differences are the quickest test and catch the most common series. Then second differences,
+    ratios, and squares, cubes and primes.
+- type: mcq
+  q: 'Find the next group: AZ, CX, EV, ?'
+  options:
+  - FU
+  - GU
+  - HT
+  - GT
+  answer: 3
+  explain: 'First letters A, C, E: +2, so G. Second letters Z, X, V: -2 (26, 24, 22), so 20 = T. Answer
+    GT.'
+- type: short
+  q: 'Find the next number: 2, 3, 5, 8, 13, ?'
+  answer: '21'
+  explain: 'Each term is the sum of the previous two: 8 + 13 = 21. (Not primes: 8 is not prime.)'

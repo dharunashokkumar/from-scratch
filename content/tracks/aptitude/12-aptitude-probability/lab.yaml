@@ -1,0 +1,162 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-probability-lab
+title: Probability practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 16
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-probability-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Twelve probability questions, easy first. Give every answer as a fraction in lowest terms (like 5/36) unless it is an option question.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. A fair coin is tossed 3 times. What is the probability of getting exactly 2 heads?
+
+  Q02. One card is drawn at random from a normal pack of 52 playing cards. What is the probability that it is a king?
+
+  Q03. Two fair dice are thrown together. What is the probability that the sum of the two numbers is 8?
+
+  Q04. A bag has 4 red balls and 6 blue balls. One ball is taken out without looking. What is the probability that it is red?
+
+  Q05. One card is drawn from a pack of 52. What is the probability that it is either a red card or a king?
+     (a) 15/26
+     (b) 7/13
+     (c) 1/2
+     (d) 8/13
+
+  Q06. A bag has 5 red and 3 blue balls. Meena draws a ball, notes its colour, PUTS IT BACK, and draws again. What is the probability that both balls are red?
+
+  Q07. A bag has 5 red and 3 blue balls. Two balls are drawn together (no replacement). What is the probability that both are red?
+     (a) 25/64
+     (b) 5/16
+     (c) 5/14
+     (d) 3/7
+
+  Q08. A fair coin is tossed 4 times. What is the probability of getting at least one head?
+
+  Q09. Two fair dice are thrown. What is the probability that at least one of them shows a 6?
+     (a) 1/3
+     (b) 1/6
+     (c) 11/36
+     (d) 5/18
+
+  Q10. The odds in favour of rain tomorrow are 2 : 7. What is the probability that it rains tomorrow?
+
+  Q11. Ravi hits a target with probability 2/3 and Anu hits it with probability 3/4. Each fires one shot, independently. What is the probability that the target is hit at least once?
+
+  Q12. Bag A has 3 red and 2 green balls. Bag B has 2 red and 4 green balls. Kumar tosses a fair coin: heads means Bag A, tails means Bag B. Then Kumar draws one ball from that bag. What is the probability that the ball is red?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. A fair coin is tossed 3 times. What is the probability of getting exactly 2 heads?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 1 <your answer>
+  hint: List all outcomes (HHH, HHT, ...). How many are there? How many have exactly two H?
+  check: test "$(lab-hash 1)" = 7d2ce6473376504c
+- prompt: |-
+    Q02. One card is drawn at random from a normal pack of 52 playing cards. What is the probability that it is a king?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 2 <your answer>
+  hint: Each of the 4 suits has exactly one king.
+  check: test "$(lab-hash 2)" = 6b92a5ea5a3aa3ea
+- prompt: |-
+    Q03. Two fair dice are thrown together. What is the probability that the sum of the two numbers is 8?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 3 <your answer>
+  hint: '36 equally likely pairs. Write the pairs that add to 8: (2,6), (3,5), ...'
+  check: test "$(lab-hash 3)" = 999e6008bc53fc68
+- prompt: |-
+    Q04. A bag has 4 red balls and 6 blue balls. One ball is taken out without looking. What is the probability that it is red?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 4 <your answer>
+  hint: Favourable balls over all balls, then cut the fraction down.
+  check: test "$(lab-hash 4)" = 2be08b4982fa64de
+- prompt: |-
+    Q05. One card is drawn from a pack of 52. What is the probability that it is either a red card or a king?
+       (a) 15/26
+       (b) 7/13
+       (c) 1/2
+       (d) 8/13
+
+    Answer with the option letter: answer 5 <letter>
+  hint: Red cards are 26. Two kings are red already, so do not count them twice.
+  check: test "$(lab-hash 5)" = a9bb471d0b9ce020
+- prompt: |-
+    Q06. A bag has 5 red and 3 blue balls. Meena draws a ball, notes its colour, PUTS IT BACK, and draws again. What is the probability that both balls are red?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 6 <your answer>
+  hint: 'With replacement the bag is the same for both draws: multiply the two chances.'
+  check: test "$(lab-hash 6)" = d8bfe63e02436695
+- prompt: |-
+    Q07. A bag has 5 red and 3 blue balls. Two balls are drawn together (no replacement). What is the probability that both are red?
+       (a) 25/64
+       (b) 5/16
+       (c) 5/14
+       (d) 3/7
+
+    Answer with the option letter: answer 7 <letter>
+  hint: Ways to choose 2 red out of 5, over ways to choose any 2 out of 8.
+  check: test "$(lab-hash 7)" = ec58d7c266b185bb
+- prompt: |-
+    Q08. A fair coin is tossed 4 times. What is the probability of getting at least one head?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 8 <your answer>
+  hint: At least one = 1 - none. What is the chance of no head at all?
+  check: test "$(lab-hash 8)" = 17e362ff818d37e4
+- prompt: |-
+    Q09. Two fair dice are thrown. What is the probability that at least one of them shows a 6?
+       (a) 1/3
+       (b) 1/6
+       (c) 11/36
+       (d) 5/18
+
+    Answer with the option letter: answer 9 <letter>
+  hint: 'Complement: the chance that neither die shows 6 is 5/6 x 5/6.'
+  check: test "$(lab-hash 9)" = 328ce978907eb2f6
+- prompt: |-
+    Q10. The odds in favour of rain tomorrow are 2 : 7. What is the probability that it rains tomorrow?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 10 <your answer>
+  hint: 'Odds 2 : 7 means 2 rainy chances for every 7 dry chances. Total chances?'
+  check: test "$(lab-hash 10)" = d34adf9de37249a2
+- prompt: |-
+    Q11. Ravi hits a target with probability 2/3 and Anu hits it with probability 3/4. Each fires one shot, independently. What is the probability that the target is hit at least once?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 11 <your answer>
+  hint: The target escapes only if BOTH miss. Find that, then subtract from 1.
+  check: test "$(lab-hash 11)" = 5f9a3dc70258cb9b
+- prompt: |-
+    Q12. Bag A has 3 red and 2 green balls. Bag B has 2 red and 4 green balls. Kumar tosses a fair coin: heads means Bag A, tails means Bag B. Then Kumar draws one ball from that bag. What is the probability that the ball is red?
+
+    Answer with a fraction in lowest terms, like 5/36: answer 12 <your answer>
+  hint: 'Two routes to red: (heads and red from A) OR (tails and red from B). Multiply along each route,
+    add the routes.'
+  check: test "$(lab-hash 12)" = 2c5ceb3237dd7c21

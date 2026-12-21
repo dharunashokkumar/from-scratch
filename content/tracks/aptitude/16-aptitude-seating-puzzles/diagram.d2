@@ -1,0 +1,32 @@
+direction: down
+
+read: "Read all clues once" {shape: oval}
+
+draw: "Draw the shape + facing" {
+  grid-columns: 2
+  row: "Row\n_ _ _ _ _\nfacing N: left = West\nfacing S: left = East (flip)"
+  circle: "Circle\nfix one person at the top\nfacing centre: left = clockwise\nfacing out: left = anticlockwise"
+  floors: "Floors\nstacked boxes\n1 = ground floor"
+  grid: "Schedule\ngrid: days x attributes\ntick = yes, cross = no"
+}
+
+sure: "Place SURE clues\n(fixed seat, middle, only end)" {style.fill: "#d8f3dc"}
+linked: "Place LINKED clues\n(second to the right of a placed person)" {style.fill: "#d8f3dc"}
+split: "Two-choice clue?\n(next to, at an end)" {shape: diamond}
+cases: "Write Case A and Case B\nas separate drawings" {style.fill: "#fff3bf"}
+kill: "Use NEGATIVE clues\nto kill a case that breaks a rule" {style.fill: "#ffe3e3"}
+one: "Exactly one arrangement left?" {shape: diamond}
+check: "Check EVERY clue once,\nthen answer all questions\nfrom the same drawing" {shape: hexagon; style.fill: "#e7f5ff"}
+reread: "Re-read for a misread word\n('immediate', 'second', facing)"
+
+read -> draw
+draw -> sure
+sure -> linked
+linked -> split
+split -> cases: yes
+split -> one: no
+cases -> kill
+kill -> one
+one -> check: yes
+one -> reread: "no (0 or 2+)"
+reread -> sure

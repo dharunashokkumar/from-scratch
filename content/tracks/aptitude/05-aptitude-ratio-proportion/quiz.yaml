@@ -1,0 +1,73 @@
+questions:
+- type: mcq
+  q: "What is the ratio 50 paise : Rs 2 in its simplest form?"
+  options:
+  - "25 : 1"
+  - "1 : 4"
+  - "50 : 2"
+  - "4 : 1"
+  answer: 1
+  explain: "Same units first: Rs 2 = 200 paise. 50 : 200 = 1 : 4. (25 : 1 comes from forgetting to convert.)"
+- type: short
+  q: "a : b = 3 : 4 and b : c = 6 : 7. Write a : b : c in simplest form, like 2:3:5."
+  answer: "9:12:14"
+  accept: ["9 : 12 : 14"]
+  explain: "Match b: LCM(4, 6) = 12. 3:4 -> 9:12, 6:7 -> 12:14. So a : b : c = 9 : 12 : 14."
+- type: mcq
+  q: "Rs 3,600 is divided among three friends in the ratio 2 : 3 : 4. What is the largest share?"
+  options:
+  - "Rs 1,200"
+  - "Rs 1,400"
+  - "Rs 1,600"
+  - "Rs 1,800"
+  answer: 2
+  explain: "Total parts 9, one part = 400. Largest share = 4 x 400 = 1600."
+- type: short
+  q: "What is the third proportional to 4 and 10? (4 : 10 = 10 : x)"
+  answer: "25"
+  explain: "x = 10^2 / 4 = 100 / 4 = 25. Check: 4 : 10 = 0.4 and 10 : 25 = 0.4."
+- type: mcq
+  q: "Which ratio is the greatest?"
+  options:
+  - "2 : 3"
+  - "3 : 5"
+  - "5 : 8"
+  - "7 : 10"
+  answer: 3
+  explain: "As decimals: 0.667, 0.6, 0.625, 0.7. Or cross-multiply in pairs: 7 x 3 = 21 > 2 x 10 = 20, so 7:10 beats 2:3, and so on."
+- type: short
+  q: "Anu invests Rs 20,000 for 12 months and Kumar invests Rs 30,000 for 6 months. The profit is Rs 14,000. What is Anu's share in rupees? (Number only.)"
+  answer: "8000"
+  accept: ["8,000"]
+  explain: "Money-months: 20000 x 12 = 240000, 30000 x 6 = 180000. Ratio 4 : 3, 7 parts, one part = 2000. Anu = 4 x 2000 = 8000."
+- type: mcq
+  q: "15 workers finish a job in 12 days. Working at the same rate, how many days do 20 workers take?"
+  options:
+  - "16"
+  - "9"
+  - "10"
+  - "8"
+  answer: 1
+  explain: "Inverse variation: worker-days stay fixed at 15 x 12 = 180. 180 / 20 = 9 days. (16 is the trap of treating it as direct variation.)"
+- type: order
+  q: "Put the steps for sharing a partnership profit in order."
+  options:
+  - "Find one part: profit / total parts"
+  - "Multiply each capital by its months"
+  - "Simplify the ratio and add the parts"
+  - "Multiply each person's parts by one part"
+  answer: [1, 2, 0, 3]
+  explain: "Money-months first, then simplify and add the parts, then one part, then each share."
+- type: short
+  q: "The ratio of Ravi's age to Kumar's age is 3 : 4. In 5 years it will be 4 : 5. How old is Ravi now?"
+  answer: "15"
+  explain: "Ages 3x and 4x. (3x + 5)/(4x + 5) = 4/5, so 15x + 25 = 16x + 20, x = 5. Ravi = 15, Kumar = 20. Check: in 5 years 20 : 25 = 4 : 5."
+- type: mcq
+  q: "A bag has 50 paise and 25 paise coins in the count ratio 2 : 3. The total value is Rs 35. How many 25 paise coins are there?"
+  options:
+  - "60"
+  - "40"
+  - "50"
+  - "70"
+  answer: 0
+  explain: "One set = 2 x 0.50 + 3 x 0.25 = Rs 1.75. Sets = 35 / 1.75 = 20. 25 paise coins = 3 x 20 = 60. (40 is the count of 50 paise coins.)"

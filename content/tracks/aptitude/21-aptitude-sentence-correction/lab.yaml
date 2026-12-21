@@ -1,0 +1,247 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-sentence-correction-lab
+title: Sentence correction practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 12
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-sentence-correction-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  12 questions: error spotting, fill in the blanks, sentence improvement, a para-jumble, a synonym and an antonym. Answer with the option letter. In error spotting the sentence is split into parts (a), (b), (c); (d) means no error.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. Find the part with an error (choose (d) if there is no error):
+  The list of books / that the students need / are pinned on the notice board.
+     (a) The list of books
+     (b) that the students need
+     (c) are pinned on the notice board.
+     (d) No error
+
+  Q02. Find the part with an error (choose (d) if there is no error):
+  Ravi has finished the report yesterday / and sent it to the manager / before lunch.
+     (a) Ravi has finished the report yesterday
+     (b) and sent it to the manager
+     (c) before lunch.
+     (d) No error
+
+  Q03. Fill in the blanks: Anu wants to join ___ university that offers ___ hour-long yoga class every morning.
+     (a) an, a
+     (b) the, a
+     (c) an, an
+     (d) a, an
+
+  Q04. Fill in the blank: Meena has been working here ___ three years.
+     (a) since
+     (b) from
+     (c) for
+     (d) by
+
+  Q05. Fill in the blank: Between you and ___, the new timetable is a mistake.
+     (a) I
+     (b) me
+     (c) myself
+     (d) mine
+
+  Q06. Choose the best version of the sentence: 'Walking to the station, the rain caught Kumar.'
+     (a) Walking to the station, Kumar was caught in the rain.
+     (b) Walking to the station, the rain was catching Kumar.
+     (c) The rain, walking to the station, caught Kumar.
+     (d) No improvement
+
+  Q07. Fill in the blank: The job needs someone who can write code, test it and ___ it to production.
+     (a) deploying
+     (b) deploy
+     (c) to deploy
+     (d) deployed
+
+  Q08. Choose the best replacement for the underlined part: Priya is [more taller than any other student] in the class.
+     (a) more tall than any student
+     (b) tallest than any other student
+     (c) No improvement
+     (d) taller than any other student
+
+  Q09. Arrange the sentences in the right order.
+  P: Then it is collected and sorted at the nearest post office by pin code.
+  Q: A letter's journey begins when it is dropped into a post box.
+  R: Finally, a postal worker delivers it to the address on the envelope.
+  S: From the post office, it travels by road, rail or air to the destination town.
+     (a) QSPR
+     (b) PQSR
+     (c) QPRS
+     (d) QPSR
+
+  Q10. Choose the word closest in meaning to METICULOUS.
+     (a) very careful and precise
+     (b) careless
+     (c) quick
+     (d) noisy
+
+  Q11. Choose the word most nearly OPPOSITE in meaning to TRANSPARENT.
+     (a) clear
+     (b) honest
+     (c) opaque
+     (d) bright
+
+  Q12. Find the part with an error (choose (d) if there is no error):
+  Neither the manager nor the team members / was aware / of the change before the meeting.
+     (a) Neither the manager nor the team members
+     (b) was aware
+     (c) of the change before the meeting.
+     (d) No error
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. Find the part with an error (choose (d) if there is no error):
+    The list of books / that the students need / are pinned on the notice board.
+       (a) The list of books
+       (b) that the students need
+       (c) are pinned on the notice board.
+       (d) No error
+
+    Answer with the option letter: answer 1 <letter>
+  hint: 'What is the true subject: the list or the books?'
+  check: test "$(lab-hash 1)" = 99e31c5d6f15b7d0
+- prompt: |-
+    Q02. Find the part with an error (choose (d) if there is no error):
+    Ravi has finished the report yesterday / and sent it to the manager / before lunch.
+       (a) Ravi has finished the report yesterday
+       (b) and sent it to the manager
+       (c) before lunch.
+       (d) No error
+
+    Answer with the option letter: answer 2 <letter>
+  hint: Which tense goes with a finished past time like 'yesterday'?
+  check: test "$(lab-hash 2)" = 272a42a0daf520e1
+- prompt: |-
+    Q03. Fill in the blanks: Anu wants to join ___ university that offers ___ hour-long yoga class every morning.
+       (a) an, a
+       (b) the, a
+       (c) an, an
+       (d) a, an
+
+    Answer with the option letter: answer 3 <letter>
+  hint: Choose a/an by the first SOUND, not the first letter.
+  check: test "$(lab-hash 3)" = 608b693566cc259a
+- prompt: |-
+    Q04. Fill in the blank: Meena has been working here ___ three years.
+       (a) since
+       (b) from
+       (c) for
+       (d) by
+
+    Answer with the option letter: answer 4 <letter>
+  hint: A length of time or a starting point?
+  check: test "$(lab-hash 4)" = ce02cc009499f517
+- prompt: |-
+    Q05. Fill in the blank: Between you and ___, the new timetable is a mistake.
+       (a) I
+       (b) me
+       (c) myself
+       (d) mine
+
+    Answer with the option letter: answer 5 <letter>
+  hint: After a preposition, use the object form.
+  check: test "$(lab-hash 5)" = d4c8bb65103a8409
+- prompt: |-
+    Q06. Choose the best version of the sentence: 'Walking to the station, the rain caught Kumar.'
+       (a) Walking to the station, Kumar was caught in the rain.
+       (b) Walking to the station, the rain was catching Kumar.
+       (c) The rain, walking to the station, caught Kumar.
+       (d) No improvement
+
+    Answer with the option letter: answer 6 <letter>
+  hint: Who was walking? That person must come right after the comma.
+  check: test "$(lab-hash 6)" = ced9add3a8f5657f
+- prompt: |-
+    Q07. Fill in the blank: The job needs someone who can write code, test it and ___ it to production.
+       (a) deploying
+       (b) deploy
+       (c) to deploy
+       (d) deployed
+
+    Answer with the option letter: answer 7 <letter>
+  hint: Items in a list must have the same shape.
+  check: test "$(lab-hash 7)" = 5c37f07103f143a9
+- prompt: |-
+    Q08. Choose the best replacement for the underlined part: Priya is [more taller than any other student] in the class.
+       (a) more tall than any student
+       (b) tallest than any other student
+       (c) No improvement
+       (d) taller than any other student
+
+    Answer with the option letter: answer 8 <letter>
+  hint: Never use 'more' with an -er word; compare with 'any OTHER'.
+  check: test "$(lab-hash 8)" = 392cc833bab523ea
+- prompt: |-
+    Q09. Arrange the sentences in the right order.
+    P: Then it is collected and sorted at the nearest post office by pin code.
+    Q: A letter's journey begins when it is dropped into a post box.
+    R: Finally, a postal worker delivers it to the address on the envelope.
+    S: From the post office, it travels by road, rail or air to the destination town.
+       (a) QSPR
+       (b) PQSR
+       (c) QPRS
+       (d) QPSR
+
+    Answer with the option letter: answer 9 <letter>
+  hint: Find the opener (needs no earlier sentence), then follow the link words.
+  check: test "$(lab-hash 9)" = 84ed9a14855951ed
+- prompt: |-
+    Q10. Choose the word closest in meaning to METICULOUS.
+       (a) very careful and precise
+       (b) careless
+       (c) quick
+       (d) noisy
+
+    Answer with the option letter: answer 10 <letter>
+  hint: Think of a meticulous engineer checking every line.
+  check: test "$(lab-hash 10)" = 49117af5420f81ba
+- prompt: |-
+    Q11. Choose the word most nearly OPPOSITE in meaning to TRANSPARENT.
+       (a) clear
+       (b) honest
+       (c) opaque
+       (d) bright
+
+    Answer with the option letter: answer 11 <letter>
+  hint: Transparent glass lets light through. What does not?
+  check: test "$(lab-hash 11)" = 8a7847c21e39fa0f
+- prompt: |-
+    Q12. Find the part with an error (choose (d) if there is no error):
+    Neither the manager nor the team members / was aware / of the change before the meeting.
+       (a) Neither the manager nor the team members
+       (b) was aware
+       (c) of the change before the meeting.
+       (d) No error
+
+    Answer with the option letter: answer 12 <letter>
+  hint: With 'neither ... nor', the verb agrees with the nearer subject.
+  check: test "$(lab-hash 12)" = c31d367e61d3dce3

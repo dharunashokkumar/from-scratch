@@ -1,0 +1,38 @@
+direction: down
+
+start: "Section starts\nread: time, questions, marking" {shape: hexagon}
+budget: "Budget\nseconds per question = section seconds / questions\nkeep ~1 min for the end"
+
+look: "10-second look\nread question + options" {shape: diamond}
+start -> budget -> look
+
+pass1: Pass 1 {
+  do: "Do now\nsolve in ~60-90 s" {style.fill: "#d8f3dc"}
+  mark: "Mark for review\nmethod known, but long" {style.fill: "#fff3bf"}
+  skip: "Skip\ntopic never studied" {style.fill: "#ffe3e3"}
+}
+look -> pass1.do: "short, method clear"
+look -> pass1.mark: "long or confusing"
+look -> pass1.skip: "no idea"
+
+pass2: "Pass 2\nmarked questions, shortest first"
+pass1.mark -> pass2
+
+unsure: "Still unsure?\nhow many options can you remove?" {shape: diamond}
+pass2 -> unsure
+pass1.skip -> unsure: "last minute"
+
+rule: Guessing rule (EV = P(right) - P(wrong) x penalty) {
+  free: "No negative marking\nguess every blank" {style.fill: "#d8f3dc"}
+  small: "+1 / -0.25, 4 options\nblind +1/16, one removed +1/6,\ntwo removed +3/8" {style.fill: "#fff3bf"}
+  heavy: "+1 / -1/3 or heavier\nblind = 0 or worse\nguess only after elimination" {style.fill: "#ffe3e3"}
+}
+unsure -> rule.free
+unsure -> rule.small
+unsure -> rule.heavy
+
+save: "Every answer saved?\nsection closes" {shape: hexagon}
+pass1.do -> save: "banked"
+rule.free -> save
+rule.small -> save
+rule.heavy -> save

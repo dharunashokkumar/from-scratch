@@ -1,0 +1,36 @@
+direction: down
+
+ex: "Example given:\nplain word over its code\nGARDEN\nIDVIKU" {shape: page}
+
+same: "Same letters,\njust a new order?" {shape: diamond}
+ex -> same
+
+rearr: "Rearrangement\nreversed: PLANT -> TNALP\npairs swapped: PENCIL -> EPCNLI\nhalves swapped: PENCIL -> CILPEN" {style.fill: "#fff3bf"}
+same -> rearr: yes
+
+moves: "Write the move for EVERY letter\n(positions A=1 ... Z=26)" {shape: hexagon}
+same -> moves: no
+
+eq: "all moves equal\nCAT -> DBU (+1)" {style.fill: "#d8f3dc"}
+grow: "moves change in a pattern\n+2 +3 +4 ... or +1 -1 +1" {style.fill: "#d8f3dc"}
+mirror: "pairs add to 27\nCAT -> XZG (A<->Z)" {style.fill: "#d8f3dc"}
+num: "code is numbers\nDEAF -> 4516 or sum 16" {style.fill: "#d8f3dc"}
+
+moves -> eq
+moves -> grow
+moves -> mirror
+moves -> num
+
+other: "Other kinds" {
+  sub: "substitution list\nanswer for real, translate ONCE"
+  sent: "sentence codes\nshared words <-> shared codes"
+  sym: "symbol table + conditions\ncode first, then check rules\non the ORIGINAL digits"
+}
+
+apply: "Apply the rule letter by letter\n(wrap round past Z or A),\ncheck one letter backwards" {shape: oval; style.fill: "#e7f5ff"}
+rearr -> apply
+eq -> apply
+grow -> apply
+mirror -> apply
+num -> apply
+other -> apply

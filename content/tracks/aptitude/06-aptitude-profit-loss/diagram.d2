@@ -1,0 +1,37 @@
+direction: down
+
+title: "One item, three prices (Kumar's cooker)" {
+  shape: text
+  style.font-size: 20
+}
+
+prices: Prices on one line {
+  direction: up
+  cp: "CP = 800\nwhat Kumar paid" {style.fill: "#d8f3dc"}
+  sp: "SP = 864\nwhat the customer paid" {style.fill: "#fff3bf"}
+  mp: "MP = 1200\nthe sticker" {style.fill: "#ffe3e3"}
+  cp -> sp: "profit 64\n= 8% of CP"
+  sp -> mp: "discount 336\n= 28% of MP"
+}
+
+base: Which price is the base? {
+  q: "What is the percent about?" {shape: diamond}
+  p: "profit or loss %\nbase = CP"
+  m: "markup %\nbase = CP"
+  d: "discount %\nbase = MP"
+  q -> p: "gain or loss"
+  q -> m: "sticker above cost"
+  q -> d: "cut from sticker"
+}
+
+method: The 60-second method {
+  s1: "1. Set CP = 100 if no value given"
+  s2: "2. Turn each % into a multiplier\n+50% = x1.5, -20% = x0.8"
+  s3: "3. Chain in time order\n1.5 x 0.8 x 0.9 = 1.08"
+  s4: "4. Answer: (multiplier - 1) x 100\n= 8% profit"
+  s1 -> s2 -> s3 -> s4
+}
+
+title -> prices
+prices -> base: "name the base first"
+base -> method

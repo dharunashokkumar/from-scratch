@@ -1,0 +1,80 @@
+questions:
+- type: short
+  q: Convert 90 km/h into metres per second. (number only)
+  answer: '25'
+  explain: 90 x 5/18 = 25 m/s.
+- type: mcq
+  q: A 180 m long train runs at 54 km/h. How long does it take to pass a signal pole?
+  options:
+  - 12 seconds
+  - 10 seconds
+  - 3.33 seconds
+  - 15 seconds
+  answer: 0
+  explain: 54 km/h = 15 m/s. Distance = the train's own length, 180 m. 180 / 15 = 12 s. 3.33 s comes from
+    forgetting to convert units.
+- type: mcq
+  q: A 120 m long train at 36 km/h crosses a 230 m bridge. How long does it take?
+  options:
+  - 12 seconds
+  - 23 seconds
+  - 35 seconds
+  - 11.5 seconds
+  answer: 2
+  explain: 36 km/h = 10 m/s. Distance = 120 + 230 = 350 m. 350 / 10 = 35 s. 23 s forgets the train's length.
+- type: short
+  q: Two cars are 210 km apart and drive towards each other at 40 km/h and 30 km/h, starting at the same
+    time. After how many hours do they meet?
+  answer: '3'
+  explain: Towards each other, so speeds add - 70 km/h. 210 / 70 = 3 hours.
+- type: mcq
+  q: A boat's downstream speed is 15 km/h and its upstream speed is 9 km/h. What is the speed of the stream?
+  options:
+  - 6 km/h
+  - 12 km/h
+  - 4.5 km/h
+  - 3 km/h
+  answer: 3
+  explain: s = (d - u) / 2 = (15 - 9) / 2 = 3 km/h. 6 km/h forgets to halve; 12 km/h is the boat's own
+    speed.
+- type: mcq
+  q: Two trains run in the same direction at 60 km/h and 45 km/h. What is their relative speed?
+  options:
+  - 105 km/h
+  - 15 km/h
+  - 52.5 km/h
+  - 45 km/h
+  answer: 1
+  explain: Same direction, so subtract - 60 - 45 = 15 km/h. 105 km/h would be for opposite directions.
+- type: order
+  q: Put the steps for "how long do two trains take to cross each other" in order.
+  options:
+  - Add the two train lengths and divide by the relative speed (m/s)
+  - Convert both speeds to m/s
+  - 'Combine the converted speeds: add them if the trains move in opposite directions, subtract if in
+    the same direction'
+  - Write the time in the unit the question asks for
+  answer:
+  - 1
+  - 2
+  - 0
+  - 3
+  explain: Convert first (km/h x 5/18), then get the relative speed, then total length / relative speed
+    gives seconds, then convert if needed.
+- type: short
+  q: Meena walks to the station at 3/4 of the usual speed and reaches 20 minutes late. What is Meena's usual
+    time in minutes?
+  answer: '60'
+  explain: Same distance, so time is inverse to speed. Time ratio new - usual = 4 - 3. The extra 1 part
+    = 20 minutes, so usual = 3 parts = 60 minutes.
+- type: mcq
+  q: In a 100 m race A beats B by 20 m, and in a 100 m race B beats C by 20 m. By how many metres would
+    A beat C in a 100 m race?
+  options:
+  - 40 m
+  - 36 m
+  - 30 m
+  - 44 m
+  answer: 1
+  explain: When A runs 100, B runs 80. C runs 80% of B's distance - 80 x 0.8 = 64. A beats C by 36 m.
+    40 m is the added-margins trap.

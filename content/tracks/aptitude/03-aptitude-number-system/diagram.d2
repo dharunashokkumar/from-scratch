@@ -1,0 +1,38 @@
+direction: right
+
+q: "Number-system question:\nwhat does it ask for?" {shape: hexagon}
+
+hcf: HCF family {
+  style.fill: "#d8f3dc"
+  big: "largest / biggest tile /\nmeasures exactly\n-> HCF"
+  same: "same remainder in each\n-> HCF of the differences"
+}
+lcm: LCM family {
+  style.fill: "#fff3bf"
+  small: "smallest / together / again\n-> LCM"
+  rem: "remainder r in each\n-> LCM + r"
+}
+rem: Remainder family {
+  style.fill: "#e7f5ff"
+  prod: "remainder of a product or sum\nreduce each number first"
+  pow: "remainder of a big power\nfind the cycle, divide power\nby the CYCLE LENGTH"
+  neg: "base is divisor - 1\nuse -1: odd power -> divisor - 1"
+}
+unit: "last digit of a power\n2 3 7 8: cycle 4\n4 9: cycle 2\n0 1 5 6: fixed" {style.fill: "#ffe3e3"}
+zeros: "zeros at the end of n!\nn/5 + n/25 + n/125 + ..."
+fact: "how many factors\nN = p^a q^b -> (a+1)(b+1)"
+div: "is it divisible by k?\nuse the rule for k\n(split k into co-prime parts)"
+
+q -> hcf
+q -> lcm
+q -> rem
+q -> unit
+q -> zeros
+q -> fact
+q -> div
+
+check: "Check the answer against\none condition of the question" {shape: diamond}
+hcf -> check
+lcm -> check
+rem -> check
+unit -> check

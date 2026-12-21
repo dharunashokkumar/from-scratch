@@ -1,0 +1,161 @@
+# Generated from the aptitude verify kit (answers are kept outside the public repo).
+# Each check compares a salted hash of the saved answer. See ../README.md.
+id: aptitude-oa-strategy-lab
+title: OA strategy practice set
+kind: terminal
+env: docker:ubuntu-24.04
+time_limit_minutes: 15
+setup: |
+  # Practice-set helpers: `answer N value` saves an answer; the checks compare a salted hash.
+  mkdir -p /lab/answers
+  cat > /usr/local/bin/answer <<'EOF_ANSWER'
+  #!/bin/bash
+  # usage: answer <question-number> <your answer>    e.g.  answer 3 240
+  if [ $# -lt 2 ]; then echo "usage: answer <question-number> <your answer>   e.g. answer 3 240"; exit 1; fi
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  shift
+  mkdir -p /lab/answers
+  printf '%s\n' "$*" > /lab/answers/q$n
+  echo "saved Q$n: $*"
+  EOF_ANSWER
+  cat > /usr/local/bin/lab-hash <<'EOF_HASH'
+  #!/bin/bash
+  # Prints a salted fingerprint of the saved answer (used by the checks).
+  n=$(printf '%02d' "$((10#$1))") || exit 1
+  f=/lab/answers/q$n
+  if [ ! -s "$f" ]; then echo none; exit 0; fi
+  v=$(head -n1 "$f" | tr 'A-Z' 'a-z' | tr -d ' \t\r,()')
+  v=$(printf '%s' "$v" | sed -E -e 's/\xe2\x82\xb9//g' -e 's/^rs\.?//' -e 's/%$//' -e 's/^option//' -e 's/^(-?)0+([0-9])/\1\2/')
+  if printf '%s' "$v" | grep -Eq '^-?[0-9]*\.[0-9]+$'; then
+    v=$(printf '%s' "$v" | sed -E -e 's/0+$//' -e 's/\.$//' -e 's/^(-?)\./\10./')
+  fi
+  printf '%s' "fs-apt:aptitude-oa-strategy-lab|$n|$v" | sha256sum | cut -c1-16
+  EOF_HASH
+  chmod 755 /usr/local/bin/answer /usr/local/bin/lab-hash
+  cat > /lab/questions.txt <<'EOF_SHEET'
+  Time budgeting, negative-marking expected value and score arithmetic. 12 questions, about 15 minutes.
+
+  Save each answer with:  answer <question-number> <your answer>
+  Numbers only (no units). Option questions: the letter. Check your work with the Check button.
+
+  Q01. A section has 25 questions and 30 minutes. You keep 5 minutes at the end for guessing and review. How many seconds can you spend on each question?
+
+  Q02. Marking is +1 for right and -0.25 for wrong. Kumar attempts 40 questions and gets 32 right. What is Kumar's score?
+
+  Q03. Marking is +1 / -0.25 and each question has 4 options. What is the expected value (in marks) of a completely blind guess?
+
+  Q04. Same marking (+1 / -0.25, 4 options). You can rule out 2 options and guess between the other 2. What is the expected value of the guess?
+
+  Q05. A test gives +3 for a right answer and -1 for a wrong answer, with 4 options per question. What is the expected value of a blind guess?
+     (a) 0.25 marks
+     (b) 0 marks
+     (c) -0.25 marks
+     (d) 0.75 marks
+
+  Q06. Marking is +2 for right and -0.5 for wrong. Anu attempts 50 questions and scores 80. How many did Anu get right?
+
+  Q07. Cut-off is 60% in EACH of three 20-question sections A, B and C (no negative marking). Priya scores 15 in A, 11 in B and 14 in C. Which statement is true?
+     (a) Priya clears every section
+     (b) Priya fails section A
+     (c) Priya fails section B
+     (d) Priya fails section C
+
+  Q08. A test has 5 options per question and +1 for a right answer. What penalty for a wrong answer makes a blind guess worth exactly 0 on average? Give a decimal.
+
+  Q09. A section has 20 questions and 25 minutes. Ravi has used 9 minutes on the first 5 questions. To finish all the rest in the remaining time, how many seconds can Ravi spend on each remaining question?
+
+  Q10. Marking is +1 / -1/3 with 4 options. You rule out exactly one option and guess among the other three. What is the expected value of the guess?
+
+  Q11. Without exact multiplication, 49.8% of 601 is closest to which option?
+     (a) 280
+     (b) 300
+     (c) 320
+     (d) 340
+
+  Q12. Marking is +1 / -0.25 with 4 options. Meena has 3 unanswered questions and time only to guess. In the first Meena can rule out 2 options, in the second none, in the third 1. What is Meena's total expected gain if Meena guesses all three?
+  EOF_SHEET
+steps:
+- prompt: |-
+    Q01. A section has 25 questions and 30 minutes. You keep 5 minutes at the end for guessing and review. How many seconds can you spend on each question?
+
+    Answer with the number only, no units: answer 1 <number>
+  hint: Take the 5 minutes away first, then turn minutes into seconds.
+  check: test "$(lab-hash 1)" = 81d282f3ac0eaaf2
+- prompt: |-
+    Q02. Marking is +1 for right and -0.25 for wrong. Kumar attempts 40 questions and gets 32 right. What is Kumar's score?
+
+    Answer with the number only, no units: answer 2 <number>
+  hint: Count the wrong answers first.
+  check: test "$(lab-hash 2)" = a308c6f0eba7152e
+- prompt: |-
+    Q03. Marking is +1 / -0.25 and each question has 4 options. What is the expected value (in marks) of a completely blind guess?
+
+    Answer with a fraction in lowest terms, like 1/8: answer 3 <your answer>
+  hint: P(right) x 1 minus P(wrong) x 0.25.
+  check: case "$(lab-hash 3)" in 5a88876051c0ad73|cf4c589c3fafe32b) exit 0;; *) exit 1;; esac
+- prompt: |-
+    Q04. Same marking (+1 / -0.25, 4 options). You can rule out 2 options and guess between the other 2. What is the expected value of the guess?
+
+    Answer with a fraction in lowest terms, like 1/8: answer 4 <your answer>
+  hint: Now P(right) is 1/2.
+  check: case "$(lab-hash 4)" in bda5186a5adbce66|d64fa39fb1de8eb0) exit 0;; *) exit 1;; esac
+- prompt: |-
+    Q05. A test gives +3 for a right answer and -1 for a wrong answer, with 4 options per question. What is the expected value of a blind guess?
+       (a) 0.25 marks
+       (b) 0 marks
+       (c) -0.25 marks
+       (d) 0.75 marks
+
+    Answer with the option letter: answer 5 <letter>
+  hint: 'Weight each result by its chance: 1/4 and 3/4.'
+  check: test "$(lab-hash 5)" = 53e767e72bc66c46
+- prompt: |-
+    Q06. Marking is +2 for right and -0.5 for wrong. Anu attempts 50 questions and scores 80. How many did Anu get right?
+
+    Answer with the number only, no units: answer 6 <number>
+  hint: Each wrong answer costs the 2 you missed plus the 0.5 penalty.
+  check: test "$(lab-hash 6)" = a543e6ff22598b86
+- prompt: |-
+    Q07. Cut-off is 60% in EACH of three 20-question sections A, B and C (no negative marking). Priya scores 15 in A, 11 in B and 14 in C. Which statement is true?
+       (a) Priya clears every section
+       (b) Priya fails section A
+       (c) Priya fails section B
+       (d) Priya fails section C
+
+    Answer with the option letter: answer 7 <letter>
+  hint: 60% of 20 is 12. Check each section, not the total.
+  check: test "$(lab-hash 7)" = abcc0bbe2db3dabe
+- prompt: |-
+    Q08. A test has 5 options per question and +1 for a right answer. What penalty for a wrong answer makes a blind guess worth exactly 0 on average? Give a decimal.
+
+    Answer with the number only, no units: answer 8 <number>
+  hint: Set 1/5 - 4/5 x p equal to 0.
+  check: case "$(lab-hash 8)" in 429b33d7386662ed|cb1fdfdabc444eff) exit 0;; *) exit 1;; esac
+- prompt: |-
+    Q09. A section has 20 questions and 25 minutes. Ravi has used 9 minutes on the first 5 questions. To finish all the rest in the remaining time, how many seconds can Ravi spend on each remaining question?
+
+    Answer with the number only, no units: answer 9 <number>
+  hint: Remaining time divided by remaining questions.
+  check: test "$(lab-hash 9)" = 335c23d9d61264bf
+- prompt: |-
+    Q10. Marking is +1 / -1/3 with 4 options. You rule out exactly one option and guess among the other three. What is the expected value of the guess?
+
+    Answer with a fraction in lowest terms, like 1/8: answer 10 <your answer>
+  hint: P(right) = 1/3, P(wrong) = 2/3, penalty 1/3.
+  check: test "$(lab-hash 10)" = 56a80ac0c10681c8
+- prompt: |-
+    Q11. Without exact multiplication, 49.8% of 601 is closest to which option?
+       (a) 280
+       (b) 300
+       (c) 320
+       (d) 340
+
+    Answer with the option letter: answer 11 <letter>
+  hint: 49.8% is almost a half, and 601 is almost 600.
+  check: test "$(lab-hash 11)" = e8569d1857972ad7
+- prompt: |-
+    Q12. Marking is +1 / -0.25 with 4 options. Meena has 3 unanswered questions and time only to guess. In the first Meena can rule out 2 options, in the second none, in the third 1. What is Meena's total expected gain if Meena guesses all three?
+
+    Answer with a fraction in lowest terms, like 5/12: answer 12 <your answer>
+  hint: Find the EV of each guess separately and add them.
+  check: test "$(lab-hash 12)" = aeb48f8541d58900
