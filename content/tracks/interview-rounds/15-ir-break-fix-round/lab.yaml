@@ -3,6 +3,7 @@ kind: break-fix
 env: docker:ubuntu-24.04
 title: A live break-fix round - the TiffinBox orders API is down after a 2 AM deploy
 time_limit_minutes: 45
+goal_after_steps: true
 setup: |
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 curl procps iproute2 >/dev/null
