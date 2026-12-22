@@ -153,9 +153,10 @@ What if you read `q.size()` inside the `for` condition instead of freezing `sz`?
 What if `destroy` deletes node 2 before its children? The addresses 0x1060 and 0x1080 are gone with it, so nodes 4 and 5 can never be freed (a memory leak).
 
 ## Learn
-**Step 1: the problem.** A linked list has one `next` pointer per node, so it can only describe a line: train coach after train coach. Many real things branch instead: a folder holds two sub-folders, a DNS name splits into sub-domains, a manager has two reports. We need a node that can point to more than one node. A **binary tree** gives every node two pointers, `left` and `right`. "Binary" means "at most two children".
+### 1. The problem
+A linked list has one `next` pointer per node, so it can only describe a line: train coach after train coach. Many real things branch instead: a folder holds two sub-folders, a DNS name splits into sub-domains, a manager has two reports. We need a node that can point to more than one node. A **binary tree** gives every node two pointers, `left` and `right`. "Binary" means "at most two children".
 
-**Step 2: the words.**
+### 2. The words
 
 | Term | Meaning |
 |---|---|
@@ -180,9 +181,11 @@ struct TreeNode {
 };
 ```
 
-**Step 3: the key idea, "a tree is made of smaller trees".** The left pointer of the root leads to a complete binary tree (maybe empty), and so does the right pointer. That is why recursion fits trees so well: solve the problem for the left subtree, solve it for the right subtree, then combine at the node. The empty tree (`nullptr`) is the base case that stops the recursion.
+### 3. The key idea, "a tree is made of smaller trees"
+The left pointer of the root leads to a complete binary tree (maybe empty), and so does the right pointer. That is why recursion fits trees so well: solve the problem for the left subtree, solve it for the right subtree, then combine at the node. The empty tree (`nullptr`) is the base case that stops the recursion.
 
-**Step 4: building a tree from level-order input.** Judges give a tree as a line like `1 2 3 4 5 -1 6`, where `-1` means "no node". The naive way, "the children of index i are at 2i+1 and 2i+2", breaks as soon as a `-1` appears, because missing nodes have no children listed. The correct way uses a queue (first in, first out) of nodes that still need their two slots filled:
+### 4. Building a tree from level-order input
+Judges give a tree as a line like `1 2 3 4 5 -1 6`, where `-1` means "no node". The naive way, "the children of index i are at 2i+1 and 2i+2", breaks as soon as a `-1` appears, because missing nodes have no children listed. The correct way uses a queue (first in, first out) of nodes that still need their two slots filled:
 1. If there are no tokens or the first is -1, return `nullptr` (empty tree).
 2. Make the root from token 0 and push it into the queue. Set `i = 1`.
 3. While the queue is not empty and tokens remain: pop the front node.
@@ -208,7 +211,8 @@ TreeNode* build(const vector<int>& t) {
 ```
 Cost: O(n) time, because each token is read once. O(n) extra space for the queue in the worst case.
 
-**Step 5: depth-first walks (DFS).** DFS means "go as deep as possible down one branch before trying the next". Each walk is three lines of recursion; only the position of "visit" changes.
+### 5. Depth-first walks (DFS)
+DFS means "go as deep as possible down one branch before trying the next". Each walk is three lines of recursion; only the position of "visit" changes.
 
 ```cpp
 void inorder(TreeNode* n, vector<int>& out) {
@@ -227,7 +231,8 @@ void inorder(TreeNode* n, vector<int>& out) {
 
 How the call stack works: every call gets a **stack frame**, a small block of memory holding its own `n`. When `inorder(1)` calls `inorder(2)`, frame 1 is paused on the stack and waits. Only when frame 2 returns does frame 1 continue to its "visit" line. Trace 2 above shows every frame being pushed and popped. The deepest the stack ever gets is the height of the tree plus one `null` call, so the extra space is O(h). Time is O(n): every node is entered once, and there are n + 1 `null` calls, each O(1).
 
-**Step 6: preorder with your own stack.** Recursion uses the system stack; you can use a `std::stack` instead, which avoids stack overflow on very deep trees.
+### 6. Preorder with your own stack
+Recursion uses the system stack; you can use a `std::stack` instead, which avoids stack overflow on very deep trees.
 1. If the root is `nullptr`, stop. Otherwise push the root.
 2. Pop the top node and visit it.
 3. Push its right child, then its left child (only the ones that exist). The stack is last in, first out, so left comes out first.
@@ -244,14 +249,16 @@ while (!st.empty()) {
 ```
 Cost: O(n) time. O(h) extra space: at any moment the stack holds at most one waiting right child per level on the current path, plus one.
 
-**Step 7: level order (BFS).** BFS, breadth-first search, means "finish one level before going down". Use a queue:
+### 7. Level order (BFS)
+BFS, breadth-first search, means "finish one level before going down". Use a queue:
 1. If the root is `nullptr`, return no levels. Otherwise push the root.
 2. While the queue is not empty, read `sz = q.size()` and freeze it. Exactly `sz` nodes belong to this level.
 3. Pop `sz` nodes. Record each value and push its left child, then its right child, if they exist.
 4. Save the level and go to step 2.
 Cost: O(n) time (each node pushed and popped once), O(w) extra space where w is the widest level. For a full tree the last level holds about n/2 nodes, so w can be O(n).
 
-**Step 8: small recursive facts (post-order combine).** Ask each child for a number, then combine at the parent.
+### 8. Small recursive facts (post-order combine)
+Ask each child for a number, then combine at the parent.
 ```cpp
 int height(TreeNode* n) { return n ? 1 + max(height(n->left), height(n->right)) : 0; }
 int countNodes(TreeNode* n) { return n ? 1 + countNodes(n->left) + countNodes(n->right) : 0; }
@@ -263,7 +270,8 @@ int countLeaves(TreeNode* n) {
 ```
 Each is O(n) time and O(h) space. The "max path" family (diameter, max path sum) uses the same idea.
 
-**Step 9: freeing a tree.** Delete children before the parent (post-order). If you delete the parent first, you lose the addresses of its children and leak them. Take the pointer by reference so the caller's pointer becomes `nullptr`:
+### 9. Freeing a tree
+Delete children before the parent (post-order). If you delete the parent first, you lose the addresses of its children and leak them. Take the pointer by reference so the caller's pointer becomes `nullptr`:
 ```cpp
 int destroy(TreeNode*& n) {
     if (!n) return 0;
@@ -273,7 +281,7 @@ int destroy(TreeNode*& n) {
 }
 ```
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty tree (`n = 0` or first token -1): `build` returns `nullptr`; every walk prints nothing; height, nodes, leaves are 0.
 - One node: all three walks print it; one level; height 1; it is a leaf.
 - Skewed tree (every node has one child, like `1 2 -1 3 -1 4`): height = n, so the recursion depth is n. For 10^6 nodes that can overflow the system stack; use the explicit stack or queue.
@@ -292,7 +300,7 @@ int destroy(TreeNode*& n) {
 
 h is O(log n) for a balanced tree but O(n) for a skewed one.
 
-**Common mistakes**
+### Common mistakes
 - Forgetting the `if (!n) return;` base case, then dereferencing `nullptr` (crash).
 - Mixing up height in nodes and height in edges (off by one).
 - In level order, using `q.size()` inside the loop condition while you push, so levels blend together.
@@ -301,7 +309,7 @@ h is O(log n) for a balanced tree but O(n) for a skewed one.
 - Building with the `2i+1, 2i+2` formula when the input has `-1` gaps (children attach to the wrong parent).
 - Checking only `n->left` to decide "leaf" (a node with only a right child is not a leaf).
 
-**Cheat sheet**
+### Cheat sheet
 ```
 build(level order + queue)     O(n) time   O(n) space
 preorder   node L R            O(n) time   O(h) space   copy / serialize

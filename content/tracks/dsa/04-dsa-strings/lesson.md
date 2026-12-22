@@ -122,10 +122,10 @@ What if you build the answer with `s = s + c` in a loop over 10^5 chars? Each ro
 ## Learn
 Strings look new, but every trick in this lesson is an array trick on characters. We build it up step by step.
 
-**Step 1. A string is a char array.**
+### 1. A string is a char array
 `std::string s = "level";` stores 5 characters contiguously on the heap (short strings may live inside the object itself, called the small string optimisation), plus a size. `s[i]` is O(1), `s.size()` is O(1). Indices go from 0 to `s.size() - 1`, exactly like a vector.
 
-**Step 2. Chars are small numbers.**
+### 2. Chars are small numbers
 Each `char` is one byte holding a number. In ASCII, 'a'..'z' are 97..122, 'A'..'Z' are 65..90, '0'..'9' are 48..57. Letters of one case are consecutive, so subtraction gives positions:
 
 ```cpp
@@ -137,7 +137,7 @@ int digit = '7' - '0';     // 7
 
 The `<cctype>` helpers: `isalpha` (letter?), `isdigit` (digit?), `isalnum` (letter or digit?), `isspace`, `tolower`, `toupper`. Cast to `unsigned char` before calling them: `isalnum((unsigned char)c)`. A plain `char` can be negative for non-ASCII bytes, and passing a negative value is undefined behaviour.
 
-**Step 3. Frequency arrays (counting letters).**
+### 3. Frequency arrays (counting letters)
 Problem: how many times does each letter appear?
 
 1. **Naive way.** For each of the 26 letters, scan the whole string: 26 * n steps. Fine, but clumsy. For "any character" counting you might reach for a map.
@@ -150,7 +150,7 @@ for (char c : s) cnt[c - 'a']++;    // only for lowercase 'a'..'z'
 
 Cost: O(n) time, O(1) extra space (26 is a constant, it does not grow with n). For any byte use `int cnt[256]` indexed by `(unsigned char)c`.
 
-**Step 4. Anagram check.**
+### 4. Anagram check
 Two words are **anagrams** if one is a rearrangement of the other: the same letters with the same counts ("listen" and "silent").
 
 1. **Naive way.** Sort both strings and compare: O(n log n).
@@ -169,7 +169,7 @@ bool isAnagram(const std::string& a, const std::string& b) {
 3. **Why no final check?** The lengths are equal, so if no box ever went below 0, every box must end at exactly 0.
 4. **Cost.** O(n) time, O(1) extra space.
 
-**Step 5. Palindromes with two indices.**
+### 5. Palindromes with two indices
 A **palindrome** reads the same both ways ("level"). Put `i` at the start and `j` at the end and move them inwards.
 
 1. If `t[i]` is not a letter or digit, skip it: `i++`.
@@ -192,10 +192,10 @@ bool isPalindrome(const std::string& t) {
 
 Cost: each round moves i or j by one, so at most n rounds: O(n) time, O(1) space. An empty string gives j = -1, the loop never runs, and the answer is true. Text with no letters or digits ("!!") is also true.
 
-**Step 6. Reversing.**
+### 6. Reversing
 `std::reverse(s.begin(), s.end())` is O(n): it swaps `s[i]` and `s[j]` while moving inwards, the same two-index pattern. To reverse the **order of words** (not letters), split into words, then join them backwards.
 
-**Step 7. Splitting words.**
+### 7. Splitting words
 An `istringstream` with `>>` reads words separated by any amount of whitespace, and skips spaces at the start and end for you:
 
 ```cpp
@@ -213,7 +213,7 @@ for (int k = (int)words.size() - 1; k >= 0; k--) {
 
 Cost: O(n) time and O(n) space for the words.
 
-**Step 8. Run-length compression.**
+### 8. Run-length compression
 "aaaabbc" becomes "a4b2c1": each run of equal characters becomes the character plus the run length.
 
 1. Start a run at index i.
@@ -224,7 +224,7 @@ Cost: O(n) time and O(n) space for the words.
 
 Each character is visited once by j, so it is O(n) time. Lengths like 12 become two digits ("a12"), which `to_string` handles.
 
-**Step 9. Building strings: the hidden O(n^2).**
+### 9. Building strings: the hidden O(n^2)
 `s += t` appends in place: amortized O(len(t)), like `push_back`. But `s = s + t` first builds a brand new string (a full copy of s), so doing it in a loop is O(n^2) total. Prefer `+=`, `push_back(c)`, or `reserve` first.
 
 | Operation | Time |
@@ -236,10 +236,10 @@ Each character is visited once by j, so it is O(n) time. Lengths like 12 become 
 | `a == b`, `a < b` | O(min length), compares char by char |
 | `s.find(t)` | O(n * m) worst case |
 
-**Step 10. Reading input.**
+### 10. Reading input
 `cin >> s` reads one word and stops at whitespace. `getline(cin, line)` reads the whole line including spaces. Mixing them: after `cin >> n`, the newline is still waiting, so the next `getline` returns an empty line. Call `cin.ignore()` or read everything with `getline`.
 
-**Edge cases and what happens**
+### Edge cases
 - Empty string: anagram of another empty string is true; palindrome is true; there are no words to reverse.
 - One character: always a palindrome; "a" compresses to "a1", which is longer, so you keep "a".
 - Different lengths: anagram returns false before counting.
@@ -248,7 +248,7 @@ Each character is visited once by j, so it is O(n) time. Lengths like 12 become 
 - Many spaces: `>>` skips any number of spaces, so "   hello   world  " reverses to "world hello".
 - Uppercase in a 26-box tally: out of range. Normalise with `tolower` first, or use 256 boxes.
 
-**Common mistakes**
+### Common mistakes
 - `cnt[c - 'a']` with an uppercase or non-letter c: the index goes out of range.
 - `s = s + c` in a loop: O(n^2). Use `s += c`.
 - Calling `substr` inside a loop and calling the loop O(n).
@@ -257,7 +257,7 @@ Each character is visited once by j, so it is O(n) time. Lengths like 12 become 
 - Calling `isalnum(c)` with a plain negative `char` instead of `(unsigned char)c`.
 - Returning the compressed form even when it is not shorter.
 
-**Cheat sheet**
+### Cheat sheet
 
 ```
 s[i], s.size()               O(1)

@@ -131,14 +131,14 @@ What if dedupe compares `a[r]` with `a[w]` instead of `a[w - 1]`? On [1, 2, 2] r
 ## Learn
 Here a **pointer** just means an index into the array (it can also be a real C++ pointer). Two pointers means you keep two indices and move them by rules, so together they visit each element a constant number of times. We build the idea from one problem, then reuse it.
 
-**Step 1. The problem: a pair with a target sum.**
+### 1. The problem: a pair with a target sum
 Given a **sorted** array (ascending) and a target, find indices i < j with a[i] + a[j] == target.
 
 1. **Naive way.** Two nested loops over all pairs: n(n-1)/2 checks, O(n^2). With n = 10^5 that is about 5 * 10^9 checks: too slow.
 2. **What we waste.** The naive loop never uses the fact that the array is sorted.
 3. **Better idea.** Start with the smallest value (i = 0) and the largest value (j = n - 1). One comparison tells us which of the two can never be part of an answer, so we drop it and move inwards.
 
-**Step 2. Pattern 1: opposite ends.**
+### 2. Pattern 1: opposite ends
 `i = 0`, `j = n - 1`, move towards each other:
 
 1. Compute `s = a[i] + a[j]`.
@@ -165,7 +165,7 @@ std::pair<int, int> pairSum(const std::vector<int>& a, long long target) {
 
 Dry run: a = [1, 2, 4, 7, 11], target 9: (0, 4) 12 too big, (0, 3) 8 too small, (1, 3) 9 found. Trace 1 above shows every round.
 
-**Step 3. Container with most water.**
+### 3. Container with most water
 Heights `h`; the area between lines i and j is `min(h[i], h[j]) * (j - i)`. Start at both ends and always move the **shorter** line inwards. Moving the taller one can never help: the width shrinks and the height is still capped by the shorter line.
 
 ```cpp
@@ -183,7 +183,7 @@ long long maxWater(const std::vector<int>& h) {
 
 O(n) time, O(1) space. With fewer than 2 lines the loop never runs and the answer is 0. Reversing an array or string is the same opposite-ends pattern: swap `a[i]` and `a[j]`, then `i++`, `j--`.
 
-**Step 4. Pattern 2: same direction (read and write).**
+### 4. Pattern 2: same direction (read and write)
 A **read** index scans every element; a **write** index marks where the next kept element goes. Everything before the write index is the finished answer. Remove duplicates from a sorted array in place:
 
 1. `a[0]` is always kept, so start `w = 1`.
@@ -202,7 +202,7 @@ int dedupe(std::vector<int>& a) {
 
 **Move zeros** to the end while keeping order: copy each non-zero to `a[w++]`, then fill the rest with zeros. Both are O(n) time, O(1) space. What is left after position w does not matter for dedupe.
 
-**Step 5. Pattern 3: merging two sorted arrays.**
+### 5. Pattern 3: merging two sorted arrays
 Index `i` in A, `j` in B.
 
 1. While both have elements left, append the smaller of `A[i]` and `B[j]` and advance that index.
@@ -225,7 +225,7 @@ std::vector<int> mergeSorted(const std::vector<int>& a, const std::vector<int>& 
 
 O(n + m) time, O(n + m) for the output. Taking from A when they are equal (`<=`) keeps the merge **stable**: equal values keep their original order. This exact loop is the "merge" step of merge sort.
 
-**Step 6. When does two pointers work?**
+### 6. When does two pointers work?
 You need a reason to move one pointer safely without missing an answer. Usually that is **sorted input** (pair sum, merge, dedupe) or a **monotonic property** (moving the shorter line can only lose, never win). If the array is unsorted and order does not matter, sorting first costs O(n log n). If you must keep original indices, a hash map is often better.
 
 | Problem | Time | Extra space |
@@ -235,7 +235,7 @@ You need a reason to move one pointer safely without missing an answer. Usually 
 | Remove duplicates (sorted) | O(n) | O(1) |
 | Merge two sorted arrays | O(n + m) | O(n + m) output |
 
-**Edge cases and what happens**
+### Edge cases
 - Empty array (n = 0): pair sum sets j = -1, the loop never runs, returns {-1, -1}; dedupe returns 0; merge of two empty arrays is empty.
 - One element: pair sum has i = j = 0, so no pair; dedupe returns 1; water returns 0.
 - All equal: [2, 2, 2, 2] with target 4 returns "0 3" at once; dedupe keeps one value; water is height * (n - 1).
@@ -243,7 +243,7 @@ You need a reason to move one pointer safely without missing an answer. Usually 
 - Several answers: the scan returns the FIRST pair it meets (for [1, 3, 5, 5, 7, 9] with target 10 that is "0 5", not "2 3"); the lab's tests rely on this exact order.
 - Overflow: 2 * 10^9 + 2 * 10^9 does not fit in int. Add as `long long`, and compute the water area as `(long long)min(...) * width`.
 
-**Common mistakes**
+### Common mistakes
 - Using `i <= j` for pairs: then i == j pairs an element with itself.
 - Running pair sum on unsorted input.
 - Forgetting to copy the leftover tail after a merge loop.
@@ -252,7 +252,7 @@ You need a reason to move one pointer safely without missing an answer. Usually 
 - Moving the taller line in the water problem: you can skip the best container.
 - Starting dedupe with `w = 1` without checking for an empty array first.
 
-**Cheat sheet**
+### Cheat sheet
 
 ```
 opposite ends:   i = 0, j = n - 1, while (i < j)

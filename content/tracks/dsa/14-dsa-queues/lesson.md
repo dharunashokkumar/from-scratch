@@ -169,13 +169,17 @@ If the last pop_front forgot `if (!head) tail = nullptr;`, tail would still hold
 
 ## Learn
 
-**Step 1: the problem.** Backend work arrives in order and should be handled in order: jobs, requests, packets, log lines. We need a **queue**: add at the back (**enqueue**), remove from the front (**dequeue**), both O(1). **FIFO** means first in, first out.
+### 1. The problem
+Backend work arrives in order and should be handled in order: jobs, requests, packets, log lines. We need a **queue**: add at the back (**enqueue**), remove from the front (**dequeue**), both O(1). **FIFO** means first in, first out.
 
-**Step 2: the naive way.** Use a `std::vector`: `push_back` to enqueue, `erase(begin())` to dequeue. Erasing the first element shifts every other element one slot left, so each dequeue is O(n), and n dequeues cost O(n^2). With 100,000 jobs that is about 5 billion moves.
+### 2. The naive way
+Use a `std::vector`: `push_back` to enqueue, `erase(begin())` to dequeue. Erasing the first element shifts every other element one slot left, so each dequeue is O(n), and n dequeues cost O(n^2). With 100,000 jobs that is about 5 billion moves.
 
-**Step 3: the better idea.** Do not move the values; move two indices instead. `head` marks the front, `tail` marks the next free slot. When an index runs off the end of the array, wrap it back to 0. That is a **circular buffer** (also called a **ring buffer**).
+### 3. The better idea
+Do not move the values; move two indices instead. `head` marks the front, `tail` marks the next free slot. When an index runs off the end of the array, wrap it back to 0. That is a **circular buffer** (also called a **ring buffer**).
 
-**Step 4: circular buffer enqueue and dequeue.** Fixed capacity `cap`, an array `buf`, and three ints: `head`, `tail`, `count`.
+### 4. Circular buffer enqueue and dequeue
+Fixed capacity `cap`, an array `buf`, and three ints: `head`, `tail`, `count`.
 
 enqueue(x), one line: write at `tail`, move `tail` forward with wrap.
 1. If `count == cap`, it is full: refuse (or grow, Step 5).
@@ -210,11 +214,13 @@ struct Ring {
 ```
 Cost: O(1) time each, O(cap) space. Note that `head == tail` in BOTH the full and the empty case (Trace 1 shows both), which is why we keep `count`. The other common fix leaves one slot always unused, so full means `(tail + 1) % cap == head`.
 
-**Step 5: growing a ring.** You cannot just copy `buf` in index order, because the queue may wrap around the end. Allocate `2 * cap`, copy `count` values starting from `head` (slot `(head + i) % cap` goes to new slot `i`), then set `head = 0`, `tail = count`. One grow is O(n); with doubling, enqueue stays O(1) amortized. Real kernels and network cards usually keep the ring fixed and drop or block when full instead.
+### 5. Growing a ring
+You cannot just copy `buf` in index order, because the queue may wrap around the end. Allocate `2 * cap`, copy `count` values starting from `head` (slot `(head + i) % cap` goes to new slot `i`), then set `head = 0`, `tail = count`. One grow is O(n); with doubling, enqueue stays O(1) amortized. Real kernels and network cards usually keep the ring fixed and drop or block when full instead.
 
-**Step 6: a queue on a linked list.** Keep `head` and `tail` pointers (lesson 11). Enqueue is `push_back` using `tail`, dequeue is `pop_front`. Both O(1), no capacity limit, but one `new` per value.
+### 6. A queue on a linked list
+Keep `head` and `tail` pointers (lesson 11). Enqueue is `push_back` using `tail`, dequeue is `pop_front`. Both O(1), no capacity limit, but one `new` per value.
 
-**Step 7: std::queue and std::deque.**
+### 7. std::queue and std::deque
 ```cpp
 std::queue<int> q;            // FIFO only
 q.push(5); q.push(6);
@@ -227,7 +233,8 @@ bool e = d.empty();
 ```
 All end operations are O(1) (amortized for pushes). Like `std::stack`, `pop` returns nothing, and `front()` or `pop()` on an empty container is undefined behaviour. `std::deque` stores a list of fixed-size array blocks, so it also gives O(1) `d[i]`.
 
-**Step 8: deque on a doubly linked list (the lab).** A **deque** ("deck", double-ended queue) pushes and pops at both ends in O(1). Each node has `prev` (toward the front) and `next` (toward the back); the deque keeps `head`, `tail` and `count`.
+### 8. Deque on a doubly linked list (the lab)
+A **deque** ("deck", double-ended queue) pushes and pops at both ends in O(1). Each node has `prev` (toward the front) and `next` (toward the back); the deque keeps `head`, `tail` and `count`.
 
 push_back(v), one line: hang a new node after `tail`.
 1. `Node* n = new Node{v, tail, nullptr};` (its prev is the old tail).
@@ -264,9 +271,11 @@ bool pop_front(int& out) {
 ```
 pop_back is the mirror: `tail = old->prev`, then `head = nullptr` if empty, else `tail->next = nullptr`. front/back read `head->val` / `tail->val` after an empty check. `clear()` walks from head, saves `next`, deletes, then resets `head = tail = nullptr` and `count = 0`. Cost: every end operation O(1); print and clear O(n). Dry run: Trace 2.
 
-**Step 9: BFS preview.** Breadth-first search visits nodes level by level: put the start in a queue; repeatedly dequeue a node, visit it, and enqueue its unvisited neighbours. FIFO order is what makes it "level by level". You will use this in the trees and graphs lessons.
+### 9. BFS preview
+Breadth-first search visits nodes level by level: put the start in a queue; repeatedly dequeue a node, visit it, and enqueue its unvisited neighbours. FIFO order is what makes it "level by level". You will use this in the trees and graphs lessons.
 
-**Step 10: monotonic deque, sliding window maximum.** For every window of k consecutive values, report the max. Naive: scan each window, O(n * k). Better: keep a deque of INDICES whose values decrease from front to back.
+### 10. Monotonic deque, sliding window maximum
+For every window of k consecutive values, report the max. Naive: scan each window, O(n * k). Better: keep a deque of INDICES whose values decrease from front to back.
 1. If the front index has left the window (`<= i - k`), pop it from the front.
 2. While the back value is `<= a[i]`, pop it: it is older AND not bigger, so it can never be a max again.
 3. Push `i` at the back.
@@ -298,7 +307,7 @@ i=8: i == n -> loop stops. Answer: 3 3 5 5 6 7
 ```
 Each index enters and leaves the deque at most once, so the total is O(n) time, O(k) space.
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty deque: pop_front, pop_back, front and back return false ("error"); print shows `empty`.
 - One element: head and tail are the same node; popping it from EITHER end must null both.
 - Fill, empty, fill again: works only if both ends were reset to `nullptr` when it became empty.
@@ -306,7 +315,7 @@ Each index enters and leaves the deque at most once, so the total is O(n) time, 
 - Negative values: no special case (the dry run has -1 and -3).
 - k = 1: every value is its own max. k = n: one answer, the overall max.
 
-**Common mistakes**
+### Common mistakes
 - Using `vector::erase(begin())` as a queue.
 - Forgetting `% cap`, or mixing up full and empty when `head == tail`.
 - In a linked deque, emptying it with a pop but leaving the other end pointer dangling.
@@ -314,7 +323,7 @@ Each index enters and leaves the deque at most once, so the total is O(n) time, 
 - Storing values instead of indices in the window deque, so you cannot tell when the front left the window.
 - Popping the front with `if` versus `while`: one step moves the window by one, so `if` is enough; the back needs `while`.
 
-**Cheat sheet**
+### Cheat sheet
 ```
 ring enqueue   if count==cap full; buf[tail]=x; tail=(tail+1)%cap; count++   O(1)
 ring dequeue   if count==0 empty; x=buf[head]; head=(head+1)%cap; count--    O(1)

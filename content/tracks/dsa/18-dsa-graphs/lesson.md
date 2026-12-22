@@ -146,11 +146,13 @@ What if you add only `adj[u].push_back(v)` for an undirected road? Town 5's boar
 What if you use DFS for "fewest rides"? DFS reaches 3 through 0 -> 1 -> 2 -> 4 -> 5 -> 3 (5 rides), but the true answer is 2 (0 -> 1 -> 3).
 
 ## Learn
-**Step 1: the problem.** Arrays and lists hold items in a line; trees hold them in a hierarchy with one parent each. Many real things have neither shape: any service can call any other, any router can link to any router, and there can be loops. We need a structure for "these things are connected to those things" with no rules about shape. That is a graph.
+### 1. The problem
+Arrays and lists hold items in a line; trees hold them in a hierarchy with one parent each. Many real things have neither shape: any service can call any other, any router can link to any router, and there can be loops. We need a structure for "these things are connected to those things" with no rules about shape. That is a graph.
 
-**Step 2: words.** A **graph** is a set of **vertices** (nodes) joined by **edges**. **Undirected**: an edge goes both ways (a cable). **Directed**: an edge has a direction (service A calls B). **Weighted**: each edge has a number such as latency or cost. The **degree** of a vertex is how many edges touch it. A **path** is a chain of edges; a **cycle** is a path that comes back to its start. V = number of vertices, E = number of edges.
+### 2. Words
+A **graph** is a set of **vertices** (nodes) joined by **edges**. **Undirected**: an edge goes both ways (a cable). **Directed**: an edge has a direction (service A calls B). **Weighted**: each edge has a number such as latency or cost. The **degree** of a vertex is how many edges touch it. A **path** is a chain of edges; a **cycle** is a path that comes back to its start. V = number of vertices, E = number of edges.
 
-**Step 3: storing a graph.**
+### 3. Storing a graph
 
 | | Adjacency matrix | Adjacency list |
 |---|---|---|
@@ -171,9 +173,11 @@ for (auto& list : adj) sort(list.begin(), list.end());   // the lab wants increa
 ```
 Cost: O(V + E) to build, plus O(E log E) in total if you sort the lists. A repeated edge simply appears twice in a list; the `seen` check makes walks ignore the second copy.
 
-**Step 4: the naive walk and why it breaks.** "From a vertex, go to each neighbour, and from there to each of its neighbours" never ends on a graph with a cycle: 0 -> 1 -> 2 -> 0 -> 1 ... The fix is the `seen` array: a vertex is handled at most once. That one array is what makes every walk O(V + E).
+### 4. The naive walk and why it breaks
+"From a vertex, go to each neighbour, and from there to each of its neighbours" never ends on a graph with a cycle: 0 -> 1 -> 2 -> 0 -> 1 ... The fix is the `seen` array: a vertex is handled at most once. That one array is what makes every walk O(V + E).
 
-**Step 5: BFS (breadth-first search).** What it does: visits vertices in order of distance (number of edges) from s. Uses a queue and a `seen` array.
+### 5. BFS (breadth-first search)
+What it does: visits vertices in order of distance (number of edges) from s. Uses a queue and a `seen` array.
 1. Mark s seen, set `dist[s] = 0`, push s.
 2. Pop u from the front. For each neighbour v not seen: mark it, set `dist[v] = dist[u] + 1`, push it.
 3. Repeat until the queue is empty.
@@ -191,7 +195,8 @@ while (!q.empty()) {
 ```
 Mark when you push, not when you pop, or a vertex can enter the queue many times. Why BFS gives the **fewest edges** in an unweighted graph: the queue always holds vertices at distance d before vertices at distance d + 1, so the first time BFS reaches a vertex, no shorter route exists. Cost: O(V + E) time (each vertex is pushed once, each list scanned once), O(V) extra space.
 
-**Step 6: DFS (depth-first search).** What it does: goes to an unseen neighbour, then its unseen neighbour, and so on; backs up when stuck.
+### 6. DFS (depth-first search)
+What it does: goes to an unseen neighbour, then its unseen neighbour, and so on; backs up when stuck.
 ```cpp
 void dfs(int u) {
     seen[u] = true;
@@ -201,17 +206,20 @@ void dfs(int u) {
 ```
 The call stack remembers where to continue after each return (Trace 3). The recursion depth can reach V, so for very large graphs (10^5 or more vertices in a chain) use an explicit `std::stack` to avoid a stack overflow. Both BFS and DFS are **O(V + E)**: each vertex is handled once and each list is scanned once.
 
-**Step 7: connected components.** Loop over all vertices. Each time you meet an unseen one, add 1 and run BFS or DFS from it to mark its whole component. Use ONE shared `seen` array, so vertices marked by an earlier walk are skipped. A vertex with no edges is its own component. O(V + E) in total, because each vertex is still visited once overall.
+### 7. Connected components
+Loop over all vertices. Each time you meet an unseen one, add 1 and run BFS or DFS from it to mark its whole component. Use ONE shared `seen` array, so vertices marked by an earlier walk are skipped. A vertex with no edges is its own component. O(V + E) in total, because each vertex is still visited once overall.
 
-**Step 8: grids are graphs.** A cell (r, c) has up to 4 neighbours: (r-1, c), (r+1, c), (r, c-1), (r, c+1). "Number of islands" = count the components of land cells. Check bounds before you read a neighbour.
+### 8. Grids are graphs
+A cell (r, c) has up to 4 neighbours: (r-1, c), (r+1, c), (r, c-1), (r, c+1). "Number of islands" = count the components of land cells. Check bounds before you read a neighbour.
 
-**Step 9: cycles.**
+### 9. Cycles
 - Undirected: during DFS, an already-seen neighbour that is not your parent means a cycle. (The parent is always seen, because you just came from it.)
 - Directed: color vertices white (new), gray (on the current DFS path), black (done). Reaching a gray vertex means a cycle.
 
-**Step 10: topological sort (Kahn's algorithm).** For a directed graph with no cycle: compute every vertex's in-degree (number of incoming edges), push all with in-degree 0 into a queue, pop one, output it, lower the in-degree of its neighbours, and push any that reach 0. If you output fewer than V vertices, there is a cycle. O(V + E). This is how build tools order tasks.
+### 10. Topological sort (Kahn's algorithm)
+For a directed graph with no cycle: compute every vertex's in-degree (number of incoming edges), push all with in-degree 0 into a queue, pop one, output it, lower the in-degree of its neighbours, and push any that reach 0. If you output fewer than V vertices, there is a cycle. O(V + E). This is how build tools order tasks.
 
-**Edge cases and what the code does**
+### Edge cases
 - One vertex, no edges: BFS and DFS print just that vertex; one component.
 - s == t: `dist[s] = 0`, so the answer is 0.
 - Unreachable t: `dist[t]` stays -1.
@@ -231,7 +239,7 @@ The call stack remembers where to continue after each return (Trace 3). The recu
 | topological sort (Kahn) | O(V + E) | O(V) |
 | grid with R x C cells | O(R C) | O(R C) |
 
-**Common mistakes**
+### Common mistakes
 - Adding only one direction for an undirected edge.
 - Marking seen on pop in BFS: a vertex can enter the queue many times, which wastes time and memory and can overwrite distances.
 - Forgetting isolated vertices when counting components.
@@ -240,7 +248,7 @@ The call stack remembers where to continue after each return (Trace 3). The recu
 - Making a fresh `seen` array for every start vertex in components (each walk then re-counts old vertices).
 - Treating the parent as a cycle in an undirected graph.
 
-**Cheat sheet**
+### Cheat sheet
 ```
 store       vector<vector<int>> adj(n); add u->v and v->u for undirected    O(V + E)
 BFS         queue + seen; mark on PUSH; dist[v] = dist[u] + 1               O(V + E)

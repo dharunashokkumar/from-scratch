@@ -117,7 +117,7 @@ What if you keep `int* first = &v[0];` and then push 63? The vector moves to 0xD
 ## Learn
 We go from "a row of boxes" to two of the most useful array tricks in interviews: prefix sums and Kadane's algorithm.
 
-**Step 1. Static array vs vector.**
+### 1. Static array vs vector
 `int a[5];` has a fixed size known at compile time. `std::vector<int> v;` can grow and shrink. Both store elements **contiguously** (side by side, no gaps), so `v[i]` is O(1): address = base + i * sizeof(int). Indices are 0-based: a vector of size n has valid indices 0 to n - 1.
 
 ```cpp
@@ -127,7 +127,7 @@ int last = v.back();                 // 91, O(1)
 v.at(5);                             // throws std::out_of_range: a safe check while debugging
 ```
 
-**Step 2. Size and capacity.**
+### 2. Size and capacity
 A vector object is small (a data pointer, a size and a capacity) and its elements live in one heap block. `v.size()` is how many elements you have. `v.capacity()` is how many fit before the vector must grow.
 
 `push_back(x)` works like this:
@@ -148,13 +148,13 @@ Because the moves get rarer as the vector doubles, n pushes cost under 3n steps 
 | `find` (linear search) | O(n) |
 | `reserve(n)` | up to O(size) once (it may move the elements), then no growth until n |
 
-**Step 3. Why insert in the middle is slow.**
+### 3. Why insert in the middle is slow
 To insert at index 2, every element from index 2 to the end moves one cell right first, starting from the last one so nothing is overwritten. With n elements that is n - 2 moves. Erase does the opposite shift. This is why `v.erase(v.begin())` inside a loop turns an O(n) job into O(n^2).
 
-**Step 4. 2D vectors.**
+### 4. 2D vectors
 `vector<vector<int>> g(rows, vector<int>(cols, 0));` makes a grid. Access `g[r][c]` in O(1). Each row is its own heap block, so rows are not next to each other in memory. Building the grid is O(rows * cols) time and space.
 
-**Step 5. Range sums: the problem.**
+### 5. Range sums: the problem
 You get an array and q questions "what is the sum of a[l..r]?" (inclusive).
 
 1. **Naive way.** For each query, loop from l to r. One query is O(n), q queries are O(n * q). With n = q = 10^5 that is 10^10 steps: too slow.
@@ -176,7 +176,7 @@ std::vector<long long> buildPrefix(const std::vector<long long>& a) {
 
 Why n + 1 entries? The extra `p[0] = 0` means a range starting at l = 0 needs no special case: `p[r + 1] - p[0]`.
 
-**Step 6. Maximum subarray: the problem.**
+### 6. Maximum subarray: the problem
 A **subarray** is a non-empty run of consecutive elements. Find the largest sum of any subarray. Example: [-2, 1, -3, 4, -1, 2, 1] has best run [4, -1, 2, 1] with sum 6.
 
 1. **Naive way.** Try every start l and every end r: about n^2 / 2 runs. With a running sum per start that is O(n^2).
@@ -203,10 +203,10 @@ long long maxSubarray(const std::vector<long long>& a) {   // a is non-empty
 
 To also return where the run is, remember the index where you last started fresh, and copy it to the answer whenever `best` improves.
 
-**Step 7. In-place tricks.**
+### 7. In-place tricks
 "In place" means O(1) extra space: you change the input array itself. Examples: reverse with two indices swapping inwards, rotate right by k with three reverses (reverse all, reverse the first k, reverse the rest), or overwrite while reading with a write index (you will see more in Two pointers).
 
-**Edge cases and what happens**
+### Edge cases
 - n = 1: the prefix array is [0, a[0]]; Kadane's loop never runs and returns a[0].
 - All negative: Kadane returns the largest single value, for example -1 for [-3, -1, -4, -2].
 - All zeros: every range sum is 0, the best subarray is 0.
@@ -215,7 +215,7 @@ To also return where the run is, remember the index where you last started fresh
 - No queries (q = 0): only the Kadane line is printed.
 - Empty array: Kadane needs at least one element (`a[0]`); the lab guarantees n >= 1, but in your own code check `a.empty()` first.
 
-**Common mistakes**
+### Common mistakes
 - Off by one in prefix sums: the range a[l..r] is `p[r + 1] - p[l]`, not `p[r] - p[l]`.
 - Using `int` for sums: 10^5 values of 10^9 overflow. Use `long long`.
 - Kadane starting `best = 0`: wrong when every number is negative.
@@ -224,7 +224,7 @@ To also return where the run is, remember the index where you last started fresh
 - Keeping a pointer or iterator into a vector across `push_back` or `insert`.
 - Writing `for (int i = 0; i <= v.size(); i++)`: one step too far.
 
-**Cheat sheet**
+### Cheat sheet
 
 ```
 v[i], size, back              O(1)
