@@ -1,0 +1,69 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to its part in the intercom story."
+    pairs:
+      - ["network", "the intercom system of one floor"]
+      - ["container", "a desk with a phone"]
+      - ["Docker's DNS", "the receptionist with a phone book"]
+      - ["published port", "a street line forwarded to one desk"]
+    explain: "Desks on one floor can call each other by name, because the receptionist knows everyone on that floor."
+  - after: "The three networks every Docker host starts with"
+    type: mcq
+    q: "A batch job must never touch the network. Which network do you choose?"
+    options: ["host", "bridge", "none"]
+    answer: 2
+    explain: "With none, the container only gets its loopback card, so it can talk to itself and nothing else."
+  - after: "Create a user-defined network and talk by name"
+    type: order
+    q: "Put Ravi's steps in order."
+    options: ["Start shop on shopnet with -p 8080:8080", "Create the network shopnet", "Open localhost:8080", "Start redis on shopnet"]
+    answer: [1, 3, 0, 2]
+    explain: "The network must exist before anyone joins it. Redis comes before the app that needs it."
+  - after: "Create a user-defined network and talk by name"
+    type: truefalse
+    q: "Redis must publish port 6379 so that shop on the same network can reach it."
+    answer: false
+    explain: "Containers on one network talk directly on the container port. Publishing is only for traffic from outside."
+  - after: "How the name lookup works: the embedded DNS server"
+    type: output
+    q: "Both containers run on the default bridge. Why does only the first command fail?"
+    code: |
+      $ docker exec oldbox ping -c1 redis-old
+      ping: bad address 'redis-old'
+      $ docker exec oldbox ping -c1 172.18.0.2
+      1 packets transmitted, 1 packets received
+    options: ["The default bridge knows no container names", "redis-old has crashed", "ping needs a published port"]
+    answer: 0
+    explain: "The IP works, so the container is alive. Only networks you create yourself get Docker's name lookup."
+  - after: "One container, two networks"
+    type: mcq
+    q: "A database must stay hidden from the internet. Where do you put it?"
+    options: ["On the frontend network with the proxy", "Only on the backend network", "On the host network"]
+    answer: 1
+    explain: "The proxy sits on both networks and passes requests on. Nobody outside can reach the backend directly."
+  - after: "Isolation between networks"
+    type: truefalse
+    q: "A container on another network can still be reached if you know its IP address."
+    answer: false
+    explain: "Docker drops packets between different networks, so the connection hangs until it times out."
+  - after: "How traffic leaves and enters (NAT, at a high level)"
+    type: match
+    q: "Match each address rewrite to its direction."
+    pairs:
+      - ["MASQUERADE", "going out: uses the host's own IP"]
+      - ["DNAT", "coming in: sent on to the container"]
+      - ["gateway .1", "the host's own leg on the network"]
+    explain: "Container IPs are private. The host swaps addresses in both directions, like your home Wi-Fi router."
+  - after: "Host network mode"
+    type: fill
+    q: "With `--network host`, the `-p` flags are ___."
+    options: ["required", "ignored", "doubled"]
+    answer: 1
+    explain: "The app uses the host's ports directly, so there is nothing to map."
+  - after: "Debugging checklist: \"container A cannot reach container B\""
+    type: mcq
+    q: "The shop container connects to `localhost:6379` and fails. Redis runs in another container. What is wrong?"
+    options: ["Redis uses the wrong port", "The host firewall blocks it", "localhost is the shop container itself"]
+    answer: 2
+    explain: "Inside a container, localhost never means another container. Use the other container's name."
