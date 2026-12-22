@@ -54,7 +54,7 @@ steps:
   - prompt: "Save the difference of pay.txt from the first commit to the newest commit into /lab/change.txt. Old first, new second."
     hint: "git diff takes two commits. Put -- pay.txt at the end to see only that file."
     check: |
-      grep -qx -- '-base 30000' /lab/change.txt 2>/dev/null && grep -qx -- '+base 31000' /lab/change.txt && grep -qx -- '-bonus 5000' /lab/change.txt && grep -qx -- '+travel 1500' /lab/change.txt && ! grep -q 'notes.txt' /lab/change.txt
+      grep -qx -- '-base 30000' /lab/change.txt 2>/dev/null && grep -qx -- '+base 31000' /lab/change.txt && grep -qx -- '-bonus 5000' /lab/change.txt && grep -qx -- '+bonus 500' /lab/change.txt && grep -qx -- '-travel 1200' /lab/change.txt && grep -qx -- '+travel 1500' /lab/change.txt && ! grep -q 'notes.txt' /lab/change.txt
     solution: |
       cd /lab/salary
       git diff HEAD~4 HEAD -- pay.txt > /lab/change.txt

@@ -14,4 +14,5 @@ branch -> pr: "git push,\nthen open it"
 pr -> branch: "changes requested:\nnew commit, same branch" {style.stroke-dash: 3}
 pr -> main: "approved and green:\nmerge"
 main -> branch: "git pull, next task" {style.stroke-dash: 3}
-fork -> pr: "no write access:\npush to the fork" {style.stroke-dash: 3}
+branch -> fork: "no write access:\npush here" {style.stroke-dash: 3}
+fork -> pr: "open it from the fork" {style.stroke-dash: 3}

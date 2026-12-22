@@ -30,14 +30,14 @@ steps:
   - prompt: "In /lab/book somebody reset main too far. The book had four chapters. Bring main back to the commit Add chapter 4."
     hint: "git log cannot show it, but there is a list of all places where HEAD has been. Check the entry with git show before you jump."
     check: |
-      cd /lab/book && test "$(git show main:book.txt | wc -l)" = 4 && git log --format=%s main | grep -qx 'Add chapter 4' && ! git log --format=%s main | grep -q 'summary'
+      cd /lab/book && test "$(git show main:book.txt | wc -l)" = 4 && test "$(git rev-parse main)" = "$(git reflog --format='%H %gs' | grep 'commit: Add chapter 4$' | tail -1 | cut -d' ' -f1)" && git log --format=%s main | grep -qx 'Add chapter 4' && ! git log --format=%s main | grep -q 'summary'
     solution: |
       cd /lab/book
       git reset --hard "$(git reflog --format='%h %gs' | grep 'commit: Add chapter 4' | cut -d' ' -f1)"
   - prompt: "In the same repository the branch feat/summary was deleted with force. Make it again, with both of its commits."
     hint: "Search the same list for the newest commit of that branch: Finish the summary. git branch takes a name and a hash."
     check: |
-      cd /lab/book && test "$(git log -1 --format=%s feat/summary -- 2>/dev/null)" = "Finish the summary" && test "$(git show feat/summary:summary.txt | wc -l)" = 2
+      cd /lab/book && test "$(git log -1 --format=%s feat/summary -- 2>/dev/null)" = "Finish the summary" && test "$(git show feat/summary:summary.txt | wc -l)" = 2 && test "$(git rev-parse feat/summary)" = "$(git reflog --format='%H %gs' | grep 'commit: Finish the summary$' | tail -1 | cut -d' ' -f1)"
     solution: |
       cd /lab/book
       git branch feat/summary "$(git reflog --format='%h %gs' | grep 'commit: Finish the summary' | cut -d' ' -f1)"

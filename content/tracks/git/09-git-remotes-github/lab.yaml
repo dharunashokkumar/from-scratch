@@ -41,7 +41,7 @@ steps:
   - prompt: "Run bash /lab/teammate.sh. Your teammate Arjun pushes a commit. Get it WITHOUT changing your files, and save the one-line list of commits that would come in into /lab/incoming.txt."
     hint: "Which command only looks? After it, git log --oneline can show the commits that origin/main has and main does not: two names with two dots."
     check: |
-      test "$(wc -l < /lab/incoming.txt 2>/dev/null)" = 1 && grep -q 'Add lassi$' /lab/incoming.txt
+      git -C /lab/cafe cat-file -e origin/main:drinks.txt 2>/dev/null && test "$(wc -l < /lab/incoming.txt 2>/dev/null)" = 1 && grep -q 'Add lassi$' /lab/incoming.txt
     solution: |
       cd /lab/cafe
       bash /lab/teammate.sh

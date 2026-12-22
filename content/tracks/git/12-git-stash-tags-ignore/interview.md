@@ -39,8 +39,9 @@ patch for fixes. In many pipelines the tag starts the build and the deployment.
 **Mode:** ai-pair
 
 I look at `git status` for things that do not belong: `.env`, keys, `node_modules`,
-build output, big files. If there is no `.gitignore`, I write one now, and I take the
-wrong files out with `git rm --cached` because nothing is committed yet. I read `git
+build output, big files. If there is no `.gitignore`, I write one now and add
+it. I take the wrong files off the list with `git rm --cached` (`-r` for a folder);
+they stay on the disk. I read `git
 diff --staged` for passwords inside the code. Only then I commit. It is much easier to
 keep a secret out than to clean it from the history later.
 

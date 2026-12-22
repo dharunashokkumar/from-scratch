@@ -32,10 +32,8 @@ steps:
   - prompt: "hours.txt in /lab/shop says Open 8 to 2, but the shop closes at 20. Make a branch fix/closing-time, correct the line to: Open 8 to 20. Commit it and push the branch to origin. Do not push to main."
     hint: "Branch first, then edit, add, commit. The first push of a new branch needs -u origin and the branch name."
     check: |
-      s=/lab/server/shop.git; ok=1
-      for h in $(git -C $s rev-list --all -- hours.txt); do
-        git -C $s show $h:hours.txt | grep -qx 'Open 8 to 20' && ! git -C $s rev-list --first-parent --no-merges main | grep -q "$h" && ok=0
-      done; test $ok = 0
+      s=/lab/server/shop.git; r=$(git -C $s rev-parse -q --verify refs/heads/fix/closing-time || git -C $s rev-parse -q --verify 'main^2') || exit 1
+      git -C $s show $r:hours.txt | grep -qx 'Open 8 to 20' && ! git -C $s rev-list --first-parent --no-merges main | grep -q "$r"
     solution: |
       cd /lab/shop
       git switch -c fix/closing-time
@@ -51,8 +49,8 @@ steps:
   - prompt: "A review comment has arrived in /lab/review.txt. Read it, and answer it with a new commit on the same branch. Push it."
     hint: "No new branch is needed. After the first push with -u, git push alone is enough."
     check: |
-      s=/lab/server/shop.git; test "$(git -C $s log --all --no-merges --format=%h -- hours.txt | wc -l)" -ge 3 || exit 1
-      for h in $(git -C $s rev-list --all -- hours.txt); do git -C $s show $h:hours.txt | grep -qx 'Closed on Sunday' && exit 0; done; exit 1
+      s=/lab/server/shop.git; r=$(git -C $s rev-parse -q --verify refs/heads/fix/closing-time || git -C $s rev-parse -q --verify 'main^2') || exit 1
+      test "$(git -C $s log --no-merges --format=%h $r -- hours.txt | wc -l)" -ge 3 && git -C $s show $r:hours.txt | grep -qx 'Closed on Sunday'
     solution: |
       cd /lab/shop
       echo "Closed on Sunday" >> hours.txt

@@ -27,7 +27,7 @@ take a photo, write one line under it, and stick it in the album. Years later
 you can open any page and see exactly how things looked that day.
 
 - project folder = the child as it looks right now (your files)
-- commit = one photo (a saved copy of all your files at one moment)
+- commit = one photo (a saved copy of the files you gave to Git, at one moment)
 - commit message = the line written under the photo (why you saved)
 - author and date = who held the camera, and when
 - commit hash = the number printed on the back of the photo (a name like `f8a8b41`)
@@ -70,16 +70,17 @@ never saved.
 
 ### 1. What version control means
 
-**Version control** is a tool that remembers every saved version of your
-files. Each saved version is called a **commit**. A commit stores four things:
+**Version control** is a tool that remembers the versions of your files
+that you tell it to keep. Pressing Ctrl+S is not enough: you make a **commit**. A commit stores four things:
 
-1. What all your files looked like.
+1. What the files that Git looks after were like.
 2. Who saved it.
 3. When.
 4. Why, in one short message.
 
 It also remembers which commit came just before it, its **parent**. That is
-how the commits form one line, from the newest back to the first.
+how the commits form one line, from the newest back to the first. Later, with
+branches, two lines can join, and such a commit has two parents.
 
 So you can compare today with last week, find the change that broke the
 program, or go back. A team can also work on the same files at the same time,

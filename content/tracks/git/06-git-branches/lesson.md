@@ -56,6 +56,7 @@ git switch -c feat/juice        fdc5b60          fdc5b60                feat/jui
 echo "juice 30" >> menu.txt     fdc5b60          fdc5b60                feat/juice   4 (not saved)
 git commit -am "Add juice"      fdc5b60          ae4270e                feat/juice   4
 git switch main                 fdc5b60          ae4270e                main         3
+(new file hours.txt, git add)   fdc5b60          ae4270e                main         3
 git commit -m "Add hours"       e00e35b          ae4270e                main         3
 ```
 

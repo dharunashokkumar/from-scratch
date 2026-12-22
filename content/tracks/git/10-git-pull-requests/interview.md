@@ -4,8 +4,8 @@
 I update `main` and make a branch for one task, for example `fix/closing-time`. I
 commit in small steps with clear messages and push the branch. Then I open a pull
 request that says what changed, why, and how to test it. Automatic checks run and
-a colleague reviews. I answer comments with new commits on the same branch. After
-approval it is merged, I update `main` and delete the branch.
+a colleague reviews. I answer comments with new commits on the same branch. When
+it is approved and the checks are green, it is merged, I update `main` and delete the branch.
 
 **Follow-ups:**
 - How big should a pull request be? (Small enough to read with care in one sitting. One topic.)

@@ -27,8 +27,8 @@ keep the work, I run `git switch -c new-name`.
 1. Change the password now, because it must count as known.
 2. Tell the lead or the security team.
 3. Check the database logs for strange access.
-4. Move the password to an environment variable or a secret store, and add the file to
-   `.gitignore`.
+4. Move the password to an environment variable or a secret store. If a whole file holds
+   secrets, take it out of Git with `git rm --cached` and add it to `.gitignore`.
 5. Decide with the team whether to rewrite the history with `git filter-repo`. It needs a
    forced push and new clones for everybody, and forks may keep the old commits.
 
@@ -50,8 +50,8 @@ and then reset `main`.
 ### Q: An AI answers "your commits are lost, please clone the repository again". What do you say?
 **Mode:** ai-pair
 
-I do not clone yet and I do not delete anything. A fresh clone has no reflog and none of my
-unpushed commits, so this advice could turn a small accident into a real loss. First I look
+I do not clone yet and I do not delete anything. A fresh clone starts with a new reflog and
+has none of my unpushed commits, so this advice could turn a small accident into a real loss. First I look
 at `git reflog` and at `git branch -a`. If I am unsure, I copy the complete folder with its
 `.git` as a backup. Then I rescue the commits with a new branch. A clean clone is a last step,
 for when all my work is safe.

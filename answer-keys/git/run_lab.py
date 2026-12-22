@@ -41,10 +41,12 @@ def main():
         for i, s in enumerate(steps, 1):
             if run(s["check"])[0] == 0 and not s.get("may_pass_early"): fails.append(f"step {i}: check passes before the solution")
             rc, out = run(s["solution"])
+            if rc: fails.append(f"step {i}: the solution ends with rc={rc}: {out}")
             rc, out2 = run(s["check"])
             if rc: fails.append(f"step {i}: check fails after the solution: {out2} | solution said: {out}")
         if goal:
-            _, out = run(lab.get("solution") or "true")
+            rc, out = run(lab.get("solution") or "true")
+            if rc: fails.append(f"goal solution ends with rc={rc}: {out}")
             rc, out2 = run(goal)
             if rc: fails.append(f"goal check fails after the solution: {out2} | {out}")
         for i, s in enumerate(steps, 1):

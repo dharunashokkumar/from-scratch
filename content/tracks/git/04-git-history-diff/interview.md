@@ -4,8 +4,9 @@
 `git diff` compares my folder with the staging area, so it shows edits I have
 not staged. `git diff --staged` compares the staging area with the last
 commit, so it shows what the next commit will contain. `git diff HEAD`
-compares my folder with the last commit, so it shows both together. Before a
-commit I read the staged one.
+compares my folder with the last commit, so it shows both together. None of
+them shows a new file before `git add`; for that I look at `git status`. Before
+a commit I read the staged one.
 
 **Follow-ups:**
 - Why might `git diff` be empty although you changed something? (The change is staged already, or the file is new and untracked.)

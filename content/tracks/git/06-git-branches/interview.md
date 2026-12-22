@@ -30,7 +30,8 @@ checkout -b name`. I use the new ones and can read the old ones.
 2. I switch to `main` and update it.
 3. I make a branch, for example `fix/total`, fix the bug, test, commit, and
    open a pull request.
-4. After it is merged I go back to my branch and continue.
+4. After it is merged I go back to my branch, run `git stash pop` if I used a
+   stash, and continue.
 
 **Follow-ups:**
 - Why not fix it on your feature branch? (Then the fix waits for the unfinished feature, or the feature ships with the fix.)
@@ -40,8 +41,8 @@ checkout -b name`. I use the new ones and can read the old ones.
 
 I first check that nothing is uncommitted, and that the commits are really not
 pushed. Then I put a label on the work: `git branch feat/agent-work`. After that
-I move `main` back to where the server has it: `git reset --hard origin/main`,
-while I am on `main`. The commits are now only on the feature branch, and I
+I run `git fetch`, so that `origin/main` is fresh, and move `main` back to where
+the server has it: `git reset --hard origin/main`, while I am on `main`. The commits are now only on the feature branch, and I
 review them there like any other work. For next time I tell the agent to start
 with its own branch.
 

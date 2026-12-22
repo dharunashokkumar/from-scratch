@@ -40,8 +40,9 @@ With an SSH key pair or a token. For SSH I create an ed25519 key, protect it wit
 a passphrase, and upload only the public file. For HTTPS I use a personal access
 token with few rights and an end date, or the credential manager that logs in
 through the browser. The private key and the token do not go into the
-repository, into chat or into a screenshot. If one leaks, I delete it on GitHub
-first and then make a new one.
+repository, into chat or into a screenshot. If a token leaks, I revoke it on
+GitHub first and then make a new one. If a private key leaks, I remove its public
+half from my GitHub account, so the leaked key opens nothing, and make a new pair.
 
 **Follow-ups:**
 - Why is a key better than a password? (The private part is not sent to the server, and I can remove one key without changing the rest.)
@@ -51,9 +52,11 @@ first and then make a new one.
 
 Not on a shared branch. Force replaces the server's branch with mine, and the
 commits I do not have drop out of it. I fetch, look at the new commits, and join
-them. If it is my own branch after a rebase, I use `--force-with-lease`, which
-refuses if somebody else pushed in the meantime. I also check that `main` is
+them. If it is my own branch after a rebase, I use `--force-with-lease`. It
+refuses if the server's branch is not where my `origin/` note says. So I look at
+the branch after my last fetch: a fetch updates the note, and then the lease no
+longer protects a teammate's new commit. I also check that `main` is
 protected against forced pushes in the GitHub settings.
 
 **Follow-ups:**
-- Somebody forced main and commits are missing. What now? (Anyone who still has them can push them back. Look in a teammate's clone or in the reflog.)
+- Somebody forced main and commits are missing. What now? (Look for them in a teammate's clone or in the reflog, and save them under a new branch. Tell the team, then bring that branch back into main with a pull request, so that nobody forces a second time.)

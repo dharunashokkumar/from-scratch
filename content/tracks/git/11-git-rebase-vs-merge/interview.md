@@ -1,8 +1,9 @@
 ### Q: What is the difference between merge and rebase? When do you use each?
 **Mode:** no-ai
 
-Both bring two lines of work together. Merge keeps all commits as they are and adds a
-merge commit with two parents, so the history shows what really happened. Rebase takes
+Both bring two lines of work together. Merge keeps all commits as they are. If both
+sides have moved, it adds a merge commit with two parents, so the history shows what
+really happened; if only one side has moved, the label just moves forward. Rebase takes
 my commits, applies them again on top of the other branch, and gives them new hashes,
 so the history is one line. I rebase my own feature branch to bring it up to date
 before a review. I merge when the branch is shared, or when the team wants to see the
@@ -43,8 +44,8 @@ If the team squashes on merge, I may not need this at all.
 I stop it. A failed push after a rebase of a shared branch is exactly the warning I
 need. Nothing on the server has changed yet, so I go back: `git reflog` shows where the
 branch was before the rebase, and `git reset --hard` with that entry restores it, after
-I check that nothing is uncommitted. Then I bring the news in with `git merge` and push
-normally. I also write a rule for the agent: no rebase and no forced push on shared
+I check that nothing is uncommitted. Then I run `git fetch`, bring the news in with `git
+merge` and push normally. I also write a rule for the agent: no rebase and no forced push on shared
 branches.
 
 **Follow-ups:**

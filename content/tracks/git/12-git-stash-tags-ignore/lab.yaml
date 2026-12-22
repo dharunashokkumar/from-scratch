@@ -28,7 +28,7 @@ steps:
   - prompt: "You are on feat/search in /lab/app with a half-done line in search.txt. A customer sees My Shoop in the title. Put your work aside, go to main, correct title.txt to: My Shop, and commit it there."
     hint: "Try git switch main first and read the answer. Then stash with a message, switch, fix, commit. Use git add with the file name, not with a dot."
     check: |
-      cd /lab/app && test "$(git show main:title.txt)" = "My Shop" && ! git show main:search.txt | grep -q 'by na'
+      cd /lab/app && test "$(git show main:title.txt)" = "My Shop" && ! git show main:search.txt | grep -q 'by na' && { git stash show -p 2>/dev/null | grep -q 'search by na' || git show feat/search:search.txt | grep -qx 'search by name'; }
     solution: |
       cd /lab/app
       git stash push -m "half done search by name"

@@ -11,8 +11,8 @@ q3 -> q4: "git push"
 
 u1: "git restore file\n(the edit is erased)"
 u2: "git restore --staged file"
-u3: "git commit --amend\nor git reset"
-u4: "git revert\n(a new commit)"
+u3: "git commit --amend (repair)\ngit reset HEAD~1 (remove)"
+u4: "git revert <commit>\n(a new commit)"
 
 q1 -> u1: "undo" {style.stroke-dash: 3}
 q2 -> u2: "undo" {style.stroke-dash: 3}

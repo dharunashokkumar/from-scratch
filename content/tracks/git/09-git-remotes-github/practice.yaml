@@ -29,9 +29,9 @@ exercises:
     type: output
     q: "What do you know from this message?"
     code: "Your branch is ahead of 'origin/main' by 2 commits."
-    options: ["Two of your commits are not pushed yet", "The server has two commits you miss", "Two files are not committed"]
+    options: ["You have two commits that origin/main, your note of the server, does not have", "The server has two commits you miss", "Two files are not committed"]
     answer: 0
-    explain: "Ahead means you have more than your last picture of the server. Behind would be the other way."
+    explain: "Usually that means two commits to push. The note is as old as your last fetch or push, so fetch if you want to be sure. Behind would be the other way."
   - after: "Pull: fetch and then join"
     type: truefalse
     q: "git pull can end in a merge conflict."

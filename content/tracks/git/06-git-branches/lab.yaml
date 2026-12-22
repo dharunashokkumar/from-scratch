@@ -23,7 +23,7 @@ steps:
   - prompt: "In /lab/blog, start a new branch called feat/dark-theme from main and go to it."
     hint: "One command can create the branch and switch to it. Check with git branch: the star marks where you are."
     check: |
-      cd /lab/blog && git show-ref --verify --quiet refs/heads/feat/dark-theme && git merge-base --is-ancestor "$(git log --format=%H --grep='^Add first post$' feat/dark-theme | tail -1)" feat/dark-theme
+      cd /lab/blog && git show-ref --verify --quiet refs/heads/feat/dark-theme && test "$(git log -1 --format=%s "$(git merge-base main feat/dark-theme)")" = "Add first post" && ! git log --format=%s feat/dark-theme | grep -q 'Fix the title'
     solution: |
       cd /lab/blog
       git switch -c feat/dark-theme
@@ -38,7 +38,7 @@ steps:
   - prompt: "Go back to main. Add a file about.txt with one line of text there and commit it. It must not be on feat/dark-theme."
     hint: "Switch first, then create the file. A new file needs git add."
     check: |
-      cd /lab/blog && git cat-file -e main:about.txt 2>/dev/null && ! git cat-file -e feat/dark-theme:about.txt 2>/dev/null && ! git merge-base --is-ancestor feat/dark-theme main
+      cd /lab/blog && test "$(git show main:about.txt 2>/dev/null | grep -c .)" = 1 && ! git cat-file -e feat/dark-theme:about.txt 2>/dev/null && ! git merge-base --is-ancestor feat/dark-theme main
     solution: |
       cd /lab/blog
       git switch main
@@ -55,14 +55,14 @@ steps:
   - prompt: "Delete the branch old/draft. All its commits are in main already. Keep the other branches."
     hint: "Use the careful form of delete. It refuses if work would be left without a label."
     check: |
-      cd /lab/blog && ! git show-ref --verify --quiet refs/heads/old/draft && git show-ref --verify --quiet refs/heads/feat/dark-theme && git show-ref --verify --quiet refs/heads/main && test "$(git for-each-ref refs/heads | wc -l)" -ge 3
+      cd /lab/blog && ! git show-ref --verify --quiet refs/heads/old/draft && git show-ref --verify --quiet refs/heads/feat/dark-theme && git show-ref --verify --quiet refs/heads/main && git show-ref --verify --quiet refs/heads/fix/typo-in-title
     solution: |
       cd /lab/blog
       git branch -d old/draft
   - prompt: "Save the drawn history of ALL branches, one line per commit, into /lab/graph.txt."
     hint: "git log with three options: one line, all branches, draw the graph."
     check: |
-      cd /lab/blog && for b in main feat/dark-theme fix/typo-in-title; do grep -q "$(git rev-parse --short $b)" /lab/graph.txt 2>/dev/null || exit 1; done; grep -q '^[|*]' /lab/graph.txt && grep -q '|' /lab/graph.txt
+      cd /lab/blog && for h in $(git rev-list --all --abbrev-commit); do grep -q "$h" /lab/graph.txt 2>/dev/null || exit 1; done; grep -q '^[|*]' /lab/graph.txt && grep -q '|' /lab/graph.txt
     solution: |
       cd /lab/blog
       git log --oneline --all --graph > /lab/graph.txt

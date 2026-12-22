@@ -40,8 +40,9 @@ is cheaper than a broken history for a teammate.
 
 I do not run it yet. "Last changes" can mean three things: edits, staged files
 or a commit, and this command erases uncommitted edits in tracked files. I run
-`git status` and `git diff` to see what I have. If I only want one file back,
-`git restore file` is enough. If I may need the work later, I commit it on a
+`git status`, `git diff` and `git diff --staged` to see what I have. If I only
+want to drop an edit in one file, `git restore file` is enough, and `git restore
+--staged file` comes before it if the edit is staged. If I may need the work later, I commit it on a
 branch or stash it first. Then I pick the smallest command that does the job.
 
 **Follow-ups:**

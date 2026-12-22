@@ -49,6 +49,6 @@ exercises:
   - after: "Reset or revert?"
     type: mcq
     q: "Your two newest commits exist only on your laptop and are bad ideas. You want a history without them. What fits?"
-    options: ["git reset, because nobody else has them", "git revert, because reset is forbidden", "git push, then ask a teammate"]
+    options: ["git reset HEAD~2, because nobody else has them", "git revert HEAD, because reset is forbidden", "git push, then ask a teammate"]
     answer: 0
     explain: "Local history is yours to rewrite. Revert also works, but leaves four commits instead of none."

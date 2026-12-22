@@ -27,7 +27,7 @@ steps:
   - prompt: "Save books.txt as the first commit, with the message: Add book list"
     hint: "Two commands: choose the file, then save it with -m and the message in quotes."
     check: |
-      cd /lab/library && h=$(git rev-list --max-parents=0 HEAD 2>/dev/null) && test "$(git log -1 --format=%s "$h")" = "Add book list" && git show "$h:books.txt" | grep -qx 'Malgudi Days'
+      cd /lab/library && h=$(git rev-list --max-parents=0 HEAD 2>/dev/null) && test "$(git log -1 --format=%s "$h")" = "Add book list" && git show "$h:books.txt" | grep -qx 'Malgudi Days' && ! git show "$h:books.txt" | grep -q 'Wings of Fire'
     solution: |
       cd /lab/library
       git add books.txt

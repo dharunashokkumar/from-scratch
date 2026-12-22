@@ -5,7 +5,7 @@
 staged versions as a snapshot with author, message and parent. `git push` sends the branch
 to the server. There I open a pull request with what, why and how to test. Checks run, a
 colleague reviews, and I answer with new commits on the same branch. After approval the
-branch is merged into `main`, and I pull and delete my branch.
+branch is merged into `main`. Then I switch to `main`, pull, and delete my branch.
 
 **Follow-ups:**
 - Where is the commit between commit and push? (Only in my local repository.)
@@ -16,8 +16,8 @@ branch is merged into `main`, and I pull and delete my branch.
 I look for a clear test first, a command that says good or bad. Then I use `git bisect`: I mark
 the current commit as bad and last week's as good, and Git takes me to the middle. With `git
 bisect run` and the test command it goes alone and needs about eight steps for 200 commits. At
-the end I have the first bad commit. I read it with `git show`, fix or revert it, and add the
-test to the project.
+the end I have the first bad commit. I read it with `git show` and go back to my branch with
+`git bisect reset`. There I fix or revert it and add the test to the project.
 
 **Follow-ups:**
 - What if one commit cannot be built? (`git bisect skip`, or exit code 125 in the script.)

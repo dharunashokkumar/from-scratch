@@ -40,8 +40,9 @@ left my machine, so nobody else could read it from the repository.
 **Mode:** ai-pair
 
 I read before I stage. `git status` lists the files, `git diff` shows each
-change. I add the files that belong to one idea by name, look at `git diff
---staged`, and commit. Then I do the next idea. Files I did not ask for stay
+change. I add the files that belong to one idea by name and look at `git diff
+--staged`. If something else is staged already, I take it out with `git restore
+--staged`. Then I commit. After that comes the next idea. Files I did not ask for stay
 out, and I ask the tool why it touched them. My name is on the commit, so I
 must be able to explain every line in it.
 

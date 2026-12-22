@@ -206,7 +206,8 @@ from the server.
 ### 7. Connect to GitHub, in words
 
 1. Make a free account on github.com. Choose a name that you can put on a CV.
-2. Click "New repository", give it a name, and copy its address.
+2. Click "New repository" and give it a name. Leave README, `.gitignore` and
+   license switched off, or your first push is refused. Copy the address.
 3. Prove who you are. GitHub does not accept your account password for Git
    commands. You have two ways:
 
@@ -215,8 +216,8 @@ two files in `~/.ssh`: `id_ed25519` is the private key and stays on your compute
 `id_ed25519.pub` is the public one. Paste its text into GitHub under Settings,
 "SSH and GPG keys". `ssh -T git@github.com` tests it.
 
-**Token**, for addresses that start with `https://`. It is a long secret text from
-the developer settings, used in place of a password. Give it few rights and an
+**Token**, for addresses that start with `https://`. It is a long secret text
+from the developer settings. Give it few rights and an
 end date. Git for Windows can also open the browser and do the login for you.
 
 4. `git remote add origin <address>`, then `git push -u origin main`.

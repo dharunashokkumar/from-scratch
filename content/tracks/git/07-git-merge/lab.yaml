@@ -27,7 +27,7 @@ steps:
   - prompt: "In /lab/recipe, merge feat/spices into main. main has not moved, so this should be a fast-forward without a merge commit."
     hint: "Stand on the branch that receives. git log --oneline --graph --all shows the situation before you start."
     check: |
-      cd /lab/recipe && git log --first-parent --format=%s main | grep -qx 'Add spices'
+      cd /lab/recipe && h=$(git log --first-parent --format=%H --grep='^Add spices$' main | tail -1) && test -n "$h" && test "$(git rev-list --parents -n 1 "$h" | wc -w)" = 2
     solution: |
       cd /lab/recipe
       git switch main

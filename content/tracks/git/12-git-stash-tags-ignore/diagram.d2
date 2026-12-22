@@ -20,6 +20,6 @@ main: "branch main\nmoves on" {shape: page; style.fill: "#fff3bf"}
 folder.edit -> stash: "git stash push"
 stash -> folder.edit: "git stash pop" {style.stroke-dash: 3}
 folder.secret -> ignore: "matches a line"
-ignore -> history: "stays out" {style.stroke-dash: 3}
+folder.secret -> history: "stays out" {style.stroke-dash: 3}
 tag -> history.b
 main -> history.c
