@@ -25,7 +25,7 @@ int b = ++i;   // b = 7, i = 7
 On a line of its own there is no difference. For larger objects, `++i` can be cheaper because it does not have to keep a copy of the old value.
 
 **Follow-ups:**
-- What is `i = i++ + ++i`? (Do not write it. The result is not defined, in C and in C++: the two changes of i have no fixed order. I would split it into single steps.)
+- What is `i = i++ + ++i`? (Do not write it. The behavior is undefined, in C and in C++: i is changed twice and nothing says which change comes first, so anything may happen. I would split it into single steps.)
 
 ### Q: How do you check if a number is even without %?
 **Mode:** no-ai

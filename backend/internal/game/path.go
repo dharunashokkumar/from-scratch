@@ -211,7 +211,7 @@ func (s *Service) Snapshot(ctx context.Context, userID int64) (Snapshot, error) 
 		return Snapshot{}, err
 	}
 	out := Snapshot{Path: st.prefs.PathID, Streak: st.run.Streak, XPToday: st.run.xp[st.today], DailyGoal: st.prefs.DailyXP}
-	due, err := s.DueReviews(ctx, userID, 0)
+	due, err := s.dueIn(ctx, st.lib, userID, 0)
 	if err != nil {
 		return Snapshot{}, err
 	}

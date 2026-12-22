@@ -38,7 +38,10 @@ type Check struct {
 func tracksOf(lib *content.Library, pathID string) []*content.Track {
 	p := lib.Path(pathID)
 	if p == nil {
-		return lib.Tracks
+		if len(lib.Paths) == 0 {
+			return lib.Tracks
+		}
+		p = lib.Paths[0] // as the map does
 	}
 	var out []*content.Track
 	for _, sec := range p.Sections {
@@ -162,6 +165,15 @@ func generalItems(lib *content.Library, path []*content.Track, known, done map[s
 		first()
 	} else {
 		first()
+		if g.When == SoonLater { // time enough for one more step of the path
+			for _, t := range path {
+				if n := len(picks); !seen[t.ID] && !known[t.ID] {
+					if add(t.ID, "The next step on your path"); len(picks) > n {
+						break
+					}
+				}
+			}
+		}
 		add(g.Worry, "You said this worries you most")
 	}
 	for _, t := range path {

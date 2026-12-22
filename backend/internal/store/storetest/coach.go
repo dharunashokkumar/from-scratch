@@ -22,10 +22,17 @@ func testPlan(t *testing.T, s store.Store) {
 	wantErr(t, s.SavePlan(ctx, &stale), store.ErrConflict)
 	got, err := s.GetPlan(ctx, a.ID)
 	must(t, err)
-	if got.Version != p.Version || got.Status != store.PlanReady || !got.Auto || got.JobID != 0 || len(got.Items) != 2 || got.Items[0].Why != "first" ||
+	if got.Version != p.Version || got.Status != store.PlanReady || got.MadeBy != store.PlanByClaude || !got.Auto || got.JobID != 0 || len(got.Items) != 2 || got.Items[0].Why != "first" ||
 		len(got.Talk) != 1 || got.Talk[0].Choices[0] != "soon" || got.CoachedAt == nil || !got.CoachedAt.Equal(at) {
 		t.Fatalf("plan = %+v", got)
 	}
+	got.Talk[0].Choices[0] = "changed" // a reader has its own copy
+	got, err = s.GetPlan(ctx, a.ID)
+	must(t, err)
+	if got.Talk[0].Choices[0] != "soon" {
+		t.Fatal("the stored plan changed without a save")
+	}
+	wantErr(t, s.SavePlan(ctx, &store.Plan{UserID: 1 << 40}), store.ErrNotFound)
 	_, err = s.GetPlan(ctx, b.ID)
 	wantErr(t, err, store.ErrNotFound)
 }
@@ -51,6 +58,13 @@ func testOwnLessons(t *testing.T, s store.Store) {
 	if _, ok := add(b, "own", 2); !ok {
 		t.Fatal("the limit is per learner")
 	}
+	late := &store.OwnLesson{UserID: a.ID, Topic: "next day", Status: store.OwnWriting, CreatedAt: now.Add(24 * time.Hour)}
+	ok, err := s.AddOwnLesson(ctx, late, now.Add(time.Hour), 1)
+	must(t, err)
+	if !ok {
+		t.Fatal("lessons from before since were counted")
+	}
+	must(t, s.DeleteOwnLesson(ctx, a.ID, late.ID))
 	l1.JobID = 9
 	must(t, s.UpdateOwnLesson(ctx, l1, 0))
 	l1.Status, l1.Title, l1.Body, l1.Practice = store.OwnReady, "Pointers", "text", "exercises: []"
@@ -62,10 +76,15 @@ func testOwnLessons(t *testing.T, s store.Store) {
 	wantErr(t, s.UpdateOwnLesson(ctx, l1, 9), store.ErrConflict) // finished once
 	ls, err := s.ListOwnLessons(ctx, a.ID)
 	must(t, err)
-	if len(ls) != 2 || ls[0].Title != "Pointers" || ls[0].Topic != "pointers" || ls[1].Topic != "maps" {
+	if len(ls) != 2 || ls[0].Title != "Pointers" || ls[0].Body != "text" || ls[0].Practice != "exercises: []" || ls[0].Status != store.OwnReady || ls[0].Topic != "pointers" || ls[1].Topic != "maps" {
 		t.Fatalf("lessons = %+v", ls)
 	}
 	wantErr(t, s.DeleteOwnLesson(ctx, b.ID, l1.ID), store.ErrNotFound)
 	must(t, s.DeleteOwnLesson(ctx, a.ID, l1.ID))
+	ls, err = s.ListOwnLessons(ctx, a.ID)
+	must(t, err)
+	if len(ls) != 1 || ls[0].Topic != "maps" {
+		t.Fatalf("after deleting one: %+v", ls)
+	}
 	wantErr(t, s.DeleteOwnLesson(ctx, a.ID, l1.ID), store.ErrNotFound)
 }

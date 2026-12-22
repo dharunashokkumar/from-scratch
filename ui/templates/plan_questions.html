@@ -29,11 +29,11 @@
     <legend>When is your first interview or placement drive?</legend>
     <label class="choice tall"><input type="radio" name="when" value="month"><span class="ct"><strong>In the next month</strong><small>Start with what brings the most in a short time.</small></span></label>
     <label class="choice tall"><input type="radio" name="when" value="quarter"><span class="ct"><strong>In one to three months</strong><small>The basics first, then what worries you.</small></span></label>
-    <label class="choice tall"><input type="radio" name="when" value="later" checked><span class="ct"><strong>Later, or I don't know yet</strong><small>Everything in order, from the ground up.</small></span></label>
+    <label class="choice tall"><input type="radio" name="when" value="later" checked><span class="ct"><strong>Later, or I don't know yet</strong><small>More of the basics first, then what worries you.</small></span></label>
   </fieldset>
   <fieldset class="set">
     <legend>What do you know well already?</legend>
-    <p class="hint">Only tick what you could explain to a friend. We check it with two questions each. Nothing to tick? That is fine.</p>
+    <p class="hint">Only tick what you could explain to a friend. We check up to four of them with two questions each. Nothing to tick? That is fine.</p>
     <div class="pl-grid">
     {{- range $d.Tracks}}
     <label class="choice"><input type="checkbox" name="known" value="{{.ID}}"><span class="ct">{{.Title}}</span></label>
