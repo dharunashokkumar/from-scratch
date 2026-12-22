@@ -26,7 +26,6 @@ func (s *Server) funcs(ts *tmplSet) template.FuncMap {
 			}
 			return "/static/" + name
 		},
-		"hasAsset":  func(name string) bool { _, ok := ts.assets[name]; return ok },
 		"levelName": levelName,
 		"pips":      pips,
 		"pct":       pct,

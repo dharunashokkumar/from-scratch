@@ -7,12 +7,9 @@
 <title>{{if .Title}}{{.Title}} · {{end}}from-scratch</title>
 <script src="{{asset "theme.js"}}"></script>
 <link rel="stylesheet" href="{{asset "app.css"}}">
-{{- if hasAsset "htmx.min.js"}}
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
 <script src="{{asset "htmx.min.js"}}" defer></script>
-{{- end}}
-{{- if hasAsset "sse.js"}}
 <script src="{{asset "sse.js"}}" defer></script>
-{{- end}}
 <script src="{{asset "app.js"}}" defer></script>
 {{- block "scripts" .}}{{end}}
 </head>
