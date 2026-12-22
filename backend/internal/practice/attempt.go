@@ -127,6 +127,8 @@ type Attempt struct {
 	Answers     map[int]Answer // step n -> answer
 	Submitted   bool
 	SubmittedAt time.Time
+	Recorded    bool        // the result is in the learner's history
+	claimed     time.Time   // when a request last set out to record it
 	early       []time.Time // per section: when the learner finished it early
 	saves       []saveEv
 	version     int // row version this copy was read at
@@ -243,6 +245,9 @@ type attemptState struct {
 	Answers map[int]Answer `json:"answers"`
 	Early   []time.Time    `json:"early"`
 	Saves   []savedSave    `json:"saves"`
+
+	Recorded bool      `json:"recorded,omitempty"`
+	Claimed  time.Time `json:"claimed,omitzero"`
 }
 
 type savedSave struct {
@@ -251,7 +256,8 @@ type savedSave struct {
 }
 
 func (a *Attempt) row() (*store.PracticeAttempt, error) {
-	st := attemptState{Plan: *a.Plan, Keys: a.Plan.answers, Answers: a.Answers, Early: a.early}
+	st := attemptState{Plan: *a.Plan, Keys: a.Plan.answers, Answers: a.Answers, Early: a.early,
+		Recorded: a.Recorded, Claimed: a.claimed}
 	for _, e := range a.saves {
 		st.Saves = append(st.Saves, savedSave{N: e.n, At: e.at})
 	}
@@ -281,7 +287,8 @@ func fromRow(r *store.PracticeAttempt) (*Attempt, error) {
 		st.Answers = map[int]Answer{}
 	}
 	a := &Attempt{ID: r.ID, UserID: r.UserID, Plan: &st.Plan, Started: r.StartedAt.UTC(), Deadline: r.Deadline.UTC(),
-		Answers: st.Answers, early: st.Early, version: r.Version}
+		Answers: st.Answers, early: st.Early, version: r.Version,
+		Recorded: st.Recorded, claimed: st.Claimed}
 	for _, e := range st.Saves {
 		a.saves = append(a.saves, saveEv{n: e.N, at: e.At})
 	}
@@ -414,7 +421,7 @@ func (s *Store) Save(ctx context.Context, userID int64, labID string, attemptID 
 
 // FinishSection ends the open section idx now (the next one starts). On the
 // last section it submits the attempt; submitted is then true and the caller
-// records the result.
+// records the result and calls Recorded.
 func (s *Store) FinishSection(ctx context.Context, userID int64, labID string, attemptID int64, idx int) (a *Attempt, submitted bool, err error) {
 	a, _, err = s.change(ctx, userID, labID, attemptID, func(a *Attempt, now time.Time) (bool, error) {
 		submitted = false
@@ -425,7 +432,7 @@ func (s *Store) FinishSection(ctx context.Context, userID int64, labID string, a
 			return false, ErrSectionLocked
 		}
 		if idx == len(a.Plan.Sections)-1 {
-			a.Submitted, a.SubmittedAt = true, now
+			a.Submitted, a.SubmittedAt, a.claimed = true, now, now
 			submitted = true
 			return true, nil
 		}
@@ -440,13 +447,13 @@ func (s *Store) FinishSection(ctx context.Context, userID int64, labID string, a
 
 // Finish submits the attempt if it is running and the learner asked
 // (force), or if its time is up. It returns the attempt and whether this call
-// submitted it (so the caller records the result exactly once).
+// submitted it. The caller then records the result and calls Recorded.
 func (s *Store) Finish(ctx context.Context, userID int64, labID string, attemptID int64, force bool) (*Attempt, bool, error) {
 	a, first, err := s.change(ctx, userID, labID, attemptID, func(a *Attempt, now time.Time) (bool, error) {
 		if a.Submitted || (!force && !a.Over(now)) {
 			return false, nil
 		}
-		a.Submitted, a.SubmittedAt = true, now
+		a.Submitted, a.SubmittedAt, a.claimed = true, now, now
 		if end := a.endOfTime(); now.After(end) {
 			a.SubmittedAt = end // time ran out: the attempt ended at the deadline
 		}
@@ -456,6 +463,32 @@ func (s *Store) Finish(ctx context.Context, userID int64, labID string, attemptI
 		return nil, false, err
 	}
 	return a, first, nil
+}
+
+// claimFor is how long one request has to record a result before another may
+// try: longer than the web handler's own limit for it.
+const claimFor = 30 * time.Second
+
+// ClaimRecord is for a submitted attempt whose result never got recorded (the
+// server died or the database failed in between). ok means this caller, and
+// no other, records it now and then calls Recorded.
+func (s *Store) ClaimRecord(ctx context.Context, userID int64, labID string, attemptID int64) (a *Attempt, ok bool, err error) {
+	return s.change(ctx, userID, labID, attemptID, func(a *Attempt, now time.Time) (bool, error) {
+		if !a.Submitted || a.Recorded || now.Sub(a.claimed) < claimFor {
+			return false, nil
+		}
+		a.claimed = now
+		return true, nil
+	})
+}
+
+// Recorded ends a claim: done, or failed and free for the next request.
+func (s *Store) Recorded(ctx context.Context, userID int64, labID string, attemptID int64, done bool) error {
+	_, _, err := s.change(ctx, userID, labID, attemptID, func(a *Attempt, _ time.Time) (bool, error) {
+		a.Recorded, a.claimed = done, time.Time{}
+		return true, nil
+	})
+	return err
 }
 
 // endOfTime is when the last section closes.

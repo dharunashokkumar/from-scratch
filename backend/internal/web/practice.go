@@ -134,8 +134,20 @@ func (s *Server) settlePractice(ctx context.Context, u *store.User, l *content.L
 		return nil, nil
 	}
 	a, err := s.practice.Get(ctx, u.ID, l.Lab.ID)
-	if err != nil || a == nil || a.Submitted {
+	if err != nil || a == nil {
 		return a, err
+	}
+	if a.Submitted {
+		if !a.Recorded {
+			// An earlier request submitted it but could not record it.
+			b, ok, err := s.practice.ClaimRecord(ctx, u.ID, l.Lab.ID, a.ID)
+			if err != nil {
+				s.log.Error("claim practice result", "lesson", l.ID, "err", err)
+			} else if ok {
+				s.recordPractice(ctx, u, l, b)
+			}
+		}
+		return a, nil
 	}
 	now := s.now()
 	if !a.Over(now) && a.Current(now) >= 0 {
@@ -160,13 +172,23 @@ func (s *Server) finishPractice(ctx context.Context, u *store.User, l *content.L
 	return a, nil
 }
 
-// recordPractice stores the result of a just submitted attempt.
+// recordPractice stores the result of a submitted attempt this request has
+// claimed. If it fails, the next page load tries again (settlePractice).
 func (s *Server) recordPractice(ctx context.Context, u *store.User, l *content.Lesson, a *practice.Attempt) {
-	ctx = context.WithoutCancel(ctx) // already submitted: a closed tab must not lose the result
+	// Already submitted: a closed tab must not lose the result.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
 	res := a.Score(s.now())
 	lr := &store.LabResult{LabID: l.Lab.ID, Passed: res.Passed, StepsPassed: res.Correct, StepsTotal: a.Plan.N, Output: res.Summary()}
-	if err := s.d.Learn.LabResult(ctx, u.ID, l, lr); err != nil {
+	err := s.d.Learn.LabResult(ctx, u.ID, l, lr)
+	if err != nil {
 		s.log.Error("record practice result", "lesson", l.ID, "err", err)
+	}
+	if e := s.practice.Recorded(ctx, u.ID, l.Lab.ID, a.ID, err == nil); e != nil {
+		s.log.Error("mark practice result recorded", "lesson", l.ID, "err", e)
+	}
+	if err != nil {
+		return
 	}
 	ev := &store.LearnerEvent{UserID: u.ID, Kind: store.EventNote, LessonID: l.ID, CreatedAt: s.now(),
 		Body: fmt.Sprintf("practice-submit %s score %s/%s, %d correct, %d wrong, %d blank, time %s",
