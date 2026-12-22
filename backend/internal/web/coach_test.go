@@ -72,7 +72,14 @@ func TestPlanPages(t *testing.T) {
 	post("/plan/answer", 303, url.Values{"choice": {"Backend"}})
 	page("/plan", 200, "What you both said before", "Question 2")
 	post("/plan/stop", 303, url.Values{})
-	page("/", 200, "Make this path yours") // a stopped interview does not hide the way back
+	page("/", 200, "Finish your interview")
+	b = page("/plan", 200, "You stopped after 1 answer.", "/plan/continue", "start over")
+	if strings.Contains(b, "What you both said before") {
+		t.Error("a stopped interview still shows the talk")
+	}
+	post("/plan/continue", 303, url.Values{})
+	page("/plan", 200, "Your interview", "Claude is thinking", "Question 2")
+	post("/plan/stop", 303, url.Values{})
 
 	// The fixed questions.
 	page("/plan/questions", 200, "Three questions")

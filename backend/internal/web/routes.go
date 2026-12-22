@@ -68,6 +68,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("POST /plan/answer", userOnly, s.planAnswer)
 	h("POST /plan/again", userOnly, s.planAgain)
 	h("POST /plan/stop", userOnly, s.planStop)
+	h("POST /plan/continue", userOnly, s.planContinue)
 	h("POST /plan/look", userOnly, s.planLook)
 	h("POST /plan/auto", userOnly, s.planAuto)
 	h("POST /plan/lessons", userOnly, s.planLesson)

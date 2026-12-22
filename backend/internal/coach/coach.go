@@ -240,14 +240,41 @@ func (s *Service) Again(ctx context.Context, userID int64) error {
 	return s.ask(ctx, p)
 }
 
-// StopInterview ends the talk without a new plan.
+// Paused reports whether p has a stopped interview that can go on.
+func Paused(p *store.Plan) bool { return p.Status != store.PlanAsking && len(p.Talk) > 0 }
+
+// ContinueInterview goes on with a stopped interview: at the open question, or
+// with the next one when the learner stopped while Claude was thinking.
+func (s *Service) ContinueInterview(ctx context.Context, userID int64) error {
+	p, err := s.free(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if p.Status == store.PlanAsking {
+		return nil // a second click
+	}
+	if !Paused(p) {
+		return ErrNoInterview
+	}
+	p.Status, p.Problem = store.PlanAsking, ""
+	if p.Talk[len(p.Talk)-1].Who == whoCoach {
+		return s.save(ctx, p)
+	}
+	return s.ask(ctx, p)
+}
+
+// StopInterview leaves the talk without a new plan. The answers stay, so that
+// ContinueInterview can go on; a talk without any answer is dropped.
 func (s *Service) StopInterview(ctx context.Context, userID int64) error {
 	p, err := s.plan(ctx, userID)
 	if err != nil || p.Status != store.PlanAsking {
 		return err
 	}
 	job := p.JobID
-	p.Status, p.JobID, p.Problem, p.Talk = store.PlanNone, 0, "", nil
+	p.Status, p.JobID, p.Problem = store.PlanNone, 0, ""
+	if answersIn(p.Talk) == 0 {
+		p.Talk = nil
+	}
 	if len(p.Items) > 0 {
 		p.Status = store.PlanReady
 	}
@@ -416,7 +443,7 @@ func (s *Service) applyPlan(ctx context.Context, p *store.Plan, j *store.Job) er
 		answers := answersIn(p.Talk)
 		switch {
 		case len(items) >= 3 && answers >= MinAnswers:
-			p.Status, p.MadeBy, p.Items = store.PlanReady, store.PlanByClaude, items
+			p.Status, p.MadeBy, p.Items, p.Talk = store.PlanReady, store.PlanByClaude, items, nil
 			p.Summary = line(b["summary"], 600)
 			now := s.Now()
 			p.CoachedAt = &now

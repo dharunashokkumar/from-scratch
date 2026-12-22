@@ -159,6 +159,66 @@ func TestInterviewEarlyPlanAndFailure(t *testing.T) {
 	}
 }
 
+func TestInterviewStopAndContinue(t *testing.T) {
+	f, ctx := newFix(t), context.Background()
+	if err := f.ContinueInterview(ctx, f.uid); !errors.Is(err, ErrNoInterview) {
+		t.Fatalf("continue without an interview: %v", err)
+	}
+	// Stopped before the first answer: nothing is worth keeping.
+	f.must(f.StartInterview(ctx, f.uid, true))
+	f.reply(f.uid, store.JobDone, "@@@ question\nQ0\n@@@ end")
+	f.must(f.StopInterview(ctx, f.uid))
+	if p := f.getPlan(); Paused(p) || len(p.Talk) != 0 {
+		t.Fatalf("stopped without an answer: %+v", p)
+	}
+
+	// Stopped at an open question: the same question is there again, without a new job.
+	f.must(f.StartInterview(ctx, f.uid, true))
+	f.reply(f.uid, store.JobDone, "@@@ question\nQ1\n@@@ end")
+	f.must(f.Answer(ctx, f.uid, "backend work"))
+	f.reply(f.uid, store.JobDone, "@@@ question\nQ2\n@@@ end")
+	f.must(f.StopInterview(ctx, f.uid))
+	if p := f.getPlan(); !Paused(p) || p.Status != store.PlanNone || len(p.Talk) != 3 {
+		t.Fatalf("stopped at a question: %+v", p)
+	}
+	if err := f.Answer(ctx, f.uid, "x"); !errors.Is(err, ErrNoInterview) {
+		t.Errorf("answer while stopped: %v", err)
+	}
+	f.must(f.ContinueInterview(ctx, f.uid))
+	f.must(f.ContinueInterview(ctx, f.uid)) // a second click changes nothing
+	if p := f.getPlan(); p.Status != store.PlanAsking || p.JobID != 0 || p.Talk[2].Text != "Q2" || !p.Auto {
+		t.Fatalf("continued at a question: %+v", p)
+	}
+
+	// Stopped while Claude thinks: the job is cancelled, continuing asks again with all answers.
+	f.must(f.Answer(ctx, f.uid, "two hours a day"))
+	f.must(f.StopInterview(ctx, f.uid))
+	if _, err := f.st.ClaimNextJob(ctx, f.uid); err == nil {
+		t.Error("the job of a stopped interview still runs")
+	}
+	f.must(f.ContinueInterview(ctx, f.uid))
+	j := f.reply(f.uid, store.JobDone, "@@@ question\nQ3\n@@@ end")
+	if !strings.Contains(j.Prompt, "backend work") || !strings.Contains(j.Prompt, "two hours a day") {
+		t.Error("the earlier answers are not in the prompt")
+	}
+
+	// Starting over forgets them. A finished interview leaves nothing to continue.
+	f.must(f.StopInterview(ctx, f.uid))
+	f.must(f.StartInterview(ctx, f.uid, false))
+	if j := f.reply(f.uid, store.JobDone, "@@@ question\nQ0\n@@@ end"); strings.Contains(j.Prompt, "backend work") {
+		t.Error("starting over kept the old answers")
+	}
+	for range MinAnswers {
+		f.must(f.Answer(ctx, f.uid, "yes"))
+		f.reply(f.uid, store.JobDone, "@@@ question\nnext\n@@@ end")
+	}
+	f.must(f.Answer(ctx, f.uid, "yes"))
+	f.reply(f.uid, store.JobDone, planText)
+	if p := f.getPlan(); p.Status != store.PlanReady || Paused(p) {
+		t.Fatalf("after the plan: %+v", p)
+	}
+}
+
 // goodLesson is a complete answer to a write job.
 func goodLesson(title string) string {
 	long := strings.Repeat("A pointer keeps the address of another box in memory. ", 14)

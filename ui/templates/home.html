@@ -90,6 +90,12 @@
     <p class="small muted">Answer a few more questions and Claude makes your plan.</p>
     <p><a class="btn" href="/plan">Go on</a></p>
   </section>
+  {{- else if and $d.Plan (not $d.Plan.Items) $d.Plan.Talk}}
+  <section class="side-link" aria-labelledby="plan-h">
+    <h2 id="plan-h">Finish your interview</h2>
+    <p class="small muted">Your answers are saved. A few more and Claude makes your plan.</p>
+    <p><a class="btn" href="/plan">Go on</a></p>
+  </section>
   {{- else if and $d.Plan $d.Plan.Items}}
   <section class="side-link" aria-labelledby="plan-h">
     <h2 id="plan-h">Your plan</h2>

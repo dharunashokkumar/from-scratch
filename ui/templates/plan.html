@@ -12,6 +12,13 @@
       <p>Your own Claude Code asks about your goal, checks what you know and builds the plan. Later it reads your results, adjusts the plan and writes lessons only for you.</p>
       {{- if $d.Waiting}}
       <p>{{if $d.Online}}Claude is looking at your results now.{{else}}It looks at your results as soon as your computer is connected.{{end}}</p>
+      {{- else if $d.Paused}}
+      <p><strong>You stopped after {{$d.Answers}} {{plural $d.Answers "answer" "answers"}}.</strong> Everything is saved.</p>
+      <div class="pl-row">
+        <form method="post" action="/plan/continue"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="primary">Continue the interview</button></form>
+        <form method="post" action="/plan/interview"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><input type="hidden" name="auto" value="{{if $p.Auto}}1{{end}}"><button type="submit" class="linkish">Forget it and start over</button></form>
+      </div>
+      <p class="small muted">{{if $d.Online}}Your Claude Code is connected.{{else}}Needs <code>fromscratch agent</code> running on your computer.{{end}}</p>
       {{- else}}
       <form method="post" action="/plan/interview">
         <input type="hidden" name="csrf" value="{{$d.CSRF}}">
@@ -64,7 +71,7 @@
     <dl>{{range $d.Before}}<dt>{{if eq .Who "coach"}}Claude{{else}}You{{end}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
   </details>
   {{- end}}
-  <form method="post" action="/plan/stop"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="linkish">Stop the interview</button></form>
+  <form method="post" action="/plan/stop"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="linkish">Stop for now</button>{{if $d.Answers}} <span class="small muted">Your answers stay here and you can go on later.</span>{{end}}</form>
 </section>
 
 {{- else if $d.Items}}

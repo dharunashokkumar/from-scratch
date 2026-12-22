@@ -41,6 +41,8 @@ type planData struct {
 	Waiting bool // a job of the plan is queued or running
 	Writing bool // a lesson is being written
 	Asking  bool
+	Paused  bool // a stopped interview can go on
+	Answers int  // given in the open or stopped interview
 	Online  bool // the learner's agent is connected
 	Claude  bool // this learner uses Claude Code here
 	State   string
@@ -70,9 +72,9 @@ func (s *Server) planData(r *http.Request) (*planData, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &planData{P: p, Of: coach.MaxAnswers, Waiting: p.JobID != 0, Asking: p.Status == store.PlanAsking,
+	d := &planData{P: p, Of: coach.MaxAnswers, Waiting: p.JobID != 0, Asking: p.Status == store.PlanAsking, Paused: coach.Paused(p),
 		Online: s.d.Jobs.AgentOnline(u.ID), CSRF: s.d.Auth.CSRFToken(r)}
-	d.Claude = d.Online || p.MadeBy == store.PlanByClaude || d.Asking || len(own) > 0
+	d.Claude = d.Online || p.MadeBy == store.PlanByClaude || d.Asking || d.Paused || len(own) > 0
 
 	lib := s.libFor(r)
 	for _, it := range p.Items {
@@ -108,7 +110,7 @@ func (s *Server) planData(r *http.Request) (*planData, error) {
 		}
 		d.Before = append(d.Before, t)
 	}
-	d.Nth = min(d.Nth+1, d.Of)
+	d.Answers, d.Nth = d.Nth, min(d.Nth+1, d.Of)
 	// Who uses Claude waits for the agent too, so the page wakes up when it connects.
 	usesClaude := p.Status == store.PlanAsking || p.MadeBy == store.PlanByClaude
 	d.Poll = d.Waiting || d.Writing || (usesClaude && !d.Online)
@@ -186,6 +188,10 @@ func (s *Server) planAgain(w http.ResponseWriter, r *http.Request) { s.planDo(w,
 
 func (s *Server) planStop(w http.ResponseWriter, r *http.Request) {
 	s.planDo(w, r, s.d.Coach.StopInterview)
+}
+
+func (s *Server) planContinue(w http.ResponseWriter, r *http.Request) {
+	s.planDo(w, r, s.d.Coach.ContinueInterview)
 }
 
 func (s *Server) planLook(w http.ResponseWriter, r *http.Request) { s.planDo(w, r, s.d.Coach.Look) }
