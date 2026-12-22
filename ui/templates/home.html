@@ -78,6 +78,25 @@
   </div>
 
   <aside class="dash-side" aria-label="Skills and tutor">
+    <section class="sec" aria-labelledby="agent-h">
+      <div class="sec-h"><h2 id="agent-h">Learner agent</h2></div>
+      {{template "agent-status" .D.AgentOnline}}
+      {{- if .D.AgentOnline}}
+      <p class="small muted">"Explain deeper" and the other lesson buttons run on your computer through it.</p>
+      {{- end}}
+    </section>
+
+    {{- if .D.Jobs}}
+    <section class="sec" aria-labelledby="jobs-h">
+      <div class="sec-h"><h2 id="jobs-h">Tutor requests</h2></div>
+      <ul class="feed">
+        {{- range .D.Jobs}}
+        <li><a href="/jobs/{{.ID}}">{{kindLabel .Kind}}</a> {{template "job-status" .}} <span class="when">{{timeago .CreatedAt}}</span></li>
+        {{- end}}
+      </ul>
+    </section>
+    {{- end}}
+
     <section class="sec" aria-labelledby="skills-h">
       <div class="sec-h"><h2 id="skills-h">Skills map</h2>{{with .D.Skills}}<span class="aside">{{len .}} {{plural (len .) "skill" "skills"}}</span>{{end}}</div>
       {{- if .D.Skills}}
@@ -100,25 +119,6 @@
       <p class="empty">Open a lesson and its skills appear here, then move right as you pass quizzes and labs: seen, can explain, can implement, interview-ready.</p>
       {{- end}}
     </section>
-
-    <section class="sec" aria-labelledby="agent-h">
-      <div class="sec-h"><h2 id="agent-h">Learner agent</h2></div>
-      {{template "agent-status" .D.AgentOnline}}
-      {{- if .D.AgentOnline}}
-      <p class="small muted">"Explain deeper" and the other lesson buttons run on your computer through it.</p>
-      {{- end}}
-    </section>
-
-    {{- if .D.Jobs}}
-    <section class="sec" aria-labelledby="jobs-h">
-      <div class="sec-h"><h2 id="jobs-h">Tutor requests</h2></div>
-      <ul class="feed">
-        {{- range .D.Jobs}}
-        <li><a href="/jobs/{{.ID}}">{{kindLabel .Kind}}</a> {{template "job-status" .}} <span class="when">{{timeago .CreatedAt}}</span></li>
-        {{- end}}
-      </ul>
-    </section>
-    {{- end}}
   </aside>
 </div>
 {{end}}

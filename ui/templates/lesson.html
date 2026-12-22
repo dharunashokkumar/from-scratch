@@ -37,7 +37,7 @@
     <div class="prose">{{diagrams .}}</div>
     {{- else}}
     {{- range $l.Diagrams}}
-    {{- if .SVG}}<figure class="diagram">{{diagrams .SVG}}</figure>{{else}}<figure class="diagram diagram-source"><pre><code>{{.Source}}</code></pre></figure>{{end}}
+    {{- if .SVG}}<figure class="diagram" tabindex="0" aria-label="Diagram, scrolls sideways when wide">{{diagrams .SVG}}</figure>{{else}}<figure class="diagram diagram-source"><pre><code>{{.Source}}</code></pre></figure>{{end}}
     {{- else}}
     <p class="empty">No diagram for this lesson yet.</p>
     {{- end}}
