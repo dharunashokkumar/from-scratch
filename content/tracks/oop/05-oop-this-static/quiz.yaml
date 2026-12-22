@@ -1,0 +1,85 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      class C {
+      public:
+          static int n;
+          C() { n++; }
+      };
+      int C::n = 10;
+      int main() {
+          C a, b;
+          C* p = new C;
+          cout << a.n;
+          delete p;
+      }
+    answer: "13"
+    explain: "Three objects were made, and they share one n. a.n is allowed and means C::n."
+  - type: mcq
+    q: "What is the type of this inside an ordinary member function of class Car?"
+    options: ["Car", "Car*", "Car&", "int*"]
+    answer: 1
+    explain: "It is a pointer to the object. In a const function it is const Car*."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class T {
+          int x = 5;
+      public:
+          static int get() { return x; }
+      };
+      int main() {
+          cout << T::get();
+      }
+    options:
+      - "It prints 5"
+      - "It prints 0"
+      - "It crashes when it runs"
+      - "It does not compile: a static function has no object"
+    answer: 3
+    explain: "x belongs to an object, and get() is called without one."
+  - type: mcq
+    q: |
+      What does this print?
+      class Sum {
+          int s = 0;
+      public:
+          Sum add(int x) { s += x; return *this; }
+          int get() const { return s; }
+      };
+      int main() {
+          Sum a;
+          a.add(1).add(2).add(3);
+          cout << a.get();
+      }
+    options: ["1", "6", "0", "3"]
+    answer: 0
+    explain: "The return type has no &, so add returns a copy. Only the first add works on a."
+  - type: mcq
+    q: "You declare static int count; in a class and use it, but write no definition outside. What do you get?"
+    options:
+      - "count is 0"
+      - "count is garbage"
+      - "A linker error: undefined reference"
+      - "Each object gets its own count"
+    answer: 2
+    explain: "The line in the class only announces the name. Without the definition there is no memory for it. inline static avoids this."
+  - type: mcq
+    q: "Why can a static member function not be virtual?"
+    options:
+      - "It is always private"
+      - "Virtual needs an object to choose the version, and there is none"
+      - "Static functions cannot be inherited"
+      - "It would be too slow"
+    answer: 1
+    explain: "The choice is made from the object behind this, which a static function does not have."
+  - type: mcq
+    q: "Which of these is a good use of a static data member?"
+    options:
+      - "The name of a student"
+      - "The balance of an account"
+      - "The number of tickets sold by all counters together"
+      - "The marks in one exam"
+    answer: 2
+    explain: "It is one number for the whole class. The others differ from object to object."

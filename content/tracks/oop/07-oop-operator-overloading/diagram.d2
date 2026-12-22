@@ -1,0 +1,12 @@
+direction: right
+src: "You write\na + b"
+cmp: "Compiler looks at the types\nboth are Money"
+int: "int + int\nbuilt in, adds numbers"
+str: "string + string\njoins the texts"
+mon: "Money::operator+\nyour function runs\na.operator+(b)"
+res: "a new Money object\na and b stay the same"
+src -> cmp
+cmp -> int: "if int" {style.stroke-dash: 3}
+cmp -> str: "if string" {style.stroke-dash: 3}
+cmp -> mon: "if Money"
+mon -> res

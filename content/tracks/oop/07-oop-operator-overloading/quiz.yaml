@@ -1,0 +1,74 @@
+questions:
+  - type: mcq
+    q: "Which pair of functions is a legal overload?"
+    options:
+      - "int sum(int a, int b) and double sum(int x, int y)"
+      - "int sum(int a, int b) and int sum(int x, int y)"
+      - "int sum(int a, int b) and double sum(double a, double b)"
+      - "None, C++ allows each name only once"
+    answer: 2
+    explain: "The parameter types differ. Other parameter names or return types do not count."
+  - type: mcq
+    q: "Why is operator<< for your class usually written outside the class?"
+    options:
+      - "The left operand is the stream, not your object"
+      - "Members cannot return references"
+      - "It would be private inside"
+      - "Friends are faster"
+    answer: 0
+    explain: "A member operator always has its own object on the left side."
+  - type: short
+    q: |
+      What does this print?
+      class N {
+          int v;
+      public:
+          N(int x) : v(x) {}
+          N operator+(const N& o) const { return N(v + o.v); }
+          N operator*(const N& o) const { return N(v * o.v); }
+          int get() const { return v; }
+      };
+      int main() {
+          N a(2), b(3), c(4);
+          cout << (a + b * c).get();
+      }
+    answer: "14"
+    explain: "Overloading does not change the order: * still comes before +, so 2 + 12."
+  - type: mcq
+    q: "Which list holds only operators that cannot be overloaded?"
+    options:
+      - "+ - * /"
+      - ". :: ?: sizeof"
+      - "[] () ->"
+      - "== < <<"
+    answer: 1
+    explain: "The third list can be overloaded, but only as members."
+  - type: mcq
+    q: "How does the compiler tell Counter::operator++ for ++c from the one for c++?"
+    options:
+      - "By the return type"
+      - "By the word const"
+      - "It cannot, only one of them may exist"
+      - "The postfix version has an extra unused int parameter"
+    answer: 3
+    explain: "Overloads must differ in parameters, so the language adds a dummy one."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class P { public: int x; };
+      int main() {
+          P a{1}, b{1};
+          cout << (a == b);
+      }
+    options:
+      - "It prints 1"
+      - "It prints 0"
+      - "It does not compile: P has no operator=="
+      - "It crashes when it runs"
+    answer: 2
+    explain: "The compiler writes = for you, but not ==."
+  - type: mcq
+    q: "Function and operator overloading are examples of which kind of polymorphism?"
+    options: ["Compile-time", "Run-time", "Both at once", "Neither"]
+    answer: 0
+    explain: "The compiler picks the function from the types. Run-time polymorphism needs virtual functions."

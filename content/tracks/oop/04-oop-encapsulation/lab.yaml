@@ -1,0 +1,91 @@
+id: oop-encapsulation-lab
+title: Mobile data pack
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Complete use(mb): spend data. Refuse (return false, change nothing) when mb is not above 0 or is more than what is left."
+    hint: "Check both bad cases first and return false. Only then subtract."
+  - prompt: "Complete topup(mb): add data. Refuse when mb is not above 0 or when the pack would hold more than 10000 MB."
+    hint: "Compare left + mb with LIMIT before you add."
+  - prompt: "Complete getLeft() and isLow(). A pack is low when less than 100 MB is left. Keep both functions const."
+    hint: "A const function may read left, but not change it."
+io: |
+  Input: the starting MB (0 to 10000), then q, then q commands, one per line:
+    use x     spend x MB
+    topup x   add x MB
+    show      print the pack
+  Output:
+    use, topup   "ok" or "refused"
+    show         "<left> MB", with " low" behind it when the pack is low
+tests:
+  - name: sample
+    input: |
+      500
+      5
+      use 450
+      show
+      use 60
+      topup 1000
+      show
+    expected: |
+      ok
+      50 MB low
+      refused
+      ok
+      1050 MB
+  - name: negative and zero are refused
+    input: |
+      300
+      5
+      use -50
+      use 0
+      topup -10
+      topup 0
+      show
+    expected: |
+      refused
+      refused
+      refused
+      refused
+      300 MB
+  - name: the limit
+    input: |
+      9000
+      4
+      topup 1001
+      show
+      topup 1000
+      show
+    expected: |
+      refused
+      9000 MB
+      ok
+      10000 MB
+  - name: spend everything
+    input: |
+      200
+      4
+      use 200
+      show
+      use 1
+      show
+    expected: |
+      ok
+      0 MB low
+      refused
+      0 MB low
+  - name: exactly 100 is not low
+    input: |
+      101
+      4
+      use 1
+      show
+      use 1
+      show
+    expected: |
+      ok
+      100 MB
+      ok
+      99 MB low

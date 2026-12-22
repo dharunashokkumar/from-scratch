@@ -1,0 +1,55 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the two-storey house."
+    pairs: [["base class", "the ground floor"], ["private member", "the locked cupboard"], ["protected member", "the inner staircase"], ["slicing", "carrying away only the ground floor"]]
+    explain: "The upper floor stands on the lower one, but it has no key for the cupboard."
+  - after: "A child class gets everything"
+    type: mcq
+    q: "Which pair is a good case for inheritance?"
+    options: ["Car and Engine", "Student and College", "Dog and Animal", "Order and Price"]
+    answer: 2
+    explain: "A dog is an animal. The other pairs are has-a relations, so use members there."
+  - after: "Birth from the bottom up"
+    type: order
+    q: "An object of a child class is made and destroyed. Put the four calls in order."
+    options: ["Child destructor", "Child constructor", "Base destructor", "Base constructor"]
+    answer: [3, 1, 0, 2]
+    explain: "Ground floor first when building, top floor first when pulling down."
+  - after: "protected: for the family"
+    type: fill
+    q: "A member that children may use but main() may not is ___."
+    options: ["public", "protected", "private", "static"]
+    answer: 1
+    explain: "Private would lock out the children too, and public would let everybody in."
+  - after: "Three ways to inherit"
+    type: mcq
+    q: "class B : A {}; What kind of inheritance is this?"
+    options: ["private", "public", "protected", "a compile error"]
+    answer: 0
+    explain: "With the word class the default is private. With struct it would be public."
+  - after: "Replace a function, and reuse the old one"
+    type: output
+    q: "What does this print?"
+    code: |
+      class A {
+      public:
+          int f() const { return 10; }
+      };
+      class B : public A {
+      public:
+          int f() const { return A::f() + 5; }
+      };
+      int main() {
+          A a;
+          B b;
+          cout << a.f() << " " << b.f();
+      }
+    options: ["10 5", "15 15", "10 10", "10 15"]
+    answer: 3
+    explain: "b uses its own version, which first asks the old one for 10 and adds 5."
+  - after: "Slicing: only the ground floor"
+    type: truefalse
+    q: "void show(Student& s) called with a HostelStudent cuts off the room."
+    answer: false
+    explain: "A reference makes no copy. Slicing happens only when a base object is made from a child by value."

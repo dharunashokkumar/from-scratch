@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: mcq
+    q: "In the picture of the word open, what tells you which action is meant?"
+    options: ["How loud you say it", "The thing you open", "The time of day"]
+    answer: 1
+    explain: "Door, book or shop decides. For the compiler, the types of the operands decide."
+  - after: "Same name, different parameters"
+    type: truefalse
+    q: "int f(int x) and double f(int x) can both exist in one program."
+    answer: false
+    explain: "They differ only in the return type, and a call like f(3) does not show which one is wanted."
+  - after: "Teach + to your class"
+    type: mcq
+    q: "What does the compiler make of a + b when a has a member operator+?"
+    options: ["b.operator+(a)", "operator+(a.b)", "a.operator+(b)", "a = a.operator+(b)"]
+    answer: 2
+    explain: "The left side becomes this and the right side the parameter. Nothing is stored into a."
+  - after: "Compare with == and <"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Box {
+      public:
+          int w, h;
+          bool operator<(const Box& o) const { return w * h < o.w * o.h; }
+      };
+      int main() {
+          Box a{2, 6}, b{5, 2};
+          cout << (a < b) << (b < a);
+      }
+    options: ["01", "10", "11", "00"]
+    answer: 0
+    explain: "The areas are 12 and 10. So a < b is false and b < a is true."
+  - after: "Print with cout and a friend"
+    type: fill
+    q: "operator<< returns the ___ so that cout << a << b can go on."
+    options: ["object", "text", "class", "stream"]
+    answer: 3
+    explain: "The next << needs a stream on its left side."
+  - after: "++a and a++"
+    type: match
+    q: "Match each form to what it gives back."
+    pairs: [["++c", "the object with the new value"], ["c++", "a copy with the old value"], ["the int parameter", "a mark that means postfix"]]
+    explain: "The int is never used. It only gives the two functions different parameter lists."
+  - after: "Square brackets that return a reference"
+    type: mcq
+    q: "Why does operator[] return int& and not int?"
+    options: ["So that it is faster to print", "So that w[2] = 5 can change the real element", "Because arrays need pointers", "So that the index is checked"]
+    answer: 1
+    explain: "A reference is the element itself. A plain int would be a copy that cannot be assigned to."
+  - after: "What you cannot do"
+    type: mcq
+    q: "Which of these can you overload?"
+    options: ["::", "sizeof", ".", "=="]
+    answer: 3
+    explain: "The first three are on the short list of operators that nobody can overload."

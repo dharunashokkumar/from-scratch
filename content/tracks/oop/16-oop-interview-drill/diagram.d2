@@ -1,0 +1,19 @@
+direction: down
+rounds: "Mock interview: 45 minutes" {
+  direction: right
+  r1: "Round 1\ntheory\n10 min"
+  r2: "Round 2\noutput\n10 min"
+  r3: "Round 3\nbug hunt\n5 min"
+  r4: "Round 4\ndesign\n20 min"
+  r1 -> r2 -> r3 -> r4
+}
+design: "The design round" {
+  direction: right
+  a: "1. ask"
+  b: "2. nouns\nand verbs"
+  c: "3. draw\nclasses"
+  d: "4. key\nfunction"
+  e: "5. what if\nit changes?"
+  a -> b -> c -> d -> e
+}
+rounds.r4 -> design

@@ -1,0 +1,91 @@
+id: oop-templates-exceptions-lab
+title: A stack that says no
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Write the two exception classes StackFull ('stack is full') and StackEmpty ('stack is empty'). Both derive from runtime_error."
+    hint: "The constructor only passes the text on: StackFull() : runtime_error(\"...\") {}."
+  - prompt: "Complete Stack<T>::push: throw StackFull when cap elements are inside, otherwise store x."
+    hint: "Check before you change anything."
+  - prompt: "Complete pop() and top(): throw StackEmpty when nothing is inside. pop() removes the newest element and returns it."
+    hint: "Copy data.back() into a T, then pop_back(), then return the copy."
+  - prompt: "Complete run(): catch the errors of one command, print 'error: <text>', and go on with the next command."
+    hint: "The try block goes inside the loop. One catch with const exception& is enough."
+io: |
+  Input: the kind of elements (int or word), the capacity, then q, then q commands:
+    push X    put X on the stack
+    pop       remove the newest element and print it
+    top       print the newest element
+    size      print the number of elements
+  Output: the printed values, "ok" after a good push, or "error: <text>".
+tests:
+  - name: sample with numbers
+    input: |
+      int 2 6
+      push 5
+      push 7
+      push 9
+      top
+      pop
+      size
+    expected: |
+      ok
+      ok
+      error: stack is full
+      7
+      7
+      1
+  - name: words
+    input: |
+      word 3 5
+      push tea
+      push coffee
+      pop
+      pop
+      pop
+    expected: |
+      ok
+      ok
+      coffee
+      tea
+      error: stack is empty
+  - name: empty from the start
+    input: |
+      int 1 4
+      top
+      pop
+      size
+      push 3
+    expected: |
+      error: stack is empty
+      error: stack is empty
+      0
+      ok
+  - name: capacity zero
+    input: |
+      word 0 3
+      push a
+      size
+      top
+    expected: |
+      error: stack is full
+      0
+      error: stack is empty
+  - name: works again after an error
+    input: |
+      int 1 6
+      push 1
+      push 2
+      pop
+      push 2
+      top
+      size
+    expected: |
+      ok
+      error: stack is full
+      1
+      ok
+      2
+      1

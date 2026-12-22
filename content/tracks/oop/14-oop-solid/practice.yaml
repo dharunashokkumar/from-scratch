@@ -1,0 +1,55 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each letter to the kitchen."
+    pairs: [["S", "cook and cashier are two people"], ["O", "add a page to the recipe book"], ["L", "the stand-in cook"], ["I", "the short drinks card"], ["D", "rice from any supplier"]]
+    explain: "Each rule makes one kind of change easy, without disturbing the others."
+  - after: "S: one class, one job"
+    type: mcq
+    q: "Which description hints at a broken S?"
+    options: ["It calculates the total", "It stores the list of students", "It calculates fees and sends emails", "It prints a result"]
+    answer: 2
+    explain: "The word and joins two jobs, so there are two different reasons to change the class."
+  - after: "O: add, do not rewrite"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Tax { public: virtual int of(int x) const = 0; virtual ~Tax() {} };
+      class NoTax : public Tax { public: int of(int) const override { return 0; } };
+      class Gst : public Tax { public: int of(int x) const override { return x * 18 / 100; } };
+      int bill(int x, const Tax& t) { return x + t.of(x); }
+      int main() {
+          cout << bill(200, Gst()) << " " << bill(200, NoTax());
+      }
+    options: ["236 200", "36 0", "218 200", "236 236"]
+    answer: 0
+    explain: "18 percent of 200 is 36. A third tax would be a new class, and bill() stays as it is."
+  - after: "L: a child must keep the promises"
+    type: truefalse
+    q: "A class ReadOnlyFile inherits from File and throws an error in write(). This is fine for Liskov."
+    answer: false
+    explain: "Code that expects a File may call write(). A child that refuses breaks the promise."
+  - after: "I: small promises"
+    type: mcq
+    q: "What is the sign of a too large interface?"
+    options: ["It has a virtual destructor", "Some classes write empty functions to satisfy it", "Two classes implement it", "Its name ends in able"]
+    answer: 1
+    explain: "An empty function is a promise that nobody can keep. Split the interface."
+  - after: "D: depend on the promise"
+    type: fill
+    q: "Handing a needed object in through the constructor is called dependency ___."
+    options: ["inversion", "inheritance", "injection"]
+    answer: 2
+    explain: "Inversion is the principle, injection is the technique that serves it."
+  - after: "D: depend on the promise"
+    type: order
+    q: "Admission is tied to MySqlDb. Put the steps of the repair in order."
+    options: ["Pass a MySqlDb or a test version in from main()", "Write an interface Storage with save()", "Let Admission hold a Storage& and no MySqlDb", "Let MySqlDb implement Storage"]
+    answer: [1, 3, 2, 0]
+    explain: "First the promise, then someone who keeps it, then the user of the promise, then the wiring."
+  - after: "Use them with sense"
+    type: mcq
+    q: "There is one kind of ticket and no plan for a second. What is the sensible design?"
+    options: ["An interface with one class behind it, just in case", "One class for each price", "Five interfaces", "A plain class or function"]
+    answer: 3
+    explain: "An interface pays off when the second kind arrives. Before that it is only more to read."

@@ -1,0 +1,76 @@
+id: oop-solid-lab
+title: Marks in three formats
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Write three classes that implement Format: Plain, Csv and Html. Each one has head(), row(name, marks) and foot()."
+    hint: "See the io part for the exact texts. Return strings, do not print in these classes (S)."
+  - prompt: "Complete Report::write(format): head, one row for each student, foot. The report must not know which format it is (O and D)."
+    hint: "Call the functions of the Format reference. No if about the kind."
+  - prompt: "Complete pick(name): return the right format object, or nullptr when the name is unknown."
+    hint: "make_unique<Csv>() fits into a unique_ptr<Format>."
+io: |
+  Input: n, then n lines "<name> <marks>", then q, then q format names.
+  Output for each name:
+    plain   "Marks", then "Anu: 92" for each student, then "2 students" (the count)
+    csv     "name,marks", then "Anu,92", no foot
+    html    "<table>", then "<tr><td>Anu</td><td>92</td></tr>", then "</table>"
+    other   "unknown format: <name>"
+  head() and foot(count) return a full line with "\n", or an empty string.
+tests:
+  - name: sample
+    input: |
+      2
+      Anu 92
+      Ravi 85
+      2
+      plain
+      csv
+    expected: |
+      Marks
+      Anu: 92
+      Ravi: 85
+      2 students
+      name,marks
+      Anu,92
+      Ravi,85
+  - name: html
+    input: |
+      1
+      Meena 88
+      1
+      html
+    expected: |
+      <table>
+      <tr><td>Meena</td><td>88</td></tr>
+      </table>
+  - name: no students
+    input: |
+      0
+      3
+      plain
+      csv
+      html
+    expected: |
+      Marks
+      0 students
+      name,marks
+      <table>
+      </table>
+  - name: unknown format in the middle
+    input: |
+      1
+      Tom 40
+      3
+      csv
+      pdf
+      plain
+    expected: |
+      name,marks
+      Tom,40
+      unknown format: pdf
+      Marks
+      Tom: 40
+      1 students

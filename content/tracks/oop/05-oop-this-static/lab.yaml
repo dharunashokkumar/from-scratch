@@ -1,0 +1,72 @@
+id: oop-this-static-lab
+title: Coffee counter
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Give each new Order its own number: the first order gets 1, the next one 2. Count it in the shared counter made."
+    hint: "made is static. Raise it first, then use it: number(++made)."
+  - prompt: "Complete add(price): raise this order's amount and the shop's shared total. Return the order itself, so that calls can be chained."
+    hint: "The return type is Order&. Return *this, not this."
+  - prompt: "Complete the static functions orders() and sales()."
+    hint: "They have no this, but they may read the static members."
+  - prompt: "Complete bigger(other): return the order with the larger amount. When both are equal, return this order."
+    hint: "One of the two answers is *this."
+io: |
+  Input: q, then q commands, one per line:
+    single a       one new order with one item of price a
+    combo a b c    one new order with three items, added in a chain
+    shop           print the numbers of the shop
+  main() remembers the biggest order and prints it at the end.
+  Output:
+    single, combo  "order <number>: <amount>"
+    shop           "orders <count>, sales <total>"
+    at the end     "biggest: order <number>", or "no orders"
+tests:
+  - name: sample
+    input: |
+      4
+      single 40
+      combo 40 25 10
+      shop
+      single 60
+    expected: |
+      order 1: 40
+      order 2: 75
+      orders 2, sales 115
+      order 3: 60
+      biggest: order 2
+  - name: nothing sold
+    input: |
+      1
+      shop
+    expected: |
+      orders 0, sales 0
+      no orders
+  - name: equal amounts keep the first
+    input: |
+      3
+      single 50
+      combo 20 20 10
+      shop
+    expected: |
+      order 1: 50
+      order 2: 50
+      orders 2, sales 100
+      biggest: order 1
+  - name: the shop total grows step by step
+    input: |
+      5
+      shop
+      single 10
+      shop
+      combo 1 2 3
+      shop
+    expected: |
+      orders 0, sales 0
+      order 1: 10
+      orders 1, sales 10
+      order 2: 6
+      orders 2, sales 16
+      biggest: order 1

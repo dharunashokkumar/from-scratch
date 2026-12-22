@@ -1,0 +1,75 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      class A {
+      public:
+          A() { cout << "A"; }
+          ~A() { cout << "a"; }
+      };
+      class B : public A {
+      public:
+          B() { cout << "B"; }
+          ~B() { cout << "b"; }
+      };
+      int main() {
+          B x;
+      }
+    answer: "ABba"
+    explain: "Base constructor, derived constructor, then the destructors in reverse."
+  - type: mcq
+    q: "The base class has a private int x. What is true for the derived object?"
+    options:
+      - "x is not in the object at all"
+      - "x is in the object, but the derived class cannot use it directly"
+      - "x becomes protected in the derived class"
+      - "x becomes public in the derived class"
+    answer: 1
+    explain: "Memory and access are two things. The space is there, the key is missing."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class A { public: A(int x) { cout << x; } };
+      class B : public A { public: B() { cout << "B"; } };
+      int main() {
+          B b;
+      }
+    options:
+      - "It prints B"
+      - "It prints 0B"
+      - "It crashes when it runs"
+      - "It does not compile: A has no default constructor"
+    answer: 3
+    explain: "B() does not say how to build the base part, and the compiler cannot guess the int."
+  - type: mcq
+    q: "What is object slicing?"
+    options:
+      - "Deleting an object twice"
+      - "Splitting a class into two files"
+      - "Copying a derived object into a base object, which loses the derived part"
+      - "Calling the base version of a function"
+    answer: 2
+    explain: "The base object has no room for the extra members."
+  - type: mcq
+    q: "With class D : protected B, what happens to the public members of B in D?"
+    options:
+      - "They become protected"
+      - "They stay public"
+      - "They become private"
+      - "They cannot be used in D"
+    answer: 0
+    explain: "Protected inheritance lowers public to protected."
+  - type: mcq
+    q: "Inside Manager::print() you want to run the print() of the base class Employee. What do you write?"
+    options: ["print();", "Employee::print();", "this->print();", "base.print();"]
+    answer: 1
+    explain: "The first and the third call Manager::print() again, without end. C++ has no word base or super."
+  - type: mcq
+    q: "Why do base destructors run after derived destructors?"
+    options:
+      - "Because of their names"
+      - "It is random"
+      - "The base object is smaller"
+      - "The derived destructor may still use base members"
+    answer: 3
+    explain: "The base part must stay alive as long as somebody above may need it."

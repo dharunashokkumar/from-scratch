@@ -1,0 +1,78 @@
+id: oop-inheritance-types-diamond-lab
+title: Student and teacher in one
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Make Student and Teacher share one Person: use virtual inheritance."
+    hint: "The word virtual goes on the two middle classes, not on Assistant."
+  - prompt: "Write the constructor of Assistant so that Person gets the real name, Student gets the marks and Teacher gets the salary."
+    hint: "The most derived class calls Person(n) itself in its list, then Student(n, m) and Teacher(n, s)."
+  - prompt: "Complete rename() and card() in Assistant. card() prints 'name marks salary'."
+    hint: "With one shared Person, the word name is no longer ambiguous."
+io: |
+  Input: name, marks, salary, then q, then q commands:
+    rename N    give the assistant a new name
+    student     print what the student office sees
+    teacher     print what the teacher office sees
+    card        print the assistant's own card
+  The constructors print a log, so the first four lines show who was built, and in which order.
+tests:
+  - name: sample
+    input: |
+      Sara 91 20000
+      3
+      card
+      student
+      teacher
+    expected: |
+      Person Sara
+      Student 91
+      Teacher 20000
+      Assistant
+      Sara 91 20000
+      student office: Sara
+      teacher office: Sara
+  - name: one rename is seen by both offices
+    input: |
+      Sara 91 20000
+      4
+      rename Sarah
+      student
+      teacher
+      card
+    expected: |
+      Person Sara
+      Student 91
+      Teacher 20000
+      Assistant
+      student office: Sarah
+      teacher office: Sarah
+      Sarah 91 20000
+  - name: only the building log
+    input: |
+      Tom 40 9000
+      0
+    expected: |
+      Person Tom
+      Student 40
+      Teacher 9000
+      Assistant
+  - name: rename twice
+    input: |
+      Tom 40 9000
+      5
+      rename Tim
+      card
+      rename Jim
+      teacher
+      card
+    expected: |
+      Person Tom
+      Student 40
+      Teacher 9000
+      Assistant
+      Tim 40 9000
+      teacher office: Jim
+      Jim 40 9000

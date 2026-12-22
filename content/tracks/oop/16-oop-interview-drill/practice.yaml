@@ -1,0 +1,65 @@
+exercises:
+  - after: see
+    type: mcq
+    q: "What should you do first in a design round?"
+    options: ["Write main()", "Ask questions about the task", "Name three patterns", "Apologise for being nervous"]
+    answer: 1
+    explain: "Plan the route before you drive. The answers decide which classes you need."
+  - after: "The plan for 45 minutes"
+    type: order
+    q: "Put the parts of a good theory answer in order."
+    options: ["One detail of the language", "What it is", "Stop and wait", "An example"]
+    answer: [1, 3, 0, 2]
+    explain: "Definition, example, detail, silence. That fits into 30 seconds."
+  - after: "Round 1: ten questions in ten minutes"
+    type: match
+    q: "Match each question to its key words."
+    pairs: [["virtual destructor", "delete through a base pointer"], ["deep copy", "own memory for each object"], ["diamond", "two copies of the top class"], ["static function", "no this"]]
+    explain: "If the key words are in your answer, the interviewer hears that you understood."
+  - after: "Round 2: read the output"
+    type: output
+    q: "What does this print?"
+    code: |
+      class A {
+      public:
+          virtual void f() const { cout << "A"; }
+          virtual ~A() {}
+      };
+      class B : public A {
+      public:
+          void f() const override { cout << "B"; }
+      };
+      void one(A a) { a.f(); }
+      void two(const A& a) { a.f(); }
+      int main() {
+          B b;
+          one(b);
+          two(b);
+          b.f();
+      }
+    options: ["BBB", "AAB", "ABB", "ABA"]
+    answer: 2
+    explain: "one() gets a sliced copy, which is a real A. The reference in two() keeps the B."
+  - after: "Round 3: find the bug"
+    type: mcq
+    q: "A class has a raw pointer and a destructor with delete, nothing else. What is the bug?"
+    options: ["The destructor must be private", "delete needs a parameter", "The pointer must be static", "Copies share the address and delete it twice"]
+    answer: 3
+    explain: "The rule of three is broken: the copy constructor and operator= are missing."
+  - after: "Round 4: design in five steps"
+    type: fill
+    q: "In the task text, nouns become classes, and ___ become member functions."
+    options: ["adjectives", "verbs", "numbers"]
+    answer: 1
+    explain: "Lend, return and pay are actions, and actions are functions."
+  - after: "The key function of the library"
+    type: mcq
+    q: "Why do all checks in lend() come before the first change?"
+    options: ["A refused call leaves the data as it was", "The compiler demands it", "map cannot be changed twice", "It makes the function const"]
+    answer: 0
+    explain: "If a copy were taken away first and the limit failed later, one book would be lost in the numbers."
+  - after: "Think aloud, and count your points"
+    type: truefalse
+    q: "If you notice your own mistake in an interview, it is better to hide it."
+    answer: false
+    explain: "Finding and repairing a mistake aloud shows exactly the skill that is needed at work."

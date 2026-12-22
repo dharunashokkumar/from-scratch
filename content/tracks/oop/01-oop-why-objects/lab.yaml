@@ -1,0 +1,84 @@
+id: oop-why-objects-lab
+title: Canteen wallet
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Complete add(amount): the balance grows by amount."
+    hint: "balance is a data member, so you can use it directly. No parameter needed for it."
+  - prompt: "Complete buy(price): if the balance is enough, take the price away and return true. If not, change nothing and return false."
+    hint: "Compare first. Only subtract after you know it is allowed."
+  - prompt: "Complete print(): show the owner and the balance like 'Ravi has 120'."
+    hint: "Use cout with owner and balance, and end the line."
+io: |
+  Input: the owner's name, then q, then q commands, one per line:
+    add x   put x rupees in the wallet
+    buy x   buy something that costs x
+    show    print the wallet
+  Output:
+    buy     "ok" or "not enough"
+    show    "<owner> has <balance>"
+tests:
+  - name: sample
+    input: |
+      Ravi
+      4
+      add 150
+      buy 30
+      show
+      buy 500
+    expected: |
+      ok
+      Ravi has 120
+      not enough
+  - name: new wallet is empty
+    input: |
+      Anu
+      2
+      show
+      buy 1
+    expected: |
+      Anu has 0
+      not enough
+  - name: spend exactly everything
+    input: |
+      Kumar
+      4
+      add 60
+      buy 60
+      show
+      buy 1
+    expected: |
+      ok
+      Kumar has 0
+      not enough
+  - name: a refused buy changes nothing
+    input: |
+      Meena
+      5
+      add 40
+      buy 41
+      show
+      add 1
+      buy 41
+    expected: |
+      not enough
+      Meena has 40
+      ok
+  - name: many small steps
+    input: |
+      Ravi
+      7
+      add 10
+      add 20
+      add 30
+      show
+      buy 15
+      buy 15
+      show
+    expected: |
+      Ravi has 60
+      ok
+      ok
+      Ravi has 30

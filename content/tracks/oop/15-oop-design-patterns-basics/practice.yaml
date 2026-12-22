@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each pattern to the campus."
+    pairs: [["singleton", "the principal"], ["factory", "the canteen counter"], ["observer", "the class group"], ["strategy", "bus, bike or walk"]]
+    explain: "Each pattern is a common situation that you already know from daily life."
+  - after: "What a pattern is"
+    type: truefalse
+    q: "A design pattern is a ready library that you include in your program."
+    answer: false
+    explain: "It is a description of a solution. You write the classes yourself to fit your problem."
+  - after: "Singleton: only one"
+    type: mcq
+    q: "Which part stops main() from writing Settings s;?"
+    options: ["The static function get()", "The deleted copy constructor", "The private constructor", "The reference in the return type"]
+    answer: 2
+    explain: "Outside code may not call a private constructor. The deleted copy only stops copies."
+  - after: "Singleton: only one"
+    type: output
+    q: "What does this print?"
+    code: |
+      class One {
+          int n = 0;
+          One() {}
+      public:
+          static One& get() { static One o; return o; }
+          int next() { return ++n; }
+      };
+      int main() {
+          One::get().next();
+          One::get().next();
+          cout << One::get().next();
+      }
+    options: ["3", "1", "0", "2"]
+    answer: 0
+    explain: "All three calls reach the same object, so its counter goes 1, 2, 3."
+  - after: "Factory: ask for it by name"
+    type: mcq
+    q: "What is the return type of a factory for shapes?"
+    options: ["Circle", "string", "void", "unique_ptr<Shape>"]
+    answer: 3
+    explain: "The caller should know only the base class. The pointer keeps the real object whole."
+  - after: "Observer: tell everybody who asked"
+    type: order
+    q: "Put the life of an observer in order."
+    options: ["The subject calls update() on everyone in the list", "The observer joins the list", "The observer leaves before it is destroyed", "The subject changes"]
+    answer: [1, 3, 0, 2]
+    explain: "Join, change, notify, leave. Without leaving, the list would hold a dead address."
+  - after: "Strategy: an exchangeable method"
+    type: fill
+    q: "sort(v.begin(), v.end(), cmp): the compare function cmp plays the role of a ___."
+    options: ["singleton", "strategy", "subject"]
+    answer: 1
+    explain: "The sorting stays the same, and the way of comparing is exchangeable."
+  - after: "Tell them apart"
+    type: mcq
+    q: "When an order is paid, the kitchen, the bill printer and the app must know. Which pattern fits?"
+    options: ["Factory", "Observer", "Singleton", "Strategy"]
+    answer: 1
+    explain: "One change, many that react. The order should not know the three classes by name."

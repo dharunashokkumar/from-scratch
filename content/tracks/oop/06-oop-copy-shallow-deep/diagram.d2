@@ -1,0 +1,21 @@
+direction: down
+sh: "Shallow copy: Marks b = a (default)" {
+  direction: right
+  a: "a\ndata = 5000"
+  b: "b\ndata = 5000"
+  m: "array at 5000\n70 | 80"
+  a -> m
+  b -> m
+  bad: "two owners, one array\nboth destructors delete it" {shape: text}
+  m -> bad {style.stroke-dash: 3}
+}
+dp: "Deep copy: your own copy constructor" {
+  direction: right
+  a: "a\ndata = 5000"
+  b: "b\ndata = 6000"
+  m1: "array at 5000\n70 | 80"
+  m2: "array at 6000\n70 | 80"
+  a -> m1
+  b -> m2
+}
+sh -> dp: "the fix: new memory for b"

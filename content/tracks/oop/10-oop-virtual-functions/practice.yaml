@@ -1,0 +1,69 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the restaurant."
+    pairs: [["base pointer", "the call button"], ["vptr", "the card under the table"], ["vtable", "the duty list"], ["override", "your own name on the list"]]
+    explain: "The button never knows the waiter. It follows the card to the list."
+  - after: "The problem: the pointer decides"
+    type: mcq
+    q: "Employee* e = &m; where m is a Manager, and pay() is not virtual. What does e->pay() call?"
+    options: ["Manager::pay()", "Employee::pay()", "Both, one after the other"]
+    answer: 1
+    explain: "Without virtual, the compiler fixes the call from the type of the pointer."
+  - after: "virtual: ask the object"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Pet {
+      public:
+          virtual void talk() const { cout << "? "; }
+          virtual ~Pet() {}
+      };
+      class Cat : public Pet {
+      public:
+          void talk() const override { cout << "meow "; }
+      };
+      int main() {
+          Pet p;
+          Cat c;
+          Pet* list[2] = {&c, &p};
+          for (Pet* x : list) x->talk();
+      }
+    options: ["? ?", "meow meow", "meow ?", "? meow"]
+    answer: 2
+    explain: "The first pointer leads to a real cat, the second to a plain Pet. Each object answers for itself."
+  - after: "override: let the compiler check you"
+    type: fill
+    q: "Same name, different parameters, chosen at compile time: this is ___."
+    options: ["overloading", "overriding", "inheritance"]
+    answer: 0
+    explain: "Overriding needs the same parameters, a child class and virtual."
+  - after: "How it works: the vtable"
+    type: order
+    q: "Put the steps of the virtual call e->pay() in order."
+    options: ["Call the address found there", "Go to the object behind e", "Follow its vptr to the vtable", "Take the entry for pay"]
+    answer: [1, 2, 3, 0]
+    explain: "Object, hidden pointer, table entry, function."
+  - after: "How it works: the vtable"
+    type: mcq
+    q: "A class has three virtual functions. How many vptrs does one object usually hold?"
+    options: ["3", "0", "4", "1"]
+    answer: 3
+    explain: "One pointer to the table is enough. The three addresses are in the table."
+  - after: "The virtual destructor"
+    type: mcq
+    q: "Employee* e = new Manager; delete e; What does the destructor of Employee need, so that ~Manager runs too?"
+    options: ["The word static", "The word virtual", "A parameter", "Nothing, it always works"]
+    answer: 1
+    explain: "delete goes through a base pointer. Only a virtual destructor asks the real object."
+  - after: "Slicing kills polymorphism"
+    type: truefalse
+    q: "A virtual call on a parameter void f(Employee e) can run the Manager version."
+    answer: false
+    explain: "e is a sliced copy, a real Employee with the vptr of Employee."
+  - after: "Small rules that get asked"
+    type: mcq
+    q: "Why can a constructor not be virtual?"
+    options: ["It has no name", "It is always private", "While it runs, the vptr is not ready to choose a version", "It returns nothing"]
+    answer: 2
+    explain: "A virtual call asks a finished object, but the constructor is just making it."

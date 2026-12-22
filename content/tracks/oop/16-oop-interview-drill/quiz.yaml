@@ -1,0 +1,102 @@
+questions:
+  - type: mcq
+    q: |
+      What does this print?
+      class P {
+      public:
+          P() { cout << "1"; }
+          virtual ~P() { cout << "2"; }
+      };
+      class Q : public P {
+      public:
+          Q() { cout << "3"; }
+          ~Q() override { cout << "4"; }
+      };
+      int main() {
+          P* x = new Q;
+          delete x;
+      }
+    options: ["1342", "3142", "1324", "132"]
+    answer: 0
+    explain: "Base, derived, and then the reverse, because the destructor is virtual."
+  - type: mcq
+    q: "Which pair is right?"
+    options:
+      - "Overloading: run time. Overriding: compile time"
+      - "Both are decided at compile time"
+      - "Overloading: compile time. Overriding: run time"
+      - "Both need inheritance"
+    answer: 2
+    explain: "The compiler picks overloads from the types. Overrides are found through the vtable."
+  - type: short
+    q: |
+      What does this print?
+      class X {
+      public:
+          inline static int n = 0;
+          X() { n++; }
+          X(const X&) { n += 10; }
+      };
+      void f(X) {}
+      int main() {
+          X a;
+          X b = a;
+          f(b);
+          X& c = a;
+          (void)c;
+          cout << X::n;
+      }
+    answer: "21"
+    explain: "1 for a, 10 for the copy b, 10 for the by-value parameter, nothing for a reference."
+  - type: mcq
+    q: "In a parking lot design, how should Car and Bike get different prices?"
+    options:
+      - "An if about the kind in every function"
+      - "A virtual function fee() in Vehicle that both override"
+      - "Two separate parking lot classes"
+      - "A global variable with the price"
+    answer: 1
+    explain: "A Truck is then one more class, and the lot itself does not change."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class S {
+      public:
+          virtual void go() = 0;
+          virtual ~S() {}
+      };
+      class T : public S {};
+      int main() {
+          T t;
+          cout << "ok";
+      }
+    options:
+      - "It prints ok"
+      - "It prints nothing"
+      - "It crashes when it runs"
+      - "It does not compile: T is still abstract"
+    answer: 3
+    explain: "T never wrote go(), so one promise is still open."
+  - type: mcq
+    q: "Which relation is composition?"
+    options:
+      - "A ParkingLot owns its slots"
+      - "A Car is a Vehicle"
+      - "A Driver uses a ParkingLot"
+      - "A Team knows its players"
+    answer: 0
+    explain: "The slots have no life without the lot. The second is inheritance, the last two are association and aggregation."
+  - type: mcq
+    q: "What belongs in the class ParkingLot, and not in main()?"
+    options:
+      - "Reading the commands from the keyboard"
+      - "The text of the messages on the screen"
+      - "The rule that one plate can be inside only once"
+      - "The number of test cases"
+    answer: 2
+    explain: "Rules about the data belong to the class that guards the data. Input and output are another job."
+  - type: order
+    q: "Put the steps of the design round in order."
+    options: ["Draw the classes and relations", "Ask questions", "Write the key function", "List nouns and verbs"]
+    answer: [1, 3, 0, 2]
+    explain: "Understand first, then find the parts, then connect them, then write code."

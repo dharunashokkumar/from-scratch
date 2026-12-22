@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the house picture."
+    pairs: [["pointer member", "the address on the paper"], ["shallow copy", "a photocopy of the paper"], ["deep copy", "a second house with the same furniture"], ["destructor", "the house is pulled down"]]
+    explain: "Copying the paper is cheap, but both papers still lead to one house."
+  - after: "What a copy does by default"
+    type: truefalse
+    q: "Without your own copy constructor, a class with one string and one int cannot be copied."
+    answer: false
+    explain: "The compiler copies member by member, and string knows how to copy itself deeply."
+  - after: "Shallow copy: one house, two papers"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Num {
+      public:
+          int* p;
+      };
+      int main() {
+          int x = 5;
+          Num a{&x};
+          Num b = a;
+          *b.p = 8;
+          cout << *a.p;
+      }
+    options: ["5", "13", "8", "58"]
+    answer: 2
+    explain: "The copy got the same address, so both pointers lead to x."
+  - after: "Deep copy: write a copy constructor"
+    type: fill
+    q: "The usual first line of a copy constructor of class Box is Box(___ o)."
+    options: ["Box", "Box*", "const Box&"]
+    answer: 2
+    explain: "A const reference: no endless copying, and the original cannot be changed."
+  - after: "Assignment is a different moment"
+    type: mcq
+    q: "b was made ten lines earlier. Now the program runs b = a; What is called?"
+    options: ["The copy assignment operator", "The copy constructor", "The destructor of a", "Nothing, it is only a second name"]
+    answer: 0
+    explain: "The left object exists already, so this is not a birth but a change of content."
+  - after: "Write a safe operator="
+    type: order
+    q: "Put the steps of a safe operator= in order."
+    options: ["Delete the old memory", "Return *this", "Return at once if this == &o", "Make a new copy of the other data", "Point to the new copy"]
+    answer: [2, 3, 0, 4, 1]
+    explain: "Copy first, delete second. If the copy fails, the old data is still there."
+  - after: "The rule of three, five and zero"
+    type: mcq
+    q: "Your class has a vector<int> and a string, no raw pointer. What should you write?"
+    options: ["A destructor", "The rule of three", "Only operator=", "None of the special functions"]
+    answer: 3
+    explain: "Rule of zero: the members copy and clean up by themselves."
+  - after: "Find the hidden copies, or forbid them"
+    type: mcq
+    q: "Which call makes a copy of the object x?"
+    options: ["void f(const Photo& p) with f(x)", "void f(Photo p) with f(x)", "void f(Photo* p) with f(&x)"]
+    answer: 1
+    explain: "Only a by-value parameter is a new object. A reference or an address leaves x where it is."

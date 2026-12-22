@@ -1,0 +1,72 @@
+id: oop-operator-overloading-lab
+title: Fractions
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Complete operator+ and operator*. Return a new Fraction. The constructor already brings it to lowest terms."
+    hint: "a/b + c/d = (a*d + c*b) / (b*d). a/b * c/d = (a*c) / (b*d)."
+  - prompt: "Complete operator== and operator<. The bottom number is always above 0."
+    hint: "a/b < c/d is the same as a*d < c*b when b and d are above 0. No division needed."
+  - prompt: "Complete operator<<: print 'top/bottom', and only 'top' when the bottom is 1."
+    hint: "Write to out, not to cout, and return out."
+io: |
+  Input: q, then q lines "a b OP c d" for the fractions a/b and c/d.
+  OP is one of + * == <. b and d are above 0.
+  Output, one line for each:
+    + and *    "<first> OP <second> = <result>"
+    == and <   "<first> OP <second> is true" or "... is false"
+tests:
+  - name: sample
+    input: |
+      4
+      1 2 + 1 3
+      2 4 * 2 3
+      1 2 == 2 4
+      1 3 < 1 2
+    expected: |
+      1/2 + 1/3 = 5/6
+      1/2 * 2/3 = 1/3
+      1/2 == 1/2 is true
+      1/3 < 1/2 is true
+  - name: whole numbers
+    input: |
+      3
+      1 2 + 1 2
+      3 1 * 2 1
+      6 3 == 2 1
+    expected: |
+      1/2 + 1/2 = 1
+      3 * 2 = 6
+      2 == 2 is true
+  - name: negative numbers
+    input: |
+      3
+      -1 2 + 1 4
+      -1 2 < -1 3
+      -2 3 * 3 2
+    expected: |
+      -1/2 + 1/4 = -1/4
+      -1/2 < -1/3 is true
+      -2/3 * 3/2 = -1
+  - name: false answers
+    input: |
+      3
+      1 2 == 1 3
+      1 2 < 1 2
+      3 4 < 2 3
+    expected: |
+      1/2 == 1/3 is false
+      1/2 < 1/2 is false
+      3/4 < 2/3 is false
+  - name: zero
+    input: |
+      3
+      0 5 + 0 7
+      0 5 * 3 4
+      0 5 == 0 9
+    expected: |
+      0 + 0 = 0
+      0 * 3/4 = 0
+      0 == 0 is true

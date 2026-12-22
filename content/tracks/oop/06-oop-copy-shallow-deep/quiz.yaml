@@ -1,0 +1,79 @@
+questions:
+  - type: mcq
+    q: "What is copied in a shallow copy of an object with a pointer member?"
+    options: ["The address only", "The data behind the pointer", "Nothing", "The address and the data"]
+    answer: 0
+    explain: "Both objects then point to the same block."
+  - type: short
+    q: |
+      What does this print?
+      class T {
+      public:
+          T() { cout << "D"; }
+          T(const T&) { cout << "C"; }
+          T& operator=(const T&) { cout << "A"; return *this; }
+      };
+      int main() {
+          T a;
+          T b = a;
+          T c;
+          c = b;
+      }
+    answer: "DCDA"
+    explain: "a is made by default, b by copy, c by default, and then c already exists, so it is assigned."
+  - type: mcq
+    q: "A class deletes a pointer in its destructor and has no copy constructor of its own. An object is passed by value to a function. What happens in the end?"
+    options:
+      - "Nothing bad, the compiler makes a deep copy"
+      - "It does not compile"
+      - "The same block is deleted twice, which is undefined behaviour"
+      - "The memory is never freed"
+    answer: 2
+    explain: "The parameter is a shallow copy. Its destructor frees the block, and later the original frees it again."
+  - type: mcq
+    q: "Why does operator= check this == &o?"
+    options:
+      - "To compare the contents of both objects"
+      - "So that a = a does not delete its own data before copying it"
+      - "Because the compiler demands it"
+      - "To make a = b = c possible"
+    answer: 1
+    explain: "In self-assignment, the source and the target are one object. Chaining is made possible by returning *this."
+  - type: mcq
+    q: "Which three belong to the rule of three?"
+    options:
+      - "Constructor, destructor, getter"
+      - "new, delete, delete[]"
+      - "public, private, protected"
+      - "Destructor, copy constructor, copy assignment"
+    answer: 3
+    explain: "A class that needs one of them owns a resource, and so it needs the others too."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class Lock {
+      public:
+          Lock() {}
+          Lock(const Lock&) = delete;
+      };
+      int main() {
+          Lock a;
+          Lock b = a;
+          cout << "ok";
+      }
+    options:
+      - "It prints ok"
+      - "It does not compile: the copy constructor is deleted"
+      - "It crashes when it runs"
+      - "It prints ok twice"
+    answer: 1
+    explain: "= delete tells the compiler to refuse every copy."
+  - type: mcq
+    q: "Student a; Student b = a; What is the difference between C++ and Java here?"
+    options:
+      - "None"
+      - "In Java it does not compile"
+      - "In C++ b is a second object, in Java b is a second name for the same object"
+      - "In C++ b is a pointer, in Java it is a copy"
+    answer: 2
+    explain: "Java variables of class type are references. Copying one does not copy the object."

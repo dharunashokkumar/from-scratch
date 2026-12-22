@@ -1,0 +1,23 @@
+direction: down
+cls: "class Student: exists once" {
+  direction: right
+  st: "static int count\n2"
+  fn: "code of pay(), howMany()"
+}
+objs: "Objects: each has its own data" {
+  direction: right
+  a: "a" {
+    grid-columns: 1
+    n: "name = Anu"
+    m: "marks = 92"
+  }
+  b: "b" {
+    grid-columns: 1
+    n: "name = Ravi"
+    m: "marks = 85"
+  }
+}
+objs.a -> cls.st: "shares"
+objs.b -> cls.st: "shares"
+call: "a.pay(200)\ninside: this = address of a" {shape: text}
+call -> objs.a {style.stroke-dash: 3}
