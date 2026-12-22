@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What does git rebase main do while you are on feat/offers?"
+    options:
+      - "It moves main onto feat/offers"
+      - "It writes your branch's commits again on top of main"
+      - "It joins both with a merge commit"
+      - "It deletes feat/offers"
+    answer: 1
+    explain: "Your branch gets a new base. main itself does not move."
+  - type: mcq
+    q: "Why should you not rebase a branch that teammates have built on?"
+    options:
+      - "Rebase is slow on big branches"
+      - "GitHub charges for it"
+      - "The commits get new hashes, and their work still hangs on the old ones"
+      - "Rebase deletes the messages"
+    answer: 2
+    explain: "They would have the old commits and you the new ones, so the same change appears twice."
+  - type: short
+    q: "You solved a conflict during a rebase and ran git add. Which command goes on?"
+    answer: "git rebase --continue"
+    explain: "A rebase goes commit by commit. --continue finishes this one and takes the next."
+  - type: mcq
+    q: "What is special about git push --force-with-lease?"
+    options:
+      - "It refuses if the server's branch is no longer where you last saw it"
+      - "It asks your teammates by e-mail"
+      - "It pushes all branches"
+      - "It keeps both versions on the server"
+    answer: 0
+    explain: "So you do not overwrite a push you have not seen. Plain --force does not check."
+  - type: mcq
+    q: "You need one single bug fix commit from another branch. Which command fits?"
+    options:
+      - "git merge"
+      - "git stash"
+      - "git revert"
+      - "git cherry-pick"
+    answer: 3
+    explain: "Cherry-pick applies the change of one commit on your current branch, as a new commit."
+  - type: mcq
+    q: "Which sentence about merge is right?"
+    options:
+      - "It gives old commits new hashes"
+      - "It keeps the existing commits and may add one with two parents"
+      - "It works only on GitHub"
+      - "It needs a forced push afterwards"
+    answer: 1
+    explain: "Merge rewrites nothing, so it is safe on shared branches."

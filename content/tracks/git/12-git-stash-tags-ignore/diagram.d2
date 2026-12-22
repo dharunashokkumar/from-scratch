@@ -1,0 +1,25 @@
+direction: right
+
+folder: "Your folder" {
+  style.fill: "#e7f5ff"
+  edit: "menu.txt\nhalf-done edit"
+  secret: ".env, *.log\nnode_modules/"
+}
+stash: "Stash\nstash@{0} half done cake" {shape: stored_data; style.fill: "#fff3bf"}
+ignore: ".gitignore\nthe list on the door" {shape: page; style.fill: "#ffe3e3"}
+history: "History of main" {
+  direction: right
+  a: "2b8e5a8" {style.fill: "#d8f3dc"}
+  b: "8a7be69" {style.fill: "#d8f3dc"}
+  c: "23fa8dd" {style.fill: "#d8f3dc"}
+  c -> b -> a: "parent"
+}
+tag: "tag v1.0.0\nstays here" {shape: page; style.fill: "#fff3bf"}
+main: "branch main\nmoves on" {shape: page; style.fill: "#fff3bf"}
+
+folder.edit -> stash: "git stash push"
+stash -> folder.edit: "git stash pop" {style.stroke-dash: 3}
+folder.secret -> ignore: "matches a line"
+ignore -> history: "stays out" {style.stroke-dash: 3}
+tag -> history.b
+main -> history.c

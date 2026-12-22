@@ -1,0 +1,77 @@
+id: git-stash-tags-ignore-lab
+title: A quick fix, a clean repository, a release
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/app /lab/server
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/server && git init -q --bare /lab/server/app.git
+  mkdir -p /lab/app && cd /lab/app && git init -q
+  printf 'My Shoop\n' > title.txt
+  printf 'search by number\n' > search.txt
+  printf 'colour=blue\n' > settings.local
+  git add . && git commit -qm "Add title, search and settings"
+  git remote add origin /lab/server/app.git
+  git push -q -u origin main
+  git switch -q -c feat/search
+  printf 'search by number\nsort by price\n' > search.txt
+  git commit -qam "Sort the results by price"
+  printf 'search by number\nsort by price\nsearch by na' > search.txt
+  printf 'DB_PASSWORD=example-only\n' > .env
+  printf 'started\n' > debug.log
+  mkdir cache && printf 'x\n' > cache/page1
+steps:
+  - prompt: "You are on feat/search in /lab/app with a half-done line in search.txt. A customer sees My Shoop in the title. Put your work aside, go to main, correct title.txt to: My Shop, and commit it there."
+    hint: "Try git switch main first and read the answer. Then stash with a message, switch, fix, commit. Use git add with the file name, not with a dot."
+    check: |
+      cd /lab/app && test "$(git show main:title.txt)" = "My Shop" && ! git show main:search.txt | grep -q 'by na'
+    solution: |
+      cd /lab/app
+      git stash push -m "half done search by name"
+      git switch main
+      echo "My Shop" > title.txt
+      git commit -am "Fix the shop title"
+  - prompt: "Go back to feat/search and bring your half-done work back. Finish the last line so that it says: search by name. Commit it. The stash must be empty."
+    hint: "pop brings the newest entry back and removes it. The file should end with three full lines."
+    check: |
+      cd /lab/app && test "$(git show feat/search:search.txt)" = "$(printf 'search by number\nsort by price\nsearch by name')" && test -z "$(git stash list)"
+    solution: |
+      cd /lab/app
+      git switch feat/search
+      git stash pop
+      printf 'search by number\nsort by price\nsearch by name\n' > search.txt
+      git commit -am "Search by name"
+  - prompt: "Switch to main. Write a .gitignore there that keeps out .env, everything that ends in .log, and the folder cache. Commit only the .gitignore."
+    hint: "Three lines, one pattern each. git status -s should then show only the .gitignore."
+    check: |
+      t=$(mktemp -d) && git init -q "$t" && git -C /lab/app show main:.gitignore > "$t/.gitignore" 2>/dev/null || exit 1
+      cd "$t" && mkdir -p cache && touch .env debug.log other.log cache/a title.txt
+      git check-ignore -q .env && git check-ignore -q debug.log && git check-ignore -q other.log && git check-ignore -q cache/a && ! git check-ignore -q title.txt && ! git -C /lab/app ls-tree -r --name-only main | grep -q '^\.env$\|\.log$\|^cache/'
+    solution: |
+      cd /lab/app
+      git switch main
+      printf '.env\n*.log\ncache/\n' > .gitignore
+      git add .gitignore
+      git commit -m "Ignore secrets, logs and the cache"
+  - prompt: "settings.local is personal, but it is tracked on main. Make Git stop tracking it, keep the file on the disk, and add it to .gitignore. Commit both on main."
+    hint: "Adding the name to .gitignore is not enough for a tracked file. Which option of git rm leaves the file on the disk?"
+    check: |
+      cd /lab/app && ! git cat-file -e main:settings.local 2>/dev/null && test -f settings.local && git show main:.gitignore | grep -q 'settings.local\|\*\.local'
+    solution: |
+      cd /lab/app
+      echo "settings.local" >> .gitignore
+      git rm --cached settings.local
+      git commit -am "Stop tracking personal settings"
+  - prompt: "Publish the version: make an annotated tag v1.0.0 with a message on the newest commit of main, then send main and the tag to origin."
+    hint: "-a and -m for the tag. A plain git push does not send tags, so you need a second push that names it."
+    check: |
+      s=/lab/server/app.git; test "$(git -C $s cat-file -t v1.0.0 2>/dev/null)" = tag && test "$(git -C $s rev-parse 'v1.0.0^{commit}')" = "$(git -C $s rev-parse main)" && ! git -C $s cat-file -e main:settings.local 2>/dev/null
+    solution: |
+      cd /lab/app
+      git tag -a v1.0.0 -m "First release"
+      git push
+      git push origin v1.0.0
