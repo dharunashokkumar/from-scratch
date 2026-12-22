@@ -1,0 +1,62 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each tool to what the helper gives you."
+    pairs:
+      - ["scalar subquery", "one value"]
+      - ["IN (subquery)", "a list to check"]
+      - ["EXISTS", "yes or no"]
+      - ["CTE", "a note with a name"]
+    explain: "All of them are queries that feed another query. They differ in what they hand back."
+  - after: "Scalar subquery: one value"
+    type: output
+    q: "The prices are 10, 20 and 60. Which prices come back?"
+    code: "SELECT price FROM products\nWHERE price > (SELECT AVG(price) FROM products);"
+    options: ["20 and 60", "60", "10", "None"]
+    answer: 1
+    explain: "The inner query gives the average, 30. Only 60 is above it."
+  - after: "IN and EXISTS: is there a match?"
+    type: output
+    q: "Ravi is the only customer and has 2 orders. How many rows come back?"
+    code: "SELECT name FROM customers\nWHERE id IN (SELECT customer_id FROM orders);"
+    options: ["2", "0", "1"]
+    answer: 2
+    explain: "IN only asks if Ravi's id is on the list. Ravi is shown once, however often the id appears."
+  - after: "NOT EXISTS, and the NOT IN trap"
+    type: output
+    q: "There is a NULL on the list. What does psql show?"
+    code: "SELECT 3 NOT IN (1, 2, NULL);"
+    options: ["An empty cell (NULL)", "t", "f", "An error"]
+    answer: 0
+    explain: "3 might be equal to the unknown value, so the answer is unknown. WHERE would drop the row."
+  - after: "Correlated subqueries"
+    type: truefalse
+    q: "A correlated subquery uses a column from the outer query."
+    answer: true
+    explain: "That is why its answer can change for every outer row, and why it can be slow without an index."
+  - after: "Derived tables: a subquery in FROM"
+    type: fill
+    q: "FROM (SELECT ...) AS t gives the subquery the name t. This name is an ___."
+    options: ["anchor", "index", "alias"]
+    answer: 2
+    explain: "Most databases refuse a subquery in FROM without an alias, so always give it one."
+  - after: "CTEs: name your steps"
+    type: output
+    q: "Read it from top to bottom. What comes back?"
+    code: "WITH a AS (\n  SELECT 2 AS x\n), b AS (\n  SELECT x * 5 AS y FROM a\n)\nSELECT y FROM b;"
+    options: ["2", "5", "7", "10"]
+    answer: 3
+    explain: "Step a makes x = 2. Step b reads a and makes y = 2 * 5. The last line reads b."
+  - after: "Recursive CTEs"
+    type: output
+    q: "Which numbers come back?"
+    code: "WITH RECURSIVE n AS (\n  SELECT 1 AS i\n  UNION ALL\n  SELECT i + 1 FROM n WHERE i < 3\n)\nSELECT i FROM n;"
+    options: ["1, 2", "1, 2, 3", "1, 2, 3, 4", "It never stops"]
+    answer: 1
+    explain: "2 is still below 3, so the step adds 3. Then 3 < 3 is false, no row is added and it stops."
+  - after: "LATERAL, briefly"
+    type: mcq
+    q: "CROSS JOIN LATERAL fetches each customer's latest order. Who is missing from the result?"
+    options: ["Customers with two orders", "Customers with no orders", "Nobody"]
+    answer: 1
+    explain: "With no orders the subquery returns no row, so there is nothing to join. LEFT JOIN LATERAL ... ON true keeps them."

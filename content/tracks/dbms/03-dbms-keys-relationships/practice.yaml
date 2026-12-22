@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each key word to its place in the library."
+    pairs:
+      - ["primary key", "the number on your own card"]
+      - ["foreign key", "a card number written in the register"]
+      - ["junction table", "the issue register"]
+      - ["parent table", "the box of cards"]
+    explain: "The register may only hold card numbers that exist in the card box. That is what a foreign key checks."
+  - after: "The primary key: how a row is told apart"
+    type: fill
+    q: "A primary key value is unique and never ___."
+    options: ["text", "NULL", "negative"]
+    answer: 1
+    explain: "A key must point at exactly one row. A missing value could not point at anything."
+  - after: "Natural key or surrogate key?"
+    type: mcq
+    q: "Which one is a surrogate key?"
+    options: ["A customer's email", "A book's ISBN", "A PAN number", "An id the database made up"]
+    answer: 3
+    explain: "A surrogate key has no meaning in real life, so it never has a reason to change. The others are natural keys."
+  - after: "UNIQUE: other columns that must not repeat"
+    type: truefalse
+    q: "phone is UNIQUE and may be NULL. Two customers can both have no phone number."
+    answer: true
+    explain: "Two unknown values are not counted as equal, so many NULLs are allowed in a UNIQUE column."
+  - after: "Composite keys: two columns together"
+    type: output
+    q: "The primary key is (order_id, product_id). How many of these rows are saved?"
+    code: "INSERT INTO order_items VALUES (101, 1, 3);\nINSERT INTO order_items VALUES (101, 2, 1);\nINSERT INTO order_items VALUES (101, 1, 5);"
+    options: ["1", "2", "3", "0"]
+    answer: 1
+    explain: "Order 101 may repeat, but the pair (101, 1) may not. The third insert fails and the first two stay."
+  - after: "Foreign keys: links that cannot break"
+    type: fill
+    q: "orders.customer_id points to customers.id, so customers is the ___ table."
+    options: ["child", "junction", "parent"]
+    answer: 2
+    explain: "The table that is pointed at is the parent. The table that holds the foreign key is the child."
+  - after: "ON DELETE: what happens to the children"
+    type: match
+    q: "You delete a parent row. Match each rule to what happens."
+    pairs:
+      - ["NO ACTION", "the delete is refused"]
+      - ["CASCADE", "the children are deleted too"]
+      - ["SET NULL", "children stay, their pointer is blanked"]
+    explain: "You choose the rule for each foreign key. The default refuses, which is the safest."
+  - after: "The three relationship shapes"
+    type: mcq
+    q: "One teacher has many classes, and a class has one teacher. Where does the foreign key go?"
+    options: ["classes.teacher_id", "teachers.class_id", "In both tables", "In a junction table"]
+    answer: 0
+    explain: "The foreign key sits on the many side. Each class can then name its one teacher."
+  - after: "Reading an ER diagram"
+    type: match
+    q: "Match each line ending in an ER diagram to its meaning."
+    pairs:
+      - ["single bar", "exactly one"]
+      - ["crow's foot", "many"]
+      - ["circle", "zero is allowed"]
+    explain: "The end of the line tells you how many rows can be on that side."
+  - after: "Building the shop schema, in the right order"
+    type: order
+    q: "You want to drop these tables without errors. Put them in order."
+    options: ["customers", "order_items", "orders"]
+    answer: [1, 2, 0]
+    explain: "Children go first. order_items points to orders, and orders points to customers."
