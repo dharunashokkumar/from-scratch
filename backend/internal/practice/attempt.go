@@ -1,15 +1,18 @@
 package practice
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
 // Grace is how long after a deadline an answer is still taken (network and
@@ -113,8 +116,8 @@ type Window struct {
 	Early bool // the learner finished it before its time ran out
 }
 
-// Attempt is one timed run of a practice set. Values handed out by Store
-// are copies; change an attempt only through Store.
+// Attempt is one timed run of a practice set. Store hands out copies; change
+// an attempt only through Store.
 type Attempt struct {
 	ID          int64
 	UserID      int64
@@ -126,6 +129,7 @@ type Attempt struct {
 	SubmittedAt time.Time
 	early       []time.Time // per section: when the learner finished it early
 	saves       []saveEv
+	version     int // row version this copy was read at
 }
 
 type saveEv struct {
@@ -205,158 +209,253 @@ func (a *Attempt) accepts(n int, now time.Time) error {
 	return nil
 }
 
-func (a *Attempt) clone() *Attempt {
-	c := *a
-	c.Answers = make(map[int]Answer, len(a.Answers))
-	for k, v := range a.Answers {
-		c.Answers[k] = v
-	}
-	c.early = slices.Clone(a.early)
-	c.saves = slices.Clone(a.saves)
-	return &c
-}
-
 // ---- store ----
 
-type key struct {
-	user int64
-	lab  string
+// Backend is where attempts live (store.Store implements it).
+type Backend interface {
+	CreatePracticeAttempt(ctx context.Context, a *store.PracticeAttempt) error
+	LatestPracticeAttempt(ctx context.Context, userID int64, labID string) (*store.PracticeAttempt, error)
+	UpdatePracticeAttempt(ctx context.Context, a *store.PracticeAttempt) error
 }
 
-// Store keeps attempts in memory, one (the latest) per learner and lab.
-// v0: attempts are lost on restart; a finished attempt's result is also
-// stored as a lab result (persistent), so progress is kept.
+// Store applies the attempt rules on top of a Backend. The latest attempt per
+// learner and lab counts; the clock keeps running while the server is down.
 type Store struct {
-	mu   sync.Mutex
-	now  func() time.Time
-	next int64
-	m    map[key]*Attempt
+	db  Backend
+	now func() time.Time
 }
 
-// NewStore returns an empty store; now is the clock (time.Now if nil).
-func NewStore(now func() time.Time) *Store {
+// NewStore returns a store on db; now is the clock (time.Now if nil).
+func NewStore(db Backend, now func() time.Time) *Store {
 	if now == nil {
 		now = time.Now
 	}
-	return &Store{now: now, m: map[key]*Attempt{}}
+	return &Store{db: db, now: now}
 }
 
-// Get returns a copy of the latest attempt, or nil.
-func (s *Store) Get(userID int64, labID string) *Attempt {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if a := s.m[key{userID, labID}]; a != nil {
-		return a.clone()
-	}
-	return nil
+// clock is now in the precision the database keeps.
+func (s *Store) clock() time.Time { return s.now().UTC().Truncate(time.Microsecond) }
+
+// attemptState is the JSON kept in store.PracticeAttempt.State.
+type attemptState struct {
+	Plan    Plan           `json:"plan"`
+	Keys    [][]string     `json:"keys"` // Plan.answers: fingerprints, never plain answers
+	Answers map[int]Answer `json:"answers"`
+	Early   []time.Time    `json:"early"`
+	Saves   []savedSave    `json:"saves"`
 }
 
-// Start returns the running attempt, or starts a new one. created is true
-// for a new attempt.
-func (s *Store) Start(userID int64, p *Plan) (a *Attempt, created bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	k := key{userID, p.LabID}
-	if cur := s.m[k]; cur != nil && !cur.Over(now) {
-		return cur.clone(), false
-	}
-	s.next++
-	a = &Attempt{ID: s.next, UserID: userID, Plan: p, Started: now, Deadline: now.Add(p.Limit),
-		Answers: map[int]Answer{}, early: make([]time.Time, len(p.Sections))}
-	s.m[k] = a
-	return a.clone(), true
+type savedSave struct {
+	N  int       `json:"n"`
+	At time.Time `json:"at"`
 }
 
-func (s *Store) running(userID int64, labID string, attemptID int64) (*Attempt, error) {
-	a := s.m[key{userID, labID}]
-	if a == nil {
-		return nil, ErrNoAttempt
+func (a *Attempt) row() (*store.PracticeAttempt, error) {
+	st := attemptState{Plan: *a.Plan, Keys: a.Plan.answers, Answers: a.Answers, Early: a.early}
+	for _, e := range a.saves {
+		st.Saves = append(st.Saves, savedSave{N: e.n, At: e.at})
 	}
-	if attemptID != 0 && a.ID != attemptID {
-		return nil, ErrStale
+	b, err := json.Marshal(st)
+	if err != nil {
+		return nil, fmt.Errorf("practice: encode attempt: %w", err)
+	}
+	r := &store.PracticeAttempt{ID: a.ID, UserID: a.UserID, LessonID: a.Plan.LessonID, LabID: a.Plan.LabID,
+		StartedAt: a.Started, Deadline: a.Deadline, Version: a.version, State: b}
+	if a.Submitted {
+		at := a.SubmittedAt
+		r.SubmittedAt = &at
+	}
+	return r, nil
+}
+
+func fromRow(r *store.PracticeAttempt) (*Attempt, error) {
+	var st attemptState
+	if err := json.Unmarshal(r.State, &st); err != nil {
+		return nil, fmt.Errorf("practice: decode attempt %d: %w", r.ID, err)
+	}
+	if len(st.Plan.Sections) == 0 || len(st.Early) != len(st.Plan.Sections) {
+		return nil, fmt.Errorf("practice: decode attempt %d: bad sections", r.ID)
+	}
+	st.Plan.answers = st.Keys
+	if st.Answers == nil {
+		st.Answers = map[int]Answer{}
+	}
+	a := &Attempt{ID: r.ID, UserID: r.UserID, Plan: &st.Plan, Started: r.StartedAt.UTC(), Deadline: r.Deadline.UTC(),
+		Answers: st.Answers, early: st.Early, version: r.Version}
+	for _, e := range st.Saves {
+		a.saves = append(a.saves, saveEv{n: e.N, at: e.At})
+	}
+	if r.SubmittedAt != nil {
+		a.Submitted, a.SubmittedAt = true, r.SubmittedAt.UTC()
 	}
 	return a, nil
 }
 
+// Get returns the latest attempt, or nil when there is none.
+func (s *Store) Get(ctx context.Context, userID int64, labID string) (*Attempt, error) {
+	r, err := s.db.LatestPracticeAttempt(ctx, userID, labID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("practice: load attempt: %w", err)
+	}
+	return fromRow(r)
+}
+
+// Start returns the open attempt, or starts a new one. created is true for a
+// new attempt. An attempt whose time is up but that is not submitted yet is
+// returned too: Finish it first, so its result is not lost.
+func (s *Store) Start(ctx context.Context, userID int64, p *Plan) (a *Attempt, created bool, err error) {
+	for range 3 {
+		cur, err := s.Get(ctx, userID, p.LabID)
+		if err != nil {
+			return nil, false, err
+		}
+		if cur != nil && !cur.Submitted {
+			return cur, false, nil
+		}
+		now := s.clock()
+		a := &Attempt{UserID: userID, Plan: p, Started: now, Deadline: now.Add(p.Limit),
+			Answers: map[int]Answer{}, early: make([]time.Time, len(p.Sections))}
+		r, err := a.row()
+		if err != nil {
+			return nil, false, err
+		}
+		err = s.db.CreatePracticeAttempt(ctx, r)
+		if errors.Is(err, store.ErrConflict) {
+			continue // another request started it first
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("practice: start: %w", err)
+		}
+		a.ID, a.version = r.ID, r.Version
+		return a, true, nil
+	}
+	return nil, false, fmt.Errorf("practice: start: %w", store.ErrConflict)
+}
+
+// maxTries bounds the retries of one change. The page saves every edited
+// answer at once when the time ends, so a few dozen writers can meet.
+const maxTries = 60
+
+// change loads the latest attempt, applies fn and writes it back. When
+// another request wrote first it starts over from the new state. fn returns
+// false to leave the attempt as it is. attemptID 0 means the latest.
+func (s *Store) change(ctx context.Context, userID int64, labID string, attemptID int64, fn func(a *Attempt, now time.Time) (bool, error)) (*Attempt, bool, error) {
+	now := s.clock() // when the request came in: retries must not cost time
+	for try := range maxTries {
+		a, err := s.Get(ctx, userID, labID)
+		if err != nil {
+			return nil, false, err
+		}
+		if a == nil {
+			return nil, false, ErrNoAttempt
+		}
+		if attemptID != 0 && a.ID != attemptID {
+			return nil, false, ErrStale
+		}
+		changed, err := fn(a, now)
+		if err != nil || !changed {
+			return a, false, err
+		}
+		r, err := a.row()
+		if err != nil {
+			return nil, false, err
+		}
+		err = s.db.UpdatePracticeAttempt(ctx, r)
+		if err == nil {
+			a.version = r.Version
+			return a, true, nil
+		}
+		if !errors.Is(err, store.ErrConflict) {
+			return nil, false, fmt.Errorf("practice: save attempt: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(time.Duration(rand.IntN(1+min(try, 20))) * time.Millisecond):
+		}
+	}
+	return nil, false, fmt.Errorf("practice: save attempt: %w", store.ErrConflict)
+}
+
 // Save stores (or, with a blank raw, clears) the answer to step n.
-func (s *Store) Save(userID int64, labID string, attemptID int64, n int, raw string) (Answer, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.running(userID, labID, attemptID)
+func (s *Store) Save(ctx context.Context, userID int64, labID string, attemptID int64, n int, raw string) (Answer, error) {
+	raw, _, _ = strings.Cut(raw, "\n")
+	raw = strings.ReplaceAll(strings.ToValidUTF8(strings.TrimSpace(raw), ""), "\x00", "")
+	if len(raw) > MaxAnswer {
+		raw = strings.ToValidUTF8(raw[:MaxAnswer], "")
+	}
+	var ans Answer
+	_, _, err := s.change(ctx, userID, labID, attemptID, func(a *Attempt, now time.Time) (bool, error) {
+		ans = Answer{}
+		if err := a.accepts(n, now); err != nil {
+			return false, err
+		}
+		old, had := a.Answers[n]
+		if Blank(raw) {
+			delete(a.Answers, n)
+			return had, nil
+		}
+		ans = Answer{Raw: raw, FirstSaved: now, LastSaved: now}
+		if had {
+			ans.FirstSaved = old.FirstSaved
+		}
+		a.Answers[n] = ans
+		a.saves = append(a.saves, saveEv{n: n, at: now})
+		return true, nil
+	})
 	if err != nil {
 		return Answer{}, err
 	}
-	now := s.now()
-	if err := a.accepts(n, now); err != nil {
-		return Answer{}, err
-	}
-	raw, _, _ = strings.Cut(raw, "\n")
-	raw = strings.TrimSpace(raw)
-	if len(raw) > MaxAnswer {
-		raw = raw[:MaxAnswer]
-	}
-	if Blank(raw) {
-		delete(a.Answers, n)
-		return Answer{}, nil
-	}
-	old, had := a.Answers[n]
-	ans := Answer{Raw: raw, FirstSaved: now, LastSaved: now}
-	if had {
-		ans.FirstSaved = old.FirstSaved
-	}
-	a.Answers[n] = ans
-	a.saves = append(a.saves, saveEv{n: n, at: now})
 	return ans, nil
 }
 
 // FinishSection ends the open section idx now (the next one starts). On the
-// last section it submits the attempt; submitted is then true.
-func (s *Store) FinishSection(userID int64, labID string, attemptID int64, idx int) (submitted bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.running(userID, labID, attemptID)
-	if err != nil {
-		return false, err
-	}
-	now := s.now()
-	if a.Over(now) {
-		return false, ErrOver
-	}
-	if a.Current(now) != idx {
-		return false, ErrSectionLocked
-	}
-	if idx == len(a.Plan.Sections)-1 {
-		a.Submitted, a.SubmittedAt = true, now
+// last section it submits the attempt; submitted is then true and the caller
+// records the result.
+func (s *Store) FinishSection(ctx context.Context, userID int64, labID string, attemptID int64, idx int) (a *Attempt, submitted bool, err error) {
+	a, _, err = s.change(ctx, userID, labID, attemptID, func(a *Attempt, now time.Time) (bool, error) {
+		submitted = false
+		if a.Over(now) {
+			return false, ErrOver
+		}
+		if a.Current(now) != idx {
+			return false, ErrSectionLocked
+		}
+		if idx == len(a.Plan.Sections)-1 {
+			a.Submitted, a.SubmittedAt = true, now
+			submitted = true
+			return true, nil
+		}
+		a.early[idx] = now
 		return true, nil
-	}
-	a.early[idx] = now
-	return false, nil
-}
-
-// Finish submits the attempt if it is running and the learner asked
-// (force), or if its time is up. It returns a copy and whether this call
-// submitted it (so the caller records the result exactly once).
-func (s *Store) Finish(userID int64, labID string, attemptID int64, force bool) (*Attempt, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.running(userID, labID, attemptID)
+	})
 	if err != nil {
 		return nil, false, err
 	}
-	if a.Submitted {
-		return a.clone(), false, nil
+	return a, submitted, nil
+}
+
+// Finish submits the attempt if it is running and the learner asked
+// (force), or if its time is up. It returns the attempt and whether this call
+// submitted it (so the caller records the result exactly once).
+func (s *Store) Finish(ctx context.Context, userID int64, labID string, attemptID int64, force bool) (*Attempt, bool, error) {
+	a, first, err := s.change(ctx, userID, labID, attemptID, func(a *Attempt, now time.Time) (bool, error) {
+		if a.Submitted || (!force && !a.Over(now)) {
+			return false, nil
+		}
+		a.Submitted, a.SubmittedAt = true, now
+		if end := a.endOfTime(); now.After(end) {
+			a.SubmittedAt = end // time ran out: the attempt ended at the deadline
+		}
+		return true, nil
+	})
+	if err != nil {
+		return nil, false, err
 	}
-	now := s.now()
-	if !force && !a.Over(now) {
-		return a.clone(), false, nil
-	}
-	a.Submitted = true
-	a.SubmittedAt = now
-	if end := a.endOfTime(); now.After(end) {
-		a.SubmittedAt = end // time ran out: the attempt ended at the deadline
-	}
-	return a.clone(), true, nil
+	return a, first, nil
 }
 
 // endOfTime is when the last section closes.
@@ -367,11 +466,12 @@ func (a *Attempt) endOfTime() time.Time {
 
 // Running reports whether the learner has a running attempt for labID
 // (used to switch the tutor and hints off while the timer runs).
-func (s *Store) Running(userID int64, labID string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a := s.m[key{userID, labID}]
-	return a != nil && !a.Over(s.now())
+func (s *Store) Running(ctx context.Context, userID int64, labID string) (bool, error) {
+	a, err := s.Get(ctx, userID, labID)
+	if err != nil {
+		return false, err
+	}
+	return a != nil && !a.Over(s.clock()), nil
 }
 
 // ---- scoring ----

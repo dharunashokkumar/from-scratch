@@ -20,7 +20,8 @@ import (
 // The clock is the server's: an attempt starts on POST .../practice/start,
 // answers are refused after a section's end or the deadline (plus
 // practice.Grace), and any request that finds the time up submits the
-// attempt and records the lab result once. Attempts live in memory (v0).
+// attempt and records the lab result once. Attempts live in the database, so
+// a restart or a deploy does not end a running set.
 
 type practiceView struct {
 	L       *content.Lesson
@@ -112,51 +113,67 @@ func (s *Server) practiceLesson(r *http.Request) *content.Lesson {
 
 // practiceRunning reports whether u has a running timed attempt on l's
 // lab: hints and the tutor are off for that lesson until it ends.
-func (s *Server) practiceRunning(u *store.User, l *content.Lesson) bool {
+func (s *Server) practiceRunning(r *http.Request, u *store.User, l *content.Lesson) bool {
 	if u == nil || l == nil || l.Lab == nil || !l.Lab.Practice {
 		return false
 	}
-	return s.practice.Running(u.ID, l.Lab.ID)
+	on, err := s.practice.Running(r.Context(), u.ID, l.Lab.ID)
+	if err != nil {
+		// Keep help off when we cannot tell: No-AI mode must not leak hints.
+		s.log.Error("practice running", "lesson", l.ID, "err", err)
+		return true
+	}
+	return on
 }
 
 // settlePractice submits u's attempt on l if its time is up (the deadline
-// counts as submit) and records the result. It returns the latest attempt.
-func (s *Server) settlePractice(ctx context.Context, u *store.User, l *content.Lesson) *practice.Attempt {
+// counts as submit) and records the result. It returns the latest attempt,
+// nil when there is none or l has no practice set.
+func (s *Server) settlePractice(ctx context.Context, u *store.User, l *content.Lesson) (*practice.Attempt, error) {
 	if u == nil || l == nil || l.Lab == nil || !l.Lab.Practice {
-		return nil
+		return nil, nil
 	}
-	a := s.practice.Get(u.ID, l.Lab.ID)
-	if a == nil || a.Submitted {
-		return a
+	a, err := s.practice.Get(ctx, u.ID, l.Lab.ID)
+	if err != nil || a == nil || a.Submitted {
+		return a, err
 	}
 	now := s.now()
 	if !a.Over(now) && a.Current(now) >= 0 {
-		return a
+		return a, nil
 	}
 	return s.finishPractice(ctx, u, l, a.ID)
 }
 
-// finishPractice submits the attempt (force) and records its result the
-// first time.
-func (s *Server) finishPractice(ctx context.Context, u *store.User, l *content.Lesson, attemptID int64) *practice.Attempt {
-	a, first, err := s.practice.Finish(u.ID, l.Lab.ID, attemptID, true)
+// finishPractice submits the attempt and records its result the first time.
+// A stale or missing attempt changes nothing; the latest one is returned.
+func (s *Server) finishPractice(ctx context.Context, u *store.User, l *content.Lesson, attemptID int64) (*practice.Attempt, error) {
+	a, first, err := s.practice.Finish(ctx, u.ID, l.Lab.ID, attemptID, true)
+	if errors.Is(err, practice.ErrStale) || errors.Is(err, practice.ErrNoAttempt) {
+		return s.practice.Get(ctx, u.ID, l.Lab.ID)
+	}
 	if err != nil {
-		return s.practice.Get(u.ID, l.Lab.ID)
+		return nil, err
 	}
 	if first {
-		res := a.Score(s.now())
-		lr := &store.LabResult{LabID: l.Lab.ID, Passed: res.Passed, StepsPassed: res.Correct, StepsTotal: a.Plan.N, Output: res.Summary()}
-		if err := s.d.Learn.LabResult(ctx, u.ID, l, lr); err != nil {
-			s.log.Error("record practice result", "lesson", l.ID, "err", err)
-		}
-		ev := &store.LearnerEvent{UserID: u.ID, Kind: store.EventNote, LessonID: l.ID, CreatedAt: s.now(),
-			Body: fmt.Sprintf("practice-submit %s score %s/%s, %d correct, %d wrong, %d blank, time %s",
-				l.Lab.ID, practice.Num(res.Score), practice.Num(res.Max), res.Correct, res.Wrong, res.Blank, practice.Clock(res.Taken))}
-		if err := s.d.Store.AddEvent(ctx, ev); err != nil {
-			s.log.Warn("practice submit event", "lesson", l.ID, "err", err)
-		}
+		s.recordPractice(ctx, u, l, a)
 	}
-	return a
+	return a, nil
+}
+
+// recordPractice stores the result of a just submitted attempt.
+func (s *Server) recordPractice(ctx context.Context, u *store.User, l *content.Lesson, a *practice.Attempt) {
+	ctx = context.WithoutCancel(ctx) // already submitted: a closed tab must not lose the result
+	res := a.Score(s.now())
+	lr := &store.LabResult{LabID: l.Lab.ID, Passed: res.Passed, StepsPassed: res.Correct, StepsTotal: a.Plan.N, Output: res.Summary()}
+	if err := s.d.Learn.LabResult(ctx, u.ID, l, lr); err != nil {
+		s.log.Error("record practice result", "lesson", l.ID, "err", err)
+	}
+	ev := &store.LearnerEvent{UserID: u.ID, Kind: store.EventNote, LessonID: l.ID, CreatedAt: s.now(),
+		Body: fmt.Sprintf("practice-submit %s score %s/%s, %d correct, %d wrong, %d blank, time %s",
+			l.Lab.ID, practice.Num(res.Score), practice.Num(res.Max), res.Correct, res.Wrong, res.Blank, practice.Clock(res.Taken))}
+	if err := s.d.Store.AddEvent(ctx, ev); err != nil {
+		s.log.Warn("practice submit event", "lesson", l.ID, "err", err)
+	}
 }
 
 var practiceFlash = map[string]string{
@@ -168,6 +185,8 @@ var practiceFlash = map[string]string{
 	"bad":    "There is no such question in this set.",
 }
 
+// practiceErrCode names the message for a refused request; "" means err is
+// not a refusal but a failure (database down).
 func practiceErrCode(err error) string {
 	switch {
 	case errors.Is(err, practice.ErrSectionLocked):
@@ -180,8 +199,10 @@ func practiceErrCode(err error) string {
 		return "notyet"
 	case errors.Is(err, practice.ErrNoAttempt):
 		return "none"
+	case errors.Is(err, practice.ErrBadQuestion):
+		return "bad"
 	}
-	return "bad"
+	return ""
 }
 
 func markingText(sc content.Scoring) string {
@@ -206,7 +227,11 @@ func (s *Server) practicePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	a := s.settlePractice(r.Context(), u, l)
+	a, err := s.settlePractice(r.Context(), u, l)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	v := s.newView(r, "Practice: "+l.Title, nil)
 	d := &practiceView{L: l, Lab: l.Lab, Plan: plan, CSRF: v.CSRF, Cmd: "fromscratch lab " + l.ID, State: "intro",
 		Flash: practiceFlash[r.URL.Query().Get("e")], Marking: markingText(plan.Scoring),
@@ -261,7 +286,11 @@ func (s *Server) fillRunning(d *practiceView, a *practice.Attempt, now time.Time
 	d.SecIndex, d.SecName, d.IsLast = cur, w.Name, cur == len(ws)-1
 	d.SecRemaining = secondsUntil(now, w.End)
 	for n := w.From; n <= w.To; n++ {
-		q := practiceQ{Question: practice.ParsePrompt(n, d.Lab.Steps[n-1].Prompt), Pos: n - w.From + 1, Of: w.To - w.From + 1}
+		prompt := "This question was taken out of the set after you started. Leave it blank."
+		if n <= len(d.Lab.Steps) { // the lab may have changed since the attempt started
+			prompt = d.Lab.Steps[n-1].Prompt
+		}
+		q := practiceQ{Question: practice.ParsePrompt(n, prompt), Pos: n - w.From + 1, Of: w.To - w.From + 1}
 		if ans, ok := a.Answers[n]; ok {
 			q.Saved, q.SavedNorm = ans.Raw, practice.Normalize(ans.Raw)
 		}
@@ -344,8 +373,16 @@ func (s *Server) practiceStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	s.settlePractice(r.Context(), u, l)
-	if _, created := s.practice.Start(u.ID, plan); created {
+	if _, err := s.settlePractice(r.Context(), u, l); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	_, created, err := s.practice.Start(r.Context(), u.ID, plan)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if created {
 		ev := &store.LearnerEvent{UserID: u.ID, Kind: store.EventNote, LessonID: l.ID, Body: "practice-start " + l.Lab.ID, CreatedAt: s.now()}
 		if err := s.d.Store.AddEvent(r.Context(), ev); err != nil {
 			s.log.Warn("practice start event", "lesson", l.ID, "err", err)
@@ -376,10 +413,17 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		raw = ""
 	}
 	base := "/lessons/" + l.ID + "/practice"
-	_, err := s.practice.Save(u.ID, l.Lab.ID, formInt(r, "a"), n, raw)
+	_, err := s.practice.Save(r.Context(), u.ID, l.Lab.ID, formInt(r, "a"), n, raw)
 	if err != nil {
 		code := practiceErrCode(err)
-		s.settlePractice(r.Context(), u, l)
+		if code == "" {
+			s.fail(w, r, err)
+			return
+		}
+		if _, err := s.settlePractice(r.Context(), u, l); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		if isHX(r) {
 			w.Header().Set("X-Practice-Reload", "1")
 			s.fragment(w, r, http.StatusConflict, "notice", map[string]any{"Kind": "no", "Text": practiceFlash[code]})
@@ -414,16 +458,23 @@ func (s *Server) practiceSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	a := formInt(r, "a")
 	base := "/lessons/" + l.ID + "/practice"
-	submitted, err := s.practice.FinishSection(u.ID, l.Lab.ID, a, int(formInt(r, "section")))
-	switch {
-	case err != nil:
-		s.settlePractice(r.Context(), u, l)
-		seeOther(w, r, base+"?e="+practiceErrCode(err))
+	done, submitted, err := s.practice.FinishSection(r.Context(), u.ID, l.Lab.ID, formInt(r, "a"), int(formInt(r, "section")))
+	if err != nil {
+		code := practiceErrCode(err)
+		if code == "" {
+			s.fail(w, r, err)
+			return
+		}
+		if _, err := s.settlePractice(r.Context(), u, l); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		seeOther(w, r, base+"?e="+code)
 		return
-	case submitted:
-		s.finishPractice(r.Context(), u, l, a)
+	}
+	if submitted {
+		s.recordPractice(r.Context(), u, l, done)
 	}
 	seeOther(w, r, base)
 }
@@ -439,6 +490,9 @@ func (s *Server) practiceSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	s.finishPractice(r.Context(), u, l, formInt(r, "a"))
+	if _, err := s.finishPractice(r.Context(), u, l, formInt(r, "a")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	seeOther(w, r, "/lessons/"+l.ID+"/practice")
 }

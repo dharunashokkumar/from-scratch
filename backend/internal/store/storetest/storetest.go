@@ -4,6 +4,7 @@ package storetest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -29,6 +30,8 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Skills", testSkills},
 		{"QuizAttempts", testQuizAttempts},
 		{"LabResults", testLabResults},
+		{"PracticeAttempts", testPracticeAttempts},
+		{"PracticeConcurrent", testPracticeConcurrent},
 		{"Events", testEvents},
 		{"Proposals", testProposals},
 		{"Jobs", testJobs},
@@ -801,4 +804,103 @@ func testLimits(t *testing.T, s store.Store) {
 	if len(l) != 110 {
 		t.Fatalf("limit 110 gave %d", len(l))
 	}
+}
+
+func testPracticeAttempts(t *testing.T, s store.Store) {
+	u, other := mkUser(t, s, "p@example.com"), mkUser(t, s, "q@example.com")
+	_, err := s.LatestPracticeAttempt(ctx, u.ID, "lab")
+	wantErr(t, err, store.ErrNotFound)
+
+	start := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	mk := func(userID int64) *store.PracticeAttempt {
+		return &store.PracticeAttempt{UserID: userID, LessonID: "l", LabID: "lab", StartedAt: start,
+			Deadline: start.Add(time.Hour), State: []byte(`{"n":1}`)}
+	}
+	wantErr(t, s.CreatePracticeAttempt(ctx, mk(999999)), store.ErrNotFound)
+	a := mk(u.ID)
+	must(t, s.CreatePracticeAttempt(ctx, a))
+	if a.ID == 0 || a.Version == 0 {
+		t.Fatalf("create did not set ID/Version: %+v", a)
+	}
+	// one open attempt per learner and lab; other learners are separate
+	wantErr(t, s.CreatePracticeAttempt(ctx, mk(u.ID)), store.ErrConflict)
+	must(t, s.CreatePracticeAttempt(ctx, mk(other.ID)))
+
+	got, err := s.LatestPracticeAttempt(ctx, u.ID, "lab")
+	must(t, err)
+	if got.ID != a.ID || got.UserID != u.ID || got.LessonID != "l" || got.SubmittedAt != nil ||
+		!got.StartedAt.Equal(start) || !got.Deadline.Equal(start.Add(time.Hour)) {
+		t.Fatalf("latest = %+v", got)
+	}
+
+	stale := *got
+	got.State = []byte(`{"n":2}`)
+	must(t, s.UpdatePracticeAttempt(ctx, got))
+	stale.State = []byte(`{"n":3}`)
+	wantErr(t, s.UpdatePracticeAttempt(ctx, &stale), store.ErrConflict)
+	// another learner's id never matches the row
+	foreign := *got
+	foreign.UserID = other.ID
+	wantErr(t, s.UpdatePracticeAttempt(ctx, &foreign), store.ErrConflict)
+
+	end := start.Add(10 * time.Minute)
+	got.SubmittedAt = &end
+	must(t, s.UpdatePracticeAttempt(ctx, got))
+	got, err = s.LatestPracticeAttempt(ctx, u.ID, "lab")
+	must(t, err)
+	var state struct{ N int }
+	must(t, json.Unmarshal(got.State, &state))
+	if state.N != 2 || got.SubmittedAt == nil || !got.SubmittedAt.Equal(end) {
+		t.Fatalf("after submit: state %s, submitted %v", got.State, got.SubmittedAt)
+	}
+	// submitted: a new attempt may start and becomes the latest
+	b := mk(u.ID)
+	must(t, s.CreatePracticeAttempt(ctx, b))
+	got, err = s.LatestPracticeAttempt(ctx, u.ID, "lab")
+	must(t, err)
+	if got.ID != b.ID || got.ID == a.ID {
+		t.Fatalf("latest = %d, want %d", got.ID, b.ID)
+	}
+}
+
+// testPracticeConcurrent: of many simultaneous starts, or updates from the
+// same version, exactly one wins.
+func testPracticeConcurrent(t *testing.T, s store.Store) {
+	u := mkUser(t, s, "race@example.com")
+	now := time.Now()
+	oneWins := func(what string, fn func() error) {
+		t.Helper()
+		errs := make([]error, 8)
+		var wg sync.WaitGroup
+		for i := range errs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				errs[i] = fn()
+			}()
+		}
+		wg.Wait()
+		won := 0
+		for _, err := range errs {
+			switch {
+			case err == nil:
+				won++
+			case !errors.Is(err, store.ErrConflict):
+				t.Fatalf("%s: %v", what, err)
+			}
+		}
+		if won != 1 {
+			t.Fatalf("%s: %d winners, want 1", what, won)
+		}
+	}
+	oneWins("create", func() error {
+		return s.CreatePracticeAttempt(ctx, &store.PracticeAttempt{UserID: u.ID, LessonID: "l", LabID: "lab",
+			StartedAt: now, Deadline: now.Add(time.Hour), State: []byte(`{}`)})
+	})
+	cur, err := s.LatestPracticeAttempt(ctx, u.ID, "lab")
+	must(t, err)
+	oneWins("update", func() error {
+		c := *cur
+		return s.UpdatePracticeAttempt(ctx, &c)
+	})
 }

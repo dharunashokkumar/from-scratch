@@ -138,6 +138,20 @@ type LabResult struct {
 	CreatedAt   time.Time
 }
 
+// PracticeAttempt is one timed run of a browser practice set. State is the
+// JSON owned by package practice; the store never looks inside it.
+type PracticeAttempt struct {
+	ID          int64
+	UserID      int64
+	LessonID    string
+	LabID       string
+	StartedAt   time.Time
+	Deadline    time.Time
+	SubmittedAt *time.Time // nil while the attempt is open
+	Version     int        // set by the store; an update must carry the version it read
+	State       []byte
+}
+
 // Learner event kinds.
 const (
 	EventQuestion = "question"
@@ -262,6 +276,16 @@ type Store interface {
 	ListQuizAttempts(ctx context.Context, userID int64, lessonID string, limit int) ([]QuizAttempt, error) // lessonID "" = all
 	AddLabResult(ctx context.Context, r *LabResult) error
 	ListLabResults(ctx context.Context, userID int64, lessonID string, limit int) ([]LabResult, error)
+
+	// Practice attempts
+	// CreatePracticeAttempt sets ID and Version; ErrConflict when the learner
+	// already has an open attempt on that lab.
+	CreatePracticeAttempt(ctx context.Context, a *PracticeAttempt) error
+	// LatestPracticeAttempt: the newest attempt of the learner on labID, or ErrNotFound.
+	LatestPracticeAttempt(ctx context.Context, userID int64, labID string) (*PracticeAttempt, error)
+	// UpdatePracticeAttempt writes SubmittedAt and State if a.Version is still
+	// current and bumps it; else ErrConflict (read again and retry).
+	UpdatePracticeAttempt(ctx context.Context, a *PracticeAttempt) error
 
 	// Learner events
 	AddEvent(ctx context.Context, e *LearnerEvent) error

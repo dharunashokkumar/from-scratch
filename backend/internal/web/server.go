@@ -34,7 +34,7 @@ type Server struct {
 	mu   sync.Mutex
 	tmpl *tmplSet // parsed once (nil in dev mode: parsed per request)
 
-	practice *practice.Store // running browser practice sets (in memory, v0)
+	practice *practice.Store // browser practice sets (attempts live in d.Store)
 }
 
 // tmplSet is one parse of ui/templates plus the static asset hashes.
@@ -56,7 +56,7 @@ func New(d Deps) (*Server, error) {
 	}
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
 	s := &Server{d: d, log: slog.Default().With("pkg", "web"), now: time.Now}
-	s.practice = practice.NewStore(func() time.Time { return s.now() })
+	s.practice = practice.NewStore(d.Store, func() time.Time { return s.now() })
 	if d.DevMode && d.UIDir == "" {
 		return nil, errors.New("web: DevMode needs UIDir")
 	}
