@@ -106,7 +106,7 @@ func (s *Server) secure(next http.Handler) http.Handler {
 				hd.Set(k, v)
 			}
 		}
-		setDefault("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		setDefault("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		setDefault("X-Content-Type-Options", "nosniff")
 		setDefault("Referrer-Policy", "same-origin")
 		setDefault("X-Frame-Options", "DENY")

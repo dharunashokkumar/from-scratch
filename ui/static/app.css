@@ -169,7 +169,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 
 header.site { background: var(--paper); border-bottom: 1px solid var(--rule); }
 .bar { max-width: 76rem; margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: stretch; gap: 1.5rem; min-height: 3.25rem; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1rem; color: var(--ink); text-decoration: none; letter-spacing: -.01em; }
+.bar .brand { height: auto; gap: .55rem; font-weight: 700; font-size: 1rem; color: var(--ink); letter-spacing: -.01em; }
 .brand-mark { display: block; width: 1.125rem; height: 1.125rem; }
 .brand-mark rect { fill: var(--ink); }
 .brand-mark .hole { fill: var(--paper); }
@@ -184,6 +184,7 @@ footer.site { border-top: 1px solid var(--rule); color: var(--ink-2); font-size:
 .foot { max-width: 76rem; margin: 0 auto; padding: 1.1rem var(--gutter); display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; align-items: center; }
 .foot p { margin: 0; }
 .foot .theme { margin-left: auto; }
+.foot .theme .linkish { font-size: inherit; }
 .foot a { color: var(--ink-2); }
 
 /* ------------------------------------------------------------ buttons & forms */
@@ -338,7 +339,7 @@ form.htmx-request { opacity: .7; }
 .matrix th, .matrix td { padding: .3rem .4rem .3rem 0; }
 .matrix thead th { font-weight: 600; white-space: nowrap; }
 .matrix th.lv { width: 2.1rem; text-align: center; padding-right: 0; }
-.matrix th[scope=row] { font-weight: 400; color: var(--ink); }
+.matrix th[scope=row] { font-weight: 400; color: var(--ink); border-bottom-color: var(--rule); }
 .matrix th[scope=row] code { font-size: .8125rem; background: none; padding: 0; }
 .matrix tbody tr:last-child > * { border-bottom: 0; }
 .matrix td.lv { width: 2.1rem; padding: .3rem 2px; vertical-align: middle; }
@@ -687,7 +688,7 @@ pre.diff .meta { color: var(--ink-2); font-weight: 600; display: block; margin: 
   :root { --gutter: 1rem; --t-body: 1rem; --t-h1: 1.625rem; --t-h2: 1.3125rem; --t-display: 1.953rem; }
   main { padding-top: 1.25rem; }
   .bar { gap: 0 1rem; min-height: 0; padding-top: .55rem; }
-  .bar ul { margin-left: 0; width: 100%; gap: 0 1.1rem; overflow-x: auto; flex-wrap: nowrap; }
+  .bar ul { margin-left: 0; width: 100%; gap: 0 .75rem; justify-content: space-between; overflow-x: auto; flex-wrap: nowrap; }
   .bar li { flex: 0 0 auto; }
   .bar a, .bar .linkish { padding: .55rem 0 .5rem; }
   .bar a.btn { padding: .2rem .6rem; margin: .3rem 0; }
