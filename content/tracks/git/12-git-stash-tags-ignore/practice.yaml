@@ -1,0 +1,51 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each tool to the kitchen."
+    pairs:
+      - ["git stash", "the fridge for a half-cooked dish"]
+      - [".gitignore", "the list: not for the photo"]
+      - ["tag", "the edition number on a printed menu"]
+    explain: "One puts work aside, one keeps things out, one marks a finished version."
+  - after: "Put work aside with stash"
+    type: truefalse
+    q: "After git push, a teammate can see your stash on GitHub."
+    answer: false
+    explain: "The stash stays in your own repository. Push sends branches and named tags."
+  - after: "Bring it back"
+    type: order
+    q: "A call comes in while you edit on feat/x. Put the steps in order."
+    options: ["git stash pop", "git switch main, fix and commit", "git switch feat/x", "git stash push -m \"half done\""]
+    answer: [3, 1, 2, 0]
+    explain: "Save the edit, do the fix, return to your branch, then take the edit out again."
+  - after: "Keep files out with .gitignore"
+    type: mcq
+    q: "When is the best moment to write a .gitignore?"
+    options: ["After the first release", "Before the first git add .", "When GitHub sends a warning"]
+    answer: 1
+    explain: "A file that was never committed needs no clean-up. Later it is already in the history."
+  - after: "Patterns"
+    type: match
+    q: "What does each line of a .gitignore do?"
+    pairs:
+      - ["*.log", "ignores names that end in .log"]
+      - ["build/", "ignores folders called build"]
+      - ["!keep.log", "makes an exception"]
+    explain: "The star stands for any text, the slash at the end means a folder, and ! turns a rule back."
+  - after: "The file is already tracked"
+    type: fill
+    q: "To stop tracking notes.txt but keep it on your disk: git rm ___ notes.txt"
+    options: ["--force", "--staged", "--cached"]
+    answer: 2
+    explain: "Without --cached, git rm would delete the file from your folder as well."
+  - after: "Mark a version with a tag"
+    type: mcq
+    q: "You tag a commit v1.0.0 and then make three more commits on main. Where is the tag?"
+    options: ["On the commit you tagged", "On the newest commit", "It is gone"]
+    answer: 0
+    explain: "A tag does not move with new commits. The branch main does."
+  - after: "Send tags, and choose the number"
+    type: truefalse
+    q: "A plain git push sends your new tags to the server by default."
+    answer: false
+    explain: "You name the tag, as in git push origin v1.0.0."

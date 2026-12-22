@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Where does a pull request live?"
+    options:
+      - "In the .git folder of your laptop"
+      - "On the hosting website, such as GitHub"
+      - "In a special commit"
+      - "In the file README.md"
+    answer: 1
+    explain: "It is a page of the website with title, diff, comments and checks. Git itself has no pull requests."
+  - type: mcq
+    q: "A reviewer asks for a change in your open pull request. What do you do?"
+    options:
+      - "Close it and open a new one"
+      - "Commit the change directly to main"
+      - "Send the new file by e-mail"
+      - "Commit to the same branch and push"
+    answer: 3
+    explain: "The open request follows the branch, so the new commit appears in it by itself."
+  - type: mcq
+    q: "Which pull request is easiest to review?"
+    options:
+      - "40 changed lines for one fix, with a reason and test steps"
+      - "2000 changed lines called: updates"
+      - "Three features in one, to save time"
+      - "A change without a description, because the code speaks for itself"
+    answer: 0
+    explain: "Small, one topic, and a clear why. The reviewer can check it with care."
+  - type: short
+    q: "You may not push to a project on GitHub. What do you call your own copy of it on GitHub, where you can push?"
+    answer: "fork"
+    explain: "You push to the fork and open the pull request towards the original project."
+  - type: order
+    q: "Put the life of a pull request in order."
+    options:
+      - "Merge into main"
+      - "Open the pull request with a description"
+      - "Push the branch"
+      - "Review and automatic checks"
+    answer: [2, 1, 3, 0]
+    explain: "The branch must be on the server first. After review and checks it can be merged."
+  - type: mcq
+    q: "What does git log main..feat/combo-offer list?"
+    options:
+      - "All commits of the project"
+      - "Commits that main has and the branch does not"
+      - "Commits that the branch has and main does not"
+      - "The files that differ"
+    answer: 2
+    explain: "Two dots mean: reachable from the second name, not from the first. That is what your request will add."

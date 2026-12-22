@@ -1,0 +1,31 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\nsamosa 15\n' > menu.txt; c "Add menu"
+%git switch -q -c feat/new-prices; printf 'tea 12\ncoffee 20\nsamosa 15\n' > menu.txt; c "Raise tea to 12"; git switch -q main; as anu; printf 'tea 15\ncoffee 20\nsamosa 15\n' > menu.txt; c "Raise tea to 15"; as ravi
+git log --oneline --graph --all
+git merge feat/new-prices
+git status
+cat menu.txt
+git diff
+git commit -m "try"
+git merge --abort
+git status -s
+cat menu.txt
+git merge feat/new-prices
+printf 'tea 12\ncoffee 20\nsamosa 15\n' > menu.txt
+grep -n '<<<<<<<\|=======\|>>>>>>>' menu.txt
+git add menu.txt
+git status
+git commit --no-edit
+git log --oneline --graph
+# zdiff3
+%git reset -q --hard HEAD~1
+git config --global merge.conflictStyle zdiff3
+git merge feat/new-prices
+cat menu.txt
+git checkout --theirs menu.txt
+cat menu.txt
+git checkout --ours menu.txt
+cat menu.txt
+%git merge --abort
+# modify/delete
+%git switch -q -c feat/drop; git rm -q menu.txt; tick; git commit -qm "Remove menu"; git switch -q main; printf 'cake 35\n' >> menu.txt; c "Add cake"
+git merge feat/drop

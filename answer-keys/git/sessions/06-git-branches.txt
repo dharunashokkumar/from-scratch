@@ -1,0 +1,34 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; printf 'samosa 15\n' >> menu.txt; c "Add samosa"
+git log --oneline
+git branch
+cat .git/HEAD
+cat .git/refs/heads/main
+git switch -c feat/juice
+git branch
+cat .git/HEAD
+git log --oneline
+echo "juice 30" >> menu.txt
+git commit -am "Add juice"
+git log --oneline
+cat menu.txt
+git switch main
+cat menu.txt
+git log --oneline --all --graph
+echo "Open 8 to 20" > hours.txt
+git add hours.txt
+git commit -m "Add hours"
+git log --oneline --all --graph
+echo "tea 99" > menu.txt
+git switch feat/juice
+git restore menu.txt
+git branch -v
+git branch -d feat/juice
+git switch feat/juce
+git switch -c feat/juice
+git switch --detach HEAD~1
+git status
+git switch main
+git branch fix/typo
+git branch -m fix/typo fix/menu-typo
+git branch
+git branch -d fix/menu-typo

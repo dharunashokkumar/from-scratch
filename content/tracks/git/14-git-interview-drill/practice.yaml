@@ -1,0 +1,50 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each situation to the first command."
+    pairs:
+      - ["commits vanished after a reset", "git reflog"]
+      - ["undo a commit that others have", "git revert"]
+      - ["what is new on the server?", "git fetch"]
+      - ["which commit broke it?", "git bisect"]
+    explain: "Each one looks, or adds something. None of them destroys work."
+  - after: "How to answer a Git question"
+    type: order
+    q: "Put the parts of a good 30-second answer in order."
+    options: ["What can go wrong", "When I use it, with an example", "What it does, in one sentence"]
+    answer: [2, 1, 0]
+    explain: "First the idea, then a use that proves you have done it, then the risk."
+  - after: "Bisect: find the commit that broke it"
+    type: mcq
+    q: "Git has 8 suspects left. You test one in the middle and it is good. About how many are left?"
+    options: ["7", "4", "1"]
+    answer: 1
+    explain: "A good commit clears itself and all before it, so about half remain."
+  - after: "Fix it without drama"
+    type: truefalse
+    q: "The message of a commit is enough to know what it changed."
+    answer: false
+    explain: "Tidy the menu changed a price. The diff shows what really happened."
+  - after: "A typical live task: the rejected push"
+    type: fill
+    q: "To put your one unpushed commit on top of the server's new commits: git pull ___"
+    options: ["--force", "--rebase", "--tags"]
+    answer: 1
+    explain: "Pull with rebase fetches and then writes your commit again on top. It is not shared yet, so that is fine."
+  - after: "Questions with a trap"
+    type: truefalse
+    q: "git pull only downloads commits and leaves your current branch as it is."
+    answer: false
+    explain: "That is git fetch. Pull also joins the new commits into your branch."
+  - after: "A tidy GitHub profile for placement"
+    type: mcq
+    q: "Your best project started as a course exercise. What do you write in the README?"
+    options: ["Nothing about it, and hope nobody asks", "That it is based on the course, and which parts you added", "That you invented it alone"]
+    answer: 1
+    explain: "Honest and clear. The interviewer will ask about your part, and you can answer."
+  - after: "Your plan for the last two days"
+    type: mcq
+    q: "Which preparation helps most for a live Git task?"
+    options: ["Reading the list of commands ten times", "Learning rare options by heart", "Breaking a test repository and repairing it"]
+    answer: 2
+    explain: "In a live task you must act and explain. Hands-on repairs train both."

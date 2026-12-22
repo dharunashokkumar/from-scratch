@@ -1,0 +1,38 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; printf 'samosa 15\n' >> menu.txt; c "Add samosa"
+# restore
+echo "oops" > menu.txt
+cat menu.txt
+git restore menu.txt
+cat menu.txt
+echo "vada 12" >> menu.txt
+git add menu.txt
+git restore --staged menu.txt
+git status -s
+git commit -am "Add vda"
+git log --oneline
+git commit --amend -m "Add vada"
+git log --oneline
+echo "Open 8 to 20" > hours.txt
+git add hours.txt
+git commit --amend --no-edit
+git log --oneline
+# revert
+%printf 'tea 100\ncoffee 20\nsamosa 15\nvada 12\n' > menu.txt; c "Raise tea price"
+git log --oneline
+git revert --no-edit HEAD
+git log --oneline
+cat menu.txt
+# reset
+%printf 'juice 30\n' >> menu.txt; c "Add juice"
+git log --oneline -2
+%cp -r ~/tea-shop ~/t2; cp -r ~/tea-shop ~/t3
+git reset --soft HEAD~1
+git status -s
+git log --oneline -2
+%cd ~/t2
+git reset HEAD~1
+git status -s
+%cd ~/t3
+git reset --hard HEAD~1
+git status -s
+cat menu.txt

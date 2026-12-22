@@ -1,0 +1,15 @@
+direction: right
+
+edit: "1. Edit\nmenu.txt" {style.fill: "#e7f5ff"}
+add: "2. git add menu.txt\nchoose this version" {style.fill: "#fff3bf"}
+commit: "3. git commit -m\nsave it with a message" {style.fill: "#d8f3dc"}
+history: "History inside .git" {
+  direction: right
+  c1: "ad12fea\nAdd menu with\ntea and coffee" {style.fill: "#d8f3dc"}
+  c2: "cf743ca\nAdd samosa at\n15 rupees" {style.fill: "#d8f3dc"}
+  c2 -> c1: "parent"
+}
+
+edit -> add -> commit
+commit -> history: "one new commit"
+commit -> edit: "next small change" {style.stroke-dash: 3}

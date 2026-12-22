@@ -1,0 +1,24 @@
+%base_cfg
+pwd
+ls
+mkdir tea-shop
+ls
+cd tea-shop
+pwd
+echo "tea 10" > menu.txt
+cat menu.txt
+echo "coffee 20" >> menu.txt
+cat menu.txt
+echo "samosa 15" > menu.txt
+cat menu.txt
+ls
+cd ..
+pwd
+cat nope.txt
+cd Tea-Shop2
+# distributed
+%shop; printf 'tea 10\n' > menu.txt; c "Add menu with tea"; printf 'coffee 20\n' >> menu.txt; c "Add coffee"; printf 'samosa 15\n' >> menu.txt; c "Add samosa"; cd ..
+git clone tea-shop anu-copy
+git -C anu-copy log --oneline
+rm -rf tea-shop
+git -C anu-copy log --oneline

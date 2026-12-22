@@ -1,0 +1,54 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each undo to its picture."
+    pairs:
+      - ["git restore --staged", "take the page out of the envelope"]
+      - ["git commit --amend", "reseal the newest envelope in your drawer"]
+      - ["git revert", "post a second letter that cancels the first"]
+      - ["git restore", "replace the page on the desk with a clean copy"]
+    explain: "The further the letter has travelled, the more the undo becomes a correction."
+  - after: "First ask: where is the mistake?"
+    type: mcq
+    q: "You find a mistake in your project. What do you type first?"
+    options: ["git reset --hard HEAD~1", "git push", "git status"]
+    answer: 2
+    explain: "The right undo depends on where the mistake is. git status tells you that and changes none of your files."
+  - after: "Throw away an edit"
+    type: fill
+    q: "The older form of git restore menu.txt, still common in interviews, is git ___ -- menu.txt"
+    options: ["revert", "checkout", "remove"]
+    answer: 1
+    explain: "checkout had two jobs: switching branches and restoring files. switch and restore split them."
+  - after: "Take back a git add"
+    type: truefalse
+    q: "git restore --staged menu.txt deletes the new line you typed into menu.txt."
+    answer: false
+    explain: "Only the staging area goes back. The file in your folder keeps the line."
+  - after: "Repair the last commit"
+    type: order
+    q: "You committed, but forgot hours.txt. Nothing is pushed. Put the repair in order."
+    options: ["git commit --amend --no-edit", "git add hours.txt", "git log --oneline shows a new hash"]
+    answer: [1, 0, 2]
+    explain: "Stage the forgotten file first, because amend uses what is staged. The replaced commit gets a new hash."
+  - after: "Undo a shared commit with revert"
+    type: output
+    q: "The commit fa2b9e8 changed tea 10 to tea 100. What is in the tea line after these commands?"
+    code: "$ git revert --no-edit fa2b9e8\n$ cat menu.txt"
+    options: ["tea 10", "tea 100", "The line is missing"]
+    answer: 0
+    explain: "Revert applies the opposite change, so 100 becomes 10 again, in a new commit."
+  - after: "git reset in three strengths"
+    type: match
+    q: "Where is the change of the last commit after each reset to HEAD~1?"
+    pairs:
+      - ["--soft", "still staged"]
+      - ["--mixed", "in the folder, not staged"]
+      - ["--hard", "not in the folder any more"]
+    explain: "Each strength goes one area further back: branch, then staging area, then folder."
+  - after: "Reset or revert?"
+    type: mcq
+    q: "Your two newest commits exist only on your laptop and are bad ideas. You want a history without them. What fits?"
+    options: ["git reset HEAD~2, because nobody else has them", "git revert HEAD, because reset is forbidden", "git push, then ask a teammate"]
+    answer: 0
+    explain: "Local history is yours to rewrite. Revert also works, but leaves four commits instead of none."

@@ -1,0 +1,50 @@
+id: git-first-commit-lab
+title: Put a book list under version control
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/library /lab/history.txt
+  git config --global core.editor nano
+  mkdir -p /lab/library
+  printf 'The Hobbit\nMalgudi Days\n' > /lab/library/books.txt
+steps:
+  - prompt: "Tell Git who you are, for all projects: a name, an email (use an example.com address if you like), and main as the default branch name."
+    hint: "Three git config --global lines: user.name, user.email and init.defaultBranch. Put a name with a space in quotes."
+    check: |
+      test -n "$(git config --global user.name)" && git config --global user.email | grep -q '.@.' && test "$(git config --global init.defaultBranch)" = main
+    solution: |
+      git config --global user.name "Meera Nair"
+      git config --global user.email "meera@example.com"
+      git config --global init.defaultBranch main
+  - prompt: "Turn the folder /lab/library into a Git repository. Its branch must be called main."
+    hint: "cd /lab/library first, then the command that buys the empty album. Did you do step 1 before it? If the branch has another name: git branch -m main"
+    check: |
+      test -d /lab/library/.git && test "$(git -C /lab/library symbolic-ref --short HEAD)" = main
+    solution: |
+      cd /lab/library
+      git init
+  - prompt: "Save books.txt as the first commit, with the message: Add book list"
+    hint: "Two commands: choose the file, then save it with -m and the message in quotes."
+    check: |
+      cd /lab/library && h=$(git rev-list --max-parents=0 HEAD 2>/dev/null) && test "$(git log -1 --format=%s "$h")" = "Add book list" && git show "$h:books.txt" | grep -qx 'Malgudi Days' && ! git show "$h:books.txt" | grep -q 'Wings of Fire'
+    solution: |
+      cd /lab/library
+      git add books.txt
+      git commit -m "Add book list"
+  - prompt: "Add a third book, Wings of Fire, as a new last line of books.txt. Commit it with a message of your own that says what changed (at least 10 letters)."
+    hint: "Use >> to add a line. Then do the same loop again: choose, save. Look at git status between the steps."
+    check: |
+      cd /lab/library && test "$(git rev-list --count HEAD 2>/dev/null)" -ge 2 && test "$(git show HEAD:books.txt)" = "$(printf 'The Hobbit\nMalgudi Days\nWings of Fire')" && test "$(git log -1 --format=%s | wc -c)" -gt 10
+    solution: |
+      cd /lab/library
+      echo "Wings of Fire" >> books.txt
+      git add books.txt
+      git commit -m "Add Wings of Fire to the list"
+  - prompt: "Save the short history (one line per commit) into /lab/history.txt. Nothing may be left uncommitted in the repository."
+    hint: "git log has an option that prints one line per commit. Send the output into the file with an arrow."
+    check: |
+      cd /lab/library && test -z "$(git status --porcelain)" && test "$(wc -l < /lab/history.txt)" = "$(git rev-list --count HEAD)" && grep -q "^$(git rev-parse --short HEAD)" /lab/history.txt && grep -q 'Add book list$' /lab/history.txt
+    solution: |
+      cd /lab/library
+      git log --oneline > /lab/history.txt

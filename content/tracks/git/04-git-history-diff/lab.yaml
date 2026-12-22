@@ -1,0 +1,60 @@
+id: git-history-diff-lab
+title: Who changed the bonus?
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/salary /lab/count.txt /lab/hash.txt /lab/author.txt /lab/old.txt /lab/change.txt /lab/staged.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/salary && cd /lab/salary && git init -q
+  save() { git add -A && git -c user.name="$1" -c user.email="$2" commit -qm "$3"; }
+  printf 'base 30000\nbonus 5000\ntravel 1200\n' > pay.txt
+  save "Meera Nair" meera@example.com "Add pay settings"
+  printf 'Paid on the last working day\n' > notes.txt
+  save "Arjun Rao" arjun@example.com "Say when salaries are paid"
+  printf 'base 31000\nbonus 5000\ntravel 1200\n' > pay.txt
+  save "Meera Nair" meera@example.com "Raise base pay for the new year"
+  printf 'base 31000\nbonus 500\ntravel 1200\n' > pay.txt
+  save "Arjun Rao" arjun@example.com "Tidy the settings"
+  printf 'base 31000\nbonus 500\ntravel 1500\n' > pay.txt
+  save "Farah Khan" farah@example.com "Raise travel money"
+steps:
+  - prompt: "How many commits does /lab/salary have? Write only the number into /lab/count.txt."
+    hint: "Print the history with one line per commit and count the lines. A pipe into wc -l can count for you."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/count.txt 2>/dev/null)" = 5
+    solution: |
+      cd /lab/salary
+      git log --oneline | wc -l > /lab/count.txt
+  - prompt: "The bonus in pay.txt should be 5000, but it is 500 now. Find the commit that broke it and write its hash (short or long) into /lab/hash.txt."
+    hint: "git blame shows the last commit for each line. Or read the changes one by one with git log -p."
+    check: |
+      h=$(tr -d '[:space:]' < /lab/hash.txt 2>/dev/null); test "${#h}" -ge 4 || exit 1
+      cd /lab/salary && test "$(git rev-parse --verify -q "$h^{commit}")" = "$(git rev-parse HEAD~1)"
+    solution: |
+      cd /lab/salary
+      git rev-parse --short HEAD~1 > /lab/hash.txt
+  - prompt: "Who made that commit? Write the author's name into /lab/author.txt."
+    hint: "git show with the hash prints Author, Date and the message at the top."
+    check: |
+      grep -qi 'arjun' /lab/author.txt 2>/dev/null && ! grep -qi 'meera\|farah' /lab/author.txt
+    solution: |
+      cd /lab/salary
+      git show -s --format=%an HEAD~1 > /lab/author.txt
+  - prompt: "Save pay.txt as it was in the very first commit into /lab/old.txt. Do not change the file in the repository."
+    hint: "git show commit:file prints a file from an old commit. The first commit is four steps before HEAD."
+    check: |
+      test "$(cat /lab/old.txt 2>/dev/null)" = "$(printf 'base 30000\nbonus 5000\ntravel 1200')" && test "$(git -C /lab/salary show HEAD~4:pay.txt)" = "$(cat /lab/old.txt)"
+    solution: |
+      cd /lab/salary
+      git show HEAD~4:pay.txt > /lab/old.txt
+  - prompt: "Save the difference of pay.txt from the first commit to the newest commit into /lab/change.txt. Old first, new second."
+    hint: "git diff takes two commits. Put -- pay.txt at the end to see only that file."
+    check: |
+      grep -qx -- '-base 30000' /lab/change.txt 2>/dev/null && grep -qx -- '+base 31000' /lab/change.txt && grep -qx -- '-bonus 5000' /lab/change.txt && grep -qx -- '+bonus 500' /lab/change.txt && grep -qx -- '-travel 1200' /lab/change.txt && grep -qx -- '+travel 1500' /lab/change.txt && ! grep -q 'notes.txt' /lab/change.txt
+    solution: |
+      cd /lab/salary
+      git diff HEAD~4 HEAD -- pay.txt > /lab/change.txt

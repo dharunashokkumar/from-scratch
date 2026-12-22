@@ -1,0 +1,22 @@
+direction: down
+
+bisect: "git bisect: seven suspects, three tests" {
+  direction: right
+  g: "70ce5e1\ngood" {style.fill: "#d8f3dc"}
+  a: "fdc5b60"
+  b: "fe69979"
+  c: "04b2d7b\ntest 1: good" {style.fill: "#d8f3dc"}
+  d: "e2da1c2\ntest 3: bad\nFIRST BAD" {style.fill: "#ffa8a8"}
+  e: "3b13664\ntest 2: bad" {style.fill: "#ffe3e3"}
+  f: "19bd3be"
+  h: "d4477f6\nbad" {style.fill: "#ffe3e3"}
+  g -> a -> b -> c -> d -> e -> f -> h
+}
+answer: "A 30-second answer" {
+  direction: right
+  one: "1. What it does" {style.fill: "#e7f5ff"}
+  two: "2. When I used it" {style.fill: "#e7f5ff"}
+  three: "3. What can go wrong" {style.fill: "#e7f5ff"}
+  one -> two -> three
+}
+bisect -> answer: "explain it like this"

@@ -1,0 +1,53 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each command to its job in the photo studio."
+    pairs:
+      - ["git init", "buy an empty album"]
+      - ["git add", "call a file in front of the camera"]
+      - ["git commit", "press the button"]
+      - ["git log", "turn the pages"]
+    explain: "The album comes first, then you choose, then you save. The log only reads."
+  - after: "Tell Git who you are"
+    type: truefalse
+    q: "git config user.name logs you in to GitHub."
+    answer: false
+    explain: "It is a label that goes into your commits. Git does not check it, and no account is involved."
+  - after: "Turn a folder into a repository"
+    type: mcq
+    q: "Ravi deletes the hidden folder .git in his only copy of the project. What is lost?"
+    options: ["menu.txt and all other files", "Nothing, Git makes it again by itself", "The history, while the files stay"]
+    answer: 2
+    explain: "The commits live inside .git. The files next to it are ordinary files and are not touched."
+  - after: "Choose files with git add"
+    type: output
+    q: "Ravi has one file, menu.txt, and has never used git add here. Under which heading does git status list it?"
+    code: "$ git init\n$ git status"
+    options: ["Changes to be committed", "Untracked files", "Changes not staged for commit"]
+    answer: 1
+    explain: "Git sees the file but has no saved version of it, so it is untracked."
+  - after: "Save with git commit"
+    type: output
+    q: "In this answer, what is ad12fea?"
+    code: "[main (root-commit) ad12fea] Add menu with tea and coffee\n 1 file changed, 2 insertions(+)"
+    options: ["The short hash, the name of the commit", "The password of the repository", "The size of the file", "The name of the branch"]
+    answer: 0
+    explain: "Git names each commit by a hash and prints its first letters. The branch here is main."
+  - after: "Do the loop again and read the history"
+    type: order
+    q: "menu.txt is already in the history. Put the steps for the next version in order."
+    options: ["git commit -m \"Add juice\"", "write the new line into menu.txt", "git log --oneline shows the new commit", "git add menu.txt"]
+    answer: [1, 3, 0, 2]
+    explain: "git add picks the version the file has right now, so the edit comes before it."
+  - after: "Messages that help, and small commits"
+    type: mcq
+    q: "Today you raised the tea price and also built a contact page. How do you commit this?"
+    options: ["One commit called: work of today", "Two commits, one per idea", "No commit until the whole site is ready"]
+    answer: 1
+    explain: "One idea per commit is easy to read. You can also undo the price later and keep the page."
+  - after: "Two answers you will meet"
+    type: fill
+    q: "Git says: Author identity unknown. You fix it with git ___ and then commit again."
+    options: ["init", "status", "log", "config"]
+    answer: 3
+    explain: "git config stores your name and email. The other commands do not set who you are."

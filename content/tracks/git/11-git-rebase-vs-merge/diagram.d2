@@ -1,0 +1,35 @@
+direction: down
+
+start: "Start: both sides moved" {
+  direction: right
+  a: "70ce5e1" {style.fill: "#d8f3dc"}
+  h: "6a5aa28\nmain" {style.fill: "#d8f3dc"}
+  x: "a270e53" {style.fill: "#e7f5ff"}
+  y: "6f8ff97\nfeat/offers" {style.fill: "#e7f5ff"}
+  h -> a
+  x -> a
+  y -> x
+}
+merge: "Merge: same commits, one extra" {
+  direction: right
+  a: "70ce5e1" {style.fill: "#d8f3dc"}
+  h: "6a5aa28" {style.fill: "#d8f3dc"}
+  x: "a270e53" {style.fill: "#e7f5ff"}
+  y: "6f8ff97" {style.fill: "#e7f5ff"}
+  m: "3d2c679\nmerge commit" {style.fill: "#fff3bf"}
+  h -> a
+  x -> a
+  y -> x
+  m -> h
+  m -> y
+}
+rebase: "Rebase: copies with new hashes, one line" {
+  direction: right
+  a: "70ce5e1" {style.fill: "#d8f3dc"}
+  h: "6a5aa28\nmain" {style.fill: "#d8f3dc"}
+  x: "b60b1f8\ncopy of a270e53" {style.fill: "#ffe3e3"}
+  y: "c9b25a6\ncopy of 6f8ff97" {style.fill: "#ffe3e3"}
+  y -> x -> h -> a
+}
+start -> merge: "git merge"
+start -> rebase: "git rebase main"

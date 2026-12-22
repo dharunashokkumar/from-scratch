@@ -1,0 +1,81 @@
+id: git-rebase-vs-merge-lab
+title: Straighten the history of a news site
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/news /lab/server
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/server && git init -q --bare /lab/server/news.git
+  mkdir -p /lab/news && cd /lab/news && git init -q
+  printf 'Bridge opens today\n' > headlines.txt
+  printf 'Sunny, 31 degrees\n' > weather.txt
+  printf 'editor Farah\nphone 555\n' > contact.txt
+  git add . && git commit -qm "Add front page"
+  git switch -q -c feat/sport
+  printf 'Cricket: 250 all out\n' > sport.txt; git add . && git commit -qm "Add cricket score"
+  printf 'Hockey: 3 to 1\n' >> sport.txt; git commit -qam "Add hockey score"
+  git switch -q -c feat/old-ideas main
+  printf 'Horoscope\n' > stars.txt; git add . && git commit -qm "Try a horoscope"
+  printf 'editor Farah\nphone 555 123\n' > contact.txt; git commit -qam "Fix the phone number"
+  printf 'Chess corner\n' > chess.txt; git add . && git commit -qm "Try a chess corner"
+  git switch -q -c feat/weather main
+  printf 'Rain in the evening, 29 degrees\n' > weather.txt; git commit -qam "Update the weather for tonight"
+  git switch -q -c feat/photos main
+  printf 'bridge.jpg\n' > photos.txt; git add . && git commit -qm "wip"
+  printf 'bridge.jpg\nmayor.jpg\n' > photos.txt; git commit -qam "wip more"
+  printf 'bridge.jpg\nmayor.jpg\ncrowd.jpg\n' > photos.txt; git commit -qam "forgot one"
+  git switch -q main
+  printf 'Cloudy, 30 degrees\n' > weather.txt; git commit -qam "Correct the weather"
+  git remote add origin /lab/server/news.git
+  git push -q -u origin main
+  git push -q -u origin feat/weather
+steps:
+  - prompt: "In /lab/news, put the two commits of feat/sport on top of the newest main with a rebase. Then bring them into main with a fast-forward."
+    hint: "Stand on the branch that gets rewritten and rebase it onto main. Then go to main and merge."
+    check: |
+      cd /lab/news && git show main:sport.txt 2>/dev/null | grep -q 'Hockey' && test "$(git rev-list --min-parents=2 --count main)" = 0 && git log --format=%s main | grep -qx 'Correct the weather'
+    solution: |
+      cd /lab/news
+      git switch feat/sport
+      git rebase main
+      git switch main
+      git merge feat/sport
+  - prompt: "feat/old-ideas has one useful commit: Fix the phone number. Bring only this commit into main, without the horoscope and the chess corner."
+    hint: "Find its hash with git log --oneline feat/old-ideas. One command applies a single commit to the branch you are on."
+    check: |
+      cd /lab/news && git show main:contact.txt | grep -qx 'phone 555 123' && ! git cat-file -e main:stars.txt 2>/dev/null && ! git cat-file -e main:chess.txt 2>/dev/null
+    solution: |
+      cd /lab/news
+      git switch main
+      git cherry-pick feat/old-ideas~1
+  - prompt: "Rebase feat/weather onto main. There is a conflict in weather.txt. The branch is right: the file must say Rain in the evening, 29 degrees. Finish the rebase."
+    hint: "Edit the file, git add it, then continue the rebase. git status shows the exact words. If an editor opens, save and close it."
+    check: |
+      cd /lab/news && test ! -d .git/rebase-merge && test ! -d .git/rebase-apply && git merge-base --is-ancestor main feat/weather && test "$(git rev-list --count main..feat/weather)" = 1 && test "$(git show feat/weather:weather.txt)" = "Rain in the evening, 29 degrees"
+    solution: |
+      cd /lab/news
+      git switch feat/weather
+      git rebase main
+      echo "Rain in the evening, 29 degrees" > weather.txt
+      git add weather.txt
+      GIT_EDITOR=true git rebase --continue
+  - prompt: "feat/weather was on the server before the rebase, and you are the only person who uses it. Bring the rewritten branch to the server in the careful way."
+    hint: "Try a normal push first and read the answer. Then use the forced push that checks whether somebody else pushed."
+    check: |
+      cd /lab/news && test "$(git -C /lab/server/news.git rev-parse feat/weather)" = "$(git rev-parse feat/weather)" && git merge-base --is-ancestor main feat/weather
+    solution: |
+      cd /lab/news
+      git push --force-with-lease origin feat/weather
+  - prompt: "feat/photos has three messy commits. Make them ONE commit with the message: Add photo list. The file must keep its three lines."
+    hint: "git rebase -i with fixup and reword works. A second way: git reset --soft to the commit where the branch started (three back), then one new commit."
+    check: |
+      cd /lab/news && b=$(git merge-base main feat/photos) && test "$(git rev-list --count "$b..feat/photos")" = 1 && test "$(git log -1 --format=%s feat/photos)" = "Add photo list" && test "$(git show feat/photos:photos.txt | wc -l)" = 3
+    solution: |
+      cd /lab/news
+      git switch feat/photos
+      git reset --soft HEAD~3
+      git commit -m "Add photo list"

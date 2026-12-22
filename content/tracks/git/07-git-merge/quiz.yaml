@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "When does Git do a fast-forward merge?"
+    options:
+      - "When the target branch has no commits of its own since the split"
+      - "When both branches have new commits"
+      - "When the files are small"
+      - "When you are offline"
+    answer: 0
+    explain: "Then there is nothing to combine, so Git only moves the branch pointer forward."
+  - type: mcq
+    q: "You want the work of feat/offers in main. What do you type?"
+    options:
+      - "git switch feat/offers, then git merge main"
+      - "git switch main, then git merge feat/offers"
+      - "git branch main feat/offers"
+      - "git merge main feat/offers from any branch"
+    answer: 1
+    explain: "Stand on the receiving branch and name the giving one."
+  - type: short
+    q: "How many parents does the merge commit of two branches have? (Write the number.)"
+    answer: "2"
+    explain: "The first parent is the branch you stood on, the second is the branch you merged in."
+  - type: mcq
+    q: "Which three versions does a three-way merge compare?"
+    options:
+      - "Yesterday, today and tomorrow"
+      - "Folder, staging area and repository"
+      - "The common ancestor and the newest commits of both branches"
+      - "Your laptop, GitHub and a teammate's laptop"
+    answer: 2
+    explain: "The common ancestor, or merge base, tells Git which side changed something."
+  - type: mcq
+    q: "You ran git merge --squash feat/wifi. What must you still do?"
+    options:
+      - "Nothing, the merge is finished"
+      - "Delete main"
+      - "Run git init"
+      - "Make the commit yourself with git commit"
+    answer: 3
+    explain: "--squash only stages the total change. The commit and its message are up to you."
+  - type: mcq
+    q: "A merge finished without any conflict. What does that tell you?"
+    options:
+      - "The program works"
+      - "Git could join the text; you still need to test"
+      - "Nobody changed the same file"
+      - "The branch was deleted"
+    answer: 1
+    explain: "Git compares lines, not meaning. Two changes can fit as text and still break the program."

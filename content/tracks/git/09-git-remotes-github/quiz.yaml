@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What does git fetch change on your computer?"
+    options:
+      - "Your files and your current branch"
+      - "Only Git's picture of the server, such as origin/main"
+      - "The server"
+      - "Nothing at all"
+    answer: 1
+    explain: "It downloads commits and updates origin/main. Your branch and files stay until you merge or pull."
+  - type: mcq
+    q: "Your push is rejected with \"fetch first\". What happened?"
+    options:
+      - "Your password expired"
+      - "Your commit has an error in it"
+      - "The server has commits that you do not have"
+      - "The branch name is too long"
+    answer: 2
+    explain: "Taking your version would drop those commits. Bring them in with git pull, then push again."
+  - type: short
+    q: "git pull does two things. The second one joins the work. What is the first git command inside it?"
+    answer: "git fetch"
+    explain: "Pull is fetch, followed by a merge or a rebase into your current branch."
+  - type: mcq
+    q: "Which file do you paste into GitHub to use SSH?"
+    options:
+      - "id_ed25519"
+      - "Your .gitconfig"
+      - "Both key files"
+      - "id_ed25519.pub"
+    answer: 3
+    explain: "The .pub file is the public key. The private key stays on your computer."
+  - type: mcq
+    q: "What does -u do in git push -u origin main?"
+    options:
+      - "It remembers the connection, so later git push is enough"
+      - "It updates all branches at once"
+      - "It undoes the last push"
+      - "It uploads files that you have not committed"
+    answer: 0
+    explain: "-u sets the upstream branch. Later push and pull know where to go."
+  - type: mcq
+    q: "git status says \"up to date with origin/main\", but Anu pushed five minutes ago. Why?"
+    options:
+      - "Anu pushed to the wrong server"
+      - "Git waits one hour"
+      - "Status compares with what you fetched last and does not ask the server"
+      - "Your clone is broken"
+    answer: 2
+    explain: "origin/main on your side is a note from your last contact. git fetch refreshes it."

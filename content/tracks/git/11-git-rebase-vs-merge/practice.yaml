@@ -1,0 +1,50 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the notes and the school book."
+    pairs:
+      - ["merge", "staple old notes and new edition together"]
+      - ["rebase", "copy your notes into the new edition"]
+      - ["new hash", "a new number on each copied page"]
+    explain: "Stapling changes no page. Copying makes new pages, even if the words are the same."
+  - after: "The situation: main moved on"
+    type: truefalse
+    q: "When main gets a new commit, your feature branch receives it automatically."
+    answer: false
+    explain: "A branch only moves when you act on it. You bring the news in with a merge or a rebase."
+  - after: "The merge way"
+    type: mcq
+    q: "After git merge, what happened to the hashes of the commits on your branch?"
+    options: ["They are all new", "They are the same as before", "Only the newest one changed"]
+    answer: 1
+    explain: "Merge leaves existing commits alone and adds one commit that joins the lines."
+  - after: "The rebase way"
+    type: order
+    q: "You want a straight history with your branch feat/x on top of main. Put the commands in order."
+    options: ["git merge feat/x", "git rebase main", "git switch main", "git switch feat/x"]
+    answer: [3, 1, 2, 0]
+    explain: "Rewrite your branch while you stand on it, then go to main and fast-forward."
+  - after: "A conflict during a rebase"
+    type: output
+    q: "You are on feat/tea12 and run git rebase main. Whose version is \"tea 12\"?"
+    code: "<<<<<<< HEAD\ntea 15\n=======\ntea 12\n>>>>>>> 694c280 (Raise tea to 12)"
+    options: ["The one from main", "Yours, from the commit being copied", "The one before both changes"]
+    answer: 1
+    explain: "In a rebase HEAD is the new base, so main is above and your own commit is below."
+  - after: "The golden rule"
+    type: mcq
+    q: "Which branch may you rebase and force-push without asking anybody?"
+    options: ["main", "The release branch of the team", "A feature branch that only you use"]
+    answer: 2
+    explain: "Nobody has built on it, so new hashes hurt nobody."
+  - after: "Tidy your own commits before a review"
+    type: fill
+    q: "In git rebase -i, the word ___ melts a commit into the one above and drops its message."
+    options: ["pick", "fixup", "reword"]
+    answer: 1
+    explain: "pick keeps the commit as it is, reword changes only the message."
+  - after: "Cherry-pick, and which one to choose"
+    type: truefalse
+    q: "A cherry-picked commit has the same hash as the original."
+    answer: false
+    explain: "It has another parent and another commit time, so it is a new commit with the same change."

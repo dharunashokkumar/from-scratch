@@ -1,0 +1,28 @@
+%base_cfg; mkdir ~/remote; git init -q --bare ~/remote/tea-shop.git; shop; printf 'tea 10\ncoffee 20\nsamosa 15\n' > menu.txt; c "Add menu"; git remote add origin ~/remote/tea-shop.git; git push -q -u origin main
+git switch -c feat/combo-offer
+echo "Tea and samosa: 22" > offers.txt
+git add offers.txt
+git commit -m "Add tea and samosa combo offer"
+git push -u origin feat/combo-offer
+git branch -a
+git log --oneline main..feat/combo-offer
+git diff main...feat/combo-offer --stat
+echo "Valid 4 pm to 6 pm" >> offers.txt
+git commit -am "Say when the combo offer is valid"
+git push
+git log --oneline main..feat/combo-offer
+%cd ~; git clone -q ~/remote/tea-shop.git m; cd m; as anu; tick; git merge -q --no-ff -m "Merge pull request #1 from ravi/feat/combo-offer" origin/feat/combo-offer; git push -q; git push -q origin --delete feat/combo-offer; as ravi; cd ~/tea-shop
+git switch main
+git pull
+git log --oneline --graph
+git branch -d feat/combo-offer
+git fetch --prune
+git branch -a
+# fork
+%cd ~; git init -q --bare remote/upstream.git; git -C tea-shop push -q ~/remote/upstream.git main; git clone -q --bare remote/upstream.git remote/fork.git; git clone -q remote/fork.git fork; cd fork
+git remote add upstream ~/remote/upstream.git
+git remote -v
+%cd ~/m; as anu; git pull -q; echo "Open 8 to 20" > hours.txt; c "Add hours"; git push -q ~/remote/upstream.git main; as ravi; cd ~/fork
+git fetch upstream
+git merge upstream/main
+git push

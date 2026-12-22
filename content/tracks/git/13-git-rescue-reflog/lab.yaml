@@ -1,0 +1,67 @@
+id: git-rescue-reflog-lab
+title: Four accidents and a calm helper
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/book /lab/kiosk /lab/robot /lab/kiosk.git /lab/first-step.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/book && cd /lab/book && git init -q
+  for i in 1 2 3 4; do printf 'Chapter %s\n' $i >> book.txt; git add . && git commit -qm "Add chapter $i"; done
+  git switch -q -c feat/summary HEAD~3
+  printf 'Summary part 1\n' > summary.txt; git add . && git commit -qm "Start the summary"
+  printf 'Summary part 1\nSummary part 2\n' > summary.txt; git commit -qam "Finish the summary"
+  git switch -q main
+  git branch -q -D feat/summary
+  git reset -q --hard HEAD~2
+  git init -q --bare /lab/kiosk.git
+  mkdir -p /lab/kiosk && cd /lab/kiosk && git init -q
+  printf 'newspaper 5\n' > prices.txt; git add . && git commit -qm "Add prices"
+  git remote add origin /lab/kiosk.git && git push -q -u origin main
+  printf 'newspaper 5\nmagazine 30\n' > prices.txt; git commit -qam "Add magazines"
+  mkdir -p /lab/robot && cd /lab/robot && git init -q
+  printf 'print("hello")\n' > robot.py; git add . && git commit -qm "Add robot"
+  printf 'ROBOT_KEY=example-only-1234\n' > .env; printf 'print("hello")\nprint("moving")\n' > robot.py
+  git add . && git commit -qm "Let the robot move"
+steps:
+  - prompt: "In /lab/book somebody reset main too far. The book had four chapters. Bring main back to the commit Add chapter 4."
+    hint: "git log cannot show it, but there is a list of all places where HEAD has been. Check the entry with git show before you jump."
+    check: |
+      cd /lab/book && test "$(git show main:book.txt | wc -l)" = 4 && test "$(git rev-parse main)" = "$(git reflog --format='%H %gs' | grep 'commit: Add chapter 4$' | tail -1 | cut -d' ' -f1)" && git log --format=%s main | grep -qx 'Add chapter 4' && ! git log --format=%s main | grep -q 'summary'
+    solution: |
+      cd /lab/book
+      git reset --hard "$(git reflog --format='%h %gs' | grep 'commit: Add chapter 4' | cut -d' ' -f1)"
+  - prompt: "In the same repository the branch feat/summary was deleted with force. Make it again, with both of its commits."
+    hint: "Search the same list for the newest commit of that branch: Finish the summary. git branch takes a name and a hash."
+    check: |
+      cd /lab/book && test "$(git log -1 --format=%s feat/summary -- 2>/dev/null)" = "Finish the summary" && test "$(git show feat/summary:summary.txt | wc -l)" = 2 && test "$(git rev-parse feat/summary)" = "$(git reflog --format='%H %gs' | grep 'commit: Finish the summary$' | tail -1 | cut -d' ' -f1)"
+    solution: |
+      cd /lab/book
+      git branch feat/summary "$(git reflog --format='%h %gs' | grep 'commit: Finish the summary' | cut -d' ' -f1)"
+  - prompt: "In /lab/kiosk the commit Add magazines was made on main, but it belongs on a new branch feat/magazines. It is not pushed. Move it there, so that main is equal to origin/main again."
+    hint: "Three steps, and the label comes first: new branch here, main one step back, then switch."
+    check: |
+      cd /lab/kiosk && test "$(git log -1 --format=%s feat/magazines -- 2>/dev/null)" = "Add magazines" && test "$(git rev-parse main)" = "$(git rev-parse origin/main)" && test "$(git -C /lab/kiosk.git rev-list --count --all)" = 1
+    solution: |
+      cd /lab/kiosk
+      git branch feat/magazines
+      git reset --hard HEAD~1
+      git switch feat/magazines
+  - prompt: "In /lab/robot the last commit contains .env with a key. Nothing is pushed. Change the commit so that .env is in no commit of the branch, but still on the disk and ignored. The change in robot.py must stay in the commit."
+    hint: "Take the file off Git's list without deleting it, write the ignore file, stage it, and replace the last commit."
+    check: |
+      cd /lab/robot && test -f .env && test -z "$(git log --oneline --all -- .env)" && git show HEAD:.gitignore 2>/dev/null | grep -q '\.env' && git show HEAD:robot.py | grep -q moving && git check-ignore -q .env
+    solution: |
+      cd /lab/robot
+      git rm --cached .env
+      echo ".env" > .gitignore
+      git add .gitignore
+      git commit --amend --no-edit
+  - prompt: "A teammate pushed a real key to a public repository five minutes ago. What is the FIRST step? a) delete the file and commit, b) switch the key off and make a new one, c) rewrite the history with a tool, d) make the repository private. Write only the letter into /lab/first-step.txt."
+    hint: "Which step makes the leaked text worthless, even for somebody who has copied it already?"
+    check: |
+      test "$(tr -d '[:space:])' < /lab/first-step.txt 2>/dev/null | tr 'A-Z' 'a-z')" = b
+    solution: "echo b > /lab/first-step.txt"

@@ -1,0 +1,52 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each part of Git to the shop register."
+    pairs:
+      - ["commit", "one page"]
+      - ["HEAD", "the bookmark"]
+      - ["git diff", "two pages next to each other"]
+      - ["git blame", "the signature beside each line"]
+    explain: "The register keeps all pages, and each command is one way to read them."
+  - after: "git log and its useful options"
+    type: fill
+    q: "To see only the three newest commits, one line each: git log --oneline ___"
+    options: ["--stat", "HEAD~3", "-3"]
+    answer: 2
+    explain: "A number with one dash limits the count. HEAD~3 would start three steps back and go on to older ones."
+  - after: "Names for a commit"
+    type: truefalse
+    q: "After you make a new commit, HEAD~1 still names the same commit as before."
+    answer: false
+    explain: "HEAD moves to the new commit, so HEAD~1 moves too. A hash keeps naming the same commit."
+  - after: "git show: one commit"
+    type: mcq
+    q: "What does git show 3dfc5fb print?"
+    options: ["Who made that commit, when, why, and what changed", "All commits after 3dfc5fb", "All files of the project, in full"]
+    answer: 0
+    explain: "It opens one page of the register: the header at the top and the diff below."
+  - after: "Read a diff line by line"
+    type: output
+    q: "How many lines does the new version of this file have?"
+    code: "@@ -1,3 +1,3 @@\n-tea 10\n+tea 12\n coffee 20\n samosa 15"
+    options: ["2", "3", "4", "5"]
+    answer: 1
+    explain: "Count the plus lines and the lines with a space: tea 12, coffee 20, samosa 15. The minus line is old."
+  - after: "Three diffs for work in progress"
+    type: fill
+    q: "To read exactly what the next commit will contain: git diff ___"
+    options: ["HEAD~1", "--stat", "--staged"]
+    answer: 2
+    explain: "--staged compares the staging area with the last commit, and that is what git commit saves."
+  - after: "Compare two commits"
+    type: mcq
+    q: "git diff HEAD~2 HEAD shows \"+samosa 15\". What will git diff HEAD HEAD~2 show for that line?"
+    options: ["+samosa 15", "-samosa 15", "Nothing", "An error"]
+    answer: 1
+    explain: "The first name is the old side. Swap the names and every plus becomes a minus."
+  - after: "Search the history"
+    type: order
+    q: "You want to know why a price line is what it is. Put the steps in order."
+    options: ["Copy the hash that stands next to the line", "Read the message of that commit", "git blame menu.txt", "git show with that hash"]
+    answer: [2, 0, 3, 1]
+    explain: "Blame gives you the hash, show opens that commit, and the message gives the reason."

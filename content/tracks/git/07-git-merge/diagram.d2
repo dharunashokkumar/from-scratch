@@ -1,0 +1,23 @@
+direction: down
+
+ff: "Fast-forward: main has no commit of its own" {
+  direction: right
+  a: "fdc5b60\nold place of main" {style.fill: "#d8f3dc"}
+  b: "9db30c3" {style.fill: "#e7f5ff"}
+  c: "4817abd\nmain slides here" {style.fill: "#e7f5ff"}
+  c -> b -> a: "parent"
+}
+
+three: "Three-way merge: both sides moved" {
+  direction: right
+  base: "4817abd\nmerge base" {style.fill: "#d8f3dc"}
+  m: "8f3d95c\nmain: Add hours" {style.fill: "#d8f3dc"}
+  f: "6d408ae\nfeat/offers: Add combo offer" {style.fill: "#e7f5ff"}
+  mc: "6fa01ac\nmerge commit" {style.fill: "#fff3bf"}
+  m -> base
+  f -> base
+  mc -> m: "parent 1"
+  mc -> f: "parent 2"
+}
+
+ff -> three: "main moved too? then" {style.stroke-dash: 3}

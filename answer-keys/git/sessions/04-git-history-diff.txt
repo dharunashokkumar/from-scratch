@@ -1,0 +1,27 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu with tea and coffee"
+%as anu; printf 'Open 8 to 20\n' > hours.txt; c "Add opening hours"
+%as ravi; printf 'tea 10\ncoffee 20\nsamosa 15\n' > menu.txt; c "Add samosa"
+%as anu; printf 'tea 12\ncoffee 20\nsamosa 15\n' > menu.txt; c "Raise tea price, milk costs more"; as ravi
+git log
+git log --oneline
+git log --oneline -2
+git log --oneline --stat -2
+git show HEAD
+git show HEAD~1 --stat
+git show HEAD~2:hours.txt
+git diff HEAD~2 HEAD
+git diff HEAD~3 HEAD -- menu.txt
+git blame menu.txt
+git log --oneline -- hours.txt
+git log --oneline --author=Anu
+git log --oneline -S "samosa"
+git log -p -1 -- menu.txt
+echo "juice 30" >> menu.txt
+git diff
+git add menu.txt
+git diff
+git diff --staged
+echo "vada 12" >> menu.txt
+git diff
+git diff HEAD
+git log --oneline --format='%h %an %ad %s' --date=short

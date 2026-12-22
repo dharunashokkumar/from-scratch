@@ -1,0 +1,59 @@
+id: git-three-areas-lab
+title: Sort the desk of a small hotel
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/hotel /lab/staged.txt /lab/areas.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/hotel && cd /lab/hotel && git init -q
+  printf 'room 101 free\nroom 102 free\n' > rooms.txt
+  printf 'single 900\ndouble 1400\n' > prices.txt
+  git add . && git commit -qm "Add rooms and prices"
+  printf 'room 101 taken\nroom 102 free\n' > rooms.txt
+  git add rooms.txt
+  printf 'room 101 taken\nroom 102 taken\n' > rooms.txt
+  printf 'single 950\ndouble 1400\n' > prices.txt
+  printf 'locker code 4471\n' > private.txt
+  git add private.txt
+steps:
+  - prompt: "Look at git status in /lab/hotel. rooms.txt has a staged version and a different version on the desk. Save the STAGED version of rooms.txt into /lab/staged.txt."
+    hint: "git show can print the version in the staging area: a colon, then the file name, with nothing before the colon. Do this before you add anything."
+    check: |
+      test "$(cat /lab/staged.txt 2>/dev/null)" = "$(printf 'room 101 taken\nroom 102 free')"
+    solution: |
+      cd /lab/hotel
+      git show :rooms.txt > /lab/staged.txt
+  - prompt: "private.txt was staged by mistake. Take it out of the staging area, but keep the file on the desk. It must not be in any commit."
+    hint: "git status prints the command you need, next to the heading of the staged files."
+    check: |
+      cd /lab/hotel && test -f private.txt && ! git ls-files --error-unmatch private.txt >/dev/null 2>&1 && test -z "$(git log --oneline -- private.txt)"
+    solution: |
+      cd /lab/hotel
+      git restore --staged private.txt
+  - prompt: "Commit rooms.txt alone, with both rooms taken, with the message: Mark both rooms as taken"
+    hint: "The staged version still says that room 102 is free. Add the file again before you commit, and do not add prices.txt."
+    check: |
+      cd /lab/hotel && h=$(git log --format=%H --grep='^Mark both rooms as taken$' | tail -1) && test -n "$h" && test "$(git show --format= --name-only "$h")" = rooms.txt && test "$(git show "$h:rooms.txt")" = "$(printf 'room 101 taken\nroom 102 taken')"
+    solution: |
+      cd /lab/hotel
+      git add rooms.txt
+      git commit -m "Mark both rooms as taken"
+  - prompt: "Commit the new price of the single room as its own commit, with a message of your own (at least 10 letters)."
+    hint: "Only prices.txt belongs in this commit. Check with git status -s first."
+    check: |
+      cd /lab/hotel && h=$(git log -1 --format=%H -- prices.txt) && test "$(git show --format= --name-only "$h")" = prices.txt && git show "$h:prices.txt" | grep -qx 'single 950' && test "$(git log -1 --format=%s "$h" | wc -c)" -gt 10
+    solution: |
+      cd /lab/hotel
+      git add prices.txt
+      git commit -m "Raise the single room to 950"
+  - prompt: "At the end only private.txt may be left over, untracked. Save the output of the short status into /lab/areas.txt."
+    hint: "The short form is git status -s. The two question marks mean untracked."
+    check: |
+      test "$(cat /lab/areas.txt 2>/dev/null)" = "?? private.txt" && test "$(git -C /lab/hotel status --porcelain)" = "?? private.txt"
+    solution: |
+      cd /lab/hotel
+      git status -s > /lab/areas.txt

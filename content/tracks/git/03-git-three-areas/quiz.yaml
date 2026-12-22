@@ -1,0 +1,49 @@
+questions:
+  - type: order
+    q: "A change moves through Git's three areas. Put them in order, starting where you type."
+    options:
+      - "Repository"
+      - "Working tree"
+      - "Staging area"
+    answer: [1, 2, 0]
+    explain: "You edit in the working tree, git add copies to the staging area, git commit saves into the repository."
+  - type: mcq
+    q: "You run git add notes.txt, then write one more line into notes.txt, then git commit -m \"Add notes\". What is in the commit?"
+    options:
+      - "The file with the extra line"
+      - "The file as it was when you ran git add"
+      - "Nothing, Git refuses because the file changed"
+      - "Both versions, one after the other"
+    answer: 1
+    explain: "git commit saves the staged version. The later line stays in your folder until you add again."
+  - type: mcq
+    q: "What does the line \"MM menu.txt\" in git status -s mean?"
+    options:
+      - "The file was changed by two people"
+      - "The file has a merge problem"
+      - "The file was moved twice"
+      - "One change is staged, and the file was edited again after that"
+    answer: 3
+    explain: "Left column: staging area against the last commit. Right column: your folder against the staging area. Both differ."
+  - type: short
+    q: "Which command takes menu.txt out of the staging area and keeps your edits? (Use the newer command, not reset.)"
+    answer: "git restore --staged menu.txt"
+    explain: "It puts the last committed version back into the staging area. The file in your folder is not touched."
+  - type: mcq
+    q: "Which file does git commit -am \"Tidy up\" leave out?"
+    options:
+      - "A new file that was never added"
+      - "An edited file that Git already tracks"
+      - "A file you staged a minute ago"
+      - "A tracked file that you deleted"
+    answer: 0
+    explain: "-a stages edits and deletions of tracked files. A new file needs git add once."
+  - type: mcq
+    q: "Why does Git have a staging area at all?"
+    options:
+      - "To save disk space"
+      - "To check the spelling of the message"
+      - "So you can choose what goes into the next commit"
+      - "To send files to GitHub faster"
+    answer: 2
+    explain: "You often edit more than belongs together. Staging lets you commit one idea at a time."

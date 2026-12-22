@@ -1,0 +1,75 @@
+id: git-interview-drill-lab
+title: A practical Git exam
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/exam /lab/server /lab/bad.txt /lab/test.sh /lab/.farah
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/server && git init -q --bare /lab/server/exam.git
+  mkdir -p /lab/exam && cd /lab/exam && git init -q
+  printf 'tax 18\ncurrency INR\n' > config.txt
+  git add . && git commit -qm "Add config"
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if [ $i = 8 ]; then printf 'tax 1.8\ncurrency INR\n' > config.txt; git commit -qam "Clean up spaces in the config"
+    else printf 'item %s\n' $i >> items.txt; git add . && git commit -qm "Add item $i"; fi
+  done
+  git remote add origin /lab/server/exam.git && git push -q -u origin main
+  git clone -q /lab/server/exam.git /lab/.farah && cd /lab/.farah
+  printf 'Call 555 for help\n' > help.txt
+  git add . && git -c user.name="Farah Khan" -c user.email=farah@example.com commit -qm "Add help line" && git push -q
+  rm -rf /lab/.farah
+  cat > /lab/test.sh <<'END'
+  #!/bin/bash
+  # Run this inside /lab/exam. Exit code 0 = good, 1 = bad.
+  grep -qx 'tax 18' config.txt && echo "tax is right" || { echo "tax is WRONG"; exit 1; }
+  END
+steps:
+  - prompt: "The tax in /lab/exam was right in the first commit and is wrong now. bash /lab/test.sh tells you good or bad for the version in the folder. Find the FIRST bad commit and write its hash into /lab/bad.txt."
+    hint: "git bisect start, then mark the newest as bad and the first one as good. bisect run can use the test. Finish with git bisect reset."
+    check: |
+      h=$(tr -d '[:space:]' < /lab/bad.txt 2>/dev/null); test "${#h}" -ge 4 || exit 1
+      cd /lab/exam && test ! -f .git/BISECT_LOG && test "$(git log -1 --format=%s "$h^{commit}" 2>/dev/null)" = "Clean up spaces in the config"
+    solution: |
+      cd /lab/exam
+      git bisect start HEAD "$(git rev-list --max-parents=0 HEAD)"
+      git bisect run bash /lab/test.sh
+      git rev-parse --short refs/bisect/bad > /lab/bad.txt
+      git bisect reset
+  - prompt: "The bad commit is on the server already. Cancel it on main in the way that is safe for the team. The test must pass again."
+    hint: "The safe way adds a commit and leaves the old one in the history."
+    check: |
+      cd /lab/exam && test "$(git symbolic-ref --short HEAD)" != "" && git show main:config.txt | grep -qx 'tax 18' && git log --format=%s main | grep -qx 'Clean up spaces in the config'
+    solution: |
+      cd /lab/exam
+      git revert --no-edit "$(cat /lab/bad.txt)"
+  - prompt: "Bring your repair to the server. The push will be rejected. Find out why, and get your commit and the other person's commit onto main of the server."
+    hint: "Fetch and look first. Then a merge or a rebase of your one new commit, then push. No force."
+    check: |
+      s=/lab/server/exam.git; git -C $s show main:config.txt | grep -qx 'tax 18' && git -C $s cat-file -e main:help.txt && git -C $s log --format=%an main | grep -q Farah && test "$(git -C /lab/exam rev-parse main)" = "$(git -C $s rev-parse main)"
+    solution: |
+      cd /lab/exam
+      git pull --rebase
+      git push
+  - prompt: "Prepare a pull request: on a new branch docs/readme, add README.md with a title line that starts with # and at least two more lines (what it is, how to test it). Commit and push the branch. main must not contain the file."
+    hint: "Start the branch from the updated main. The first push of a branch sets the upstream."
+    check: |
+      s=/lab/server/exam.git; git -C $s show docs/readme:README.md 2>/dev/null | head -1 | grep -q '^# *[[:alnum:]]' && test "$(git -C $s show docs/readme:README.md | grep -c '[[:alnum:]]')" -ge 3 && ! git -C $s cat-file -e main:README.md 2>/dev/null && ! git -C /lab/exam cat-file -e main:README.md 2>/dev/null
+    solution: |
+      cd /lab/exam
+      git switch -c docs/readme
+      printf '# Exam shop\n\nA small price list with a tax setting.\n\nTest it with: bash /lab/test.sh\n' > README.md
+      git add README.md
+      git commit -m "Add a README"
+      git push -u origin docs/readme
+  - prompt: "Mark the repaired main as version v1.0.1 with an annotated tag, and send the tag to the server."
+    hint: "You are perhaps still on docs/readme. A tag command can take a branch name at the end. Tags need their own push."
+    check: |
+      s=/lab/server/exam.git; test "$(git -C $s cat-file -t v1.0.1 2>/dev/null)" = tag && test "$(git -C $s rev-parse 'v1.0.1^{commit}')" = "$(git -C $s rev-parse main)"
+    solution: |
+      cd /lab/exam
+      git tag -a v1.0.1 -m "Correct the tax" main
+      git push origin v1.0.1

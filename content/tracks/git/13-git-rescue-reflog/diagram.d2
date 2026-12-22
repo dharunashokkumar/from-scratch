@@ -1,0 +1,18 @@
+direction: right
+
+a: "c3324ee\nAdd tea" {style.fill: "#d8f3dc"}
+b: "da31806\nAdd coffee" {style.fill: "#f1f3f5"; style.stroke-dash: 3}
+c: "d5c2892\nAdd samosa" {style.fill: "#f1f3f5"; style.stroke-dash: 3}
+c -> b -> a: "parent"
+
+main: "main after\ngit reset --hard HEAD~2" {shape: page; style.fill: "#fff3bf"}
+main -> a
+
+reflog: "git reflog (your own list)" {
+  style.fill: "#e7f5ff"
+  r0: "HEAD@{0}  c3324ee  reset"
+  r1: "HEAD@{1}  d5c2892  Add samosa"
+  r2: "HEAD@{2}  da31806  Add coffee"
+}
+reflog.r1 -> c: "still knows it"
+main -> c: "git reset --hard HEAD@{1}" {style.stroke-dash: 3}

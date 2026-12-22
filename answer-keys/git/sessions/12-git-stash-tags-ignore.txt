@@ -1,0 +1,53 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; git switch -q -c feat/juice; printf 'tea 10\ncoffee 20\njuice 30\n' > menu.txt; c "Add juice"
+# stash
+echo "cake 35" >> menu.txt
+git status -s
+git switch main
+git stash push -m "half done cake"
+git status -s
+cat menu.txt
+git stash list
+git switch main
+git switch feat/juice
+git stash pop
+git stash list
+echo "todo" > notes.txt
+git stash push -m "with new file"
+git status -s
+git stash pop
+git stash push -u -m "with new file"
+git status -s
+%git stash pop
+%rm notes.txt; c "Add cake"; git switch -q main
+# ignore
+echo "DB_PASSWORD=chai123" > .env
+%mkdir -p node_modules/x logs; echo x > node_modules/x/i.js; echo l > logs/app.log; echo d > debug.log
+git status -s
+printf '.env\nnode_modules/\n*.log\n' > .gitignore
+git status -s
+git check-ignore -v debug.log .env node_modules/x
+git status -s --ignored
+git add .
+git commit -m "Ignore secrets, packages and logs"
+%printf 'k=1\n' > config.local; c "Add config"
+echo "config.local" >> .gitignore
+echo "k=2" > config.local
+git status -s
+git rm --cached config.local
+git commit -am "Stop tracking config.local"
+ls -A
+git status -s
+echo "k=3" > config.local
+git status -s
+# tags
+%git init -q --bare ~/r.git; git remote add origin ~/r.git; git push -q -u origin main
+git tag -a v1.0.0 -m "First public menu"
+git tag
+git show --no-patch v1.0.0
+git log --oneline -2
+git push
+git push origin v1.0.0
+git describe
+%echo "vada 12" >> menu.txt; c "Add vada"
+git describe
+git diff --stat v1.0.0 HEAD

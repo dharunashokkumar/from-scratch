@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What does git init create?"
+    options:
+      - "A GitHub account"
+      - "A hidden .git folder that will hold the history"
+      - "A copy of the project on a server"
+      - "The first commit"
+    answer: 1
+    explain: "git init makes the .git folder in the current folder. There is no commit until you make one."
+  - type: short
+    q: "Which git command shows what is staged, what is edited and what is untracked, without changing your files?"
+    answer: "git status"
+    explain: "git status only reports. It often prints the next command as well."
+  - type: mcq
+    q: "You edit a file that is already in the history and run git commit -m \"Fix price\" straight away. What happens?"
+    options:
+      - "The edit is committed"
+      - "The file is deleted from the history"
+      - "Git says: no changes added to commit"
+      - "Git asks for your password"
+    answer: 2
+    explain: "The edit was not staged, so there is nothing chosen for the commit. Run git add first."
+  - type: mcq
+    q: "Which commit message helps your team most?"
+    options:
+      - "Fix crash when the cart is empty"
+      - "update"
+      - "final version, really"
+      - "changed some files"
+    answer: 0
+    explain: "It says what the commit does, in one short line. The others tell the reader nothing."
+  - type: mcq
+    q: "Anu and Ravi each commit the same file with the same message on their own laptops. Why are the hashes different?"
+    options:
+      - "Hashes are random numbers"
+      - "The hash is computed from the whole commit, and the author and time are part of it"
+      - "GitHub gives out the numbers"
+      - "The hash is a counter that starts at a different number"
+    answer: 1
+    explain: "The same input gives the same hash. A different author or time is a different input."
+  - type: order
+    q: "Put the steps in order to save the first version of a brand new project."
+    options:
+      - "git commit -m \"Add menu\""
+      - "git init"
+      - "git log --oneline to read the saved commit"
+      - "git add menu.txt"
+    answer: [1, 3, 0, 2]
+    explain: "The repository must exist before you can stage, you stage before you commit, and there is nothing to read before the first commit."

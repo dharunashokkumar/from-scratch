@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What does git stash push leave in your folder by default?"
+    options:
+      - "Nothing at all"
+      - "New files that Git does not track yet"
+      - "Your edits of tracked files"
+      - "Only the .git folder"
+    answer: 1
+    explain: "By default stash takes edits of tracked files. -u takes new files along."
+  - type: mcq
+    q: "You added config.local to .gitignore, but git status still shows it as modified. Why?"
+    options:
+      - "The file is already tracked"
+      - ".gitignore needs a restart of the computer"
+      - "The file name is too long"
+      - "You must push first"
+    answer: 0
+    explain: "Ignore rules work for untracked files. git rm --cached config.local stops the tracking."
+  - type: short
+    q: "Which git stash command brings the newest entry back and removes it from the list?"
+    answer: "git stash pop"
+    explain: "apply brings it back too, but keeps the entry in the list."
+  - type: mcq
+    q: "What is the difference between a branch and a tag?"
+    options:
+      - "A tag is a bigger branch"
+      - "A branch works only on GitHub"
+      - "There is none"
+      - "A branch moves with new commits, a tag stays on its commit"
+    answer: 3
+    explain: "That is why releases get tags: v1.0.0 should mean the same commit next year."
+  - type: mcq
+    q: "Your library is at v1.4.2. You remove a function that users call. Which number fits semantic versioning?"
+    options:
+      - "v1.4.3"
+      - "v1.5.0"
+      - "v2.0.0"
+      - "v1.4.2 again"
+    answer: 2
+    explain: "Removing something can break users' programs, so the first number goes up."
+  - type: mcq
+    q: "Which file belongs in the repository?"
+    options:
+      - ".env with the database password"
+      - ".gitignore"
+      - "The folder node_modules"
+      - "debug.log"
+    answer: 1
+    explain: "The team shares the ignore list. Secrets, downloaded packages and logs stay out."

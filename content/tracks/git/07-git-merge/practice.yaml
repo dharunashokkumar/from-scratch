@@ -1,0 +1,50 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the recipe card story."
+    pairs:
+      - ["merge base", "the card when the photocopy was made"]
+      - ["fast-forward", "the photocopy becomes the wall card"]
+      - ["merge commit", "a new card made from two others"]
+    explain: "If the wall card did not change, no new card is needed. If it did, both changes go on a new one."
+  - after: "Stand on the branch that receives"
+    type: truefalse
+    q: "After git merge feat/juice on main, the branch feat/juice has moved as well."
+    answer: false
+    explain: "Only the branch you stand on moves. The other one stays where it was."
+  - after: "Fast-forward: slide the label"
+    type: output
+    q: "How many new commits did this merge create?"
+    code: "$ git merge feat/juice\nUpdating fdc5b60..4817abd\nFast-forward"
+    options: ["One merge commit", "None", "Two"]
+    answer: 1
+    explain: "Fast-forward only moves the label. The commits existed already on the other branch."
+  - after: "Three-way merge: both sides moved"
+    type: mcq
+    q: "Only feat/offers changed line 5 of a file since the split. main did not touch it. Which line 5 is in the result?"
+    options: ["The one from main", "Git asks you", "The one from feat/offers"]
+    answer: 2
+    explain: "Compared with the merge base, one side changed the line, so that change is taken."
+  - after: "The merge commit has two parents"
+    type: fill
+    q: "The first parent of a merge commit is the branch you ___."
+    options: ["stood on", "merged in", "deleted"]
+    answer: 0
+    explain: "So HEAD~1 after a merge into main is the older state of main."
+  - after: "Keep the branch visible with --no-ff"
+    type: mcq
+    q: "Your team wants to see each feature as a group in the graph, even when a fast-forward is possible. Which option helps?"
+    options: ["--ff-only", "--squash", "--no-ff"]
+    answer: 2
+    explain: "--no-ff makes a merge commit in any case, so the branch stays visible as a loop in the graph."
+  - after: "Squash: many small commits become one"
+    type: truefalse
+    q: "After a squash merge, git branch -d on that branch usually refuses."
+    answer: true
+    explain: "Squash makes a new, unrelated commit. Git does not see the branch as merged."
+  - after: "After the merge"
+    type: order
+    q: "Put a careful merge into main in order."
+    options: ["git branch -d feat/offers", "git switch main", "Test the program", "git merge feat/offers"]
+    answer: [1, 3, 2, 0]
+    explain: "Go to the receiver, merge, test the result, and delete the branch when all is fine."

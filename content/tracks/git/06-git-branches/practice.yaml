@@ -1,0 +1,50 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the string of beads."
+    pairs:
+      - ["commit", "a bead"]
+      - ["branch", "a paper tag on one bead"]
+      - ["HEAD", "your hand, holding one tag"]
+    explain: "The beads are the history. Tags and hands only show where you are in it."
+  - after: "Why teams use branches"
+    type: order
+    q: "Put a normal day with a branch in order."
+    options: ["Merge the branch into main", "Commit in small steps on the branch", "Make a branch for the task", "Ask for a review"]
+    answer: [2, 1, 3, 0]
+    explain: "The work happens on the branch, others look at it, and only then does it reach main."
+  - after: "A branch is only a label"
+    type: truefalse
+    q: "Creating a branch in a huge project is slow, because Git copies all files."
+    answer: false
+    explain: "Git writes one hash under a new name. No project file is copied."
+  - after: "Make a branch and go there"
+    type: mcq
+    q: "You are on main and type git branch feat/cake, then you commit. Where does the commit go?"
+    options: ["To feat/cake", "To main", "To both branches"]
+    answer: 1
+    explain: "git branch only makes the label. You are still on main until you use git switch."
+  - after: "Commit there, and main does not move"
+    type: output
+    q: "main has the lines tea and coffee. What does the last command print?"
+    code: "$ git switch -c feat/x\n$ echo \"cake 35\" >> menu.txt\n$ git commit -am \"Add cake\"\n$ git switch main\n$ cat menu.txt"
+    options: ["tea, coffee, cake", "cake", "tea, coffee"]
+    answer: 2
+    explain: "The cake commit is on feat/x only. On main your folder shows the version of main."
+  - after: "Two lines grow apart"
+    type: fill
+    q: "Two branches each have a commit that the other does not have. They have ___."
+    options: ["diverged", "merged", "crashed"]
+    answer: 0
+    explain: "Diverged is the normal state of parallel work. A merge joins the two lines later."
+  - after: "Switching with unsaved work"
+    type: mcq
+    q: "Git refuses to switch: your local changes would be overwritten. You want to keep the edit. What do you do?"
+    options: ["git restore the file, then switch", "Commit the edit, or stash it, then switch", "Delete the other branch"]
+    answer: 1
+    explain: "A commit or a stash stores the edit. git restore would erase it."
+  - after: "Names, renaming and deleting"
+    type: truefalse
+    q: "You can delete the branch you are standing on with git branch -d."
+    answer: false
+    explain: "Git refuses. Switch to another branch first, then delete."

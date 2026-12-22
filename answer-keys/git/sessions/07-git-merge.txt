@@ -1,0 +1,28 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; printf 'samosa 15\n' >> menu.txt; c "Add samosa"
+%git switch -q -c feat/juice; printf 'juice 30\n' >> menu.txt; c "Add juice"; printf 'cake 35\n' >> menu.txt; c "Add cake"; git switch -q main
+git log --oneline --graph --all
+git merge feat/juice
+git log --oneline --graph --all
+git branch -d feat/juice
+%git switch -q -c feat/offers; printf 'Tea and samosa 22\n' > offers.txt; c "Add combo offer"; git switch -q main; printf 'Open 8 to 20\n' > hours.txt; c "Add hours"
+git log --oneline --graph --all
+git merge --no-edit feat/offers
+git log --oneline --graph --all
+ls
+git show --no-patch HEAD
+git show --no-patch --format='%h parents: %p' HEAD
+git branch --merged
+git branch -d feat/offers
+# noff
+%git switch -q -c fix/hours; printf 'Open 7 to 20\n' > hours.txt; c "Open at 7"; git switch -q main
+git merge --no-ff --no-edit fix/hours
+git log --oneline --graph
+# squash
+%git switch -q -c feat/wifi; printf 'Free wifi\n' > wifi.txt; c "wip"; printf 'Password at counter\n' >> wifi.txt; c "wip 2"; git switch -q main
+git merge --squash feat/wifi
+git status -s
+git commit -m "Add wifi info"
+git log --oneline -2
+git branch -d feat/wifi
+git merge feat/nope
+git merge feat/wifi

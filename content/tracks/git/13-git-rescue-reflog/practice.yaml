@@ -1,0 +1,51 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the library."
+    pairs:
+      - ["commit", "a book on the shelf"]
+      - ["branch", "a catalogue card"]
+      - ["reflog", "your own borrowing list"]
+      - ["detached HEAD", "a book taken without a card"]
+    explain: "Losing a card does not burn the book. Your list still tells you where it stood."
+  - after: "The reflog: where HEAD has been"
+    type: output
+    q: "Ravi wants the state with samosa back. Which name is right?"
+    code: "c3324ee HEAD@{0}: reset: moving to HEAD~2\nd5c2892 HEAD@{1}: commit: Add samosa\nda31806 HEAD@{2}: commit: Add coffee"
+    options: ["HEAD@{0}", "HEAD@{1}", "HEAD~1"]
+    answer: 1
+    explain: "The entry HEAD@{1} is the commit Add samosa. HEAD~1 would be a parent, not an earlier place."
+  - after: "Bring back a deleted branch"
+    type: fill
+    q: "Git said: Deleted branch feat/cake (was e369232). To get it back: git ___ feat/cake e369232"
+    options: ["branch", "merge", "stash"]
+    answer: 0
+    explain: "git branch with a name and a hash hangs a new label on that commit."
+  - after: "The commit is on the wrong branch"
+    type: mcq
+    q: "Why do you create the new branch before you reset main?"
+    options: ["Git does not allow the other order", "So the commit keeps a name when main moves back", "To make the push faster"]
+    answer: 1
+    explain: "Without a label you would have to search for the commit in the reflog."
+  - after: "Detached HEAD"
+    type: truefalse
+    q: "A detached HEAD means that you have lost commits."
+    answer: false
+    explain: "You only stand on a commit without a branch. git switch main brings you back."
+  - after: "A secret in your last commit, not pushed"
+    type: mcq
+    q: "You committed .env and then made a second commit that deletes it. Is the key out of the history?"
+    options: ["Yes, the file is gone", "Yes, after the next push", "No, the first commit still contains it"]
+    answer: 2
+    explain: "A new commit does not change an old one. git show on the first commit prints the key."
+  - after: "A secret that was pushed"
+    type: order
+    q: "A key was pushed. Put the steps in order."
+    options: ["Clean the history, if it is still worth it", "Switch off the old key and make a new one", "Check the service's logs for misuse"]
+    answer: [1, 2, 0]
+    explain: "Stop the damage, look for damage, tidy up. Cleaning alone does not make a copied key harmless."
+  - after: "What the rescue cannot do"
+    type: truefalse
+    q: "A fresh clone contains the reflog of your old folder."
+    answer: false
+    explain: "The reflog is local. So do not delete a broken folder before you have rescued your commits."

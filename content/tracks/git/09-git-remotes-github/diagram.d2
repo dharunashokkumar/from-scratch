@@ -1,0 +1,19 @@
+direction: right
+
+ravi: "Ravi's laptop" {
+  files: "files" {style.fill: "#e7f5ff"}
+  main: "main" {style.fill: "#d8f3dc"}
+  note: "origin/main\nlast known place" {style.fill: "#fff3bf"}
+  note -> main: "merge"
+  main -> files
+}
+server: "Shared copy: origin\nGitHub or a bare folder" {shape: cylinder; style.fill: "#ffe3e3"}
+anu: "Anu's laptop" {
+  main: "main" {style.fill: "#d8f3dc"}
+}
+
+ravi.main -> server: "git push"
+server -> ravi.note: "git fetch"
+anu.main -> server: "git push"
+server -> anu.main: "git clone (first time)"
+pull: "git pull = fetch + merge\n(or rebase, if set)" {shape: text}
