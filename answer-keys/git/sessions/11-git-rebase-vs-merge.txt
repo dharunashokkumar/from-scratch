@@ -1,0 +1,38 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; git switch -q -c feat/offers; printf 'Combo 22\n' > offers.txt; c "Add combo offer"; printf 'Student 10 off\n' >> offers.txt; c "Add student offer"; git switch -q main; as anu; printf 'Open 8 to 20\n' > hours.txt; c "Add hours"; as ravi; cp -r ~/tea-shop ~/m
+git log --oneline --graph --all
+%cd ~/m
+git merge --no-edit feat/offers
+git log --oneline --graph
+%cd ~/tea-shop
+git switch feat/offers
+git rebase main
+git log --oneline --graph --all
+git switch main
+git merge feat/offers
+git log --oneline --graph
+# conflict in rebase
+%git switch -q -c feat/tea12; printf 'tea 12\ncoffee 20\n' > menu.txt; c "Raise tea to 12"; git switch -q main; printf 'tea 15\ncoffee 20\n' > menu.txt; c "Raise tea to 15"; git switch -q feat/tea12
+git rebase main
+git status
+cat menu.txt
+printf 'tea 12\ncoffee 20\n' > menu.txt
+git add menu.txt
+git rebase --continue
+git log --oneline -3
+# after push
+%git init -q --bare ~/r.git; git remote add origin ~/r.git; git push -q -u origin feat/tea12; git switch -q main; printf 'x\n' > x.txt; c "Add x"; git switch -q feat/tea12
+git rebase main
+git status
+git push
+git push --force-with-lease
+# squash
+%git switch -q main; git switch -q -c feat/cake; printf 'cake 35\n' >> menu.txt; c "Add cake"; printf 'cake 40\n' > c.txt; c "wip"; rm c.txt; printf 'pastry 45\n' >> menu.txt; c "fix typo"
+git log --oneline -4
+cat .git/HEAD
+git log --oneline --reverse main..HEAD
+%export GIT_SEQUENCE_EDITOR="sed -i -e '2,3s/^pick/fixup/'"
+git rebase -i main
+git log --oneline -3
+# cherry-pick
+%git switch -q main
+git cherry-pick feat/cake

@@ -1,0 +1,36 @@
+%base_cfg; mkdir ~/remote; git init -q --bare ~/remote/tea-shop.git; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; printf 'samosa 15\n' >> menu.txt; c "Add samosa"
+git remote -v
+git remote add origin ~/remote/tea-shop.git
+git remote -v
+git push
+git push -u origin main
+git status
+git branch -vv
+%cd ~
+git clone ~/remote/tea-shop.git anu-shop
+%cd anu-shop
+git log --oneline
+git remote -v
+%as anu; printf 'juice 30\n' >> menu.txt; c "Add juice"; 
+git status
+git push
+%as ravi; cd ~/tea-shop
+git status
+git log --oneline --all
+git fetch
+git status
+git log --oneline --all
+cat menu.txt
+git pull
+cat menu.txt
+# rejected
+%cd ~/anu-shop; as anu; printf 'Open 8 to 20\n' > hours.txt; c "Add hours"; git push -q; as ravi; cd ~/tea-shop; printf 'cake 35\n' >> menu.txt; c "Add cake"
+git push
+git pull
+git status
+git pull --no-rebase --no-edit
+git log --oneline --graph
+git push
+git status
+%mkdir -p ~/.ssh; ssh-keygen -q -t ed25519 -C ravi@example.com -f ~/.ssh/id_ed25519 -N ""
+ls ~/.ssh

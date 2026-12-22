@@ -1,0 +1,53 @@
+%base_cfg; shop; printf 'tea 10\n' > menu.txt; c "Add tea"; printf 'coffee 20\n' >> menu.txt; c "Add coffee"; printf 'samosa 15\n' >> menu.txt; c "Add samosa"
+git log --oneline
+git reset --hard HEAD~2
+git log --oneline
+cat menu.txt
+git reflog
+git reset --hard HEAD@{1}
+git log --oneline
+cat menu.txt
+# deleted branch
+%git switch -q -c feat/cake; printf 'cake 35\n' >> menu.txt; c "Add cake"; printf 'pastry 45\n' >> menu.txt; c "Add pastry"; git switch -q main
+git branch -d feat/cake
+git branch -D feat/cake
+git reflog -5
+git branch feat/cake HEAD@{1}
+git log --oneline feat/cake -3
+# wrong branch
+%printf 'juice 30\n' >> menu.txt; c "Add juice"
+git log --oneline -2
+git branch feat/juice
+git reset --hard HEAD~1
+git switch feat/juice
+git log --oneline --graph --all
+%git switch -q main
+# pushed elsewhere: cherry-pick
+# detached
+git switch --detach HEAD~1
+%printf 'biscuit 5\n' >> menu.txt; c "Add biscuit"
+git switch main
+git reflog -3
+# secret
+%echo "API_KEY=sk-demo-123" > .env; c "Add config"; git rm -q --cached .env; echo .env > .gitignore; c "Remove .env"
+ls -A
+git log --oneline -3
+git log --oneline --all -- .env
+git log --oneline -S "sk-demo-123"
+git show HEAD~1:.env
+# secret in the last commit, not pushed yet
+%mkdir ~/s2; cd ~/s2; git init -q; echo "tea 10" > menu.txt; c "Add menu"; echo "API_KEY=sk-demo-123" > .env; c "Add config"
+git rm --cached .env
+echo ".env" > .gitignore
+git add .gitignore
+git commit --amend -m "Ignore .env"
+git log --oneline --all -- .env
+git log --oneline
+ls -A
+%cd ~/tea-shop
+# dangling
+%echo "staged only" > plan.txt; git add plan.txt; git reset -q --hard
+git fsck --lost-found
+%h=$(git fsck --lost-found 2>/dev/null | grep blob | head -1 | cut -d' ' -f3)
+git show $h
+git filter-repo --version

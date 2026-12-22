@@ -1,0 +1,18 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; c "Add menu"; for i in 1 2 3 4 5 6 7; do case $i in 1) echo "samosa 15" >> menu.txt; m="Add samosa";; 2) echo "Open 8 to 20" > hours.txt; m="Add hours";; 3) echo "vada 12" >> menu.txt; m="Add vada";; 4) sed -i 's/^coffee 20/coffee 2/' menu.txt; m="Tidy the menu";; 5) echo "juice 30" >> menu.txt; m="Add juice";; 6) echo "Free wifi" > wifi.txt; m="Add wifi note";; 7) echo "cake 35" >> menu.txt; m="Add cake";; esac; c "$m"; done
+git log --oneline
+cat menu.txt
+grep -x "coffee 20" menu.txt
+git bisect start HEAD HEAD~7
+git bisect run grep -qx "coffee 20" menu.txt
+git bisect reset
+git show HEAD~3
+git revert --no-edit HEAD~3
+cat menu.txt
+%git init -q --bare ~/r.git; git remote add origin ~/r.git; git push -q -u origin main; git clone -q ~/r.git ~/anu; cd ~/anu; as anu; echo "Closed Sunday" >> hours.txt; c "Say we close on Sunday"; git push -q; as ravi; cd ~/tea-shop; echo "lassi 40" >> menu.txt; c "Add lassi"
+git push
+git fetch
+git status
+git log --oneline --graph --all -4
+git pull --rebase
+git push
+git log --oneline -3

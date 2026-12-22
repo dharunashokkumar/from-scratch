@@ -1,0 +1,36 @@
+%base_cfg; shop; printf 'tea 10\ncoffee 20\n' > menu.txt; printf 'Open 8 to 20\n' > hours.txt; c "Add menu and hours"
+git status
+echo "samosa 15" >> menu.txt
+git status
+git add menu.txt
+git status
+echo "juice 30" >> menu.txt
+git status
+git status -s
+git show HEAD:menu.txt
+git show :menu.txt
+cat menu.txt
+git commit -m "Add samosa"
+git status -s
+git show HEAD:menu.txt
+git add menu.txt
+git restore --staged menu.txt
+git status -s
+cat menu.txt
+git commit -am "Add juice"
+echo "Open 7 to 21" > hours.txt
+echo "vada 12" >> menu.txt
+echo "buy milk" > todo.txt
+git status -s
+git add hours.txt
+git commit -m "Open one hour earlier"
+git add menu.txt
+git commit -m "Add vada"
+git log --oneline --stat -2
+git status -s
+git commit -am "Add todo"
+# add -p
+%printf 'tea 10\ncoffee 20\nsamosa 15\njuice 30\nvada 12\nidli 25\ndosa 40\nbiscuit 5\n' > menu.txt; git add menu.txt; git commit -qm "Add idli, dosa, biscuit"; printf 'tea 12\ncoffee 20\nsamosa 15\njuice 30\nvada 12\nidli 25\ndosa 40\nbiscuit 5\ncake 35\n' > menu.txt
+printf 'y\nn\n' | git add -p menu.txt
+git status -s
+git diff --staged
