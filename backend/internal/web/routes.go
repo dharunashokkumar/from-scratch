@@ -69,6 +69,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("POST /settings/tokens", userOnly, s.tokensCreate)
 	h("POST /settings/tokens/{id}/revoke", userOnly, s.tokensRevoke)
 
+	h("GET /settings/password", userOnly, s.passwordPage)
+	h("POST /settings/password", userOnly, s.passwordPost)
+
 	h("GET /device", userOnly, s.devicePage)
 	h("POST /device", userOnly, s.devicePost)
 
