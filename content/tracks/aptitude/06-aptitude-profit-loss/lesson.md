@@ -231,7 +231,7 @@ sold it for Rs 60 less, Anu would have gained 25%. Find the CP.
 5. Check: SP 960; new CP 720, new SP 900, 900 / 720 = 1.25. Correct.
 6. Answer: Rs 800.
 
-### 11. Two more OA-style problems, slow and fast
+### 11. Three more OA-style problems, slow and fast
 
 **Overheads.** Priya buys an old scooter for Rs 18,000, spends Rs 2,000 on
 repairs, and sells it for Rs 22,500. Profit percent?

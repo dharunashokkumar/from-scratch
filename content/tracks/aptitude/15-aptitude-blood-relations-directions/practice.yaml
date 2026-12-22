@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: fill
+    q: "On the family chart, + means a male and - means a ___."
+    options: ["child", "female", "married person"]
+    answer: 1
+    explain: "The plus and minus only show gender. A married couple is shown with =."
+  - after: "Blood relations: the words you must know"
+    type: match
+    q: "Match each person to the right word."
+    pairs:
+      - ["father's brother", "paternal uncle"]
+      - ["mother's brother", "maternal uncle"]
+      - ["brother's son", "nephew"]
+      - ["son's wife", "daughter-in-law"]
+    explain: "Paternal means father's side and maternal means mother's side."
+  - after: "Drawing the family tree"
+    type: mcq
+    q: "Two people are on the same row of the tree, under the same parents. What are they?"
+    options: ["Husband and wife", "Parent and child", "Brothers or sisters", "Cousins"]
+    answer: 2
+    explain: "One row is one generation, and the same parents make them siblings. Cousins share a row but have different parents."
+  - after: "Reading a relation sentence: start from the far end"
+    type: mcq
+    q: "Priya (a woman) says, \"the only daughter of my mother\". Who is that?"
+    options: ["Priya's sister", "Priya's mother", "Priya's daughter", "Priya herself"]
+    answer: 3
+    explain: "Priya is a daughter of that mother, and there is only one daughter. So it must be Priya."
+  - after: "Coded relations"
+    type: mcq
+    q: "P + Q means P is the son of Q. P x Q means P is the brother of Q. What does A x B + C tell you?"
+    options: ["A is C's son", "A is C's brother", "A is C's father", "A is C's uncle"]
+    answer: 0
+    explain: "B is the son of C, and A is B's brother. So A is a son of C too."
+  - after: "When the answer is \"cannot be determined\""
+    type: truefalse
+    q: "A is the mother of B. So B is A's son."
+    answer: false
+    explain: "The gender of B is not given. You can only say that B is A's child."
+  - after: "Directions: the compass and turns"
+    type: mcq
+    q: "You face South and turn left. Which way do you face now?"
+    options: ["West", "East", "North", "South"]
+    answer: 1
+    explain: "A left turn is a quarter turn anticlockwise, and from South that is East. It is West only when you face North."
+  - after: "Shortest distance (Pythagoras)"
+    type: mcq
+    q: "You walk 9 km East and then 12 km North. How far are you from the start in a straight line?"
+    options: ["21 km", "3 km", "18 km", "15 km"]
+    answer: 3
+    explain: "9, 12, 15 is a right triangle you know. 21 km is the length of the walk, not the straight line."
+  - after: "\"A from B\" or \"B from A\"?"
+    type: mcq
+    q: "The school is North-West of the temple. Where is the temple from the school?"
+    options: ["North-West", "North-East", "South-East", "South-West"]
+    answer: 2
+    explain: "Standing at the other point turns both parts around: North becomes South and West becomes East."
+  - after: "Shadows"
+    type: fill
+    q: "In the morning the sun is in the East, so shadows point ___."
+    options: ["West", "East", "North"]
+    answer: 0
+    explain: "A shadow always falls on the side away from the sun."

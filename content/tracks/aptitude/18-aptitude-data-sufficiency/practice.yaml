@@ -1,0 +1,62 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each option to its meaning."
+    pairs:
+      - ["(a)", "only statement I is enough alone"]
+      - ["(b)", "only statement II is enough alone"]
+      - ["(c)", "each statement is enough alone"]
+      - ["(d)", "you need both together"]
+    explain: "The options are the five possible results of the tests. The last one, (e), means not even both together are enough."
+  - after: "What a DS question looks like"
+    type: truefalse
+    q: "In a data sufficiency question you must write down the value of x."
+    answer: false
+    explain: "You only judge if the statements give enough information. Working out the final value wastes time."
+  - after: "The \"don't solve, just decide\" rule"
+    type: mcq
+    q: "What is x? Statement I: 4x - 1 = 2x + 9. Is it enough?"
+    options: ["No, you must solve it first", "Yes, it gives exactly one value", "No, x could have two values"]
+    answer: 1
+    explain: "One simple equation with one unknown gives one value. You can stop there without finding x."
+  - after: "The AD / BCE method (the fast shortcut)"
+    type: fill
+    q: "When you test statement II alone, you must ___ statement I."
+    options: ["use", "repeat", "forget"]
+    answer: 2
+    explain: "Alone means alone. If you keep statement I in mind, you may think II is enough when it is not."
+  - after: "Counting unknowns and equations"
+    type: mcq
+    q: "All you know is x squared = 36. How many values can x have?"
+    options: ["1", "6", "36", "2"]
+    answer: 3
+    explain: "6 x 6 = 36 and (-6) x (-6) = 36 too. So this is not enough unless you know the sign."
+  - after: "Ages and ratios"
+    type: mcq
+    q: "Boys : girls = 2 : 3. Which extra fact fixes the number of girls?"
+    options: ["There are more girls than boys", "The ratio is also 4 : 6", "There are 20 children in all", "Both boys and girls are present"]
+    answer: 2
+    explain: "A ratio needs one real number. 5 parts = 20 gives 4 a part, so 12 girls. The other facts add nothing new."
+  - after: "Ranks and order"
+    type: mcq
+    q: "In a class of 25 with no ties, Anu is 6th from the top. What is Anu's rank from the bottom?"
+    options: ["19", "20", "21", "31"]
+    answer: 1
+    explain: "Top rank + bottom rank = total + 1, so 26 - 6 = 20. The + 1 is there because Anu is counted from both sides."
+  - after: "Yes/no questions"
+    type: truefalse
+    q: "Question: is n greater than 10? The statement says n is less than 5. The statement is sufficient."
+    answer: true
+    explain: "The answer is always \"no\", and a sure \"no\" is a complete answer."
+  - after: "How to list cases quickly"
+    type: mcq
+    q: "x + y = 6. The case (5, 1) gives x - y = 4 and the case (4, 2) gives x - y = 2. Is this enough to find x - y?"
+    options: ["No, there are two different answers", "Yes, both cases are allowed", "Yes, take the first case"]
+    answer: 0
+    explain: "Both cases obey the statement but give different results. Two answers mean not sufficient."
+  - after: "When even both fail"
+    type: mcq
+    q: "You use both statements and two seatings are still possible, with different people in the middle. The question asks who is in the middle. Which option?"
+    options: ["(c)", "(d)", "(a)", "(e)"]
+    answer: 3
+    explain: "Even both together leave two answers, so the information is not sufficient. That is option (e)."

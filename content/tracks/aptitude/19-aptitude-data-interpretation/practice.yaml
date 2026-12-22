@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each way of showing data to what you read."
+    pairs:
+      - ["table", "exact numbers in rows and columns"]
+      - ["bar chart", "the height of each block"]
+      - ["line graph", "how a value rises and falls"]
+      - ["pie chart", "slices of one total"]
+    explain: "The numbers can be the same in all four. Only the drawing changes."
+  - after: "Read before you calculate (30 seconds well spent)"
+    type: mcq
+    q: "A table has the heading \"Rs thousand\" and shows 35. How many rupees is that?"
+    options: ["Rs 35", "Rs 3,500", "Rs 35,000", "Rs 3,50,000"]
+    answer: 2
+    explain: "The heading says every number counts thousands, so 35 x 1,000 = 35,000. Missing the unit is an easy way to lose the mark."
+  - after: "Percent change and \"what percent of\""
+    type: mcq
+    q: "Sales go from 50 to 65 units. What is the percent rise?"
+    options: ["15%", "30%", "23%", "130%"]
+    answer: 1
+    explain: "The rise is 15 on the old value 50, which is 30%. Dividing by the new value 65 gives the wrong 23%."
+  - after: "Shares and pie charts"
+    type: mcq
+    q: "A pie slice is 10% of the total. What is its angle?"
+    options: ["10 degrees", "100 degrees", "3.6 degrees", "36 degrees"]
+    answer: 3
+    explain: "The whole circle is 360 degrees, and 10% of 360 is 36."
+  - after: "Ratios and averages from a table"
+    type: mcq
+    q: "A shop sold 10, 20 and 60 phones in three months. What is the monthly average?"
+    options: ["30", "20", "45", "90"]
+    answer: 0
+    explain: "The total is 90, and 90 / 3 = 30. 20 is only the middle number."
+  - after: "Line graphs: rise, fall and the biggest change"
+    type: mcq
+    q: "Output: Jan 20, Feb 30, Mar 42. Which month had the bigger percent rise?"
+    options: ["March, because +12 beats +10", "February: +10 on a base of 20", "Both are the same"]
+    answer: 1
+    explain: "February rose 50%. March rose 12 on 30, which is only 40%. The bigger jump is not always the bigger percent."
+  - after: "Bar charts with two series"
+    type: truefalse
+    q: "A question asks for years with sales of more than 50. A year with exactly 50 counts."
+    answer: false
+    explain: "\"More than\" leaves out the equal case. \"At least 50\" would count it."
+  - after: "Growth over several years"
+    type: mcq
+    q: "Sales rose from 100 in 2021 to 160 in 2025. What was the average rise per year?"
+    options: ["12", "20", "15", "60"]
+    answer: 2
+    explain: "There are 4 gaps from 2021 to 2025, and 60 / 4 = 15. Dividing by 5 counts the years and not the gaps."
+  - after: "Next-step questions (a change applied to the data)"
+    type: fill
+    q: "Savings stay at 20% of the total. If the total rises 10%, savings rise by ___."
+    options: ["10%", "2%", "30%"]
+    answer: 0
+    explain: "The share is fixed, so savings are multiplied by the same 1.1 as the total."
+  - after: "Approximation: when and how"
+    type: mcq
+    q: "About what percent is 99 out of 402?"
+    options: ["10%", "40%", "60%", "25%"]
+    answer: 3
+    explain: "99 is about 100 and 402 is about 400, so about 1/4. The options are far apart, so rounding is safe."
