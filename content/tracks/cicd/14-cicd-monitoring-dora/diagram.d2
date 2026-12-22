@@ -1,0 +1,20 @@
+direction: right
+
+app: "Running system" {style.fill: "#d8f3dc"}
+signals: "Signals" {
+  style.fill: "#e7f5ff"
+  m: "metrics\nhow much?"
+  l: "logs\nwhat exactly?"
+  t: "traces\nwhere?"
+}
+slo: "SLO 99.9 %\nerror budget" {shape: diamond; style.fill: "#fff3bf"}
+alert: "Alert\na person acts" {style.fill: "#ffe3e3"}
+review: "Blameless review\nactions with owner and date" {style.fill: "#fff3bf"}
+pipe: "Better tests\nand pipeline" {style.fill: "#e7f5ff"}
+
+app -> signals
+signals.m -> slo: "SLI"
+slo -> alert: "users\nare hit"
+slo -> pipe: "budget left:\ndeploy on" {style.stroke-dash: 3}
+alert -> review -> pipe
+pipe -> app: "DORA measures\nthis way"
