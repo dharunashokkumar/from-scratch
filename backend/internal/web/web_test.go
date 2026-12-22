@@ -413,6 +413,26 @@ func TestNotFound(t *testing.T) {
 	}
 }
 
+// Every page loads htmx and its SSE extension from this server, in order.
+func TestPagesLoadHTMX(t *testing.T) {
+	e := newEnv(t)
+	b := e.do("GET", "/login", reqOpt{}).Body.String()
+	last := -1
+	for _, f := range []string{"htmx.min.js", "sse.js", "app.js"} {
+		i := strings.Index(b, `<script src="/static/`+f+`?v=`)
+		if i <= last {
+			t.Errorf("%s missing or out of order", f)
+		}
+		last = i
+		if w := e.do("GET", "/static/"+f, reqOpt{}); w.Code != 200 || w.Body.Len() == 0 {
+			t.Errorf("%s: %d", f, w.Code)
+		}
+	}
+	if !strings.Contains(b, `"allowEval":false`) {
+		t.Error("htmx must not evaluate code from attributes")
+	}
+}
+
 func TestStatic(t *testing.T) {
 	e := newEnv(t)
 	home := e.do("GET", "/", reqOpt{}).Body.String()

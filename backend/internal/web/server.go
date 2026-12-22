@@ -283,7 +283,7 @@ func (s *Server) track(id string) *content.Track {
 	return nil
 }
 
-// isHX reports whether the request came from htmx (or the app.js fallback).
+// isHX reports whether the request came from htmx.
 func isHX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
 
 // seeOther redirects after a POST.

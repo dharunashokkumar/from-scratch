@@ -55,7 +55,7 @@
 <div class="job-final">
   <p>{{template "job-status" .}}{{if .Error}} <span class="err">{{.Error}}</span>{{end}}</p>
   {{- with .Rendered}}
-  <div class="ai-rendered prose">{{.}}</div>
+  <div class="ai-rendered prose" hx-disable>{{.}}</div>
   {{- end}}
 </div>
 {{end}}
