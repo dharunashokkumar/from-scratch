@@ -32,6 +32,7 @@ type Store struct {
 	sessions  map[string]*store.Session
 	tokens    map[int64]*store.APIToken
 	devices   map[string]*store.DeviceCode
+	oauth     oauthState // oauth.go
 	progress  map[progressKey]*store.Progress
 	skills    map[progressKey]*store.Skill
 	quizzes   []*store.QuizAttempt

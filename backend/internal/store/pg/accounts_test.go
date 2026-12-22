@@ -10,3 +10,7 @@ import (
 func TestAccountsConformance(t *testing.T) {
 	storetest.RunAccounts(t, func(t *testing.T) storetest.AccountStore { return pgtest.Store(t) })
 }
+
+func TestOAuthConformance(t *testing.T) {
+	storetest.RunOAuth(t, func(t *testing.T) storetest.OAuthStore { return pgtest.Store(t) })
+}
