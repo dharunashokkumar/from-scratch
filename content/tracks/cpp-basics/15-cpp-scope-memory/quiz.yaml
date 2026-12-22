@@ -1,0 +1,61 @@
+questions:
+  - type: mcq
+    q: "You write for (int i = 0; i < 5; i++) { } and then cout << i; on the next line. What happens?"
+    options: ["It prints 5", "It prints 4", "The compiler says i was not declared in this scope", "It prints 0"]
+    answer: 2
+    explain: "i belongs to the loop. After the loop's closing brace the name does not exist any more."
+  - type: short
+    q: |
+      What does this print?
+      int next() {
+          static int n = 10;
+          n = n + 5;
+          return n;
+      }
+      int main() {
+          next();
+          next();
+          cout << next();
+      }
+    answer: "25"
+    explain: "The static variable is set to 10 only once and keeps its value: 15, then 20, then 25."
+  - type: short
+    q: |
+      What does this print?
+      int main() {
+          int x = 1;
+          for (int i = 0; i < 3; i++) {
+              int x = 5;
+              x = x + i;
+          }
+          cout << x;
+      }
+    answer: "1"
+    explain: "The loop makes its own x and changes only that one. The outer x stays 1."
+  - type: mcq
+    q: "main calls a(), and a() calls b(). While b() runs, which sheet is at the bottom of the call stack?"
+    options: ["main", "a", "b", "All are at the same level"]
+    answer: 0
+    explain: "main started first, so it is at the bottom and ends last. b is on top."
+  - type: short
+    q: |
+      What does this print?
+      int f(int n) {
+          if (n == 0) return 0;
+          return n + f(n - 1);
+      }
+      int main() {
+          cout << f(4);
+      }
+    answer: "10"
+    explain: "f(4) = 4 + f(3) = 4 + 3 + 2 + 1 + 0 = 10."
+  - type: mcq
+    q: "A recursive function has no base case. What usually happens?"
+    options: ["It returns 0", "The compiler adds a base case", "It runs once and stops", "The stack fills up and the program crashes"]
+    answer: 3
+    explain: "Every call adds a stack frame. With no stop the stack runs out of space. This is a stack overflow."
+  - type: mcq
+    q: "Which variable starts at 0 even if you do not give it a value?"
+    options: ["A local int", "A global int", "A function parameter", "None of them"]
+    answer: 1
+    explain: "Global (and static) numbers start at 0. A local int without a value holds garbage."

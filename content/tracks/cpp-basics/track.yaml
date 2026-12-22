@@ -1,0 +1,5 @@
+id: cpp-basics
+title: "Programming from zero (C++)"
+summary: temporary file for testing, never committed
+prerequisites: []
+order: [cpp-what-is-program, cpp-first-program, cpp-variables, cpp-types, cpp-input-output, cpp-operators, cpp-if-else, cpp-logic-switch, cpp-while, cpp-for, cpp-nested-loops, cpp-debugging, cpp-functions, cpp-parameters-reference, cpp-scope-memory, cpp-arrays, cpp-vector, cpp-strings, cpp-2d-arrays, cpp-structs, cpp-pointers, cpp-files, cpp-problem-solving, cpp-placement-drill]

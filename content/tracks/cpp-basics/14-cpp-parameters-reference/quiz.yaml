@@ -1,0 +1,55 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      void change(int n) { n = 50; }
+      int main() {
+          int a = 10;
+          change(a);
+          cout << a;
+      }
+    answer: "10"
+    explain: "n is a copy of a. The function changes only the copy, so a stays 10."
+  - type: short
+    q: |
+      What does this print?
+      void change(int& n) { n = n * 2; }
+      int main() {
+          int a = 10;
+          change(a);
+          change(a);
+          cout << a;
+      }
+    answer: "40"
+    explain: "n is another name for a. The first call makes a 20, the second makes it 40."
+  - type: mcq
+    q: "What is a reference?"
+    options: ["A copy of a variable", "A second name for an existing variable", "A variable that can never change", "A kind of function"]
+    answer: 1
+    explain: "A reference has no value of its own. Reading or writing it reads or writes the original variable."
+  - type: short
+    q: |
+      What does this print?
+      void f(int a, int& b) { a = a + 1; b = b + 1; }
+      int main() {
+          int x = 5, y = 5;
+          f(x, y);
+          cout << x << " " << y;
+      }
+    answer: "5 6"
+    explain: "a is a copy, so x stays 5. b is a reference to y, so y becomes 6."
+  - type: mcq
+    q: "Why do people write const string& name for a parameter that is only read?"
+    options: ["It turns the text into capital letters", "It lets the function change the text faster", "It is the only way to pass text", "It avoids copying the text and forbids changing it"]
+    answer: 3
+    explain: "The & avoids the copy. The const makes the compiler refuse any change."
+  - type: mcq
+    q: "void reset(int& n) { n = 0; } Which call does not compile?"
+    options: ["int a = 5; reset(a);", "int b = 0; reset(b);", "reset(5);", "int c = -1; reset(c);"]
+    answer: 2
+    explain: "An int& needs a real variable. The number 5 alone has no box that could be changed."
+  - type: mcq
+    q: "A swap function compiles and runs, but main's variables do not change. What is the most likely mistake?"
+    options: ["The & signs are missing", "main is missing return 0", "temp has a bad name", "swap can only be called once"]
+    answer: 0
+    explain: "Without & the function swaps its own copies, and they are thrown away when it ends."
