@@ -17,6 +17,7 @@ import (
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 	"github.com/dharunashokkumar/from-scratch/backend/protocol"
 )
@@ -53,6 +54,9 @@ type API struct {
 // New builds the API.
 func New(d Deps) *API {
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
+	if d.Game == nil {
+		d.Game = game.New(d.Store, d.Learn, d.Lib)
+	}
 	return &API{d: d, log: slog.Default()}
 }
 
@@ -379,6 +383,12 @@ func (a *API) labResult(w http.ResponseWriter, r *http.Request) {
 	if err := a.d.Learn.LabResult(r.Context(), u.ID, l, res); err != nil {
 		a.internal(w, r, err)
 		return
+	}
+	if res.Passed {
+		// The result is stored; an error here would make the CLI send it twice.
+		if err := a.d.Game.LabPassed(r.Context(), u.ID, l.ID); err != nil {
+			a.log.Error("lab XP", "user", u.ID, "lesson", l.ID, "err", err)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

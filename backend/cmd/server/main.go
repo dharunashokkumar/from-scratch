@@ -27,6 +27,7 @@ import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/config"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/jobs"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/mcpserver"
@@ -204,6 +205,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		TrustProxy:   cfg.TrustProxy,
 	})
 	learnSvc := learn.New(st)
+	gameSvc := game.New(st, learnSvc, holder.Get)
 	hub := jobs.NewHub(st, log)
 	if err := hub.Start(ctx); err != nil {
 		return fail(err)
@@ -211,7 +213,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 
 	mux := http.NewServeMux()
 	api.New(api.Deps{
-		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc,
+		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc, Game: gameSvc,
 		BaseURL: cfg.BaseURL, Version: version,
 	}).Routes(mux)
 	ws, err := web.New(web.Deps{
@@ -222,7 +224,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		return fail(fmt.Errorf("web: %w", err))
 	}
 	ws.Routes(mux)
-	mcp := authSvc.LoadUser(authSvc.RequireUser(mcpserver.Handler(mcpserver.Deps{Store: st, Lib: holder.Get, Learn: learnSvc})))
+	mcp := authSvc.LoadUser(authSvc.RequireUser(mcpserver.Handler(mcpserver.Deps{Store: st, Lib: holder.Get, Learn: learnSvc, Game: gameSvc})))
 	mux.Handle(protocol.PathMCP, mcp)
 	mux.Handle(protocol.PathMCP+"/", mcp)
 
