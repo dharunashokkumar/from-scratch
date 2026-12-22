@@ -274,8 +274,12 @@ func newD2Renderer(opts Options) *d2Renderer {
 
 func (r *d2Renderer) available() bool { return r != nil && r.bin != "" }
 
+// d2Pad is the white margin around a diagram. D2's default of 100px on each
+// side costs width that the labels need; the figure has its own padding.
+const d2Pad = "--pad=8"
+
 func d2Key(src string) string {
-	h := sha256.Sum256([]byte("dagre\x00" + src))
+	h := sha256.Sum256([]byte("dagre\x00" + d2Pad + "\x00" + src))
 	return hex.EncodeToString(h[:])
 }
 
@@ -329,7 +333,7 @@ func svgCachePut(k, v string) {
 func (r *d2Renderer) run(src string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.bin, "--layout=dagre", "-", "-")
+	cmd := exec.CommandContext(ctx, r.bin, "--layout=dagre", d2Pad, "-", "-")
 	cmd.Stdin = strings.NewReader(src)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -363,7 +367,7 @@ func (r *d2Renderer) runFiles(src string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.bin, "--layout=dagre", in, out)
+	cmd := exec.CommandContext(ctx, r.bin, "--layout=dagre", d2Pad, in, out)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

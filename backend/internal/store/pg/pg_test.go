@@ -3,6 +3,8 @@ package pg_test
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -55,6 +57,51 @@ func TestMigrateIdempotent(t *testing.T) {
 	}
 	if v != "0001_init" {
 		t.Fatalf("version = %q", v)
+	}
+}
+
+// Every migration after the first has a hand-run down script that really
+// reverses it: up, down, up again works.
+func TestMigrateDownUp(t *testing.T) {
+	ctx := context.Background()
+	s := pgtest.Store(t)
+	tables := func() (out string) {
+		if err := s.Pool().QueryRow(ctx, `SELECT coalesce(string_agg(table_name || '.' || column_name, ',' ORDER BY table_name, column_name), '')
+			FROM information_schema.columns WHERE table_schema = 'public'`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	migs, err := pg.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migs {
+		// The server applies every migrations/*.sql: a down script or a
+		// misnamed file there would run on the next start.
+		if !regexp.MustCompile(`^[0-9]{4}_[a-z0-9_]+$`).MatchString(m.Version) {
+			t.Errorf("migration name %q, want NNNN_snake_name.sql (downs go in down/)", m.Version)
+		}
+	}
+	full := tables()
+	for i := len(migs) - 1; i > 0; i-- {
+		down, err := os.ReadFile("migrations/down/" + migs[i].Version + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := tables()
+		if _, err := s.Pool().Exec(ctx, string(down)); err != nil {
+			t.Fatalf("down %s: %v", migs[i].Version, err)
+		}
+		if tables() == before {
+			t.Errorf("down %s changed nothing", migs[i].Version)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if got := tables(); got != full {
+		t.Fatalf("schema after down and up:\n%s\nwant\n%s", got, full)
 	}
 }
 

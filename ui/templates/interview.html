@@ -17,7 +17,7 @@
 
 {{- range $d.Questions}}
 <article class="iv">
-  <p class="qlabel">Question {{add .Idx 1}} of {{len $d.Questions}}{{if not .Fallback}} <span class="tag">{{modeLabel .Mode}}</span>{{end}}</p>
+  <p class="qlabel">Question {{add .Idx 1}} of {{len $d.Questions}}{{if and (not .Fallback) (ne .Mode $d.Mode)}} <span class="tag">{{modeLabel .Mode}}</span>{{end}}</p>
   <h2 class="iv-q">{{.Question}}</h2>
   {{- if eq $d.Mode "no-ai"}}
   <form method="post" action="/lessons/{{$d.L.ID}}/interview/grade" hx-post="/lessons/{{$d.L.ID}}/interview/grade" hx-target="#grade-{{.Idx}}" hx-swap="innerHTML" class="stack">

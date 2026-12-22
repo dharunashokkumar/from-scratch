@@ -16,7 +16,7 @@ You never push, tag remotely, or deploy. You prepare and verify, then stop and a
 3. **Tests**: `go test -race ./...` (DB tests need the local DB; say if they were skipped).
 4. **Content**: `python3 .claude/scripts/content_check.py` -> 0 errors.
 5. **Render**: `ui-tester` subagent -> pass (or the reason it could not run).
-6. **Migrations**: list new ones since the last tag (`git log <last-tag>..HEAD -- backend/migrations`);
+6. **Migrations**: list new ones since the last tag (`git log <last-tag>..HEAD -- backend/internal/store/pg/migrations`);
    each has a down; flag destructive ones and whether the owner said yes.
 7. **Security pass**: `code-reviewer` subagent on `git diff <last-tag>..HEAD` focused on authz,
    evolve-API scope (never auth/secrets/deletion), secrets, SSRF, path traversal.

@@ -2,14 +2,20 @@ package web
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/practice"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
 // The practice fixture (content/testdata/practice) is a made-up 4-question
@@ -60,6 +66,29 @@ func (e *practiceEnv) start() string {
 		e.t.Fatalf("no attempt id on the running page:\n%s", b)
 	}
 	return m[1]
+}
+
+// attempt is the learner's latest attempt, nil when there is none.
+func (e *practiceEnv) attempt() *practice.Attempt {
+	e.t.Helper()
+	a, err := e.srv.practice.Get(context.Background(), e.learner.ID, "apt-practice-lab")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return a
+}
+
+// restart replaces the server with a new one on the same database.
+func (e *practiceEnv) restart() {
+	e.t.Helper()
+	srv, err := New(e.srv.d)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	srv.now = func() time.Time { return e.clk }
+	mux := http.NewServeMux()
+	srv.Routes(mux)
+	e.srv, e.h = srv, mux
 }
 
 func (e *practiceEnv) answer(a string, n int, v string, hx bool) (int, string) {
@@ -283,7 +312,7 @@ func TestPracticeCSRF(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatalf("start without csrf: %d", w.Code)
 	}
-	if e.srv.practice.Get(e.learner.ID, "apt-practice-lab") != nil {
+	if e.attempt() != nil {
 		t.Fatal("attempt started without csrf")
 	}
 	a := e.start()
@@ -299,7 +328,7 @@ func TestPracticeCSRF(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatalf("cross-site answer: %d", w.Code)
 	}
-	if at := e.srv.practice.Get(e.learner.ID, "apt-practice-lab"); len(at.Answers) != 0 || at.Submitted {
+	if at := e.attempt(); len(at.Answers) != 0 || at.Submitted {
 		t.Fatal("a refused request changed the attempt")
 	}
 }
@@ -324,4 +353,154 @@ func TestPracticeEscapesPromptsAndAnswers(t *testing.T) {
 	if strings.Contains(res, "<img src=x") || strings.Contains(res, "<script>alert(1)") {
 		t.Error("result page not escaped")
 	}
+}
+
+func TestPracticeSurvivesServerRestart(t *testing.T) {
+	e := newPracticeEnv(t)
+	a := e.start()
+	if code, _ := e.answer(a, 1, "42", true); code != 200 {
+		t.Fatal("save")
+	}
+	e.advance(time.Minute)
+	e.restart()
+
+	run := e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.learner}).Body.String()
+	for _, want := range []string{`name="a" value="` + a + `"`, `data-remaining="120"`, `data-section-remaining="60"`, `value="42"`} {
+		if !strings.Contains(run, want) {
+			t.Errorf("after a restart the page misses %q", want)
+		}
+	}
+	if les := e.do("GET", "/lessons/"+pLesson, reqOpt{user: e.learner}).Body.String(); !strings.Contains(les, "Tutor paused") {
+		t.Error("the tutor must stay paused after a restart")
+	}
+	if w := e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.owner}); strings.Contains(w.Body.String(), `value="42"`) {
+		t.Error("another user sees the learner's attempt")
+	}
+	if code, _ := e.answer(a, 2, "c", true); code != 200 {
+		t.Fatal("save after restart")
+	}
+
+	// the time runs out while the server is down: the result is still recorded, once
+	e.advance(time.Hour)
+	e.restart()
+	for range 2 {
+		b := e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.learner}).Body.String()
+		if !strings.Contains(b, "<strong>2</strong>") {
+			t.Fatalf("result page:\n%s", b)
+		}
+	}
+	lrs, _ := e.st.ListLabResults(context.Background(), e.learner.ID, pLesson, 10)
+	if len(lrs) != 1 || lrs[0].StepsPassed != 2 {
+		t.Fatalf("lab results: %+v", lrs)
+	}
+}
+
+// Finishing the last section submits the set, so its result must be recorded.
+func TestPracticeFinishLastSectionRecordsResult(t *testing.T) {
+	e := newPracticeEnv(t)
+	a := e.start()
+	if code, _ := e.answer(a, 1, "42", true); code != 200 {
+		t.Fatal("save")
+	}
+	for _, sec := range []string{"0", "1"} {
+		w := e.do("POST", "/lessons/"+pLesson+"/practice/section", reqOpt{user: e.learner, form: url.Values{"a": {a}, "section": {sec}}})
+		if w.Code != 303 || strings.Contains(w.Header().Get("Location"), "e=") {
+			t.Fatalf("finish section %s: %d %s", sec, w.Code, w.Header().Get("Location"))
+		}
+	}
+	lrs, _ := e.st.ListLabResults(context.Background(), e.learner.ID, pLesson, 10)
+	if len(lrs) != 1 || lrs[0].StepsPassed != 1 {
+		t.Fatalf("lab results: %+v", lrs)
+	}
+}
+
+// The library can be reloaded with a shorter set while an attempt runs.
+func TestPracticeLabShrinksWhileRunning(t *testing.T) {
+	e := newPracticeEnv(t)
+	e.start()
+	lab := *e.lib.Lessons[pLesson].Lab
+	lab.Steps = lab.Steps[:1]
+	l := *e.lib.Lessons[pLesson]
+	l.Lab = &lab
+	e.lib.Lessons[pLesson] = &l
+	w := e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.learner})
+	checkPage(t, "running", w, 200)
+	if !strings.Contains(w.Body.String(), "taken out of the set") {
+		t.Error("the removed question is not explained")
+	}
+}
+
+// failingStore refuses to add lab results while down is set.
+type failingStore struct {
+	store.Store
+	down bool
+}
+
+func (f *failingStore) AddLabResult(ctx context.Context, r *store.LabResult) error {
+	if f.down {
+		return errors.New("database down")
+	}
+	return f.Store.AddLabResult(ctx, r)
+}
+
+// A submitted set whose result could not be stored is recorded by the next
+// page load, once.
+func TestPracticeRecordsResultLater(t *testing.T) {
+	results := func(e *practiceEnv) int {
+		lrs, err := e.st.ListLabResults(context.Background(), e.learner.ID, pLesson, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(lrs)
+	}
+	load := func(e *practiceEnv) {
+		checkPage(t, "practice", e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.learner}), 200)
+	}
+	submit := func(e *practiceEnv, a string) {
+		if w := e.do("POST", "/lessons/"+pLesson+"/practice/submit", reqOpt{user: e.learner, form: url.Values{"a": {a}}}); w.Code != 303 {
+			t.Fatalf("submit: %d", w.Code)
+		}
+	}
+
+	t.Run("database error", func(t *testing.T) {
+		e := newPracticeEnv(t)
+		fs := &failingStore{Store: e.st}
+		e.srv.d.Learn = learn.New(fs)
+		a := e.start()
+		fs.down = true
+		submit(e, a)
+		load(e)
+		if n := results(e); n != 0 {
+			t.Fatalf("results while down: %d", n)
+		}
+		fs.down = false
+		load(e)
+		load(e)
+		if n := results(e); n != 1 || !e.attempt().Recorded {
+			t.Fatalf("results after recovery: %d, recorded %v", n, e.attempt().Recorded)
+		}
+	})
+
+	t.Run("server died in between", func(t *testing.T) {
+		e := newPracticeEnv(t)
+		e.start()
+		a := e.attempt()
+		if _, first, err := e.srv.practice.Finish(context.Background(), e.learner.ID, "apt-practice-lab", a.ID, true); err != nil || !first {
+			t.Fatal(first, err)
+		}
+		e.restart()
+		load(e)
+		if n := results(e); n != 0 {
+			t.Fatalf("recorded while another request may still be doing it: %d", n)
+		}
+		e.advance(time.Minute)
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() { e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.learner}) })
+		}
+		wg.Wait()
+		if n := results(e); n != 1 {
+			t.Fatalf("results: %d, want 1", n)
+		}
+	})
 }

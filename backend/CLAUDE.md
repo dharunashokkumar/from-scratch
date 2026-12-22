@@ -12,7 +12,8 @@ Go 1.26 service: web pages, JSON API, learner MCP server, evolve API, job queue.
   review queue; it never writes to content/ or ui/.
 - record_result: validate kind (teach-check|quiz|lab|mock|drill) and score 0-100;
   lesson_id may be a lesson id, `round:<round>`, `topic:<slug>` or `lab:<id>`.
-- Migrations: `migrations/NNNN_name.{up,down}.sql`; never edit an applied one;
+- Migrations: `internal/store/pg/migrations/NNNN_name.sql` (the server applies every file
+  there), down script in `migrations/down/` under the same name; never edit an applied one;
   destructive ones need the owner's yes.
 - Errors: wrap with `%w`; log with request id; never log tokens or learner notes.
 - Tests: `go test ./...`; DB tests skip under `-short`; `-race` for concurrency.

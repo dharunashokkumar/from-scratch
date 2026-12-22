@@ -83,6 +83,10 @@ func TestServerSmoke(t *testing.T) {
 	if res.Header.Get("Content-Security-Policy") == "" || res.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("security headers missing")
 	}
+	// D2 embeds its fonts as data: URLs; without this, labels overflow.
+	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "font-src 'self' data:") {
+		t.Error("CSP blocks the fonts inside D2 diagrams")
+	}
 	if res, _ := get("/mcp", nil); res.StatusCode != 401 {
 		t.Fatalf("mcp anon: %d", res.StatusCode)
 	}

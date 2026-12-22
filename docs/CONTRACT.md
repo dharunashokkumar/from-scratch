@@ -55,13 +55,27 @@ steps:
 For `cpp` labs: `starter: main.cpp`, `tests:` list of `{input, expected}`.
 For `break-fix` labs: `setup:` script that breaks something, `goal:`, `check:`.
 
+Optional lab.yaml fields (all supported by the loader, the lab page and `fromscratch lab`):
+
+| Field | Where | Meaning |
+|---|---|---|
+| `title`, `tools` | lab | name on the page; helper commands that setup installs |
+| `needs` | lab | container capabilities, e.g. `NET_ADMIN` |
+| `time_limit_minutes`, `may_pass_early` | lab | timer; checks may pass before the learner acts |
+| `hints`, `rubric`, `goal_after_steps` | lab (break-fix) | hints shown one at a time; what a strong answer has; run the steps before the goal check |
+| `solution` | step or lab | reference fix, never sent to the website |
+| `internet`, `rubric` | step | step needs the network; self-review list. A step with `rubric` and no `check` is self-scored |
+| `compile`, `io`, `bugs`, test `name` | cpp labs | compile command, input/output text, number of planted bugs, test label |
+| `sections` (`name`, `steps: [from, to]`, `minutes`), `marking` (`correct`, `wrong`, `blank`) | practice sets | timed sections in order; points per answer |
+
 quiz.yaml:
 ```yaml
 questions:
   - type: mcq | short | order
     q: "..."
     options: [..]        # mcq
-    answer: 2            # index, or text for short
+    answer: 2            # mcq: index; short: text; order: list of option indexes in the right order
+    accept: [..]         # short, optional: other accepted answers
     explain: "..."
 ```
 

@@ -21,7 +21,7 @@ The second picture fills the min-coins table for coins {1, 3, 4}. Each cell look
 
 ## 💡 Understand it simply
 
-**🏠 Real-life picture** Think of a student doing maths homework with a rough notebook beside them. Before solving any sum, they look in the notebook: if the answer is already written there, they copy it and move on. If not, they solve it, and then write the answer in the notebook so they never solve that sum again. Naive recursion is the student who throws the notebook away and solves "fib(2)" three separate times. DP is the student who keeps the notebook.
+🏠 **Real-life picture.** Think of a student doing maths homework with a rough notebook beside them. Before solving any sum, they look in the notebook: if the answer is already written there, they copy it and move on. If not, they solve it, and then write the answer in the notebook so they never solve that sum again. Naive recursion is the student who throws the notebook away and solves "fib(2)" three separate times. DP is the student who keeps the notebook.
 
 The coin version: a shopkeeper in Chennai has only 1, 3 and 4 rupee coins and wants to give change of 6 rupees with as few coins as possible. They work it out for 1 rupee, then 2, then 3, and so on, writing each best answer on a slate, and each new amount is worked out from the slate.
 
@@ -165,67 +165,90 @@ Time = (number of states) x (work per state). Space = number of states you keep.
 - **House robber** (take money from houses, never two neighbours): state `dp[i]` = most money from houses 0..i. `dp[i] = max(dp[i-1], dp[i-2] + a[i])`: skip house i, or take it plus the best up to i-2. For `a = [2, 7, 9, 3, 1]` the table is `[2, 7, 11, 11, 12]`, answer 12 (2 + 9 + 1).
 
 ### 7. Coin change: fewest coins
+You write this one in the lab (`minCoins`). Here is the idea, not the code.
+
 State: `dp[x]` = fewest coins that make exactly x. Each coin can be used any number of times.
-1. Fill `dp` with `amount + 1`. No answer can need more than `amount` coins (the smallest coin is at least 1), so `amount + 1` safely means "impossible".
-2. Base case `dp[0] = 0`: zero rupees needs zero coins.
-3. For x = 1..amount, for every coin `c <= x`: `dp[x] = min(dp[x], dp[x - c] + 1)`.
-4. If `dp[amount] > amount`, print -1, else print `dp[amount]`.
-```cpp
-int minCoins(int amount, const vector<int>& coins) {
-    vector<int> dp(amount + 1, amount + 1);
-    dp[0] = 0;
-    for (int x = 1; x <= amount; x++)
-        for (int c : coins)
-            if (c <= x) dp[x] = min(dp[x], dp[x - c] + 1);
-    return dp[amount] > amount ? -1 : dp[amount];
-}
+
+Think about the **last** coin you put down. If it was a coin of value c, then before it you had already made `x - c`, in the best possible way. You do not know which coin was last, so try every coin and keep the smallest:
+`dp[x] = min over coins c <= x of (dp[x - c] + 1)`.
+
+- **Base case**: `dp[0] = 0`, because zero rupees needs zero coins.
+- **"Impossible" value**: start every other cell at `amount + 1`. No answer can need more than `amount` coins (the smallest coin is at least 1), so this number safely means "not possible yet", and adding 1 to it cannot overflow.
+- **Order**: x from small to big, so `dp[x - c]` is always finished before you read it.
+- **Answer**: `dp[amount]`, or -1 if it still holds an "impossible" value.
+
+The full dry run is trace 3 above. One cell in slow motion, x = 6 with coins {1, 3, 4}:
+```
+last coin 1 -> needs dp[5] = 2, so 2 + 1 = 3 coins
+last coin 3 -> needs dp[3] = 1, so 1 + 1 = 2 coins   <- smallest
+last coin 4 -> needs dp[2] = 2, so 2 + 1 = 3 coins
+dp[6] = 2
 ```
 Cost: O(amount x coins) time, O(amount) space. **Greedy fails**: coins {1, 3, 4}, amount 6: greedy takes the biggest coin first, 4 + 1 + 1 = 3 coins; DP finds 3 + 3 = 2 coins (trace 3).
 
 ### 8. Coin change: number of ways
+You write this one in the lab (`countWays`).
+
 State: `ways[x]` = number of different coin multisets (order does not matter) that make x. Base `ways[0] = 1`: one way to make 0, take nothing.
-```cpp
-long long countWays(int amount, const vector<int>& coins) {
-    vector<long long> ways(amount + 1, 0);
-    ways[0] = 1;
-    for (int c : coins)                     // coins OUTSIDE: combinations
-        for (int x = c; x <= amount; x++)   // {1,2} and {2,1} counted once
-            ways[x] += ways[x - c];
-    return ways[amount];
-}
+
+Now you add instead of taking the smallest: every way to make `x - c` becomes a way to make x by adding one coin c, so `ways[x]` grows by `ways[x - c]`.
+
+The trap is counting 1+2 and 2+1 as two ways. The cure is to let the coins in **one at a time**: finish the whole table for the first coin, then allow the second coin and update the table, and so on. A way can then only be built in coin order (1 before 2), so 2+1 never appears.
+
+Dry run, amount 4, coins {1, 2}:
 ```
-Dry run, amount 4, coins {1, 2}: after coin 1, `ways = [1,1,1,1,1]`; after coin 2, `ways = [1,1,2,2,3]`. Answer 3: 1+1+1+1, 1+1+2, 2+2. Each coin is "allowed in" one at a time, so 1+2 and 2+1 cannot both appear. Swap the loops (amounts outside, coins inside) and you count **ordered** sequences: `[1,1,2,3,5]`, answer 5. Cost O(amount x coins) time, O(amount) space. Use `long long`: the lab's amount 2000 with 8 coins has 23,812,353,521 ways, more than `int` holds.
+start (no coins allowed)     ways = [1, 0, 0, 0, 0]
+allow coin 1: x = 1          ways = [1, 1, 0, 0, 0]   + ways[0]
+              x = 2          ways = [1, 1, 1, 0, 0]   + ways[1]
+              x = 3          ways = [1, 1, 1, 1, 0]   + ways[2]
+              x = 4          ways = [1, 1, 1, 1, 1]   + ways[3]
+allow coin 2: x = 2          ways = [1, 1, 2, 1, 1]   + ways[0]
+              x = 3          ways = [1, 1, 2, 2, 1]   + ways[1]
+              x = 4          ways = [1, 1, 2, 2, 3]   + ways[2]
+```
+Answer 3: 1+1+1+1, 1+1+2, 2+2. Do it the other way round (for each amount, try all coins) and you count **ordered** sequences: `[1,1,2,3,5]`, answer 5. Cost O(amount x coins) time, O(amount) space. Use `long long`: the lab's amount 2000 with 8 coins has 23,812,353,521 ways, more than `int` holds.
 
 ### 9. 0/1 knapsack
-Each item (weight w, value v) is used at most once. State `dp[i][cap]` = best value using the first i items with capacity cap:
-`dp[i][cap] = max(dp[i-1][cap], dp[i-1][cap-w] + v)` when `w <= cap`, else `dp[i-1][cap]`.
-Row i only reads row i-1, so one row is enough if capacity goes **downwards**:
-```cpp
-long long knapsack(int W, const vector<int>& w, const vector<long long>& v) {
-    vector<long long> dp(W + 1, 0);
-    for (size_t i = 0; i < w.size(); i++)
-        for (int cap = W; cap >= w[i]; cap--)
-            dp[cap] = max(dp[cap], dp[cap - w[i]] + v[i]);
-    return dp[W];
-}
+You write this one in the lab (`knapsack`).
+
+Each item (weight w, value v) is used at most once. State `dp[i][cap]` = best value using the first i items with capacity cap. For item i you have two choices, and you keep the better one:
+- **skip it**: the value stays `dp[i-1][cap]`
+- **take it** (only if `w <= cap`): `dp[i-1][cap-w] + v`, the best for the space that is left, plus its value
+
+Row i only reads row i-1, so one row is enough, as long as the cells you read are still the **old** ones. Both reads look at `cap` or to its left. If you fill the row from the right (big capacity first), everything to the left is still old. If you fill it from the left, `dp[cap-w]` may already contain this item, and you take it twice.
+
+Dry run, W = 5, items (weight, value) = (1,1), (2,6), (3,10):
 ```
-Going down, `dp[cap - w[i]]` is still the old row (this item not used yet). Going up, it was already updated for this item, so the item is used twice. Dry run, W = 5, items (1,1), (2,6), (3,10): rows after each item are `[0,1,1,1,1,1]`, `[0,1,6,7,7,7]`, `[0,1,6,10,11,16]`, answer 16. Cost O(n x W) time; O(n x W) space for 2D, O(W) for one row. An item with `w > W` makes the inner loop run zero times.
+cap             0   1   2   3   4   5
+start           0   0   0   0   0   0
+item (1, 1)     0   1   1   1   1   1
+item (2, 6)     0   1   6   7   7   7     cap 3: skip = 1, take = old dp[1] + 6 = 7
+item (3, 10)    0   1   6  10  11  16     cap 5: skip = 7, take = old dp[2] + 10 = 16
+```
+Answer 16 (the items of weight 2 and 3). Cost O(n x W) time; O(n x W) space for 2D, O(W) for one row. An item with `w > W` changes nothing.
 
 ### 10. LCS (longest common subsequence)
+You write this one in the lab (`lcsLength`).
+
 A subsequence keeps the order but may skip characters ("ace" is in "abcde"). State `dp[i][j]` = LCS of the first i chars of a and the first j chars of b. Row 0 and column 0 are 0 (an empty string has nothing in common).
-- If `a[i-1] == b[j-1]`: `dp[i][j] = dp[i-1][j-1] + 1` (use this matching pair).
-- Else `dp[i][j] = max(dp[i-1][j], dp[i][j-1])` (drop one character from a or from b).
-```cpp
-int lcsLength(const string& a, const string& b) {
-    int n = a.size(), m = b.size();
-    vector<vector<int>> dp(n + 1, vector<int>(m + 1, 0));
-    for (int i = 1; i <= n; i++)
-        for (int j = 1; j <= m; j++)
-            dp[i][j] = a[i-1] == b[j-1] ? dp[i-1][j-1] + 1 : max(dp[i-1][j], dp[i][j-1]);
-    return dp[n][m];
-}
+
+Look at the last character of both parts:
+- **They match**: use the pair. The answer is one more than for both strings without it, the cell diagonally up-left: `dp[i-1][j-1] + 1`.
+- **They differ**: at least one of the two is not used. Drop one from a (the cell above) or one from b (the cell to the left) and keep the bigger.
+
+Careful with the index: row i is about character `a[i-1]`, because row 0 is the empty string.
+
+Dry run, a = "abcde" (rows), b = "ace" (columns):
 ```
-For "abcde" and "ace" the last row is `0 1 2 3`, answer 3. Cost O(n x m) time and space.
+        ""  a  c  e
+""       0  0  0  0
+a        0  1  1  1     a = a: diagonal 0 + 1
+b        0  1  1  1     no match: copy the bigger of up and left
+c        0  1  2  2     c = c: diagonal 1 + 1
+d        0  1  2  2
+e        0  1  2  3     e = e: diagonal 2 + 1
+```
+The answer is the bottom-right cell, 3. Cost O(n x m) time and space.
 
 ### Edge cases
 - Amount 0: `minCoins` returns 0, `countWays` returns 1 (base cases, loops do nothing).
@@ -268,7 +291,7 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Say the recipe out loud: state, transition, base case, order, answer. Interviewers score the state sentence.

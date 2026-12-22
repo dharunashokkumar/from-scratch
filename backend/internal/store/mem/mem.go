@@ -36,6 +36,7 @@ type Store struct {
 	skills    map[progressKey]*store.Skill
 	quizzes   []*store.QuizAttempt
 	labs      []*store.LabResult
+	practice  []*store.PracticeAttempt // by ID, oldest first
 	events    []*store.LearnerEvent
 	proposals map[int64]*store.Proposal
 	jobs      map[int64]*store.Job
@@ -526,6 +527,66 @@ func (s *Store) ListLabResults(ctx context.Context, userID int64, lessonID strin
 		out = out[:l]
 	}
 	return out, nil
+}
+
+// ---------- practice attempts ----------
+
+func clonePractice(a *store.PracticeAttempt) *store.PracticeAttempt {
+	c := *a
+	c.SubmittedAt = cloneTime(a.SubmittedAt)
+	c.State = append([]byte(nil), a.State...)
+	return &c
+}
+
+func normPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	v := norm(*t)
+	return &v
+}
+
+func (s *Store) CreatePracticeAttempt(ctx context.Context, a *store.PracticeAttempt) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.users[a.UserID]; !ok {
+		return store.ErrNotFound
+	}
+	for _, p := range s.practice {
+		if a.SubmittedAt == nil && p.SubmittedAt == nil && p.UserID == a.UserID && p.LabID == a.LabID {
+			return store.ErrConflict
+		}
+	}
+	a.ID, a.Version = s.id(), 1
+	a.StartedAt, a.Deadline, a.SubmittedAt = norm(a.StartedAt), norm(a.Deadline), normPtr(a.SubmittedAt)
+	s.practice = append(s.practice, clonePractice(a))
+	return nil
+}
+
+func (s *Store) LatestPracticeAttempt(ctx context.Context, userID int64, labID string) (*store.PracticeAttempt, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.practice) - 1; i >= 0; i-- {
+		if p := s.practice[i]; p.UserID == userID && p.LabID == labID {
+			return clonePractice(p), nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
+func (s *Store) UpdatePracticeAttempt(ctx context.Context, a *store.PracticeAttempt) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.practice {
+		if p.ID == a.ID && p.UserID == a.UserID && p.Version == a.Version {
+			p.Version++
+			p.SubmittedAt = normPtr(a.SubmittedAt)
+			p.State = append([]byte(nil), a.State...)
+			a.Version, a.SubmittedAt = p.Version, cloneTime(p.SubmittedAt)
+			return nil
+		}
+	}
+	return store.ErrConflict
 }
 
 // ---------- learner events ----------

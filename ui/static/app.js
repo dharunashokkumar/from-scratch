@@ -1,13 +1,9 @@
 /* from-scratch UI script (no build step, CSP script-src 'self').
  *
  * 1. Copy buttons: <button data-copy="text">.
- * 2. A tiny fallback for the htmx subset the templates use, active only when
- *    real htmx is not loaded (drop htmx.min.js + sse.js into ui/static and
- *    the layout includes them; this file then stands down):
- *      - <form hx-post="url" hx-target="#id|this|closest sel" hx-swap="innerHTML|beforeend|outerHTML">
- *      - <body hx-headers='{"X-CSRF-Token":"..."}'> sent with every request
- *      - SSE: <div sse-connect="url" sse-close="done"> with children
- *        <el sse-swap="event" hx-swap="beforeend|innerHTML">
+ * 2. What htmx leaves to the page: buttons are off while their form is being
+ *    sent, a failed request says so in the form's target, and the live tutor
+ *    output stays scrolled to its end.
  */
 (function () {
   'use strict';
@@ -26,119 +22,53 @@
     }
   });
 
-  if (window.htmx) return;
-
-  function baseHeaders() {
-    var h = { 'HX-Request': 'true' };
-    var raw = document.body.getAttribute('hx-headers');
-    if (raw) {
-      try {
-        var o = JSON.parse(raw);
-        Object.keys(o).forEach(function (k) { h[k] = o[k]; });
-      } catch (_) { /* ignore */ }
-    }
-    return h;
+  function buttons(e, off) {
+    var form = e.detail.elt;
+    if (!form || form.tagName !== 'FORM') return;
+    Array.prototype.forEach.call(form.querySelectorAll('button'), function (b) { b.disabled = off; });
   }
-
-  function resolveTarget(el) {
-    var sel = el.getAttribute('hx-target');
-    if (!sel || sel === 'this') return el;
-    if (sel.indexOf('closest ') === 0) return el.closest(sel.slice(8));
-    return document.querySelector(sel);
-  }
-
-  function swap(target, html, mode) {
-    if (!target) return;
-    mode = mode || 'innerHTML';
-    if (mode === 'outerHTML') {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = html;
-      var nodes = Array.prototype.slice.call(tmp.childNodes);
-      target.replaceWith.apply(target, nodes);
-      nodes.forEach(function (n) { if (n.nodeType === 1) process(n); });
-      return;
-    }
-    if (mode === 'beforeend') {
-      target.insertAdjacentHTML('beforeend', html);
-    } else {
-      target.innerHTML = html;
-    }
-    process(target);
-  }
+  document.addEventListener('htmx:beforeRequest', function (e) { buttons(e, true); });
+  document.addEventListener('htmx:afterRequest', function (e) { buttons(e, false); });
 
   function notice(target, text) {
     if (!target) return;
     var p = document.createElement('p');
     p.className = 'notice no';
     p.textContent = text;
-    target.innerHTML = '';
-    target.appendChild(p);
+    target.replaceChildren(p);
   }
 
-  document.addEventListener('submit', function (e) {
-    var form = e.target;
-    var url = form.getAttribute && form.getAttribute('hx-post');
-    if (!url) return;
-    e.preventDefault();
-    var fd;
-    try {
-      fd = new FormData(form, e.submitter || undefined);
-    } catch (_) {
-      fd = new FormData(form);
-      if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value);
+  // 409 is a refusal with its own message (a fragment): show it.
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    if (e.detail.xhr.status === 409) {
+      e.detail.shouldSwap = true;
+      e.detail.isError = false;
     }
-    var body = new URLSearchParams();
-    fd.forEach(function (v, k) { if (typeof v === 'string') body.append(k, v); });
-    var target = resolveTarget(form);
-    var buttons = Array.prototype.slice.call(form.querySelectorAll('button'));
-    buttons.forEach(function (b) { b.disabled = true; });
-    form.classList.add('busy');
-    var h = baseHeaders();
-    h['Content-Type'] = 'application/x-www-form-urlencoded';
-    fetch(url, { method: 'POST', headers: h, body: body, credentials: 'same-origin' })
-      .then(function (r) {
-        return r.text().then(function (t) { return { r: r, text: t }; });
-      })
-      .then(function (res) {
-        if (res.r.redirected) { window.location.assign(res.r.url); return; }
-        if (!res.r.ok) {
-          notice(target, res.r.status === 403
-            ? 'This form has expired. Reload the page and try again.'
-            : 'That did not work (error ' + res.r.status + '). Try again.');
-          return;
-        }
-        swap(target, res.text, form.getAttribute('hx-swap'));
-      })
-      .catch(function () { notice(target, 'Network error. Check your connection and try again.'); })
-      .then(function () {
-        buttons.forEach(function (b) { b.disabled = false; });
-        form.classList.remove('busy');
-      });
+  });
+  document.addEventListener('htmx:responseError', function (e) {
+    var code = e.detail.xhr.status;
+    notice(e.detail.target, code === 403
+      ? 'This form has expired. Reload the page and try again.'
+      : 'That did not work (error ' + code + '). Try again.');
+  });
+  document.addEventListener('htmx:sendError', function (e) {
+    notice(e.detail.target, 'Network error. Check your connection and try again.');
   });
 
-  function connect(el) {
-    if (el._fsES || typeof EventSource === 'undefined') return;
-    var es = new EventSource(el.getAttribute('sse-connect'));
-    el._fsES = es;
-    var targets = Array.prototype.slice.call(el.querySelectorAll('[sse-swap]'));
-    targets.forEach(function (t) {
-      t.getAttribute('sse-swap').split(',').forEach(function (name) {
-        es.addEventListener(name.trim(), function (ev) {
-          if (!document.body.contains(el)) { es.close(); return; }
-          swap(t, ev.data, t.getAttribute('hx-swap'));
-          if (t.tagName === 'PRE') t.scrollTop = t.scrollHeight;
-        });
-      });
-    });
-    var closeOn = el.getAttribute('sse-close');
-    if (closeOn) es.addEventListener(closeOn, function () { es.close(); });
-  }
-
-  function process(root) {
-    if (!root || !root.querySelectorAll) return;
-    if (root.matches && root.matches('[sse-connect]')) connect(root);
-    Array.prototype.forEach.call(root.querySelectorAll('[sse-connect]'), connect);
-  }
-
-  process(document.body);
+  // When a stream breaks for good the extension opens a new one, and the
+  // server sends the text again from where the page started: go back to that.
+  var streams = new WeakMap();
+  document.addEventListener('htmx:sseOpen', function (e) {
+    var pre = e.target.querySelector('pre[sse-swap]');
+    if (!pre) return;
+    var s = streams.get(e.target);
+    if (!s) streams.set(e.target, { source: e.detail.source, text: pre.textContent });
+    else if (s.source !== e.detail.source) {
+      s.source = e.detail.source;
+      pre.textContent = s.text;
+    }
+  });
+  document.addEventListener('htmx:sseMessage', function (e) {
+    if (e.target.tagName === 'PRE') e.target.scrollTop = e.target.scrollHeight;
+  });
 })();

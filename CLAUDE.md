@@ -14,7 +14,7 @@ from-scratch/
  backend/            Go server (module github.com/dharunashokkumar/from-scratch)
    cmd/server/         main: HTTP + htmx pages, admin API, remote MCP server (learner tools)
    internal/<area>/    small packages: lessons, learners, results, proposals, jobs, auth, mcp...
-   migrations/         numbered SQL, up + down (Postgres 17)
+   internal/store/pg/migrations/  numbered SQL, down scripts in down/ (Postgres 17)
  ui/                 html/template pages + partials, htmx, static assets (no Node build)
  cli/                `fromscratch`: init (render learner-kit), login, state, agent, admin
  content/tracks/<t>/ lessons as plain files (format: docs/CONTRACT.md)
@@ -64,7 +64,8 @@ decides; still keep each PR to one area.
 
 ## Postgres
 
-- Migrations in `backend/migrations/`, numbered, each with up and down. Use `/migrate`.
+- Migrations in `backend/internal/store/pg/migrations/NNNN_name.sql`, down script with the same
+  name in `down/` (the server applies every `.sql` outside `down/`). Use `/migrate`.
 - Never edit a migration that may be applied (merged). Add a new one.
 - No destructive migration (DROP, narrowing types, deleting rows) without the owner's explicit yes.
 - Queries always parameterized (`$1`). Store times in UTC (`timestamptz`).

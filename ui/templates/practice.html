@@ -84,7 +84,7 @@
   <div class="pr-qs">
   {{- range .Questions}}{{$q := .}}
   <section class="pr-q" id="q{{.N}}" data-n="{{.N}}" aria-labelledby="q{{.N}}-h">
-    <h2 id="q{{.N}}-h" class="pr-qh">Question {{.N}} <span class="muted">· {{.Pos}} of {{.Of}} in this {{if $.Plan.Named}}section{{else}}set{{end}}</span></h2>
+    <h2 id="q{{.N}}-h" class="pr-qh">Question {{.N}}{{if $.Plan.Named}} <span class="muted">· {{.Pos}} of {{.Of}} in this section</span>{{end}}</h2>
     <div class="pr-text">
       {{- range .Parts}}
       {{- if .Table}}<pre>{{join .Lines "\n"}}</pre>{{else}}<p>{{range $i, $ln := .Lines}}{{if $i}}<br>{{end}}{{$ln}}{{end}}</p>{{end}}
@@ -108,7 +108,7 @@
       {{- end}}
       {{- with .Format}}<p class="hint">{{.}}</p>{{end}}
       <div class="actions">
-        <button type="submit">{{if .NextN}}Save and next{{else}}Save{{end}}</button>
+        <button type="submit" class="primary">{{if .NextN}}Save and next{{else}}Save{{end}}</button>
         <button type="submit" name="clear" value="1" class="linkish small">Clear answer</button>
         <span class="pr-status small" aria-live="polite">{{if .Saved}}<span class="ok-text">Saved</span>{{end}}</span>
       </div>
@@ -133,7 +133,7 @@
     <form method="post" action="/lessons/{{.L.ID}}/practice/submit" data-submit data-confirm="Submit the whole set now? Questions with no saved answer count as blank.">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="a" value="{{.AttemptID}}">
-      <button type="submit" class="primary">Submit the set</button>
+      <button type="submit">Submit the set</button>
     </form>
   </div>
   <p class="small muted">Hints and the tutor are off while the timer runs. The lesson page and its tutor are back after you submit.</p>
@@ -171,7 +171,7 @@
     <li class="{{if eq .Status "correct"}}ok{{else if eq .Status "wrong"}}no{{else}}blank{{end}}">
       {{if eq .Status "correct"}}{{template "icon-check"}}{{else if eq .Status "wrong"}}{{template "icon-cross"}}{{else}}{{template "icon-dash"}}{{end}}
       <p><span class="mark">{{.Label}} {{if eq .Status "correct"}}correct{{else if eq .Status "wrong"}}wrong{{else}}blank{{end}}</span> {{.Excerpt}}</p>
-      <p class="small">Your answer: {{if .Raw}}<code>{{.Raw}}</code>{{else}}<span class="muted">none saved</span>{{end}} · time {{.Time}}</p>
+      <p class="small">Your answer: {{if .Raw}}<code>{{.Raw}}</code>{{else}}<span class="muted">none saved</span>{{end}}{{if .Raw}} · time {{.Time}}{{end}}</p>
     </li>
     {{- end}}
   </ol>

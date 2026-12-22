@@ -11,7 +11,7 @@
    (`.claude/.state/` holds builder hook fingerprints and /ui-review screenshots.)
 2. **Exec bits**: the shared folder drops `chmod +x`, so every hook is called as
    `bash <script>`. Optional: `git update-index --chmod=+x .claude/hooks/*.sh learner-kit/claude/hooks/*.sh docs/harness/verify.sh`.
-3. **Nested CLAUDE.md files**: texts in `docs/harness/nested/` (backend, ui, cli,
+3. (done 2026-12-22) **Nested CLAUDE.md files**: texts in `docs/harness/nested/` (backend, ui, cli,
    content). Place each at `<folder>/CLAUDE.md` with the folder owner's OK.
 4. **CI** (`.github/`, platform core): run `bash docs/harness/verify.sh`,
    `python3 .claude/scripts/content_check.py` and

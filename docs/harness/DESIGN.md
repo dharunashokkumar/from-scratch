@@ -285,7 +285,7 @@ Round types (from research, 2026-12): `dsa-oa`, `machine-coding`, `bug-squash`,
 | Slop check | `.claude/scripts/slop_check.py` | flags AI-slop UI patterns in ui/ (errors block) |
 | Skills | `.claude/skills/lesson-writing`, `ui-design` | explanation style (docs/STYLE-EXPLAIN.md); no-AI-slop UI rule |
 | UI review | `/ui-review` + `ui-reviewer` agent | screenshots 1280/390 px, PASS/REJECT before a UI change is proposed |
-| Nested texts | `docs/harness/nested/*.md` | text for CLAUDE.md files in other owners' folders |
+| Nested rules | `backend/`, `ui/`, `cli/`, `content/` `CLAUDE.md` | loaded on demand when the builder works in that folder (<= 40 lines each) |
 
 ## 6. Open items
 

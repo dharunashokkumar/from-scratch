@@ -6,10 +6,11 @@ allowed-tools: Read Grep Glob Bash(git status*) Bash(git diff*) Bash(go build *)
 Schema change: **$ARGUMENTS**
 
 ## Rules (no exceptions)
-- Migrations live in `backend/migrations/`, numbered, each with an **up** and a **down**.
-  Follow the naming and tool already used there (look first: e.g. `0007_add_x.up.sql` /
-  `0007_add_x.down.sql`, goose, or tern). If the folder is empty, use
-  `NNNN_<snake_name>.up.sql` + `.down.sql` and say so in the PR.
+- The **up** is `backend/internal/store/pg/migrations/NNNN_<snake_name>.sql`. The server embeds that
+  folder and applies every new file on start, each in its own transaction.
+- The **down** has the same file name in `backend/internal/store/pg/migrations/down/`. It is never
+  applied by the server (run by hand: `psql -1 -f`); it also deletes its `schema_migrations` row.
+  Never put a down script outside `down/`: the server would run it as a migration.
 - **Never edit a migration that may already be applied** (anything merged to main). Add a new one.
 - **Destructive** = DROP TABLE/COLUMN, narrowing a type, NOT NULL on existing data without a
   default, deleting or rewriting rows, renaming used columns. Stop and get the owner's explicit

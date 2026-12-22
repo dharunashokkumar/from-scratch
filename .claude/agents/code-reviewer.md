@@ -43,7 +43,7 @@ interfaces defined by the consumer, no panics in request paths, `slog` for logs.
 **Tests**: table-driven, cover the new branch and the error path, no sleeps for sync, DB tests
 skipped under `-short` or using a local test DB only.
 
-**Migrations** (`backend/migrations/`): numbered, up + down, never edits an applied migration,
+**Migrations** (`backend/internal/store/pg/migrations/`, downs in `down/`): numbered, up + down, never edits an applied migration,
 no destructive change (DROP, column type narrowing, data delete) without an explicit owner yes
 noted in the PR, safe on a live table (no long locks), down actually reverses up.
 

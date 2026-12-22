@@ -30,7 +30,7 @@
         {{- if .HasQuiz}}<span>quiz</span>{{end}}
       </p>
       {{- if .Missing}}
-      <p class="pre warn-text">Before this: {{range $i, $m := .Missing}}{{if $i}}, {{end}}<a href="/lessons/{{$m.ID}}">{{$m.Title}}</a>{{end}}</p>
+      <p class="pre muted">Before this: {{range $i, $m := .Missing}}{{if $i}}, {{end}}<a href="/lessons/{{$m.ID}}">{{$m.Title}}</a>{{end}}</p>
       {{- else if and $.D.Signed .L.Prerequisites}}
       <p class="pre ok-text">Prerequisites met</p>
       {{- end}}

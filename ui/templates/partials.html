@@ -33,6 +33,7 @@
 <section class="ask-panel" aria-labelledby="ask-h">
   <h2 id="ask-h">Ask your tutor</h2>
   {{template "agent-status" .AgentOnline}}
+  <div id="ai-out" class="ai-out" aria-live="polite"></div>
   <form method="post" action="/lessons/{{.L.ID}}/ask" hx-post="/lessons/{{.L.ID}}/ask" hx-target="#ai-out" hx-swap="innerHTML">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div class="ai-buttons">
@@ -41,11 +42,10 @@
       <button type="submit" name="kind" value="make-lab">Make me a lab</button>
     </div>
     <label for="ask-text">Or ask about this lesson</label>
-    <textarea id="ask-text" name="text" rows="4" maxlength="4000" placeholder="Why does chmod use numbers?"></textarea>
+    <textarea id="ask-text" name="text" rows="4" maxlength="4000" placeholder="Which part is unclear?"></textarea>
     <button type="submit" name="kind" value="ask">Ask</button>
     <p class="note">Your own Claude Code answers, on your computer. Text typed here is sent with any of the buttons above.</p>
   </form>
-  <div id="ai-out" class="ai-out" aria-live="polite"></div>
 </section>
 {{end}}
 
@@ -55,7 +55,7 @@
 <div class="job-final">
   <p>{{template "job-status" .}}{{if .Error}} <span class="err">{{.Error}}</span>{{end}}</p>
   {{- with .Rendered}}
-  <div class="ai-rendered prose">{{.}}</div>
+  <div class="ai-rendered prose" hx-disable>{{.}}</div>
   {{- end}}
 </div>
 {{end}}
@@ -92,7 +92,7 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{- range .Questions}}{{$q := .}}
   <fieldset class="q">
-    <legend><span class="qn">{{add .Idx 1}}.</span>{{.Q}}</legend>
+    <legend><span class="qn">{{add .Idx 1}}.</span><span class="qt">{{.Q}}</span></legend>
     {{- if eq .Type "mcq"}}
     {{- range $j, $o := .Options}}
     <label class="opt"><input type="radio" name="{{qname $q.Idx}}" value="{{$j}}"> {{$o}}</label>
@@ -125,7 +125,7 @@
     {{- range .Rows}}
     <li class="{{if .Correct}}ok{{else}}no{{end}}">
       {{if .Correct}}{{template "icon-check"}}{{else}}{{template "icon-cross"}}{{end}}
-      <p><span class="mark">{{if .Correct}}Correct{{else}}Not quite{{end}}</span> {{.Q}}</p>
+      <p><span class="mark">{{if .Correct}}Correct{{else}}Not quite{{end}}</span> <span class="qt">{{.Q}}</span></p>
       <p class="small">Your answer: {{if .Given}}<code>{{.Given}}</code>{{else}}<span class="muted">(blank)</span>{{end}}{{if not .Correct}}{{with .Want}}. Right answer: <code>{{.}}</code>{{end}}{{end}}</p>
       {{- with .Explain}}<p class="explain">{{.}}</p>{{end}}
     </li>

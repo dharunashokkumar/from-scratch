@@ -54,6 +54,23 @@ func listFiles(t *testing.T, dir string) []string {
 	return out
 }
 
+// The copy must match learner-kit/ file by file, or these tests check an old
+// kit. After a kit change: rm -r testdata/kit && cp -r learner-kit testdata/kit.
+func TestKitCopyInSync(t *testing.T) {
+	const src = "../../../learner-kit"
+	want, got := listFiles(t, src), listFiles(t, realKit)
+	if len(want) == 0 || strings.Join(want, "\n") != strings.Join(got, "\n") {
+		t.Fatalf("files differ\nlearner-kit: %v\ntestdata/kit: %v", want, got)
+	}
+	for _, f := range want {
+		a, errA := os.ReadFile(filepath.Join(src, f))
+		b, errB := os.ReadFile(filepath.Join(realKit, f))
+		if errA != nil || errB != nil || string(a) != string(b) {
+			t.Errorf("%s differs (%v %v)", f, errA, errB)
+		}
+	}
+}
+
 func TestInitRealKit(t *testing.T) {
 	// A token and URL that need JSON escaping.
 	d := TemplateData{ServerURL: "https://prep.example", MCPURL: `https://prep.example/mcp?a="b"`, Token: `fst_x"y\z`}

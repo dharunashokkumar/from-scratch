@@ -2,7 +2,7 @@
 {{- $lab := .D.Lab}}
 <header class="page-head">
   <p class="crumbs"><a href="/lessons/{{.D.L.ID}}">{{.D.L.Title}}</a> · lab</p>
-  <h1>{{with $lab.Title}}{{.}}{{else}}Lab{{end}}</h1>
+  <h1>{{with $lab.Title}}{{.}}{{else}}Lab: {{$.D.L.Title}}{{end}}</h1>
   <p class="meta"><span class="tag">{{$lab.Kind}}</span>{{with $lab.Env}}<span class="tag">{{.}}</span>{{end}}<span>{{len $lab.Steps}} {{plural (len $lab.Steps) "step" "steps"}}</span></p>
 </header>
 
@@ -47,7 +47,7 @@
 {{- end}}
 
 <section class="sec" aria-labelledby="steps-h">
-  <div class="sec-h"><h2 id="steps-h">Steps</h2><span class="aside">{{len $lab.Steps}} {{plural (len $lab.Steps) "step" "steps"}}</span></div>
+  <div class="sec-h"><h2 id="steps-h">Steps</h2></div>
   {{- if .D.Running}}<p class="notice warn">Hints are hidden while your timed practice set runs. They come back when you submit.</p>{{end}}
   <ol class="lab-steps big">
     {{- range $lab.Steps}}

@@ -501,6 +501,63 @@ func (s *Store) ListLabResults(ctx context.Context, userID int64, lessonID strin
 	return out, mapErr(rows.Err())
 }
 
+// ---------- practice attempts ----------
+
+func normPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	v := norm(*t)
+	return &v
+}
+
+func (s *Store) CreatePracticeAttempt(ctx context.Context, a *store.PracticeAttempt) error {
+	started, deadline, submitted := norm(a.StartedAt), norm(a.Deadline), normPtr(a.SubmittedAt)
+	err := s.pool.QueryRow(ctx,
+		`INSERT INTO practice_attempts (user_id, lesson_id, lab_id, started_at, deadline, submitted_at, state)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id, version`,
+		a.UserID, a.LessonID, a.LabID, started, deadline, submitted, string(a.State)).Scan(&a.ID, &a.Version)
+	if err != nil {
+		return mapErr(err)
+	}
+	a.StartedAt, a.Deadline, a.SubmittedAt = started, deadline, submitted
+	return nil
+}
+
+func (s *Store) LatestPracticeAttempt(ctx context.Context, userID int64, labID string) (*store.PracticeAttempt, error) {
+	var a store.PracticeAttempt
+	var state string
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, user_id, lesson_id, lab_id, started_at, deadline, submitted_at, version, state::text
+		   FROM practice_attempts
+		  WHERE user_id = $1 AND lab_id = $2
+		  ORDER BY id DESC LIMIT 1`, userID, labID).
+		Scan(&a.ID, &a.UserID, &a.LessonID, &a.LabID, &a.StartedAt, &a.Deadline, &a.SubmittedAt, &a.Version, &state)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	a.State = []byte(state)
+	return &a, nil
+}
+
+func (s *Store) UpdatePracticeAttempt(ctx context.Context, a *store.PracticeAttempt) error {
+	submitted := normPtr(a.SubmittedAt)
+	err := s.pool.QueryRow(ctx,
+		`UPDATE practice_attempts
+		    SET submitted_at = $4, state = $5::jsonb, version = version + 1
+		  WHERE id = $1 AND user_id = $2 AND version = $3
+		  RETURNING version`,
+		a.ID, a.UserID, a.Version, submitted, string(a.State)).Scan(&a.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.ErrConflict
+	}
+	if err != nil {
+		return mapErr(err)
+	}
+	a.SubmittedAt = submitted
+	return nil
+}
+
 // ---------- learner events ----------
 
 func (s *Store) AddEvent(ctx context.Context, e *store.LearnerEvent) error {

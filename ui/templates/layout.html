@@ -6,13 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>{{if .Title}}{{.Title}} · {{end}}from-scratch</title>
 <script src="{{asset "theme.js"}}"></script>
+<link rel="icon" type="image/svg+xml" href="{{asset "favicon.svg"}}">
 <link rel="stylesheet" href="{{asset "app.css"}}">
-{{- if hasAsset "htmx.min.js"}}
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
 <script src="{{asset "htmx.min.js"}}" defer></script>
-{{- end}}
-{{- if hasAsset "sse.js"}}
 <script src="{{asset "sse.js"}}" defer></script>
-{{- end}}
 <script src="{{asset "app.js"}}" defer></script>
 {{- block "scripts" .}}{{end}}
 </head>
@@ -47,7 +45,7 @@
 </main>
 <footer class="site">
   <div class="foot">
-    <p>from-scratch: Linux, networking, DSA and backend, from zero.</p>
+    <p>from-scratch: backend, DevOps and interview prep, from zero.</p>
     {{- if .User}}<p><a href="/changelog">Changelog</a></p>{{end}}
     <p class="theme"><button type="button" class="linkish" data-theme-toggle>Theme: system</button></p>
   </div>
