@@ -222,11 +222,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Say the base case and the "smaller case" first, then code. Interviewers listen for this structure.
 - Always give both time and stack depth. "O(2^n) time, O(n) stack" is the expected answer for naive fib.
 - For backtracking, name the template: choose, explore, un-choose. Mention how many results there are (2^n, n!).
 - Know when to turn recursion into a loop: very deep inputs (a 10^6-node linked list) overflow the stack.
-- AI-pair: AI-written backtracking often forgets to undo a choice, or overflows in modular power. See interview.md.
+- AI-pair: AI-written backtracking often forgets to undo a choice, or overflows in modular power.

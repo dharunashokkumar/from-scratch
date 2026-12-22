@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the kitchen to Linux."
+    pairs: [["recipe in the book", "program"], ["cook working now", "process"], ["badge number", "PID"], ["note from the manager", "signal"]]
+    explain: "A program is only a file on disk. It becomes a process when someone starts it."
+  - after: "Program, process, PID and parent"
+    type: order
+    q: "You run sleep 300 in bash. Put the steps in order."
+    options: ["The copy becomes sleep (exec)", "bash collects the exit code (wait)", "bash copies itself (fork)", "sleep ends with an exit code"]
+    answer: [2, 0, 3, 1]
+    explain: "fork makes a new process, exec gives it the new program, and wait lets the parent pick up the result."
+  - after: "Seeing processes"
+    type: mcq
+    q: "You know the exact name nginx and want only its PIDs. Which command?"
+    options: ["pstree nginx", "pgrep -x nginx", "kill nginx", "top nginx"]
+    answer: 1
+    explain: "pgrep searches running processes and prints their numbers. -x means the name must match exactly."
+  - after: "Process states (the STAT column)"
+    type: match
+    q: "Match each STAT letter to its meaning."
+    pairs: [["R", "running or ready to run"], ["S", "sleeping, waiting for something"], ["Z", "finished, exit code not collected"], ["T", "paused"]]
+    explain: "Most processes are in S, and that is normal. Many in Z means a parent is not doing its job."
+  - after: "Signals: the notes"
+    type: output
+    q: "What does echo print? SIGKILL is signal number 9."
+    code: "sleep 300 &\nkill -9 $!\nwait $!\necho $?"
+    options: ["9", "0", "143", "137"]
+    answer: 3
+    explain: "A process ended by a signal gives 128 plus the signal number: 128 + 9 = 137."
+  - after: "Signals: the notes"
+    type: truefalse
+    q: "A program can catch SIGKILL and save its data first."
+    answer: false
+    explain: "The kernel removes the process at once. Only signals like SIGTERM give it time to clean up."
+  - after: "The safe way to stop something"
+    type: order
+    q: "Stop a program safely. Put the steps in order."
+    options: ["kill -9 PID if it is still there", "Find the PID with pgrep", "kill PID", "Wait and check with ps"]
+    answer: [1, 2, 3, 0]
+    explain: "The polite signal lets it close files and remove locks. Force is the last step."
+  - after: "Jobs in your shell"
+    type: match
+    q: "Match each action to its result."
+    pairs: [["cmd &", "start it in the background"], ["Ctrl+Z", "pause it"], ["fg", "bring it to the front"], ["bg", "resume it in the background"]]
+    explain: "A paused job is in state T. It does nothing until fg or bg wakes it."
+  - after: "Niceness: sharing the CPU"
+    type: mcq
+    q: "Which nice value gives other programs the most CPU time?"
+    options: ["19", "-20", "0", "10"]
+    answer: 0
+    explain: "Nice means polite. 19 is the most polite, so it steps back when others want the CPU."
+  - after: "/proc: the live noticeboard"
+    type: match
+    q: "What do you find in each /proc/PID entry?"
+    pairs: [["cmdline", "the full command line"], ["environ", "environment at start"], ["cwd", "link to the working folder"], ["fd/", "one link per open file"]]
+    explain: "The kernel writes these fresh for each running process. ps reads the same place."

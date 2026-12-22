@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to its part in the shop story."
+    pairs:
+      - ["PID 1", "the front-desk manager"]
+      - ["SIGTERM", "the polite closing time knock"]
+      - ["SIGKILL", "pulling the main power switch"]
+      - ["tini (--init)", "the doorman who passes on knocks"]
+    explain: "The knock goes only to the front desk. If nobody there reacts, the power is cut after 10 seconds."
+  - after: see
+    type: truefalse
+    q: "Exit code 0 after `docker stop` means the app shut down cleanly."
+    answer: true
+    explain: "The app heard SIGTERM, did its clean-up and ended by itself. 137 would mean it was killed by force."
+  - after: "CMD and ENTRYPOINT: who decides what runs"
+    type: output
+    q: "The image has CMD `--name world`. What does this print?"
+    code: |
+      ENTRYPOINT ["python", "greet.py"]
+      CMD ["--name", "world"]
+
+      $ docker run --rm greet:1.0 --name Anu
+    options: ["hello world", "hello Anu", "An error: --name is given twice"]
+    answer: 1
+    explain: "What you type after the image name replaces CMD. ENTRYPOINT stays as it is."
+  - after: "Exec form vs shell form"
+    type: mcq
+    q: "Which line is the exec form?"
+    options: ["CMD [\"python\", \"app.py\"]", "CMD python app.py", "CMD /bin/sh -c \"python app.py\""]
+    answer: 0
+    explain: "The JSON list runs the program directly, with no shell in between. Plain text is the shell form."
+  - after: "What docker stop really does"
+    type: fill
+    q: "`docker stop` sends its signal only to PID ___ of the container."
+    options: ["0", "15", "1"]
+    answer: 2
+    explain: "Only the first process gets the signal. If it does not react or pass it on, your app never hears it."
+  - after: "Why PID 1 is special"
+    type: match
+    q: "What happens on `docker stop`? Match PID 1 to the result."
+    pairs:
+      - ["your app, with a SIGTERM handler", "clean exit, code 0"]
+      - ["your app, without a handler", "killed after 10 s, code 137"]
+      - ["docker-init in front of your app", "fast exit, code 143"]
+    explain: "The kernel ignores SIGTERM for a PID 1 without a handler. Behind docker-init, your app is no longer PID 1."
+  - after: "--init and tini"
+    type: truefalse
+    q: "With `--init`, your app no longer needs its own code to clean up before it ends."
+    answer: false
+    explain: "tini only passes the signal on. If the app has no handler, it just dies without saving anything."
+  - after: "Entrypoint wrapper scripts and exec \"$@\""
+    type: order
+    q: "The image has an entrypoint script. Put the start-up in order."
+    options: ["`exec \"$@\"` swaps the shell for Python", "The script creates its folders", "Docker runs the script as PID 1", "Python is PID 1 and gets signals"]
+    answer: [2, 1, 0, 3]
+    explain: "exec replaces the shell but keeps its PID. So Python ends up as PID 1 and hears SIGTERM directly."
+  - after: "Writing the handler"
+    type: mcq
+    q: "What should a good SIGTERM handler do?"
+    options: ["Ignore the signal and keep working", "Finish current work, close connections, exit 0", "Send SIGKILL to itself"]
+    answer: 1
+    explain: "SIGTERM is a polite request to close. Finishing in time means no lost orders and no forced kill."

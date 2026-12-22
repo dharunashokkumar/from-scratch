@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
@@ -74,19 +75,45 @@ func skillOut(s store.Skill) SkillOut {
 	return o
 }
 
-func (t *tools) myState(ctx context.Context, _ *mcp.CallToolRequest, _ NoInput) (*mcp.CallToolResult, learn.State, error) {
-	var out learn.State
+// StateOut is the learner snapshot plus streak, goal and next part.
+type StateOut struct {
+	learn.State
+	game.Snapshot
+}
+
+func nextLine(n *game.NextPart) string {
+	s := fmt.Sprintf("%s part=%s %q in %q", n.LessonID, n.Part, n.PartTitle, n.LessonTitle)
+	if n.Minutes > 0 {
+		s += fmt.Sprintf(" (%d min)", n.Minutes)
+	}
+	return s
+}
+
+func (t *tools) myState(ctx context.Context, _ *mcp.CallToolRequest, _ NoInput) (*mcp.CallToolResult, StateOut, error) {
+	var out StateOut
 	if t.d.Learn == nil {
 		return nil, out, errNoLearn
 	}
 	lib, libErr := t.lib()
-	out, err := t.d.Learn.State(ctx, t.user.ID, lib)
-	if err != nil {
+	var err error
+	if out.State, err = t.d.Learn.State(ctx, t.user.ID, lib); err != nil {
 		return nil, out, internal("reading learner state", err)
+	}
+	if out.Snapshot, err = t.d.Game.Snapshot(ctx, t.user.ID); err != nil {
+		return nil, out, internal("reading streak and goal", err)
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Learner: %s <%s> (%s)\n", out.User.Name, out.User.Email, out.User.Role)
+	fmt.Fprintf(&b, "Path %s: streak %d, XP today %d of %d, reviews due %d\n", out.Path, out.Streak, out.XPToday, out.DailyGoal, out.DueReviews)
+	if out.NextPart != nil {
+		fmt.Fprintf(&b, "Teach next: %s\n", nextLine(out.NextPart))
+	} else if libErr == nil {
+		b.WriteString("Teach next: no open part on this path\n")
+	}
+	for _, w := range out.WeakSkills {
+		fmt.Fprintf(&b, "Weak: %s (%s) last score %d\n", w.LessonID, strings.Join(w.Skills, ", "), w.Score)
+	}
 	fmt.Fprintf(&b, "Now: track=%s lesson=%s goal=%s deadline=%s\n", out.Now.Track, out.Now.Lesson, out.Now.Goal, out.Now.Deadline)
 	if libErr != nil {
 		b.WriteString("Lesson library not loaded; track progress unavailable.\n")
@@ -245,6 +272,7 @@ func (t *tools) myHistory(ctx context.Context, _ *mcp.CallToolRequest, in Histor
 
 type RecordIn struct {
 	LessonID  string  `json:"lesson_id" jsonschema:"a lesson id (linux-permissions), round:<round>, topic:<slug>, lab:<lab-id> or gaps"`
+	Part      string  `json:"part,omitempty" jsonschema:"part of the lesson this check was about, from my_state next_part: see, learn-1, ... Leave out for a whole-lesson quiz, lab or mock"`
 	Kind      string  `json:"kind" jsonschema:"teach-check, quiz, lab, mock or drill (old names: explain = teach-check, interview = mock)"`
 	Score     float64 `json:"score" jsonschema:"0-100. A non-whole value between 0 and 1 (0.8) is read as an old-style fraction; 0 and 1 are percentages"`
 	Notes     string  `json:"notes,omitempty" jsonschema:"what was tested and how it went; for labs include passed=<p>/<t>; hints=<h>"`
@@ -262,6 +290,13 @@ type RecordOut struct {
 	Recorded   bool                `json:"recorded"`
 	Changes    []learn.SkillChange `json:"changes" jsonschema:"per skill: level before and after, and why"`
 	Skills     []SkillOut          `json:"skills" jsonschema:"current levels of the skills this result counts for"`
+	XP         int                 `json:"xp" jsonschema:"XP paid for this result; 0 when it was paid before or nothing was finished"`
+	XPToday    int                 `json:"xp_today"`
+	Streak     int                 `json:"streak"`
+	GoalMet    bool                `json:"goal_just_met" jsonschema:"this result reached the daily goal"`
+	PartDone   string              `json:"part_done,omitempty" jsonschema:"the part this result finished on the learner's map"`
+	UnitDone   bool                `json:"unit_done" jsonschema:"that was the last part of the lesson"`
+	NextPart   *game.NextPart      `json:"next_part,omitempty"`
 }
 
 func (t *tools) recordResult(ctx context.Context, _ *mcp.CallToolRequest, in RecordIn) (*mcp.CallToolResult, RecordOut, error) {
@@ -274,6 +309,10 @@ func (t *tools) recordResult(ctx context.Context, _ *mcp.CallToolRequest, in Rec
 		return nil, out, err
 	}
 	lib, _ := t.lib() // prefixed ids (round:, topic:, lab:) work without the library
+	in.Part = strings.TrimSpace(in.Part)
+	if err := checkPart(lib, in); err != nil {
+		return nil, out, err
+	}
 	oc, err := t.d.Learn.Record(ctx, t.user.ID, lib, learn.Result{Target: in.LessonID, Kind: in.Kind, Score: score, Notes: in.Notes, ClientKey: in.ClientKey})
 	if err != nil {
 		var ul *learn.UnknownLessonError
@@ -290,6 +329,10 @@ func (t *tools) recordResult(ctx context.Context, _ *mcp.CallToolRequest, in Rec
 	out.Passed, out.Duplicate, out.Recorded = oc.Passed, oc.Duplicate, !oc.Duplicate
 	if oc.Changes != nil {
 		out.Changes = oc.Changes
+	}
+
+	if err := t.reward(ctx, lib, in, oc, &out); err != nil {
+		return nil, out, internal("the result is stored, but paying XP", err)
 	}
 
 	skills, err := t.d.Store.ListSkills(ctx, t.user.ID)
@@ -330,9 +373,192 @@ func (t *tools) recordResult(ctx context.Context, _ *mcp.CallToolRequest, in Rec
 			}
 			parts = append(parts, p)
 		}
-		b.WriteString(" Skills: " + strings.Join(parts, ", "))
+		b.WriteString(" Skills: " + strings.Join(parts, ", ") + ".")
+	}
+	if out.XP > 0 {
+		fmt.Fprintf(&b, " +%d XP, %d today.", out.XP, out.XPToday)
+	}
+	if out.UnitDone {
+		b.WriteString(" Unit finished.")
+	}
+	if out.GoalMet {
+		b.WriteString(" Daily goal reached.")
+	}
+	if out.NextPart != nil {
+		b.WriteString(" Next: " + nextLine(out.NextPart) + ".")
 	}
 	return textResult(b.String()), out, nil
+}
+
+// checkPart rejects a part that the lesson does not have, before anything is
+// stored. Unknown lesson ids are left to learn.Record.
+func checkPart(lib *content.Library, in RecordIn) error {
+	if in.Part == "" || lib == nil {
+		return nil
+	}
+	l := lib.Lessons[strings.TrimSpace(in.LessonID)]
+	if l == nil {
+		if strings.Contains(in.LessonID, ":") {
+			return errors.New("part only works with a plain lesson id")
+		}
+		return nil
+	}
+	if l.Part(in.Part) == nil {
+		ids := make([]string, 0, len(l.Parts))
+		for _, p := range l.Parts {
+			ids = append(ids, p.ID)
+		}
+		return fmt.Errorf("lesson %s has no part %q; parts: %s", l.ID, in.Part, strings.Join(ids, ", "))
+	}
+	return nil
+}
+
+// partFor is the part of the map that a passed result finishes, or "": a
+// teach-back or quiz about one see/learn part, the whole-lesson quiz, the lab,
+// or a mock about the interview part.
+func partFor(l *content.Lesson, kind, part string) string {
+	k := part
+	if p := l.Part(part); p != nil {
+		k = p.Kind
+	}
+	switch {
+	case kind == learn.KindLab && l.Lab != nil:
+		return content.PartDo
+	case (k == content.PartSee || k == content.PartLearn) && (kind == learn.KindTeachCheck || kind == learn.KindQuiz):
+		return part
+	case kind == learn.KindQuiz && (k == "" || k == content.PartQuiz):
+		return content.PartQuiz
+	case kind == learn.KindMock && k == content.PartInterview:
+		return content.PartInterview
+	}
+	return ""
+}
+
+// reward pays XP and marks the part for a passed result, and fills the game
+// fields of out. Paying is idempotent, so a retry after a failure repairs it.
+func (t *tools) reward(ctx context.Context, lib *content.Library, in RecordIn, oc learn.Outcome, out *RecordOut) error {
+	if lib != nil && oc.LessonID != "" && oc.Passed && (oc.TargetKind == learn.TargetLesson || oc.Kind == learn.KindLab) {
+		l := lib.Lessons[oc.LessonID]
+		ok, err := t.sameResult(ctx, in, oc)
+		if err != nil {
+			return err
+		}
+		if part := partFor(l, oc.Kind, in.Part); part != "" && ok {
+			r, err := t.d.Game.Credit(ctx, t.user.ID, l, part)
+			if err != nil {
+				return err
+			}
+			out.XP, out.GoalMet, out.UnitDone, out.PartDone = r.XP, r.GoalJustMet, r.UnitDone, part
+		}
+	}
+	sn, err := t.d.Game.Snapshot(ctx, t.user.ID)
+	if err != nil {
+		return err
+	}
+	out.XPToday, out.Streak, out.NextPart = sn.XPToday, sn.Streak, sn.NextPart
+	return nil
+}
+
+// sameResult: a new result, or a true retry of a stored one. A client_key that
+// was used before for another result is a duplicate that must not pay.
+func (t *tools) sameResult(ctx context.Context, in RecordIn, oc learn.Outcome) (bool, error) {
+	key := strings.TrimSpace(in.ClientKey)
+	if !oc.Duplicate || key == "" {
+		return true, nil
+	}
+	evs, err := t.d.Store.ListEvents(ctx, t.user.ID, "[client_key="+key+"]", 20)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range evs {
+		if e.Kind == store.EventResult && e.LessonID == oc.LessonID && strings.HasPrefix(e.Body, oc.Kind) &&
+			e.Score != nil && int(*e.Score*100+0.5) == oc.Score {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ---------------------------------------------------------------- leave_message
+
+type MessageIn struct {
+	Message  string `json:"message" jsonschema:"plain text, at most 280 characters"`
+	LessonID string `json:"lesson_id,omitempty" jsonschema:"optional: the lesson the note is about"`
+}
+
+type MessageOut struct {
+	Saved bool `json:"saved"`
+}
+
+func (t *tools) leaveMessage(ctx context.Context, _ *mcp.CallToolRequest, in MessageIn) (*mcp.CallToolResult, MessageOut, error) {
+	var out MessageOut
+	if id := strings.TrimSpace(in.LessonID); id != "" {
+		lib, err := t.lib()
+		if err != nil {
+			return nil, out, err
+		}
+		if lib.Lessons[id] == nil {
+			return nil, out, unknownLesson(lib, id)
+		}
+	}
+	if err := t.d.Game.LeaveMessage(ctx, t.user.ID, in.Message, in.LessonID); err != nil {
+		return nil, out, gameErr("saving the note", err)
+	}
+	out.Saved = true
+	return textResult("Saved. The learner sees the note on their home page."), out, nil
+}
+
+// gameErr passes messages meant for the caller and wraps everything else.
+func gameErr(what string, err error) error {
+	var bad *game.InvalidError
+	if errors.As(err, &bad) {
+		return bad
+	}
+	return internal(what, err)
+}
+
+// ---------------------------------------------------------------- set_goal
+
+type GoalIn struct {
+	DailyXP int    `json:"daily_xp,omitempty" jsonschema:"10, 20, 30 or 50"`
+	Path    string `json:"path,omitempty" jsonschema:"placement, backend or devops"`
+}
+
+type GoalOut struct {
+	DailyXP  int            `json:"daily_xp"`
+	Path     string         `json:"path"`
+	NextPart *game.NextPart `json:"next_part,omitempty"`
+}
+
+func (t *tools) setGoal(ctx context.Context, _ *mcp.CallToolRequest, in GoalIn) (*mcp.CallToolResult, GoalOut, error) {
+	var out GoalOut
+	in.Path = strings.ToLower(strings.TrimSpace(in.Path))
+	if in.DailyXP == 0 && in.Path == "" {
+		return nil, out, errors.New("give daily_xp, path or both")
+	}
+	p, err := t.d.Game.Prefs(ctx, t.user.ID)
+	if err != nil {
+		return nil, out, internal("reading the goal", err)
+	}
+	if in.DailyXP != 0 {
+		p.DailyXP = in.DailyXP
+	}
+	if in.Path != "" {
+		p.PathID = in.Path
+	}
+	if err := t.d.Game.SavePrefs(ctx, t.user.ID, p); err != nil {
+		return nil, out, gameErr("saving the goal", err)
+	}
+	sn, err := t.d.Game.Snapshot(ctx, t.user.ID)
+	if err != nil {
+		return nil, out, internal("reading the next part", err)
+	}
+	out = GoalOut{DailyXP: sn.DailyGoal, Path: sn.Path, NextPart: sn.NextPart}
+	text := fmt.Sprintf("Goal: %d XP a day on the path %s.", out.DailyXP, out.Path)
+	if out.NextPart != nil {
+		text += " Next: " + nextLine(out.NextPart) + "."
+	}
+	return textResult(text), out, nil
 }
 
 // ---------------------------------------------------------------- get_lesson
@@ -367,6 +593,13 @@ type InterviewQOut struct {
 	Answer    string   `json:"answer,omitempty" jsonschema:"model answer as plain text; only when answers_hidden is false"`
 }
 
+type PartOut struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Minutes  int    `json:"minutes"`
+	Optional bool   `json:"optional,omitempty"`
+}
+
 type LessonOut struct {
 	ID             string          `json:"id"`
 	Title          string          `json:"title"`
@@ -376,6 +609,7 @@ type LessonOut struct {
 	Prerequisites  []string        `json:"prerequisites"`
 	Skills         []string        `json:"skills"`
 	InterviewModes []string        `json:"interview_modes"`
+	Parts          []PartOut       `json:"parts" jsonschema:"the lesson in small steps, in order; teach one at a time"`
 	Body           string          `json:"body" jsonschema:"raw lesson.md body (markdown, no frontmatter)"`
 	Sections       []SectionOut    `json:"sections"`
 	Diagrams       []DiagramOut    `json:"diagrams"`
@@ -402,12 +636,16 @@ func (t *tools) getLesson(ctx context.Context, _ *mcp.CallToolRequest, in Lesson
 		Prerequisites:  nonNil(l.Prerequisites),
 		Skills:         nonNil(l.Skills),
 		InterviewModes: nonNil(l.InterviewModes),
+		Parts:          []PartOut{},
 		Body:           l.Body,
 		Sections:       splitSections(l.Body),
 		Diagrams:       []DiagramOut{},
 		Lab:            l.Lab,
 		Quiz:           []QuizQOut{},
 		Interview:      []InterviewQOut{},
+	}
+	for _, p := range l.Parts {
+		out.Parts = append(out.Parts, PartOut{ID: p.ID, Title: p.Title, Minutes: p.Minutes, Optional: p.Optional})
 	}
 	for _, d := range l.Diagrams {
 		out.Diagrams = append(out.Diagrams, DiagramOut{Name: d.Name, File: d.File, Source: d.Source})
@@ -443,6 +681,12 @@ func (t *tools) getLesson(ctx context.Context, _ *mcp.CallToolRequest, in Lesson
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s (%s)\ntrack=%s level=%d minutes=%d skills=[%s] prerequisites=[%s]\n\n%s",
 		l.Title, l.ID, l.Track, l.Level, l.Minutes, strings.Join(l.Skills, ", "), strings.Join(l.Prerequisites, ", "), strings.TrimSpace(l.Body))
+	if len(out.Parts) > 0 {
+		b.WriteString("\n\nParts:")
+		for _, p := range out.Parts {
+			fmt.Fprintf(&b, "\n- %s: %s", p.ID, p.Title)
+		}
+	}
 	if l.Lab != nil {
 		fmt.Fprintf(&b, "\n\nLab %s (%s, env %s): %d steps", l.Lab.ID, l.Lab.Kind, l.Lab.Env, len(l.Lab.Steps))
 	}

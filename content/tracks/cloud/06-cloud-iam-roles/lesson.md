@@ -333,7 +333,7 @@ account you create `deploy-role` with trust principal
 gives Ravi an identity policy allowing `sts:AssumeRole` on that role ARN. Both
 sides agree, so Ravi can step into prod for a deploy, with no prod user at all.
 For a **third-party** tool (a monitoring SaaS), add a condition on
-`sts:ExternalId` with a secret value the vendor gives you; that stops the
+`sts:ExternalId` with a unique value the vendor gives you; that stops the
 "confused deputy" problem, where another customer tricks the vendor into
 using your role.
 

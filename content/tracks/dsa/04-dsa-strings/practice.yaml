@@ -1,0 +1,78 @@
+exercises:
+  - after: see
+    type: fill
+    q: "In the tally sheet, the letter 'd' goes to box c - 'a' = ___."
+    options: ["100", "4", "3", "1"]
+    answer: 2
+    explain: "'a' goes to box 0, 'b' to 1, 'c' to 2, so 'd' goes to 3."
+  - after: see
+    type: order
+    q: "Tally \"cat\" up, then \"cab\" down. Put the events in order."
+    options: ["Rub out c and a", "The box for b drops below 0", "Answer NO", "Put strokes for c, a, t"]
+    answer: [3, 0, 1, 2]
+    explain: "The first word fills the sheet. The second word needs a b that was never put there."
+  - after: "A string is a row of small numbers"
+    type: output
+    q: "What does this print?"
+    code: |-
+      char c = 'c';
+      char up = c - 'a' + 'A';
+      int digit = '7' - '0';
+      cout << up << " " << digit + 1;
+    options: ["C 8", "c 8", "C 71", "2 8"]
+    answer: 0
+    explain: "'c' is 2 steps after 'a', so up is 2 steps after 'A'. '7' - '0' is the number 7."
+  - after: "Frequency arrays (counting letters)"
+    type: output
+    q: "What does this print?"
+    code: |-
+      string s = "banana";
+      int cnt[26] = {0};
+      for (char c : s) cnt[c - 'a']++;
+      cout << cnt[0] << cnt[1] << cnt['n' - 'a'];
+    options: ["123", "321", "302", "312"]
+    answer: 3
+    explain: "Box 0 is 'a' (3 times), box 1 is 'b' (once), and 'n' appears twice."
+  - after: "Anagram check"
+    type: mcq
+    q: "Why do we compare the lengths first?"
+    options: ["To sort them faster", "Different lengths can never be anagrams", "The tally sheet needs equal words", "To avoid uppercase letters"]
+    answer: 1
+    explain: "An anagram uses exactly the same letters, so both words have the same number of tiles."
+  - after: "Palindromes with two indices"
+    type: order
+    q: "Check \"abca\". Put the steps in order."
+    options: ["Compare 'b' and 'c': different", "Compare 'a' and 'a': same", "Set i = 0 and j = 3", "Return false", "Move to i = 1, j = 2"]
+    answer: [2, 1, 4, 0, 3]
+    explain: "The ends match, both indices step inwards, and the first mismatch ends the check."
+  - after: "Reversing and splitting words"
+    type: output
+    q: "The text has extra spaces. What does this print?"
+    code: |-
+      istringstream in("  red   green blue ");
+      string w;
+      int words = 0;
+      while (in >> w) words++;
+      cout << words << " " << w;
+    options: ["7 blue", "3 blue", "3 red", "5 green"]
+    answer: 1
+    explain: ">> skips any number of spaces, so there are 3 words. The last word read was blue."
+  - after: "Run-length compression"
+    type: mcq
+    q: "\"abc\" would compress to \"a1b1c1\". What do we return?"
+    options: ["a1b1c1", "abc111", "abc", "3"]
+    answer: 2
+    explain: "The compressed form is longer than the original, so we keep the original."
+  - after: "Building strings: the hidden O(n^2)"
+    type: truefalse
+    q: "s = s + c in a long loop is slow, because each round copies all of s."
+    answer: true
+    explain: "The copies add up to about n^2 / 2 characters. s += c just adds one tile at the end."
+  - after: "Reading input"
+    type: match
+    q: "Match each way of reading to what it takes."
+    pairs:
+      - ["cin >> s", "one word, stops at a space"]
+      - ["getline(cin, line)", "the whole line, spaces included"]
+      - ["cin.ignore()", "throws away one waiting character"]
+    explain: "After cin >> n the newline is still waiting, so ignore it before you call getline."

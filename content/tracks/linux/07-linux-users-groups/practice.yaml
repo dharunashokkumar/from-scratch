@@ -1,0 +1,61 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the office building to Linux."
+    pairs: [["badge number", "UID"], ["staff register", "/etc/passwd"], ["locked safe with PINs", "/etc/shadow"], ["team lists", "/etc/group"]]
+    explain: "The door system reads only the number. The files tell humans who has which number, team and password hash."
+  - after: "A user is a number"
+    type: truefalse
+    q: "The user with UID 0 is root."
+    answer: true
+    explain: "To the kernel a user is only a number. UID 0 is the superuser, who skips most permission checks."
+  - after: "The three account files, field by field"
+    type: output
+    q: "What is the home folder of maya?"
+    code: "maya:x:1003:1004::/home/maya:/bin/bash"
+    options: ["1003", "x", "/bin/bash", "/home/maya"]
+    answer: 3
+    explain: "The fields are name, x, UID, GID, comment, home and shell. Here the comment is empty, so you see two colons."
+  - after: "Primary and supplementary groups"
+    type: output
+    q: "What is the primary group of sam?"
+    code: "$ id sam\nuid=1001(sam) gid=1002(sam) groups=1002(sam),1001(ops)"
+    options: ["ops", "sam", "1001", "root"]
+    answer: 1
+    explain: "gid= shows the primary group. ops is an extra, supplementary group."
+  - after: "Creating users"
+    type: fill
+    q: "useradd ___ -s /bin/bash alice also makes the folder /home/alice."
+    options: ["-m", "-r", "-h", "-aG"]
+    answer: 0
+    explain: "-m makes the home folder. -r would make a system account instead."
+  - after: "Changing groups without breaking them"
+    type: mcq
+    q: "alice is in sudo. Which command adds docker and keeps sudo?"
+    options: ["usermod -G docker alice", "groupadd docker alice", "usermod -aG docker alice", "gpasswd -d alice docker"]
+    answer: 2
+    explain: "The a means append. Without it, -G replaces the whole list and alice silently loses sudo."
+  - after: "Service accounts"
+    type: truefalse
+    q: "A web service should run as root, so it never meets a permission error."
+    answer: false
+    explain: "If it is hacked, the attacker gets everything root can do. A service account limits the damage."
+  - after: "Passwords and locking"
+    type: mcq
+    q: "You lock an account with passwd -l. What still works?"
+    options: ["Login with the old password", "Login with an SSH key", "Nothing at all", "Login with an empty password"]
+    answer: 1
+    explain: "Locking only blocks the password. A key login never checks the password, so it still gets in."
+  - after: "sudo: one command as another user"
+    type: output
+    q: "What may sam do with this rule?"
+    code: "sam ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx"
+    options: ["Run any command as root", "Log in as root", "Restart any service", "Restart nginx as root, no password"]
+    answer: 3
+    explain: "The rule allows one exact command with these exact arguments. Everything else is refused."
+  - after: "Editing sudo rules safely"
+    type: mcq
+    q: "Why use visudo instead of a normal editor?"
+    options: ["It checks the syntax before saving", "It is faster", "It hides the rules from users", "It restarts the server"]
+    answer: 0
+    explain: "One typo in the rules can break sudo for everyone. visudo refuses to save a broken file without asking."

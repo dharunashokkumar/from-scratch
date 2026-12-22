@@ -89,15 +89,12 @@ round 6      1          no        -> loop stops, steps = 5
 
 log2(40) is about 5.3, and the loop ran 5 times. Doubling n to 80 adds only ONE more round. That is O(log n).
 
-Trace 3: the lab's fast pair counter, `countPairsFast`, on a = [1, 5, 7, -1, 5] with k = 6.
+Trace 3: the idea behind the lab's fast pair counter, on a = [1, 5, 7, -1, 5] with k = 6. `seen` is a tally sheet: value -> how many times it appeared so far.
 
 ```
-long long ans = 0;  unordered_map<long long, long long> seen;
-for (long long x : a) {
-    auto it = seen.find(k - x);
-    if (it != seen.end()) ans += it->second;
-    seen[x]++;
-}
+for each value x, from left to right:
+    1. look up the partner value k - x on the tally sheet, add its count to ans
+    2. then put a stroke for x on the tally sheet
 
 ROUND   x    NEED k - x   seen BEFORE               FOUND   ans   seen AFTER
 1       1    5            {}                        0       0     {1:1}
@@ -110,16 +107,16 @@ end     no more values    -> loop stops, answer 3: pairs (1,5), (7,-1), (1,5 at 
 
 Five rounds for five values: O(n) average time, O(n) extra space for the map.
 
-What if you write `seen[x]++` BEFORE looking up `k - x`? With x = 3 and k = 6, the value pairs with itself, and four 2s with k = 4 give 10 instead of 6 (each element is counted as its own partner).
+What if you put the stroke for x BEFORE looking up `k - x`? With x = 3 and k = 6, the value pairs with itself, and four 2s with k = 4 give 10 instead of 6 (each element is counted as its own partner).
 What if you keep `checks` or `ans` in an `int`? With n = 10^5 equal values the answer is 4,999,950,000, which is past the int limit of about 2.1 * 10^9, so you print a wrong negative number.
 
 ## Learn
 We build Big-O from zero: what we count, how we simplify it, and how to use it to pick an algorithm before writing any code.
 
-**Step 1. The problem: "is my code fast enough?"**
+### 1. The problem: "is my code fast enough?"
 You cannot answer with seconds: the same code runs at different speeds on a laptop, a test server and the OA judge. So we count **basic steps** (a comparison, an addition, reading `a[i]`, one hash map lookup) as a function of the **input size** n (the number of elements, characters, rows). Then we ask how that count grows when n grows.
 
-**Step 2. Count the steps of a loop.**
+### 2. Count the steps of a loop
 1. A loop that runs n times and does a fixed amount of work each round does about c * n steps, for some small constant c.
 2. A loop inside a loop multiplies the counts.
 3. A loop that halves its counter each round runs about log2(n) times.
@@ -133,7 +130,7 @@ for (int k = n; k > 1; k /= 2) steps++;           // O(log n): halves each time
 
 For the pair loop the exact count is (n-1) + (n-2) + ... + 1 + 0 = n(n-1)/2. For n = 5 that is 10; for n = 1000 it is 499,500.
 
-**Step 3. Simplify to Big-O.**
+### 3. Simplify to Big-O
 **Big-O** describes how the step count grows as n grows, keeping only the biggest term and dropping constant factors. `3n^2 + 5n + 20` is O(n^2):
 
 1. Drop the smaller terms: at n = 1000, 3n^2 is 3,000,000 while 5n + 20 is only 5,020.
@@ -151,7 +148,7 @@ Formally, f(n) is O(g(n)) when f(n) <= c * g(n) for some constant c and all larg
 | O(n^2) | 100 | 10^6 | 10^10 | 10^12 |
 | O(2^n) | 1024 | huge | huge | huge |
 
-**Step 4. Read the constraints first (the rule of thumb).**
+### 4. Read the constraints first (the rule of thumb)
 A C++ program does roughly **10^8 simple operations per second**. Before coding, plug the largest n from the problem into your complexity and compare with 10^8.
 
 | Constraint on n | Usually fine | Example |
@@ -164,52 +161,51 @@ A C++ program does roughly **10^8 simple operations per second**. Before coding,
 
 So with n = 10^5, an O(n^2) pair loop needs about 5 * 10^9 steps: too slow. O(n log n) needs about 1.7 * 10^6: fast.
 
-**Step 5. Worked example: count pairs with sum k (the lab).**
-Problem: count pairs i < j with a[i] + a[j] == k.
+### 5. Worked example: count equal pairs
+Problem: count pairs i < j with a[i] == a[j]. For a = [3, 1, 3, 3, 1] the answer is 4: three pairs of 3s and one pair of 1s.
 
 1. **Naive way.** Two nested loops, j starting at i + 1, check every pair. Exactly n(n-1)/2 checks: O(n^2) time, O(1) extra space.
 2. **Why it breaks.** At n = 10^5 that is about 5 * 10^9 checks, roughly 50 seconds: the judge says "Time Limit Exceeded".
-3. **Better idea.** Walk left to right. For the current value x, its partner must be k - x. If we remember how many times each value appeared to the LEFT, then the count of `k - x` seen so far is the number of new pairs ending here.
+3. **Better idea.** Walk left to right and remember how many times each value appeared to the LEFT. The current x makes one new pair with each earlier x.
 4. **Code.**
 
 ```cpp
-long long countPairs(const std::vector<long long>& a, long long k) {
-    std::unordered_map<long long, long long> seen;   // value -> times seen so far
+long long countEqualPairs(const std::vector<int>& a) {
+    std::unordered_map<int, long long> seen;   // value -> times seen so far
     long long ans = 0;
-    for (long long x : a) {
-        auto it = seen.find(k - x);                   // O(1) average
-        if (it != seen.end()) ans += it->second;
-        seen[x]++;                                    // record x AFTER the lookup
+    for (int x : a) {
+        ans += seen[x];                        // O(1) average: earlier copies of x
+        seen[x]++;                             // record x AFTER the lookup
     }
     return ans;
 }
 ```
 
-5. **Dry run.** a = [1, 5, 7, -1, 5], k = 6. Answers found: at 5 (partner 1), at -1 (partner 7), at the second 5 (partner 1). Total 3. The trace above shows every round.
-6. **Cost.** O(n) average time (n lookups and n inserts, each O(1) on average), O(n) extra space for the map. We traded memory for time, a very common trade.
+5. **Dry run.** a = [3, 1, 3, 3, 1]: ans goes 0, 0, 1, 3, 4.
+6. **Cost.** O(n) average time (n lookups and n updates, each O(1) on average), O(n) extra space for the map. We traded memory for time, a very common trade.
 
-Using `seen.find` instead of `seen[k - x]` avoids inserting a zero entry for every missing partner (that would still be correct, just wasteful).
+**Your turn in the lab:** count pairs with a[i] + a[j] == k. Only one thing changes: the partner of x is no longer x itself, it is k - x (trace 3 shows every round). Look it up with `seen.find(...)`: writing `seen[k - x]` would insert a zero entry for every missing partner, which is still correct but wasteful.
 
-**Step 6. Best, average, worst case.**
+### 6. Best, average, worst case
 Linear search for x: best case O(1) (x is first), worst case O(n) (x is last or missing). Interviews mean **worst case** unless they say otherwise. A hash map lookup is O(1) **on average** but O(n) in the worst case (when many keys land in the same bucket). Say "O(n) average" for the pair counter above.
 
-**Step 7. Amortized cost.**
+### 7. Amortized cost
 `vector::push_back` sometimes copies all n elements (when it grows), but growth doubles the capacity, so copies happen rarely. Over n pushes the total work is under 3n, so each push is **amortized O(1)**: cheap on average over a long sequence, even if one push is slow. Example: 1000 pushes into an empty vector with doubling (1, 2, 4, ..., 512) copy 1 + 2 + 4 + ... + 512 = 1023 elements in total, about one copy per push.
 
-**Step 8. Space complexity.**
+### 8. Space complexity
 Extra memory used, not counting the input. Building a copy of the array is O(n) space. A hash map of n keys is O(n). Recursion uses stack space too: a recursion that goes n levels deep uses O(n) stack, even if it allocates nothing.
 
-**Step 9. Adding vs multiplying.**
+### 9. Adding vs multiplying
 Two loops one after the other: O(n) + O(n) = O(n). A loop inside a loop: O(n) * O(n) = O(n^2). Sorting then scanning: O(n log n) + O(n) = O(n log n). Two different inputs keep two letters: merging lists of sizes n and m is O(n + m), a loop over n with an inner loop over m is O(n * m).
 
-**Edge cases and what happens**
+### Edge cases
 - n = 0: the loops do not run; the pair count is 0. Complexity talk is about large n, but the code must still return the right answer for 0.
 - n = 1: no pair exists, the answer is 0 (j would start at 1 and stop at once).
 - Duplicates: four 2s with k = 4 give 6 pairs (every i < j), so the map stores counts, not just "seen or not".
 - Negatives and zero: k - x still works (x = -3, k = 0 needs 3).
 - Overflow: values near 1.5 * 10^9 make `a[i] + a[j]` overflow an int, and the pair count can reach about 5 * 10^9. Use `long long` for values, k and the answer.
 
-**Common mistakes**
+### Common mistakes
 - Calling something O(1) that hides a loop: `s.substr`, `v.erase(v.begin())`, `find` on a vector are all O(n).
 - Forgetting the cost of sorting: sort is O(n log n), not O(n).
 - Saying "O(2n)": drop constants, it is O(n).
@@ -218,7 +214,7 @@ Two loops one after the other: O(n) + O(n) = O(n). A loop inside a loop: O(n) * 
 - Saying "O(1)" for a hash map without "average".
 - Inserting x into `seen` before looking up `k - x`: then x pairs with itself.
 
-**Cheat sheet**
+### Cheat sheet
 
 ```
 single loop over n                 O(n)
@@ -245,4 +241,4 @@ Take the 7-question quiz. Aim for 6/7 before moving on.
 - Interviewers listen for you reading the constraints first: "n is 10^5, so O(n^2) is too slow, I need O(n log n)".
 - Brute force first, then optimise, is a good pattern if you say the brute force complexity out loud.
 - In AI-pair rounds, AI code often hides an O(n) call inside a loop; you are scored on catching it.
-- See interview.md for model answers.
+- The interview questions of this lesson have model answers.

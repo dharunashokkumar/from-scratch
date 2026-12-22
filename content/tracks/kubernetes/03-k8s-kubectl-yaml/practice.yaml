@@ -1,0 +1,74 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each kubectl word to its part in the school office."
+    pairs:
+      - ["kubeconfig", "your ID card"]
+      - ["namespace", "which drawer to look in"]
+      - ["label", "a sticky tag on a file"]
+      - ["manifest", "a filled-in order sheet"]
+    explain: "The ID card says who you are and where, the sheet says what you want, and tags help you find it again."
+  - after: see
+    type: mcq
+    q: "Which command only shows what would change, without changing it?"
+    options: ["kubectl apply", "kubectl diff", "kubectl replace"]
+    answer: 1
+    explain: "diff compares your file with the cluster. The other two really write to the cluster."
+  - after: "The grammar of a kubectl command"
+    type: order
+    q: "Put the parts of a kubectl command in the usual order."
+    options: ["pods", "-n default", "kubectl", "get"]
+    answer: [2, 3, 0, 1]
+    explain: "First what to do (get), then with which kind of thing (pods), then where and how."
+  - after: "kubeconfig and contexts: which cluster am I talking to?"
+    type: mcq
+    q: "What do you check before you delete something at work?"
+    options: ["kubectl config current-context", "kubectl get pods -o wide", "kubectl explain pod"]
+    answer: 0
+    explain: "One file often holds dev, staging and prod. The current context tells you which one you would hit."
+  - after: "The four parts of every manifest"
+    type: match
+    q: "Match each part of a manifest to its meaning."
+    pairs:
+      - ["kind", "the type of object"]
+      - ["metadata", "its name and labels"]
+      - ["spec", "what you want"]
+      - ["status", "what is true now, written by the cluster"]
+    explain: "You write the first three plus apiVersion. status is filled in by the cluster and never belongs in your file."
+  - after: "The four parts of every manifest"
+    type: output
+    q: "What kind of mistake is this?"
+    code: |
+      Error from server (BadRequest): ... strict decoding error:
+      unknown field "spec.containers[0].imagee"
+    options: ["A wrong indentation", "The image is missing", "A typing mistake in a field name"]
+    answer: 2
+    explain: "The file is readable YAML, but the server knows no field called imagee. It should be image."
+  - after: "Do not write YAML from memory: generate it and look it up"
+    type: truefalse
+    q: "`--dry-run=client -o yaml` prints a manifest and creates nothing."
+    answer: true
+    explain: "kubectl only shows the object it would send. Save that text to a file and you have a good start."
+  - after: "Labels and selectors"
+    type: fill
+    q: "In `-l app=shop,tier=frontend`, the comma means ___."
+    options: ["or", "and", "not"]
+    answer: 1
+    explain: "A pod must carry both labels to be listed."
+  - after: "Exact values: jsonpath and custom-columns"
+    type: output
+    q: "What does this command print?"
+    code: |
+      kubectl get deploy shop \
+        -o jsonpath='{.spec.template.spec.containers[0].image}'
+    options: ["nginx:1.27-alpine", "shop", "The whole Deployment"]
+    answer: 0
+    explain: "Read it like a path through the YAML. It ends at the image of the first container."
+  - after: "apply vs create vs replace, and diff first"
+    type: match
+    q: "`shop` already exists. Match each command to what happens."
+    pairs:
+      - ["create", "fails with AlreadyExists"]
+      - ["apply", "updates only what your file sets"]
+      - ["replace", "swaps the whole object"]
+    explain: "apply keeps changes others made, such as an extra label. replace throws them away."

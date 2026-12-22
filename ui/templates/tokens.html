@@ -1,12 +1,27 @@
 {{define "content"}}
 {{- $d := .D}}
 <header class="page-head">
-  <h1>API tokens</h1>
-  <p class="lede">Tokens let the <code>fromscratch</code> CLI, your learner agent and the MCP server act as you. <code>fromscratch login</code> makes one for you; create one here only for manual setups.</p>
+  <p class="crumbs"><a href="/settings">Settings</a></p>
+  <h1>Access keys</h1>
+  <p class="lede">What can use your account besides this browser. Remove anything you do not know.</p>
 </header>
+{{- if $d.Apps}}
+<section class="sec" aria-labelledby="apps-h">
+  <h2 id="apps-h">Connected apps</h2>
+  <ul class="feed">
+    {{- range $d.Apps}}
+    <li><strong>{{.Name}}</strong> <span class="muted">{{if .Local}}on your own computer{{else}}{{.Host}}{{end}}, connected {{timeago .CreatedAt}}{{if .LastUsedAt}}, used {{timeagop .LastUsedAt}}{{end}}</span>
+      <form method="post" action="/settings/apps/{{.ID}}/disconnect" class="when"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="danger small">Disconnect</button></form></li>
+    {{- end}}
+  </ul>
+</section>
+{{- end}}
+<section class="sec" aria-labelledby="keys-h">
+<h2 id="keys-h">Keys</h2>
+<p>A key (also called an API token) lets a program act as you. <code>fromscratch login</code> and the <a href="/connect">Connect page</a> make them for you.</p>
 {{- if $d.Created}}
 <section class="notice ok created-token">
-  <p><strong>New token "{{$d.Name}}".</strong> Copy it now; it is not shown again.</p>
+  <p><strong>New key "{{$d.Name}}".</strong> Copy it now; it is not shown again.</p>
   {{template "copy-cmd" $d.Created}}
 </section>
 {{- end}}
@@ -14,7 +29,7 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label for="tname">Name</label>
   <input id="tname" name="name" maxlength="80" placeholder="laptop cli" required>
-  <button type="submit" class="primary">Create token</button>
+  <button type="submit">Create key</button>
 </form>
 {{- if $d.Tokens}}
 <table class="results">
@@ -35,6 +50,7 @@
   </tbody>
 </table>
 {{- else}}
-<p class="empty">No tokens yet.</p>
+<p class="empty">No keys yet.</p>
 {{- end}}
+</section>
 {{end}}

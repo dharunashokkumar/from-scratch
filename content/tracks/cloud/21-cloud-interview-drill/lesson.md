@@ -23,7 +23,7 @@ secured.
 
 This lesson is the rehearsal. It gives you the answer framework, a fully worked
 design for Ravi's shop (an Indian e-commerce startup), a hop-by-hop request
-trace, and the habits for reviewing AI output. interview.md is the biggest
+trace, and the habits for reviewing AI output. The interview questions at the end are the biggest
 question bank of the track. The lab is the round itself: write the design, build
 its core in the fake AWS with Terraform, review an AI's IAM policy, and answer a
 rapid-fire round.
@@ -308,7 +308,7 @@ questions. Say every step out loud.
 
 ## Check yourself
 Take the quiz: a mixed round over the whole track. Then work through
-interview.md, answering each question aloud before you read the model answer.
+the interview questions, answering each one aloud before you read the model answer.
 
 ## Interview angle
 This lesson is the interview angle. Habits that score: ask before you draw,

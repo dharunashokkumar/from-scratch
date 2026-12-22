@@ -1,0 +1,68 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each cost to the hostel."
+    pairs:
+      - ["EC2 hours", "room rent while you hold the key"]
+      - ["EBS volume", "a stored box, charged every month"]
+      - ["data transfer out", "luggage carried out of the gate"]
+      - ["NAT gateway", "a courier desk, paid while open"]
+    explain: "Some meters count time, some count storage, some count what leaves. Most run even when you do nothing."
+  - after: "see"
+    type: truefalse
+    q: "When a budget reaches its limit, AWS switches your servers off."
+    answer: false
+    explain: "A budget only sends a message. The server keeps running and billing until you stop it."
+  - after: "How a cloud bill is built"
+    type: fill
+    q: "Bringing data in from the internet is free, but sending it ___ costs money per GB."
+    options: ["to a tag", "out", "to a log"]
+    answer: 1
+    explain: "Data going out to the internet is a line on many bills. A cache such as CloudFront lowers it."
+  - after: "The billing traps, one by one"
+    type: mcq
+    q: "You stopped an EC2 instance. What still costs money?"
+    options: ["Its disk and its public IP", "Nothing at all", "Its CPU and memory"]
+    answer: 0
+    explain: "Stopped means no compute bill. The disk is still kept for you, and the address is still reserved."
+  - after: "Free tier and how students get surprise bills"
+    type: mcq
+    q: "With 750 free hours a month, you run two t3.micro all month. What happens?"
+    options: ["Both are free", "AWS stops the second one", "You pay for about half the hours"]
+    answer: 2
+    explain: "One server for a whole month already uses about 744 hours. The second one is paid."
+  - after: "Hunting waste with the CLI (real output from the lab)"
+    type: output
+    q: "Which volume is attached to nothing?"
+    code: |-
+      VolumeId   Size  State
+      vol-111    30    in-use
+      vol-222    100   available
+      vol-333    8     in-use
+    options: ["vol-222", "vol-111", "vol-333"]
+    answer: 0
+    explain: "For a volume, \"available\" means free to attach, so nobody uses it. It still bills every month."
+  - after: "Reading a Cost and Usage Report"
+    type: mcq
+    q: "NAT gateway cost is missing from the VPC part of the bill. Where is it?"
+    options: ["It was free this month", "Under EC2", "Under S3"]
+    answer: 1
+    explain: "AWS lists NAT gateways under EC2, often as \"EC2-Other\". That is why many people miss it."
+  - after: "Tags for cost allocation"
+    type: order
+    q: "You want costs per project. Put the steps in order."
+    options: ["Activate the tag in the Billing console", "Read the bill split by Project", "Tag every resource with Project"]
+    answer: [2, 0, 1]
+    explain: "A tag shows up in the bill only after you activate it there."
+  - after: "Budgets and alerts"
+    type: mcq
+    q: "Which alert can warn you before the money is really spent?"
+    options: ["ACTUAL", "Neither can", "FORECASTED"]
+    answer: 2
+    explain: "FORECASTED looks at where the month is heading. ACTUAL speaks when the money is already gone."
+  - after: "Paying less for what you keep"
+    type: order
+    q: "Put the cost savings in the right order."
+    options: ["Make big servers fit their real load", "Delete what nobody uses", "Commit to a plan for what stays"]
+    answer: [1, 0, 2]
+    explain: "If you commit first, you lock in the waste for one or three years."

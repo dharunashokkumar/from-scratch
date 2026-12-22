@@ -207,11 +207,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - When you hear "find a pair", "seen before", "count occurrences", "duplicates", think hash map or set.
 - Always say "O(1) average, O(n) worst case" and why (collisions).
 - Know when to pick `map` instead: you need sorted keys, range queries, or stable worst-case O(log n).
 - Subarray sum = k with negatives is a favourite follow-up after sliding window. Explain the `{0: 1}` start.
-- AI-pair: watch for `m[key]` used as a membership test and for using the same index twice. See interview.md.
+- AI-pair: watch for `m[key]` used as a membership test and for using the same index twice.

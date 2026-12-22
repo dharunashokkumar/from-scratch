@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the warehouse to Linux."
+    pairs: [["warehouse floor", "block device"], ["walled room", "partition"], ["shelves and card cabinet", "filesystem"], ["catalog card", "inode"], ["connect the door to a corridor", "mount"]]
+    explain: "A disk becomes useful in layers: a slice of it, a filesystem on it, and a folder where you can enter."
+  - after: "From a disk to a folder, layer by layer"
+    type: order
+    q: "Turn a file into a usable disk folder. Put the steps in order."
+    options: ["mount /dev/loop0 /data", "mkfs.ext4 /dev/loop0", "losetup: make it a block device", "truncate: make an empty 1 GB file"]
+    answer: [3, 2, 1, 0]
+    explain: "You need a device before you can build a filesystem, and a filesystem before you can mount it."
+  - after: "Where did the space go?"
+    type: match
+    q: "Which command answers each question?"
+    pairs: [["free space per filesystem", "df -h"], ["free inodes", "df -i"], ["size of one folder", "du -sh"]]
+    explain: "df asks the filesystem for its total. du walks through the folders and adds up files."
+  - after: "Where did the space go?"
+    type: output
+    q: "Creating a file fails with No space left on device. Why?"
+    code: "$ df -h /tiny     ->  Use%  1%\n$ df -i /tiny     ->  IUse% 100%"
+    options: ["The disk has no free bytes", "The folder is read-only", "All inodes are used", "RAM is full"]
+    answer: 2
+    explain: "Every file needs one inode. Many tiny files can use them all while most bytes are still free."
+  - after: "The deleted-but-open trap"
+    type: mcq
+    q: "You rm a huge log, but an app still has it open. What happens to the space?"
+    options: ["It is still used", "It is free at once", "Half of it is free", "It moves to /tmp"]
+    answer: 0
+    explain: "rm removes only the name. The blocks are freed when no process holds the file any more."
+  - after: "The deleted-but-open trap"
+    type: fill
+    q: "To list open files that have no name left, run lsof ___."
+    options: ["-i", "+L1", "-h", "--deleted"]
+    answer: 1
+    explain: "+L1 means a link count below 1. Those files are deleted, but a process still holds them."
+  - after: "Free the space without a restart"
+    type: output
+    q: "What does this command do?"
+    code: ": > /proc/238/fd/3"
+    options: ["Kills process 238", "Deletes the folder /proc/238", "Copies the file to the screen", "Empties the file process 238 has open"]
+    answer: 3
+    explain: "fd/3 leads to the open file and > empties it. The app keeps running and the space comes back."
+  - after: "Mounting and unmounting"
+    type: mcq
+    q: "umount /data says: target is busy. What is the usual reason?"
+    options: ["The disk is broken", "Something still uses a file there", "The disk is full", "/data is not in fstab"]
+    answer: 1
+    explain: "Even a shell that is inside the folder counts. lsof /data shows who it is."
+  - after: "/etc/fstab: mounts at every boot"
+    type: match
+    q: "Match each part of an fstab line to its job."
+    pairs: [["UUID=3f1c...", "which filesystem"], ["/data", "where to mount it"], ["ext4", "filesystem type"], ["nofail", "boot even if the disk is missing"]]
+    explain: "UUIDs are safer than names like /dev/sdb, because disk names can change between boots."
+  - after: "Recipe: \"disk full\""
+    type: truefalse
+    q: "On a full disk, the first step is to delete old backups."
+    answer: false
+    explain: "Measure first with df -h and df -i. Backups are what you need when something goes wrong."

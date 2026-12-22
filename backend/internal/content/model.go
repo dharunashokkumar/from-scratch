@@ -57,6 +57,9 @@ type Lesson struct {
 	Quiz      *Quiz        `yaml:"-"` // nil if no quiz.yaml
 	Interview []InterviewQ `yaml:"-"`
 	Parts     []Part       `yaml:"-"` // bite-size view, see parts.go
+
+	source   map[string]string // section key -> markdown (unknown headings folded in)
+	practice []Exercise        // practice.yaml
 }
 
 // Diagram is a diagram*.d2 (or *.mmd) file next to lesson.md.

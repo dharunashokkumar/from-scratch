@@ -70,6 +70,8 @@ FailingStreak reaches retries -> unhealthy (the container keeps running!)
 `HEALTHCHECK --interval=2s --timeout=2s --start-period=10s --retries=3 CMD wget -q -O /dev/null http://localhost:8080/health || exit 1`.
 `/health` answers 503 for the first 3 seconds (loading products), 503 when
 `/tmp/broken` exists, else 200.
+(Times are simplified. Newer Docker checks every `--start-interval`, 5 s by
+default, during the start period, so your first "healthy" may come at 5 s.)
 
 ```
 time   event                                 state after it

@@ -1,0 +1,70 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each join to the lines it keeps."
+    pairs:
+      - ["JOIN", "only matched pairs"]
+      - ["LEFT JOIN", "every line of the left table"]
+      - ["FULL JOIN", "every line of both tables"]
+      - ["CROSS JOIN", "every line paired with every line"]
+    explain: "The joins differ in one thing: what happens to a line that has no partner."
+  - after: "Your first join, read slowly"
+    type: output
+    q: "Order 101 belongs to Ravi. Order 102 has customer_id NULL. What comes back?"
+    code: "SELECT o.id, c.name\nFROM orders o\nJOIN customers c ON c.id = o.customer_id;"
+    options: ["101 and 102", "Only 102", "Only 101", "An error"]
+    answer: 2
+    explain: "NULL never equals any id, so order 102 finds no partner. A plain JOIN drops it."
+  - after: "LEFT JOIN: keep everyone on the left"
+    type: fill
+    q: "To list every customer, even those with no orders, write customers ___ JOIN orders."
+    options: ["INNER", "LEFT", "CROSS"]
+    answer: 1
+    explain: "LEFT keeps every row of the table written before JOIN. Missing order columns are filled with NULL."
+  - after: "The anti join: rows with no partner"
+    type: order
+    q: "You want customers who never ordered. Put the steps in order."
+    options: ["Customers with no order get NULL order columns", "Keep only the rows where o.id is NULL", "LEFT JOIN customers to orders"]
+    answer: [2, 0, 1]
+    explain: "The LEFT JOIN creates the empty rows, and the NULL test then picks exactly those rows."
+  - after: "ON versus WHERE in a LEFT JOIN"
+    type: output
+    q: "Ravi is the only customer and has one order of 100. What comes back?"
+    code: "SELECT c.name, o.total\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.id AND o.total > 200;"
+    options: ["Ravi with an empty total", "Ravi with 100", "No rows"]
+    answer: 0
+    explain: "The order fails the ON rule, so it does not match. A LEFT JOIN still keeps Ravi, with NULL."
+  - after: "FULL JOIN and CROSS JOIN"
+    type: output
+    q: "There are 3 sizes and 2 colours. How many rows are counted?"
+    code: "SELECT count(*)\nFROM sizes CROSS JOIN colours;"
+    options: ["3", "5", "2", "6"]
+    answer: 3
+    explain: "Every size is paired with every colour: 3 x 2 = 6. The numbers multiply, they do not add."
+  - after: "Joining three or more tables"
+    type: mcq
+    q: "You join orders, order_items and products. How many ON rules do you write?"
+    options: ["1", "2", "3"]
+    answer: 1
+    explain: "You start from one table and add two more. Each JOIN brings its own ON."
+  - after: "Self join: a table with itself"
+    type: output
+    q: "Only Ravi (id 1) and Kumar (id 3) live in Chennai. How many pairs come back?"
+    code: "SELECT a.name, b.name\nFROM customers a\nJOIN customers b\n  ON a.city = b.city AND a.id < b.id;"
+    options: ["4", "2", "1", "0"]
+    answer: 2
+    explain: "a.id < b.id allows only Ravi-Kumar. It blocks Ravi-Ravi, Kumar-Kumar and the reversed pair."
+  - after: "Why joins multiply rows (and how to spot it)"
+    type: mcq
+    q: "What is a sign that a join has multiplied your rows?"
+    options: ["The query stops with an error", "Some columns are NULL", "The count is higher than expected"]
+    answer: 2
+    explain: "Fan-out gives no error. You notice it because counts and totals are too big."
+  - after: "How the database actually runs a join"
+    type: match
+    q: "Match each join method to how it works."
+    pairs:
+      - ["nested loop", "for each left row, look up matches"]
+      - ["hash join", "build a table in memory first"]
+      - ["merge join", "walk two sorted lists together"]
+    explain: "You only write what you want. The planner picks the method that looks cheapest."

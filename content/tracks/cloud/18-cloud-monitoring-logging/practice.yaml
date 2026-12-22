@@ -1,0 +1,69 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each word to the hospital ward."
+    pairs:
+      - ["metric", "a heart rate reading every minute"]
+      - ["log", "a sentence in the nurse's notebook"]
+      - ["alarm", "the rule that rings the bell"]
+      - ["CloudTrail", "the visitor register at the gate"]
+    explain: "Numbers ring the bell, sentences explain why, and the register tells who was there."
+  - after: "Metrics, logs and traces"
+    type: mcq
+    q: "An alarm says checkout is failing. Where do you look for the reason?"
+    options: ["In the monthly bill", "In the metric's name", "In the logs"]
+    answer: 2
+    explain: "Metrics tell you that something is wrong. The log line, like \"db timeout\", tells you why."
+  - after: "CloudWatch metrics: namespace, name, dimensions"
+    type: mcq
+    q: "You add the order id as a dimension of a metric. What goes wrong?"
+    options: ["Every order becomes its own paid metric", "The alarm rings too early", "Orders are deleted"]
+    answer: 0
+    explain: "Each different value makes a new metric. A million orders would mean a million metrics."
+  - after: "Periods and statistics"
+    type: output
+    q: "Which number would you use to count orders in this minute?"
+    code: |-
+      values sent in one minute: 12 and 7
+
+      Sum 19   Average 9.5   Maximum 12
+    options: ["9.5", "19", "12"]
+    answer: 1
+    explain: "Orders are counted, so add them up. Average suits levels such as CPU."
+  - after: "Alarms and SNS, built step by step"
+    type: order
+    q: "Put the steps for an email alarm in order."
+    options: ["Subscribe your email address", "Test it with a drill", "Click the link in AWS's email", "Create the alarm that uses the topic", "Create the SNS topic"]
+    answer: [4, 0, 2, 3, 1]
+    explain: "Nothing is delivered until you click the link. A drill proves the whole chain works."
+  - after: "Alarms and SNS, built step by step"
+    type: truefalse
+    q: "If a server dies and sends no more data, its CPU alarm turns red by default."
+    answer: false
+    explain: "It turns grey: not enough data. Treat missing data as breaching, or watch the status check too."
+  - after: "CloudWatch Logs: groups, streams, retention"
+    type: fill
+    q: "A new log group keeps its logs ___ unless you set a retention."
+    options: ["for one day", "for 14 days", "forever"]
+    answer: 2
+    explain: "Forever also means paying forever. Set the number of days when you create the group."
+  - after: "Metric filters: turn log lines into a number you can alarm on"
+    type: truefalse
+    q: "A new metric filter also counts the ERROR lines from last week."
+    answer: false
+    explain: "It only counts lines that arrive after it was created. Old lines stay searchable, but not counted."
+  - after: "CloudTrail: who did what"
+    type: mcq
+    q: "A security group was deleted yesterday. How do you find out by whom?"
+    options: ["Look it up in CloudTrail", "Search the app's own logs", "Read the CPU metric"]
+    answer: 0
+    explain: "CloudTrail records each API call with the user, the time and the IP address."
+  - after: "What to alarm on: the golden signals"
+    type: match
+    q: "Match each golden signal to a question."
+    pairs:
+      - ["latency", "how long do requests take?"]
+      - ["traffic", "how many requests come in?"]
+      - ["errors", "how many requests fail?"]
+      - ["saturation", "how full is the system?"]
+    explain: "These four cover most of what users feel. Alarm on their pain, not on every busy CPU."

@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each test word to its place at the mess counter."
+    pairs:
+      - ["section", "one counter with a closing time"]
+      - ["question", "one plate"]
+      - ["wrong answer", "a fine for a messy plate"]
+      - ["mark for review", "a spoon left on a big plate"]
+    explain: "A section is a fixed time slot full of plates. You eat the easy plates first and come back to the ones with a spoon."
+  - after: "What an OA looks like in 2026"
+    type: mcq
+    q: "Which description fits almost every online assessment?"
+    options: ["One long section with no clock", "Many questions, fixed time, separate section timers", "Few questions and extra time if you ask", "Only coding problems"]
+    answer: 1
+    explain: "Names differ by company, but the blocks are the same: many questions, a fixed time and a timer for each section."
+  - after: "The one-minute rule"
+    type: mcq
+    q: "A section has 24 questions and 22 minutes. You keep 2 minutes for the end. How many seconds can each question get?"
+    options: ["55 seconds", "60 seconds", "50 seconds", "45 seconds"]
+    answer: 2
+    explain: "Working time is 22 - 2 = 20 minutes = 1200 seconds, and 1200 / 24 = 50. You get 55 if you forget the 2 minutes kept aside."
+  - after: "Negative marking and the math of guessing"
+    type: fill
+    q: "With +1 / -1/3 marking and 4 options, a blind guess is worth ___ on average."
+    options: ["zero", "+1/16", "+1/4"]
+    answer: 0
+    explain: "One time in four you gain 1, three times in four you lose 1/3. That is 1/4 - 1/4 = 0."
+  - after: "Working out your score"
+    type: mcq
+    q: "Marking is +1 for right and -0.25 for wrong. Priya attempts 28 questions and 20 are right. What is the score?"
+    options: ["20", "12", "26", "18"]
+    answer: 3
+    explain: "8 answers are wrong, so the fine is 8 x 0.25 = 2, and 20 - 2 = 18. A score of 20 forgets the fine."
+  - after: "The two-pass method"
+    type: truefalse
+    q: "In a section where every question is worth one mark, a hard question gives you more marks than an easy one."
+    answer: false
+    explain: "Every question is worth the same one mark. A hard one only costs more time, so do the easy ones first."
+  - after: "Option tricks that save time"
+    type: mcq
+    q: "Use only the last digit. Which option can be 34 x 56?"
+    options: ["1902", "1904", "1906", "1908"]
+    answer: 1
+    explain: "4 x 6 = 24, so the answer must end in 4. Only 1904 does."
+  - after: "Sectional cut-offs"
+    type: mcq
+    q: "The cut-off is 60% in each section. A section has 25 questions with no negative marking. How many must you get right in it?"
+    options: ["15", "12", "16", "10"]
+    answer: 0
+    explain: "60% of 25 is 15. You need this in every section, because a good total does not save a weak section."
+  - after: "Traps"
+    type: fill
+    q: "You spent 3 minutes on a question and still have no answer. You should ___ it and move on."
+    options: ["finish", "mark", "copy out"]
+    answer: 1
+    explain: "The 3 minutes are gone either way. Those next minutes can win an easier mark."

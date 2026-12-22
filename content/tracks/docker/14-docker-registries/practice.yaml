@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each registry word to its part in the library story."
+    pairs:
+      - ["repository", "one shelf"]
+      - ["tag", "a sticky note you can move"]
+      - ["digest", "a fingerprint stamped into the box"]
+      - ["docker login", "showing your library card"]
+    explain: "A sticky note can move to another box. A fingerprint belongs to exactly one box forever."
+  - after: "How an image name is built"
+    type: output
+    q: "Which part is the tag?"
+    code: "localhost:5000/ravi/shop:1.0"
+    options: ["5000", "shop", "1.0"]
+    answer: 2
+    explain: "The tag comes after the last colon. The colon before 5000 belongs to the registry's address."
+  - after: "How an image name is built"
+    type: fill
+    q: "If you leave the tag out, Docker uses ___."
+    options: ["latest", "1.0", "stable"]
+    answer: 0
+    explain: "latest is only the default tag name. It does not promise the newest version."
+  - after: "Tags vs digests"
+    type: truefalse
+    q: "Changing one byte in one layer changes the image's digest."
+    answer: true
+    explain: "The digest is a hash of the content list. Any change below gives a new hash, so a digest always means the same bytes."
+  - after: "Run your own registry"
+    type: mcq
+    q: "Your registry container was removed and all pushed images vanished. What was missing?"
+    options: ["A published port", "A volume at /var/lib/registry", "The tag latest"]
+    answer: 1
+    explain: "The registry keeps images in that folder. Without a volume they live only in the container and go with it."
+  - after: "Push: tag first, then upload"
+    type: order
+    q: "Put the steps to publish an image in order."
+    options: ["docker push localhost:5000/ravi/shop:1.0", "docker tag shop:1.0 localhost:5000/ravi/shop:1.0", "Copy the digest that is printed", "docker build -t shop:1.0 ."]
+    answer: [3, 1, 0, 2]
+    explain: "The name tells Docker where to send the image, so you tag before you push. The push prints the digest."
+  - after: "Look inside with the registry HTTP API"
+    type: output
+    q: "What does this answer tell you?"
+    code: |
+      $ curl -s localhost:5000/v2/ravi/shop/tags/list
+      {"name":"ravi/shop","tags":["1.1","1.0"]}
+    options: ["The registry holds two repositories", "ravi/shop has two tags", "Version 1.0 was deleted"]
+    answer: 1
+    explain: "This address lists the tags of one repository. The list of repositories is at /v2/_catalog."
+  - after: "Pull, and pull by digest"
+    type: fill
+    q: "To pull an exact image, write its name, then ___ and the digest."
+    options: ["@", ":", "/"]
+    answer: 0
+    explain: "A colon starts a tag, an @ starts a digest, as in ravi/shop@sha256:..."
+  - after: "Why `:latest` is dangerous"
+    type: mcq
+    q: "Your machine already has an old `nginx:latest`. What does `docker run nginx` use?"
+    options: ["The newest one from the internet", "It asks you to choose", "The old one on your machine"]
+    answer: 2
+    explain: "Docker sees the name is already there and does not download again. A fresh machine would get a newer image."
+  - after: "Private registries and `docker login`"
+    type: mcq
+    q: "How should a CI job log in to a private registry?"
+    options: ["With your password in the pipeline file", "With a short-lived token from the secret store", "Without a login, CI is trusted"]
+    answer: 1
+    explain: "Everyone who can read the pipeline file could read a password in it. A short-lived token does little harm if it leaks."

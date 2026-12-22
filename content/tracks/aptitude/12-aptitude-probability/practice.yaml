@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: mcq
+    q: "A box has 10 room chits, and 4 of them say \"ground floor\". Meena pulls one. What is the chance of a ground-floor room?"
+    options: ["4/6", "2/5", "1/4", "1/10"]
+    answer: 1
+    explain: "Happy chits / all chits = 4/10 = 2/5. 4/6 compares good chits with bad ones, which is odds and not probability."
+  - after: "Coins"
+    type: mcq
+    q: "Two coins are tossed. How many equally likely outcomes are there?"
+    options: ["2", "3", "8", "4"]
+    answer: 3
+    explain: "HH, HT, TH, TT. HT and TH are two different outcomes, so the answer is 4 and not 3."
+  - after: "Dice"
+    type: mcq
+    q: "Two dice are thrown. What is the probability that the sum is 4?"
+    options: ["1/12", "1/18", "1/6", "1/9"]
+    answer: 0
+    explain: "The pairs are (1,3), (2,2) and (3,1), so 3/36 = 1/12. Counting (1,3) and (3,1) as one gives the wrong 1/18."
+  - after: "Playing cards, from zero"
+    type: match
+    q: "Match each group to its number of cards in a pack."
+    pairs:
+      - ["red cards", "26"]
+      - ["cards in one suit", "13"]
+      - ["face cards", "12"]
+      - ["aces", "4"]
+    explain: "52 cards are 4 suits of 13, and two suits are red. J, Q and K in each of 4 suits make 12 face cards."
+  - after: "Balls from a bag: with and without replacement"
+    type: mcq
+    q: "A bag has 3 red balls and 1 blue. You draw a red ball and keep it. What is the chance the next one is red?"
+    options: ["3/4", "1/2", "2/3", "1/3"]
+    answer: 2
+    explain: "One red ball is gone, so 2 of the 3 balls left are red. 3/4 is right only if you put the ball back."
+  - after: "The complement: the \"at least one\" shortcut"
+    type: fill
+    q: "P(at least one six) = 1 - P(___)"
+    options: ["one six", "no six", "all sixes"]
+    answer: 1
+    explain: "\"At least one\" and \"none\" cover everything between them, so they add up to 1."
+  - after: "OR: add, then remove the overlap"
+    type: mcq
+    q: "A number is picked from 1 to 10. What is the chance it is even or a multiple of 5?"
+    options: ["7/10", "1/2", "1/10", "3/5"]
+    answer: 3
+    explain: "5 evens + 2 multiples of 5 - 1 (the number 10 is in both) = 6, and 6/10 = 3/5. 7/10 counts the 10 twice."
+  - after: "AND: independent and dependent events"
+    type: mcq
+    q: "The bus is on time with chance 1/2 and the train with chance 2/3, independently. What is the chance both are on time?"
+    options: ["7/6", "1/3", "1/6", "1/2"]
+    answer: 1
+    explain: "Both must happen, so multiply: 1/2 x 2/3 = 1/3. Adding gives 7/6, and no probability can be above 1."
+  - after: "Odds"
+    type: truefalse
+    q: "The odds in favour of a win are 3 : 4, so the probability of a win is 3/4."
+    answer: false
+    explain: "3 good for every 4 bad makes 7 in total, so the probability is 3/7."
+  - after: "Two-stage questions (draw a tree)"
+    type: order
+    q: "Put the steps of a tree question in order."
+    options: ["Add the results of the routes you want", "Write the chance on every branch", "Multiply along each route"]
+    answer: [1, 2, 0]
+    explain: "Along one route everything must happen, so you multiply. Different routes are \"or\", so you add them at the end."

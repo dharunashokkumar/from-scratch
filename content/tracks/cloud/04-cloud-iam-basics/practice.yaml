@@ -1,0 +1,69 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each IAM word to the office picture."
+    pairs:
+      - ["root user", "the master key and cheque book"]
+      - ["IAM group", "a department's list of doors"]
+      - ["access key", "a machine pass for scripts"]
+      - ["MFA", "the OTP on your phone"]
+    explain: "Daily work uses ID cards and departments. The master key stays in the locker."
+  - after: "IAM in one picture: principal, action, resource"
+    type: mcq
+    q: "In \"ravi wants s3:PutObject on index.html\", what is `s3:PutObject`?"
+    options: ["The resource", "The principal", "The action"]
+    answer: 2
+    explain: "Principal is who (ravi), action is what he wants to do, resource is the thing he does it to."
+  - after: "The root user: lock it away"
+    type: mcq
+    q: "Your script needs AWS access. A friend says: \"use the root key, it always works.\" Best answer?"
+    options: ["No, root should have no access keys", "Yes, if root has MFA", "Yes, if the script is short"]
+    answer: 0
+    explain: "No IAM policy can limit root, so one leaked root key loses the whole account."
+  - after: "Users, groups and the \"add to a group\" habit"
+    type: mcq
+    q: "Meena moves from the developers team to the support team. What do you change?"
+    options: ["Edit every policy to name her", "Move her from one group to the other", "Give her the root password"]
+    answer: 1
+    explain: "Permissions sit on the group, so moving a person is one small step and nothing old is left behind."
+  - after: "Policies: managed vs inline (the first look)"
+    type: match
+    q: "Match each kind of policy to its description."
+    pairs:
+      - ["AWS managed", "written and updated by AWS"]
+      - ["Customer managed", "yours, reusable on many identities"]
+      - ["Inline", "stuck to one identity, dies with it"]
+    explain: "Use your own managed policies most of the time, because one change then reaches everyone who uses it."
+  - after: "Checking what someone can do"
+    type: output
+    q: "Can ravi upload the file?"
+    code: |-
+      $ policy-eval --user ravi --action s3:PutObject --resource .../index.html
+      IMPLICIT_DENY
+    options: ["No, because no rule allows it", "Yes, because nothing forbids it", "No, because a Deny rule matched"]
+    answer: 0
+    explain: "Implicit deny means nothing said yes. In IAM, silence always means no."
+  - after: "Console passwords vs access keys"
+    type: fill
+    q: "The secret access key is shown ___, when you create it."
+    options: ["in every log line", "only once", "every time you log in"]
+    answer: 1
+    explain: "AWS never shows the secret again. If you lose it, create a new key and delete the old one."
+  - after: "Rotating an access key with zero downtime"
+    type: order
+    q: "Put a safe key change in order."
+    options: ["Wait and watch for failures", "Create key 2", "Move every program to key 2 and test", "Delete key 1", "Set key 1 to Inactive"]
+    answer: [1, 2, 4, 0, 3]
+    explain: "Both keys work during the move, so nothing stops. Inactive can be undone, so it comes before delete."
+  - after: "MFA"
+    type: mcq
+    q: "Why turn on MFA when you already have a strong password?"
+    options: ["It removes the need for policies", "It makes the password longer", "A stolen password alone is then useless"]
+    answer: 2
+    explain: "MFA adds something you have, like your phone, to something you know. A thief needs both."
+  - after: "Least privilege as an idea"
+    type: mcq
+    q: "An intern's job is unclear. How do you follow least privilege?"
+    options: ["Copy the permissions of a senior", "Start small, add when a real need appears", "Give admin now, reduce it later"]
+    answer: 1
+    explain: "Adding one missing permission is easy. Finding out after a breach what was too wide is not."

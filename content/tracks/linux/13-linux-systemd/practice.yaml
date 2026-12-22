@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the office building to systemd."
+    pairs: [["building manager", "systemd"], ["job card", "unit file"], ["alarm clock", "timer"], ["logbook", "journal"], ["sticky note on a card", "drop-in"]]
+    explain: "The manager works from memory, so after you change a card he must read the binder again."
+  - after: "systemd is PID 1"
+    type: truefalse
+    q: "systemd is the first program the kernel starts on a normal Linux server."
+    answer: true
+    explain: "That is why it has process ID 1. It then starts and watches all the other services."
+  - after: "Units and where their files live"
+    type: fill
+    q: "Your own unit files go in ___."
+    options: ["/usr/lib/systemd/system/", "/var/log/", "/etc/systemd/system/", "/home/"]
+    answer: 2
+    explain: "Packages use /usr/lib. Your file in /etc wins when both have the same name."
+  - after: "A unit file, line by line"
+    type: match
+    q: "Match each line to what it says."
+    pairs: [["User=www-data", "who runs it"], ["ExecStart=...", "which program to run"], ["Restart=on-failure", "start again after a crash"], ["After=network.target", "start order only"]]
+    explain: "After= never starts another unit by itself. Wants= or Requires= does that."
+  - after: "The commands"
+    type: match
+    q: "Match each command to what it does."
+    pairs: [["systemctl status X", "state and last log lines"], ["systemctl enable X", "start at every boot"], ["systemctl restart X", "stop and start now"], ["journalctl -u X", "all logs of the unit"]]
+    explain: "status is the first look, journalctl gives the full story."
+  - after: "Reading `systemctl status`"
+    type: output
+    q: "What is true about this service?"
+    code: "Loaded: loaded (/etc/systemd/system/web.service; disabled)\nActive: active (running)"
+    options: ["It is broken", "It is stopped", "It runs, and will start at boot", "It runs, but will not start at boot"]
+    answer: 3
+    explain: "Active is about now, disabled is about boot. Someone started it but did not enable it."
+  - after: "Exit codes: who failed?"
+    type: mcq
+    q: "A service ends with status=1. Where do you look next?"
+    options: ["The log lines of the program itself", "Whether ExecStart has a wrong path", "Whether the User= exists", "The systemd source code"]
+    answer: 0
+    explain: "Codes in the 200s come from systemd. A 1 means your program did start, and then gave up by itself."
+  - after: "daemon-reload"
+    type: order
+    q: "You want to change a unit file. Put the steps in order."
+    options: ["systemctl daemon-reload", "Edit the unit file", "Check with systemctl status", "systemctl restart X"]
+    answer: [1, 0, 3, 2]
+    explain: "systemd keeps unit files in memory. Without daemon-reload, the restart still uses the old version."
+  - after: "Drop-ins"
+    type: output
+    q: "The drop-in is read after the main file. Which value does systemd use?"
+    code: "# hello-web.service\nRestartSec=5\n# hello-web.service.d/override.conf\nRestartSec=2"
+    options: ["5", "2", "7", "Neither, it is an error"]
+    answer: 1
+    explain: "The later file wins. The main file stays as it was, so package updates cannot remove your change."
+  - after: "Restarts and the start limit"
+    type: mcq
+    q: "A service crashes 5 times within 10 seconds. What does systemd do by default?"
+    options: ["It keeps trying forever", "It reboots the server", "It stops trying: state failed", "It deletes the unit"]
+    answer: 2
+    explain: "The start limit stops endless loops. Fix the cause, run reset-failed, then start it again."
