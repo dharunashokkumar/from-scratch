@@ -123,6 +123,7 @@ func Load(root string, opts Options) (*Library, []Problem, error) {
 	sort.Slice(lib.Tracks, func(i, j int) bool { return lib.Tracks[i].ID < lib.Tracks[j].ID })
 
 	probs = append(probs, crossChecks(lib)...)
+	probs = append(probs, loadPaths(lib)...)
 
 	probs = append(probs, renderDiagrams(newD2Renderer(opts), abs, all)...)
 	for _, l := range all {
@@ -254,7 +255,7 @@ func loadLesson(root string, t *Track, dir, folderID string) (*Lesson, []Problem
 	if !ok {
 		return nil, []Problem{{lrp, SevError, "missing YAML frontmatter (--- ... ---)"}}
 	}
-	l := &Lesson{Dir: dir, Body: body}
+	l := &Lesson{Dir: dir, Body: body, source: sectionSources(body)}
 	ps = append(ps, decodeYAML([]byte(fm), l, lrp)...)
 	if hasError(ps) {
 		return nil, ps
@@ -326,6 +327,10 @@ func loadLesson(root string, t *Track, dir, folderID string) (*Lesson, []Problem
 	} else {
 		ps = append(ps, Problem{relPath(root, dir), SevWarning, "no quiz.yaml"})
 	}
+
+	xs, xps := loadPracticeFile(root, dir, l)
+	l.practice = xs
+	ps = append(ps, xps...)
 
 	// interview.md
 	if data, err := os.ReadFile(filepath.Join(dir, "interview.md")); err == nil {
