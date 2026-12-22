@@ -42,9 +42,32 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("POST /register", public, s.registerPost)
 	h("POST /logout", public, s.logout)
 
+	// Without an account: the first part of the first lesson.
+	h("GET /try", public, s.tryPage)
+	h("POST /try/exercise", public, s.tryExercise)
+
+	h("GET /tracks", public, s.tracksPage)
 	h("GET /tracks/{track}", public, s.trackPage)
 
+	h("GET /welcome", userOnly, s.welcomePage)
+	h("POST /welcome", userOnly, s.welcomePost)
+
 	h("GET /lessons/{id}", userOnly, s.lessonPage)
+	h("GET /lessons/{id}/full", userOnly, s.lessonFull)
+	h("GET /lessons/{id}/p/{part}", userOnly, s.partPage)
+	h("POST /lessons/{id}/p/{part}/finish", userOnly, s.partFinish)
+	h("POST /exercise", userOnly, s.exercisePost)
+	h("GET /review", userOnly, s.reviewSession)
+	h("POST /review/finish", userOnly, s.reviewFinish)
+	h("POST /messages/{id}/dismiss", userOnly, s.dismissMessage)
+
+	h("GET /me", userOnly, s.mePage)
+	h("GET /settings", userOnly, s.settingsPage)
+	h("POST /settings", userOnly, s.settingsPost)
+	h("GET /reminder.ics", userOnly, s.reminderICS)
+	h("GET /connect", userOnly, s.connectPage)
+	h("POST /connect/token", userOnly, s.connectToken)
+
 	h("POST /lessons/{id}/ask", userOnly, s.askPost)
 	h("GET /lessons/{id}/quiz", userOnly, s.quizPage)
 	h("POST /lessons/{id}/quiz", userOnly, s.quizPost)
@@ -62,7 +85,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("GET /jobs/{id}/stream", userOnly, s.jobStream)
 	h("POST /jobs/{id}/cancel", userOnly, s.jobCancel)
 
-	h("GET /review", ownerOnly, s.reviewPage)
+	// The owner's queue of proposed changes. POST /review/{id} is its old address.
+	h("GET /review-queue", ownerOnly, s.reviewPage)
+	h("POST /review-queue/{id}", ownerOnly, s.reviewPost)
 	h("POST /review/{id}", ownerOnly, s.reviewPost)
 
 	h("GET /settings/tokens", userOnly, s.tokensPage)
