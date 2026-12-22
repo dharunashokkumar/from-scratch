@@ -292,7 +292,7 @@ When should you overload? When the meaning is clear to a stranger: adding money,
 Open the lab "Fractions". You teach `+`, `*`, `==`, `<` and `<<` to a `Fraction` class that always keeps itself in lowest terms.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

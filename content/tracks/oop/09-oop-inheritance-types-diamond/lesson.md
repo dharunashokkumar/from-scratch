@@ -280,7 +280,7 @@ A practical rule for C++: inherit from at most one class with data, and from as 
 Open the lab "Student and teacher in one". You turn a broken diamond into one with a single shared `Person`, and the tests check the order of the constructors.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds, with a drawing.

@@ -290,7 +290,7 @@ The user of `Clock` sees hours and minutes. Inside there is only one number. If 
 Open the lab "Mobile data pack". You write a class that never lets a user spend more data than is left and never grows above its limit. `main()` is ready.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

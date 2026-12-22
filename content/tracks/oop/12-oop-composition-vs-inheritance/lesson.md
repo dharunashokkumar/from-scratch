@@ -307,7 +307,7 @@ What composition costs: you write small functions that pass the call on, such as
 Open the lab "Editor with undo". You build a small `History` class that owns a private vector, and an `Editor` that has a `History`. The editor delegates its undo work.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

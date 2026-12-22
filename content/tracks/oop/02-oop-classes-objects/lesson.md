@@ -259,7 +259,7 @@ Mixed    [grade 1][unused 3][marks 4 bytes]           = 8
 Open the lab "Cricket scorecard". You write the member functions of a `Player` class outside the class body, using `::`. `main()` is ready.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

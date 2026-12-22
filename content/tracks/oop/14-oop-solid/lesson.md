@@ -318,7 +318,7 @@ In an interview, do not only say the names. Take one letter, give the bad code i
 Open the lab "Marks in three formats". A report must be written in different formats. You add the formats as classes, and the report code depends only on an interface.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

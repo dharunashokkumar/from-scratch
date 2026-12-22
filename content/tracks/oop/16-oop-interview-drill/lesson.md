@@ -284,7 +284,7 @@ If you use an AI assistant to practise, let it ask the questions. Do not let it 
 Open the lab "Parking lot". This is the design round as a real task: 20 minutes on the clock. The classes are given as a skeleton, and you write the functions that keep the rules.
 
 ## Check yourself
-Take the quiz in quiz.yaml. It mixes all topics of the track. Aim for 7 right out of 8.
+Take the quiz. It mixes all topics of the track. Aim for 7 right out of 8.
 
 ## Interview angle
 Say each answer aloud in 30 seconds. These come at the start or the end of the talk.

@@ -187,7 +187,7 @@ C++ allows both styles in one program, so people call it a **multi-paradigm** la
 Open the lab "Canteen wallet". You complete one class that keeps a student's canteen balance. `main()` is ready and reads the commands. Fill in the TODOs in `main.cpp` and press Run, or use `g++ -std=c++20 -o main main.cpp && ./main < input.txt`.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 5 right out of 6.
+Take the quiz. Aim for 5 right out of 6.
 
 ## Interview angle
 These are asked almost word for word. Practise saying each answer aloud in 30 seconds.
@@ -197,4 +197,4 @@ These are asked almost word for word. Practise saying each answer aloud in 30 se
 - **"Class versus object?"** "A class is the description, an object is one real thing made from it with its own memory. Student is a class, Ravi is an object."
 - **"Name the four pillars."** Say all four with one example each, from the table above.
 
-More questions with full answers are in interview.md.
+More questions with full answers are in the interview part.

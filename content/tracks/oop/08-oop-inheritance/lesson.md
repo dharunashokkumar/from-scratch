@@ -296,7 +296,7 @@ r   ---> due inside h       nothing copied
 Open the lab "College fee office". You build two child classes from `Student`: one with hostel rent, one with a scholarship. Each reuses the base in its own `total()`.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

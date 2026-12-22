@@ -319,7 +319,7 @@ Java behaves differently here: it calls the child's version, although the child'
 Open the lab "Payday". You write three kinds of employees that override `pay()`, and one loop that pays them all through base pointers. The log shows whether your destructors work.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

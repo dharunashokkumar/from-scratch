@@ -270,7 +270,7 @@ Use static data with care. It is shared by the whole program, so a wrong change 
 Open the lab "Coffee counter". You give each order its own number from a shared counter, add items in a chain, and keep the day's total for the whole shop.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

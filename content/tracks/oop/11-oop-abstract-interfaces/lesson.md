@@ -314,7 +314,7 @@ The real program uses an `SmsSender`. The test uses a fake one that only counts,
 Open the lab "Three ways to pay". You write an interface-style class and three payment classes with different rules. One checkout function serves them all.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

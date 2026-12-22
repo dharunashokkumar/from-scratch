@@ -286,7 +286,7 @@ When you are asked "where did you use a pattern?", take an example from your own
 Open the lab "Live cricket score". One match, several displays that join and leave by name. You use a factory to make the displays and the observer pattern to keep them up to date.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.

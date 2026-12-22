@@ -304,7 +304,7 @@ Some things must never be copied: an open file, a lock, a network connection. `=
 Open the lab "Two playlists". The class owns a raw array, and a counter watches every block that is taken and returned. You write the destructor, the copy constructor and `operator=`, and at the end no block may be left.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds, and draw the two memory pictures while you speak.

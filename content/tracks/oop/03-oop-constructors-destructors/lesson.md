@@ -270,7 +270,7 @@ Even with an early `return`, the destructor ran. `vector`, `string`, `ifstream` 
 Open the lab "Hostel room log". You write three constructors and a destructor that print a log, and the tests check the exact order. `main()` is ready.
 
 ## Check yourself
-Take the quiz in quiz.yaml. Aim for 6 right out of 7.
+Take the quiz. Aim for 6 right out of 7.
 
 ## Interview angle
 Say each answer aloud in 30 seconds.
