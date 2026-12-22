@@ -1,0 +1,64 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its part in the tea story."
+    pairs:
+      - ["source code", "the paper you wrote"]
+      - ["compiler", "the translator"]
+      - ["running", "Kumar doing the steps"]
+      - ["output", "the tea he hands you"]
+    explain: "You write the paper, the compiler translates it, and the computer does the steps. The output is what you get back."
+  - after: "A program is a list of instructions"
+    type: fill
+    q: "Each statement in C++ ends with a ___ ."
+    options: ["full stop", "comma", "semicolon"]
+    answer: 2
+    explain: "The semicolon ; tells the compiler that this instruction is finished."
+  - after: "The computer goes from top to bottom"
+    type: output
+    q: "What is on the screen after this program runs?"
+    code: |
+      #include <iostream>
+      using namespace std;
+
+      int main() {
+          cout << "two\n";
+          cout << "one\n";
+          cout << "three\n";
+          return 0;
+      }
+    options: ["one two three", "two one three", "three one two"]
+    answer: 1
+    explain: "The lines run in the order they are written. The computer does not know that one should come before two."
+  - after: "The computer goes from top to bottom"
+    type: truefalse
+    q: "If your steps are in a silly order, the computer rearranges them."
+    answer: false
+    explain: "It never rearranges your steps. It follows the order you wrote, even when the result makes no sense."
+  - after: "It does what you wrote, not what you meant"
+    type: output
+    q: "What does this print? Look for the spaces."
+    code: |
+      cout << "Tea";
+      cout << "Time";
+    options: ["Tea Time", "Tea, then Time on the next line", "TeaTime"]
+    answer: 2
+    explain: "Nothing told the computer to add a space or a new line, so the two texts touch each other."
+  - after: "From your text to a running program"
+    type: order
+    q: "Put the steps in order, from idea to result."
+    options: ["Run the executable", "Type the source code", "Look at the output", "Compile the source code"]
+    answer: [1, 3, 0, 2]
+    explain: "The text must exist before it can be compiled, and it must be compiled before it can run."
+  - after: "Run code now, with nothing installed"
+    type: mcq
+    q: "You have only a phone and a browser. How can you run C++ today?"
+    options: ["Use an online compiler", "It is not possible without a laptop", "Send the code as a text message"]
+    answer: 0
+    explain: "An online compiler does the compiling and running on another computer and shows you the output in the browser."
+  - after: "Two kinds of mistakes"
+    type: mcq
+    q: "The compiler prints main.cpp:7:5: error: ... Where do you look first?"
+    options: ["At line 5 of the file", "At the last line of the file", "At line 7 of the file"]
+    answer: 2
+    explain: "The first number is the line and the second is the position in that line. So this points to line 7."

@@ -12,7 +12,7 @@ questions:
   q: Which statement about a named volume like shopdata is true?
   options:
   - It is deleted when the last container using it is removed
-  - It is managed by Docker under /var/lib/docker/volumes and stays until you remove it with docker volume rm or prune
+  - It is managed by Docker under /var/lib/docker/volumes and stays until you remove it with docker volume rm
   - It lives in RAM
   - It can only be used by one container ever
   answer: 1

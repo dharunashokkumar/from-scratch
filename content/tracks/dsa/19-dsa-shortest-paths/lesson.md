@@ -111,11 +111,13 @@ What if you skip the stale check? Rounds 4 and 6 would relax town 1 and town 3 a
 What if one bus has a negative fare? The promise "the cheapest token is final" breaks (third picture): a version that marks a town done when popped says B = 2 and D = 3, but the truth is B = 1 and D = 2.
 
 ## Learn
-**Step 1: the problem.** Given a directed graph where every edge has a weight (cost, latency, distance) and a source s, find the cheapest total weight from s to every vertex. The weight of a path is the sum of its edge weights. "Cheapest" is not "fewest edges": in the trace, 0 -> 1 directly costs 4, but 0 -> 2 -> 1 costs 1 + 2 = 3.
+### 1. The problem
+Given a directed graph where every edge has a weight (cost, latency, distance) and a source s, find the cheapest total weight from s to every vertex. The weight of a path is the sum of its edge weights. "Cheapest" is not "fewest edges": in the trace, 0 -> 1 directly costs 4, but 0 -> 2 -> 1 costs 1 + 2 = 3.
 
-**Step 2: why BFS is not enough.** BFS (lesson 18) finds the fewest EDGES, because it treats every edge as cost 1. With weights, the first time BFS reaches a vertex may be along an expensive edge. BFS would set dist[1] = 4 from the edge 0 -> 1 and never fix it.
+### 2. Why BFS is not enough
+BFS (lesson 18) finds the fewest EDGES, because it treats every edge as cost 1. With weights, the first time BFS reaches a vertex may be along an expensive edge. BFS would set dist[1] = 4 from the edge 0 -> 1 and never fix it.
 
-**Step 3: pick the tool by the weights.**
+### 3. Pick the tool by the weights
 
 | Edge weights | Algorithm | Time |
 |---|---|---|
@@ -124,7 +126,8 @@ What if one bus has a negative fare? The promise "the cheapest token is final" b
 | any non-negative | Dijkstra with a binary heap | O((V + E) log V) |
 | can be negative | Bellman-Ford | O(V E) |
 
-**Step 4: relax.** The one operation all of them share. What it does: checks whether reaching v through u is cheaper, and if so records it.
+### 4. Relax
+The one operation all of them share. What it does: checks whether reaching v through u is cheaper, and if so records it.
 ```cpp
 if (dist[u] + w < dist[v]) {     // a cheaper way to reach v, through u
     dist[v] = dist[u] + w;
@@ -133,7 +136,8 @@ if (dist[u] + w < dist[v]) {     // a cheaper way to reach v, through u
 ```
 O(1) time. Use strict `<`: updating on equal distance can change the printed path depending on edge order.
 
-**Step 5: Dijkstra.** The idea: always expand the vertex with the smallest known distance, because nothing cheaper can still be discovered for it.
+### 5. Dijkstra
+The idea: always expand the vertex with the smallest known distance, because nothing cheaper can still be discovered for it.
 1. `dist[s] = 0`, every other dist = INF. Push (0, s) into a min-heap.
 2. Pop the pair (d, u) with the smallest d.
 3. If `d > dist[u]`, this entry is **stale** (u was improved after it was pushed). Skip it.
@@ -155,9 +159,11 @@ Here `adj[u]` holds (to, w) pairs for the edges leaving u, and `greater<P>` turn
 
 Cost: each edge can cause at most one push, so the heap holds at most E + 1 entries. Each push and pop is O(log E) = O(log V) (since E <= V^2, log E <= 2 log V). Total O((V + E) log V) time and O(V + E) extra space.
 
-**Step 6: why it works.** When u is popped with the smallest distance, every other route to u would have to pass through a vertex that is at least as far, and adding non-negative edges cannot make it cheaper. So dist[u] is final. A negative edge breaks exactly this step (see the third picture). The textbook version, which marks a vertex "done" when popped, then returns wrong answers. The lazy code above re-pushes and happens to repair that small example, but it loses its time guarantee (it can take exponential time), and with a negative cycle it never stops. Rule: no negative edges in Dijkstra.
+### 6. Why it works
+When u is popped with the smallest distance, every other route to u would have to pass through a vertex that is at least as far, and adding non-negative edges cannot make it cheaper. So dist[u] is final. A negative edge breaks exactly this step (see the third picture). The textbook version, which marks a vertex "done" when popped, then returns wrong answers. The lazy code above re-pushes and happens to repair that small example, but it loses its time guarantee (it can take exponential time), and with a negative cycle it never stops. Rule: no negative edges in Dijkstra.
 
-**Step 7: path reconstruction.** Start at t, follow `parent` back to s, then reverse the list. If dist[t] is INF, there is no path.
+### 7. Path reconstruction
+Start at t, follow `parent` back to s, then reverse the list. If dist[t] is INF, there is no path.
 ```cpp
 vector<int> path;
 if (dist[t] == INF) return path;                   // unreachable: empty
@@ -166,13 +172,16 @@ reverse(path.begin(), path.end());                 // now s ... t
 ```
 O(V) time and space. If s == t, `parent[s]` is -1, so the path is just {s}.
 
-**Step 8: use long long.** Three edges of weight 10^9 already overflow `int` (max about 2.1 x 10^9). Use a large INF such as 4 x 10^18 and never add to INF: the stale check and the `d + w` with a real d keep you safe, because you only relax from popped vertices, whose dist is finite.
+### 8. Use long long
+Three edges of weight 10^9 already overflow `int` (max about 2.1 x 10^9). Use a large INF such as 4 x 10^18 and never add to INF: the stale check and the `d + w` with a real d keep you safe, because you only relax from popped vertices, whose dist is finite.
 
-**Step 9: Bellman-Ford.** Relax every edge, V - 1 rounds in total. A shortest path uses at most V - 1 edges, so that is enough. If a further round still improves something, a negative cycle is reachable and "shortest" has no meaning (you could loop forever and keep getting cheaper). O(V E) time, O(V) space. Routers running distance-vector protocols use this idea.
+### 9. Bellman-Ford
+Relax every edge, V - 1 rounds in total. A shortest path uses at most V - 1 edges, so that is enough. If a further round still improves something, a negative cycle is reachable and "shortest" has no meaning (you could loop forever and keep getting cheaper). O(V E) time, O(V) space. Routers running distance-vector protocols use this idea.
 
-**Step 10: 0-1 BFS.** When weights are only 0 or 1, use a `deque`: after relaxing, push to the front for weight 0 and to the back for weight 1. The deque stays sorted, so no heap is needed. O(V + E).
+### 10. 0-1 BFS
+When weights are only 0 or 1, use a `deque`: after relaxing, push to the front for weight 0 and to the back for weight 1. The deque stays sorted, so no heap is needed. O(V + E).
 
-**Edge cases and what the code does**
+### Edge cases
 - s == t: dist[s] = 0 and the path is just s.
 - Unreachable vertex: dist stays INF; the lab prints -1 for it, and -1 for the path if it is t.
 - Zero-weight edges: allowed; Dijkstra still works because 0 is not negative.
@@ -190,7 +199,7 @@ O(V) time and space. If s == t, `parent[s]` is -1, so the path is just {s}.
 | Bellman-Ford | O(V E) | O(V) |
 | path reconstruction | O(V) | O(V) |
 
-**Common mistakes**
+### Common mistakes
 - Forgetting the stale check. The result is still right, but it can be much slower.
 - Using `int` for distances, or `INF + w` overflowing.
 - Running Dijkstra with negative edges.
@@ -199,7 +208,7 @@ O(V) time and space. If s == t, `parent[s]` is -1, so the path is just {s}.
 - Marking a vertex visited when it is PUSHED: a later, cheaper route to it is then ignored.
 - Forgetting to reverse the rebuilt path (it comes out t ... s).
 
-**Cheat sheet**
+### Cheat sheet
 ```
 weights equal -> BFS | 0/1 -> deque | >= 0 -> Dijkstra | negative -> Bellman-Ford
 relax:    if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; parent[v] = u; }
@@ -216,11 +225,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 6-question quiz in `quiz.yaml`. Aim for 5/6 before moving on.
+Take the 6-question quiz. Aim for 5/6 before moving on.
 
 ## Interview angle
 - Say which algorithm and why, from the weights: unweighted BFS, 0/1 deque, non-negative Dijkstra, negative Bellman-Ford.
 - Write Dijkstra with `greater<>` and the stale check from memory. It is asked often.
 - Mention long long and how you rebuild the path.
 - Expect twists: "at most k stops" changes the state to (vertex, stops used); grids become graphs with 4 neighbours.
-- AI-pair: generated Dijkstra often uses a max-heap, `int` distances, or a visited set marked at push time. See `interview.md`.
+- AI-pair: generated Dijkstra often uses a max-heap, `int` distances, or a visited set marked at push time.

@@ -1,0 +1,87 @@
+questions:
+  - type: mcq
+    q: "Which sentence describes encapsulation best?"
+    options:
+      - "Making a new class from an old one"
+      - "Data and its functions in one class, with controlled access"
+      - "Calling many functions by one name"
+      - "Making every member private, functions too"
+    answer: 1
+    explain: "Bundle and protect. A class with only private functions could not be used by anybody."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class Pen {
+          int ink = 5;
+      public:
+          int getInk() { return ink; }
+      };
+      void show(const Pen& p) { cout << p.getInk(); }
+      int main() {
+          Pen p;
+          show(p);
+      }
+    options:
+      - "It prints 5"
+      - "It prints 0"
+      - "It does not compile: getInk() is not const"
+      - "It does not compile: ink is private"
+    answer: 2
+    explain: "p is a const reference in show, so only const functions may be called on it."
+  - type: mcq
+    q: "Who can use a protected member?"
+    options:
+      - "The class, its friends and its child classes"
+      - "Everybody in the same file"
+      - "Only the class itself"
+      - "Only main()"
+    answer: 0
+    explain: "Protected is private plus an open door for child classes."
+  - type: short
+    q: |
+      What does this print?
+      class Mark {
+          int m = 50;
+      public:
+          bool set(int x) {
+              if (x > 100) return false;
+              m = x;
+              return true;
+          }
+          int get() const { return m; }
+      };
+      int main() {
+          Mark a;
+          a.set(70);
+          a.set(170);
+          cout << a.get();
+      }
+    answer: "70"
+    explain: "The second call is refused and the old value stays."
+  - type: mcq
+    q: "Which statement about friend is wrong?"
+    options:
+      - "The class itself names its friends"
+      - "A friend function is called without an object and a dot"
+      - "Friendship is not mutual"
+      - "Child classes inherit the friends of their parent"
+    answer: 3
+    explain: "Friendship is given to one name only. It is not inherited and not passed on."
+  - type: mcq
+    q: "An Account class has a private balance and a public setBalance(int) without any check. What is the problem?"
+    options:
+      - "It does not compile"
+      - "Anybody can still store any value, so the data is not guarded"
+      - "Setters must be const"
+      - "Private members cannot have setters"
+    answer: 1
+    explain: "The word private alone protects nothing if a public function lets everything through."
+  - type: mcq
+    q: "What is the main difference between abstraction and encapsulation?"
+    options:
+      - "They are two words for the same thing"
+      - "Abstraction needs pointers, encapsulation does not"
+      - "Abstraction hides detail from the user, encapsulation bundles and protects data"
+      - "Abstraction works only in Java"
+    answer: 2
+    explain: "One is about what is shown, the other about how the data is kept safe."

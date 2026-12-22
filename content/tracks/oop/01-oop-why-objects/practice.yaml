@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its place in the college office."
+    pairs: [["class", "the blank printed form"], ["object", "one filled folder"], ["data member", "one line on the form"], ["member function", "one job listed on the back"]]
+    explain: "The form is made once and describes everything. Each folder made from it has its own values."
+  - after: see
+    type: truefalse
+    q: "ravi.pay(2000) also lowers the amount Anu owes."
+    answer: false
+    explain: "The call works only on the object before the dot. Anu has her own due."
+  - after: "The problem with loose variables"
+    type: mcq
+    q: "Names and fees sit in two arrays. What links Anu to her fee?"
+    options: ["Her name is stored in both arrays", "The compiler remembers it", "Only the same position in both arrays"]
+    answer: 2
+    explain: "Only the index connects them. Change one array and the link is broken without any warning."
+  - after: "Keep the data together"
+    type: fill
+    q: "A ___ groups several values into one new type."
+    options: ["struct", "loop", "pointer"]
+    answer: 0
+    explain: "With a struct the name and the fee travel together, so you cannot remove one and forget the other."
+  - after: "Put the functions inside too"
+    type: output
+    q: "What does this print?"
+    code: |
+      struct Student {
+          string name;
+          int due;
+          void pay(int amount) { due -= amount; }
+      };
+      int main() {
+          Student a{"Anu", 900};
+          a.pay(400);
+          a.pay(100);
+          cout << a.due;
+      }
+    options: ["900", "400", "800", "500"]
+    answer: 1
+    explain: "Both calls change the same object: 900 - 400 = 500, then 500 - 100 = 400."
+  - after: "Class and object are two different things"
+    type: mcq
+    q: "Student is a class. What is another word for the object ravi?"
+    options: ["A member of Student", "A pillar of Student", "An instance of Student", "A method of Student"]
+    answer: 2
+    explain: "Instance means one real thing made from the class. Members and methods are the parts inside it."
+  - after: "The four pillars in one line each"
+    type: match
+    q: "Match each pillar to its plain meaning."
+    pairs: [["Encapsulation", "guard the data"], ["Abstraction", "hide how it works"], ["Inheritance", "new class from an old one"], ["Polymorphism", "same call, different behaviour"]]
+    explain: "Each pillar answers a different need, so give one small example for each in an interview."
+  - after: "When objects help and when they do not"
+    type: mcq
+    q: "You need a 20-line script that adds the numbers in a file. Which style fits?"
+    options: ["Four classes with inheritance", "A plain function in main", "One class for every number"]
+    answer: 1
+    explain: "There is no state to guard and only one job. Classes would add ceremony and no safety."

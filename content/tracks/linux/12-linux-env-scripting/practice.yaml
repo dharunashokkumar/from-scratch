@@ -1,0 +1,61 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the office desk to the shell."
+    pairs: [["sticky note", "variable"], ["runner you send out", "child process"], ["job card", "script"], ["number the runner brings back", "exit code"]]
+    explain: "The runner gets only photocopies of exported notes, so your own notes on the desk never change."
+  - after: "Variables"
+    type: output
+    q: "Why does this fail?"
+    code: "$ name = alice\nbash: name: command not found"
+    options: ["alice needs quotes", "Spaces around = are not allowed", "name is a reserved word", "You must be root"]
+    answer: 1
+    explain: "With spaces, bash thinks name is a command and = is its argument. Write name=alice."
+  - after: "Environment variables and child processes"
+    type: output
+    q: "What does the last line print?"
+    code: "name=alice\nexport name\nbash -c 'name=bob'\necho \"$name\""
+    options: ["bob", "nothing", "$name", "alice"]
+    answer: 3
+    explain: "The child changed only its own copy. The parent shell never sees changes made by a child."
+  - after: "PATH: how a command is found"
+    type: truefalse
+    q: "Bash finds script.sh in your current folder even if you leave out the ./"
+    answer: false
+    explain: "Bash searches only the folders in PATH, and the current folder is not one of them."
+  - after: "Making it permanent"
+    type: mcq
+    q: "Where do you add a PATH line so new interactive shells always have it?"
+    options: ["~/.bashrc", "/tmp/path", "the script itself", "/etc/hosts"]
+    answer: 0
+    explain: "An interactive bash reads ~/.bashrc every time it starts. A line typed by hand is gone when the shell ends."
+  - after: "A script, line by line"
+    type: order
+    q: "Put the steps to create and run a script in order."
+    options: ["Run ./script.sh", "Write #!/bin/bash as the first line", "chmod +x script.sh", "Write the commands below it"]
+    answer: [1, 3, 2, 0]
+    explain: "The first line names the program that runs the file. Without the x bit you get Permission denied."
+  - after: "Arguments and quoting"
+    type: output
+    q: "The script was started like this. What is $2 inside it?"
+    code: "./args.sh 90 \"my file.txt\""
+    options: ["90", "my", "my file.txt", "file.txt"]
+    answer: 2
+    explain: "The quotes keep the name together, so it is one argument: the second one."
+  - after: "Exit codes"
+    type: output
+    q: "The word zzz is not in the file. What is printed?"
+    code: "grep -q zzz /etc/passwd || echo missing"
+    options: ["missing", "zzz", "nothing", "0"]
+    answer: 0
+    explain: "grep ends with 1 when it finds nothing, and || runs the next command only after a failure."
+  - after: "Decisions, loops, functions"
+    type: match
+    q: "Match each test to its question."
+    pairs: [["-f x", "is x a file?"], ["-d x", "is x a directory?"], ["-z \"$x\"", "is the text empty?"], ["$x -gt 5", "is the number above 5?"]]
+    explain: "These go inside [ ... ]. Letters like -gt compare numbers, while = compares text."
+  - after: "Strict mode"
+    type: match
+    q: "Match each strict mode switch to its effect."
+    pairs: [["set -e", "stop at the first failure"], ["set -u", "unset variable is an error"], ["set -o pipefail", "a pipe fails if any part fails"]]
+    explain: "Together they stop a script from carrying on after a problem and still saying it is done."

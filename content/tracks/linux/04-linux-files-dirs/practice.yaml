@@ -1,0 +1,61 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each command to the locker picture."
+    pairs: [["cp", "photocopy into a new locker"], ["mv", "rewrite the name card"], ["rm", "tear up a card"], ["mkdir", "make a new drawer"]]
+    explain: "Names are only cards that point to a locker. cp makes new data, while mv and rm only change cards."
+  - after: see
+    type: mcq
+    q: "You want to see which files rm *.tmp would delete, without deleting. What do you run first?"
+    options: ["rm -r *.tmp", "echo *.tmp", "rm -f *.tmp", "touch *.tmp"]
+    answer: 1
+    explain: "The shell turns *.tmp into a list of names before the command runs. echo only prints that list."
+  - after: "Create files and directories"
+    type: output
+    q: "Directory /lab/a does not exist. Why does this fail?"
+    code: "$ mkdir /lab/a/b\nmkdir: cannot create directory '/lab/a/b': No such file or directory"
+    options: ["b already exists", "You must be root", "mkdir only works in /tmp", "The parent /lab/a is missing"]
+    answer: 3
+    explain: "Plain mkdir makes only the last directory. mkdir -p also builds the missing parents."
+  - after: "Copy, move, delete"
+    type: mcq
+    q: "b.txt already exists. What does cp a.txt b.txt do?"
+    options: ["Replaces b.txt without asking", "Asks before replacing", "Fails with an error", "Adds a.txt to the end of b.txt"]
+    answer: 0
+    explain: "cp overwrites silently, and so does mv. Add -i if you want to be asked first."
+  - after: "Why `mv` is fast and `cp` is not"
+    type: truefalse
+    q: "Renaming a 50 GB file on the same disk takes minutes, because the data is moved."
+    answer: false
+    explain: "mv in one filesystem only rewrites the name. The data stays where it is, so it takes an instant."
+  - after: "Globbing: let the shell pick names"
+    type: output
+    q: "The folder holds a.tmp, b.tmp, b.tmp.bak and .c.tmp. What is printed?"
+    code: "echo *.tmp"
+    options: ["a.tmp b.tmp b.tmp.bak", "a.tmp b.tmp b.tmp.bak .c.tmp", "a.tmp b.tmp", "*.tmp"]
+    answer: 2
+    explain: "The name must end in .tmp, so b.tmp.bak does not fit. And * skips names that start with a dot."
+  - after: "Inodes and links"
+    type: match
+    q: "Match each word to its meaning."
+    pairs: [["inode", "the numbered record of a file"], ["hard link", "a second name, same inode"], ["symbolic link", "a tiny file that holds a path"], ["link count", "how many names an inode has"]]
+    explain: "A hard link points at the data itself. A symbolic link only points at a name, so it breaks when that name goes."
+  - after: "Inodes and links"
+    type: output
+    q: "What does the last command print?"
+    code: "echo milk > list.txt\nln list.txt copy.txt\nrm list.txt\ncat copy.txt"
+    options: ["No such file or directory", "nothing, the file is empty", "list.txt", "milk"]
+    answer: 3
+    explain: "ln made a second name for the same inode. The data stays until the last name is removed."
+  - after: "find: search a tree and act on it"
+    type: fill
+    q: "To find directories only, use: find /lab -type ___"
+    options: ["f", "d", "dir", "folder"]
+    answer: 1
+    explain: "-type d means directories and -type f means regular files."
+  - after: "A safe cleanup routine"
+    type: mcq
+    q: "In a script, DIR might be empty. Which line is safe?"
+    options: ["rm -rf \"${DIR:?}\"/*", "rm -rf $DIR/*", "rm -rf \"$DIR\"/*", "rm -rf $DIR /*"]
+    answer: 0
+    explain: "${DIR:?} stops with an error when DIR is empty. The others would become rm -rf /* and hit the whole system."

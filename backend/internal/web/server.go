@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/practice"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
@@ -37,6 +39,12 @@ type Server struct {
 	practice *practice.Store // browser practice sets (attempts live in d.Store)
 }
 
+// baseFiles hold the layout and the shared fragments; every page can use them.
+var baseFiles = []string{
+	"templates/layout.html", "templates/partials.html", "templates/icons.html",
+	"templates/mascot.html", "templates/exercise.html",
+}
+
 // tmplSet is one parse of ui/templates plus the static asset hashes.
 type tmplSet struct {
 	base   *template.Template            // layout + partials (fragments)
@@ -53,6 +61,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if d.Learn == nil {
 		d.Learn = learn.New(d.Store)
+	}
+	if d.Game == nil {
+		d.Game = game.New(d.Store, d.Learn, d.Lib)
 	}
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
 	s := &Server{d: d, log: slog.Default().With("pkg", "web"), now: time.Now}
@@ -108,7 +119,7 @@ func (s *Server) parse() (*tmplSet, error) {
 		return nil, fmt.Errorf("web: static: %w", err)
 	}
 	ts := &tmplSet{pages: map[string]*template.Template{}, assets: assets, static: static}
-	base, err := template.New("").Funcs(s.funcs(ts)).ParseFS(root, "templates/layout.html", "templates/partials.html")
+	base, err := template.New("").Funcs(s.funcs(ts)).ParseFS(root, baseFiles...)
 	if err != nil {
 		return nil, fmt.Errorf("web: templates: %w", err)
 	}
@@ -120,7 +131,7 @@ func (s *Server) parse() (*tmplSet, error) {
 	sort.Strings(files)
 	for _, f := range files {
 		name := strings.TrimSuffix(path.Base(f), ".html")
-		if name == "layout" || name == "partials" {
+		if slices.Contains(baseFiles, f) {
 			continue
 		}
 		c, err := base.Clone()
@@ -143,15 +154,49 @@ type view struct {
 	CSRF    string
 	Path    string
 	Wide    bool // lesson pages use the wide grid
+	Shell   string
+	Nav     string // which main menu entry is current
+	First   string // first name of the learner
 	D       any
+}
+
+// Page shells: the app with its menu (signed in), a plain header (signed
+// out), or a full screen without a menu (player, welcome).
+const (
+	shellApp   = "app"
+	shellPlain = "plain"
+	shellFocus = "focus"
+)
+
+// navOf maps a path to its main menu entry.
+func navOf(p string) string {
+	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
+	switch first {
+	case "", "lessons":
+		return "learn"
+	case "tracks", "review", "interview", "me", "connect", "settings":
+		return first
+	case "review-queue":
+		return "queue"
+	case "changelog", "jobs", "device":
+		return "settings"
+	}
+	return ""
 }
 
 func (s *Server) newView(r *http.Request, title string, d any) *view {
 	u := auth.UserFrom(r.Context())
+	shell := shellPlain
+	if u != nil {
+		shell = shellApp
+	}
 	return &view{
+		Shell:   shell,
+		Nav:     navOf(r.URL.Path),
 		Title:   title,
 		User:    u,
 		IsOwner: u != nil && u.Role == store.RoleOwner,
+		First:   firstName(u),
 		CSRF:    s.d.Auth.CSRFToken(r),
 		Path:    r.URL.Path,
 		D:       d,

@@ -5,15 +5,7 @@
 
 If the lengths differ, return false. Otherwise count letters of the first string in `int cnt[26]`, then subtract for each letter of the second. If any count goes below zero, return false; with equal lengths that is enough to prove a mismatch. Time O(n), extra space O(1) because the alphabet size is fixed. Sorting both strings and comparing also works but costs O(n log n).
 
-```cpp
-bool isAnagram(const std::string& a, const std::string& b) {
-    if (a.size() != b.size()) return false;
-    int cnt[26] = {0};
-    for (char c : a) cnt[c - 'a']++;
-    for (char c : b) if (--cnt[c - 'a'] < 0) return false;
-    return true;
-}
-```
+In the interview, write the code you wrote for `isAnagram` in the lab. Then dry-run "aab" and "abb": the box for b goes 1, 0, -1, so the answer is NO.
 
 **Follow-ups:**
 - What if the strings can contain any Unicode text? (Use `unordered_map<char32_t, int>` after decoding, or compare normalised forms.)
@@ -24,18 +16,7 @@ bool isAnagram(const std::string& a, const std::string& b) {
 
 Use two indices: `i` from the left, `j` from the right. Move `i` forward past characters that are not alphanumeric, move `j` backward the same way, then compare `tolower` of both. If they differ, return false; otherwise step both inwards. Stop when `i >= j`. Time O(n), extra space O(1). Building a cleaned copy first is simpler but uses O(n) extra space; mention the trade-off.
 
-```cpp
-bool isPalindrome(const std::string& s) {
-    int i = 0, j = (int)s.size() - 1;
-    while (i < j) {
-        if (!isalnum((unsigned char)s[i])) { i++; continue; }
-        if (!isalnum((unsigned char)s[j])) { j--; continue; }
-        if (tolower((unsigned char)s[i]) != tolower((unsigned char)s[j])) return false;
-        i++; j--;
-    }
-    return true;
-}
-```
+In the interview, write the code you wrote for `isPalindrome` in the lab. Then walk through "No 'x' in Nixon" out loud and name every skip.
 
 **Follow-ups:**
 - Allow deleting at most one character. (On the first mismatch, check both s[i+1..j] and s[i..j-1].)
@@ -48,20 +29,7 @@ Split the line into words with `istringstream` and `>>`, which skips any run of 
 
 In-place version (O(1) extra space, asked in C/C++ rounds): reverse the whole string, then reverse each word, then squeeze out extra spaces with a write index.
 
-```cpp
-std::string reverseWords(const std::string& line) {
-    std::istringstream in(line);
-    std::vector<std::string> words;
-    std::string w;
-    while (in >> w) words.push_back(w);
-    std::string out;
-    for (int k = (int)words.size() - 1; k >= 0; k--) {
-        out += words[k];
-        if (k > 0) out += ' ';
-    }
-    return out;
-}
-```
+In the interview, write the code you wrote for `reverseWords` in the lab, and test it with leading, trailing and double spaces: "  hi  there " must give "there hi".
 
 **Follow-ups:**
 - Walk through the in-place version on "  hi  there ".

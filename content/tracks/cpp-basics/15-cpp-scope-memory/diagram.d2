@@ -1,0 +1,24 @@
+direction: up
+title: "The call stack while tea() is running" {shape: text; near: top-center}
+
+stack: {
+  label: "CALL STACK: one sheet per call"
+  direction: up
+  main: {
+    label: "1. main   (waits)\nmoney = 100"
+    style.fill: "#e8f4ff"
+  }
+  lunch: {
+    label: "2. lunch   (waits)\nplates = 3"
+    style.fill: "#fff3e0"
+  }
+  tea: {
+    label: "3. tea   (running now)\ncups = 2"
+    style.fill: "#e8ffe8"
+  }
+  main -> lunch: "calls lunch()"
+  lunch -> tea: "calls tea()"
+}
+
+rule: "The last sheet on top is the first one thrown away" {shape: text}
+stack -> rule: {style.opacity: 0}

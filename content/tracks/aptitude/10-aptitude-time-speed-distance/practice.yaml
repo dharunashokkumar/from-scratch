@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: mcq
+    q: "Two people walk towards each other at 4 km/h and 5 km/h. How fast does the gap between them shrink?"
+    options: ["1 km/h", "4.5 km/h", "9 km/h", "20 km/h"]
+    answer: 2
+    explain: "Both of them eat the same gap, so the speeds add: 4 + 5 = 9."
+  - after: "The triangle: distance, speed, time"
+    type: mcq
+    q: "You ride at 50 km/h for 30 minutes. How far do you go?"
+    options: ["1,500 km", "25 km", "100 km", "15 km"]
+    answer: 1
+    explain: "30 minutes is 1/2 hour, and 50 x 1/2 = 25. You get 1,500 if you forget to turn minutes into hours."
+  - after: "Switching km/h and m/s"
+    type: match
+    q: "Match each speed in km/h to the same speed in m/s."
+    pairs:
+      - ["18 km/h", "5 m/s"]
+      - ["36 km/h", "10 m/s"]
+      - ["54 km/h", "15 m/s"]
+      - ["90 km/h", "25 m/s"]
+    explain: "Multiply km/h by 5/18. Every 18 km/h is 5 m/s."
+  - after: "Ratios: when distance is fixed, time and speed are opposite"
+    type: fill
+    q: "If you double your speed, the same trip takes ___ the time."
+    options: ["half", "double", "the same"]
+    answer: 0
+    explain: "The distance is fixed, so speed and time go opposite ways. Speed x 2 means time / 2."
+  - after: "Average speed"
+    type: mcq
+    q: "A bus goes 1 hour at 20 km/h and then 2 hours at 50 km/h. What is its average speed?"
+    options: ["35 km/h", "45 km/h", "70 km/h", "40 km/h"]
+    answer: 3
+    explain: "It covers 20 + 100 = 120 km in 3 hours, so 40 km/h. 35 forgets that the fast part lasted longer."
+  - after: "Trains"
+    type: mcq
+    q: "A 100 m long train crosses a 200 m bridge at 10 m/s. How long does it take?"
+    options: ["20 seconds", "10 seconds", "30 seconds", "2 seconds"]
+    answer: 2
+    explain: "The tail must leave the bridge too, so the train covers 200 + 100 = 300 m. 300 / 10 = 30."
+  - after: "Boats and streams"
+    type: mcq
+    q: "A boat goes 10 km/h in still water. The stream is 3 km/h. How fast does it go upstream?"
+    options: ["7 km/h", "13 km/h", "3.5 km/h", "6.5 km/h"]
+    answer: 0
+    explain: "Upstream the water pushes against the boat, so you subtract: 10 - 3 = 7. 13 km/h is the downstream speed."
+  - after: "Races"
+    type: truefalse
+    q: "A beats B by 10 m in a 100 m race. So when A finishes, B has run 90 m."
+    answer: true
+    explain: "\"Beats by 10 m\" tells you where B is at the moment A reaches the line."
+  - after: "Late and early"
+    type: mcq
+    q: "Walking slowly you are 5 minutes late. Walking fast you are 10 minutes early. By how much do the two trip times differ?"
+    options: ["5 minutes", "15 minutes", "10 minutes", "7.5 minutes"]
+    answer: 1
+    explain: "One trip ends after class time and the other before it, so you add: 5 + 10 = 15."
+  - after: "Stoppages"
+    type: mcq
+    q: "A bus runs at 50 km/h without stops. With stops its average is 40 km/h. How many minutes does it stop per hour?"
+    options: ["10 minutes", "15 minutes", "12 minutes", "20 minutes"]
+    answer: 2
+    explain: "Stops cost it 10 km every hour. At 50 km/h, 10 km takes 10/50 of an hour, which is 12 minutes."

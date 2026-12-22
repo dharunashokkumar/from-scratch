@@ -1,0 +1,69 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each database word to its place in the shop."
+    pairs:
+      - ["flat table", "one big sales notebook"]
+      - ["customers table", "the customer register"]
+      - ["foreign key", "a customer's number on a bill"]
+      - ["join", "registers put side by side"]
+    explain: "Each fact is written once, in one register. The numbers let you find the matching lines again."
+  - after: "The flat table and its three anomalies"
+    type: match
+    q: "Match each anomaly to what goes wrong."
+    pairs:
+      - ["update anomaly", "one copy was missed, Ravi lives in two cities"]
+      - ["insert anomaly", "a new product needs an order first"]
+      - ["delete anomaly", "the last order goes, so does Priya's phone"]
+    explain: "All three have the same cause: facts about different things share one row."
+  - after: "Functional dependency, in plain words"
+    type: truefalse
+    q: "order_id -> ordered_on means one order can have two different dates."
+    answer: false
+    explain: "The arrow means the left side decides the right side. If you know the order, only one date is possible."
+  - after: "First normal form (1NF): one value per cell"
+    type: fill
+    q: "Columns phone1, phone2 and phone3 should become a separate ___, with one row per phone."
+    options: ["index", "table", "cell"]
+    answer: 1
+    explain: "With rows, a customer can have any number of phones, and a search looks at one column only."
+  - after: "Second normal form (2NF): depend on the whole key"
+    type: match
+    q: "The key is (order_id, product_name). Match each column to what decides it."
+    pairs:
+      - ["ordered_on", "order_id alone"]
+      - ["product_price", "product_name alone"]
+      - ["qty", "both together"]
+    explain: "Only qty needs the whole key, so only qty stays. The other two move to their own tables."
+  - after: "Third normal form (3NF): nothing but the key"
+    type: mcq
+    q: "orders holds customer_id and customer_city. Where does the city belong?"
+    options: ["In orders", "In order_items", "In products", "In customers"]
+    answer: 3
+    explain: "The city is a fact about the customer, not about the order. The order only needs a pointer to the customer."
+  - after: "BCNF, briefly"
+    type: mcq
+    q: "Rao teaches only Maths. What does enrolment(student, subject, teacher) repeat for every student of Rao?"
+    options: ["The student's name", "That Rao teaches Maths", "Nothing"]
+    answer: 1
+    explain: "teacher decides subject, but teacher is not a key here. A small teacher_subject table stores the fact once."
+  - after: "Migrating the data, step by step"
+    type: output
+    q: "Kumar has 3 lines. One has a mistyped phone. How many rows come back?"
+    code: "SELECT DISTINCT customer_name, customer_phone\nFROM orders_flat\nWHERE customer_name = 'Kumar';"
+    options: ["2", "1", "3"]
+    answer: 0
+    explain: "DISTINCT removes only rows that are exactly the same. The typo makes a second Kumar, so clean the data first."
+  - after: "After normalizing: keys and joins"
+    type: output
+    q: "Ravi has 2 orders in the normalized tables. How many rows does this change?"
+    code: "UPDATE customers SET city = 'Madurai'\nWHERE name = 'Ravi';"
+    options: ["2", "0", "1"]
+    answer: 2
+    explain: "The city is stored once, in customers. Both orders read the new city through the join."
+  - after: "Denormalization: breaking the rules on purpose"
+    type: mcq
+    q: "You copy a total into customers to read it faster. What is the price?"
+    options: ["Reads get slower", "The two copies can disagree", "Foreign keys stop working"]
+    answer: 1
+    explain: "Something must update the copy each time the original changes. If it does not, the two numbers differ."

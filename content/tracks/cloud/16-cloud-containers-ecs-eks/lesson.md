@@ -338,7 +338,9 @@ Identity** (the Kubernetes version of the task role).
    **ECS on Fargate**.
 3. Many services, team already knows Kubernetes, needs Helm charts,
    operators, service mesh, or must run on several clouds: **EKS**.
-4. One simple HTTP service, no platform team: **App Runner**.
+4. One simple HTTP service, no platform team: **App Runner** was the easy
+   answer, but AWS closed it to new customers on 30 April 2026. AWS now
+   points people to **ECS Express Mode**.
 
 | AWS | Azure | GCP |
 |---|---|---|

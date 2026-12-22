@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each state to what it means."
+    pairs:
+      - ["created", "built, but never started"]
+      - ["running", "the main process is alive"]
+      - ["paused", "frozen in place"]
+      - ["exited", "main process ended, files are kept"]
+    explain: "A container's state follows its main process. Only removing the container deletes its files."
+  - after: "docker run: create + start"
+    type: fill
+    q: "To start a server and get your prompt back at once, use `docker run ___`."
+    options: ["-it", "-d", "--rm"]
+    answer: 1
+    explain: "-d means detached: the container keeps running in the background. -it would keep your terminal attached."
+  - after: "docker run: create + start"
+    type: mcq
+    q: "What happens if you run `--name web` twice without removing the first container?"
+    options: ["The first one is replaced", "Docker names it web2", "The second command fails"]
+    answer: 2
+    explain: "Container names are unique. The name stays taken until you remove the first container."
+  - after: "Walkthrough: a long-running server"
+    type: match
+    q: "Match each command to what it does."
+    pairs:
+      - ["docker logs web", "shows what the program printed"]
+      - ["docker exec web ps", "runs an extra process inside"]
+      - ["docker ps", "lists running containers"]
+    explain: "logs reads saved output, exec works inside a running container, and ps lists containers from outside."
+  - after: "Stop, start, remove"
+    type: order
+    q: "The app ignores `docker stop`. Put the steps in order."
+    options: ["Docker waits up to 10 seconds", "Docker sends SIGKILL", "Docker sends the stop signal"]
+    answer: [2, 0, 1]
+    explain: "Docker asks politely first and gives the app time to finish. Only then does it force the app to end."
+  - after: "Stop, start, remove"
+    type: truefalse
+    q: "`docker start web` after a stop gives you a brand new, empty container."
+    answer: false
+    explain: "It is the same container with the same ID. Files written before the stop are still there."
+  - after: "One-shot containers and exit codes"
+    type: output
+    q: "What does the last command print?"
+    code: |
+      $ docker run --name job alpine:3.20 sh -c "echo processing order 42; exit 3"
+      processing order 42
+      $ echo "exit code: $?"
+    options: ["exit code: 3", "exit code: 0", "exit code: 42"]
+    answer: 0
+    explain: "Without -d, `docker run` waits and passes on the container's own exit code. The number 42 was only printed text."
+  - after: "The created state and docker create"
+    type: truefalse
+    q: "After `docker create`, the container's program is already running in the background."
+    answer: false
+    explain: "create only prepares the container. Its state stays Created until you run `docker start`."
+  - after: "Debugging \"my container exits immediately\""
+    type: order
+    q: "A container died at once. Put your first three steps in order."
+    options: ["Read its last words with docker logs", "Open a shell in the image to look around", "Find it and its exit code with docker ps -a"]
+    answer: [2, 0, 1]
+    explain: "Status and exit code come first, then the logs. Often you never need the shell."
+  - after: "Housekeeping"
+    type: mcq
+    q: "Which command removes all stopped containers after asking you?"
+    options: ["docker ps -a -q", "docker container prune", "docker stop"]
+    answer: 1
+    explain: "prune cleans up stopped containers after a confirmation. `docker ps -a -q` only prints IDs."

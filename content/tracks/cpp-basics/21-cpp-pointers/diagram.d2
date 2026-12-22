@@ -1,0 +1,16 @@
+direction: right
+title: "p holds the address of marks" {shape: text; near: top-center; style.font-size: 22}
+p: "int* p\n(the paper)" {
+  style.fill: "#fff3e0"
+  v: "1000" {style.fill: "#ffffff"; style.font-size: 24}
+}
+m: "int marks\n(the house at address 1000)" {
+  style.fill: "#e8f4ff"
+  v: "60" {style.fill: "#ffffff"; style.font-size: 24}
+}
+q: "int* q = nullptr\n(an empty paper)" {
+  style.fill: "#ffe8e8"
+  v: "nothing" {style.fill: "#ffffff"; style.stroke-dash: 3}
+}
+p.v -> m: "*p goes there"
+m -> p: "&marks gives the address" {style.stroke-dash: 4}

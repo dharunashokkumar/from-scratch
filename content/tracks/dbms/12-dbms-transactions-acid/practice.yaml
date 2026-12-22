@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each command to what the bank clerk does."
+    pairs:
+      - ["BEGIN", "take an empty tray"]
+      - ["COMMIT", "write DONE in the day book"]
+      - ["ROLLBACK", "tear up all slips"]
+      - ["SAVEPOINT", "put a paper clip between slips"]
+    explain: "Until DONE is written, the job does not count. That is why a job is never half done."
+  - after: "Autocommit: the default"
+    type: truefalse
+    q: "Without BEGIN, one UPDATE of 10,000 rows can fail halfway and keep the first half."
+    answer: false
+    explain: "A single statement is always all or nothing. The danger is between two separate statements."
+  - after: "BEGIN, COMMIT and ROLLBACK, read slowly"
+    type: output
+    q: "Ravi has 500. What is his balance after this?"
+    code: "BEGIN;\nUPDATE accounts SET balance = balance - 100\nWHERE owner = 'Ravi';\nROLLBACK;"
+    options: ["400", "500", "600", "NULL"]
+    answer: 1
+    explain: "ROLLBACK throws the change away, as if the transaction never ran."
+  - after: "An error inside a transaction (PostgreSQL's special rule)"
+    type: fill
+    q: "After an error inside a transaction, commands are refused until you end it. The clear way is to type ___."
+    options: ["BEGIN", "SELECT", "ROLLBACK"]
+    answer: 2
+    explain: "The transaction is aborted and cannot be saved. ROLLBACK ends it, and then you can start again."
+  - after: "Savepoints: undo part of a transaction"
+    type: output
+    q: "Kumar has 200. What is his balance after this?"
+    code: "BEGIN;\nUPDATE accounts SET balance = balance + 50\nWHERE owner = 'Kumar';\nSAVEPOINT s;\nUPDATE accounts SET balance = balance + 1000\nWHERE owner = 'Kumar';\nROLLBACK TO SAVEPOINT s;\nCOMMIT;"
+    options: ["200", "1250", "1200", "250"]
+    answer: 3
+    explain: "Only the work after the savepoint is undone. The + 50 came before it, so COMMIT saves it."
+  - after: "ACID: four promises, each with the failure it prevents"
+    type: match
+    q: "Match each ACID word to its promise."
+    pairs:
+      - ["Atomicity", "all or nothing"]
+      - ["Consistency", "the rules are never broken"]
+      - ["Isolation", "nobody sees half-done work"]
+      - ["Durability", "saved work survives a crash"]
+    explain: "Each letter stops one kind of damage. Together they make a transfer safe."
+  - after: "The write-ahead log (WAL)"
+    type: order
+    q: "You change a balance. Put the events in order."
+    options: ["The table page is written to disk later", "You type COMMIT and the log is flushed to disk", "The change is recorded in the log", "psql prints COMMIT"]
+    answer: [2, 1, 3, 0]
+    explain: "The log goes first, that is why it is called write-ahead. The slow table write can wait."
+  - after: "Crash recovery, step by step"
+    type: mcq
+    q: "After a crash, a transaction has no COMMIT record in the log. What happens to its changes?"
+    options: ["They stay invisible", "They are committed now", "The user must decide", "The database cannot start"]
+    answer: 0
+    explain: "Only work with a COMMIT record counts. This is the all or nothing promise after a crash."
+  - after: "Durability knobs"
+    type: mcq
+    q: "Which setting must you never turn off on a real server?"
+    options: ["ON_ERROR_ROLLBACK", "synchronous_commit", "fsync"]
+    answer: 2
+    explain: "Without fsync a power cut can damage the whole database. synchronous_commit = off can only lose the newest commits."
+  - after: "Transactions in application code"
+    type: mcq
+    q: "An order is saved in a transaction. When should the app send the email?"
+    options: ["Before BEGIN", "After COMMIT", "Between the UPDATE and COMMIT"]
+    answer: 1
+    explain: "Inside the transaction, a slow email keeps rows locked. Before COMMIT, the order might still be rolled back."

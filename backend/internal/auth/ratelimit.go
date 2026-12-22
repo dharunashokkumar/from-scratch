@@ -1,12 +1,17 @@
 package auth
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
 
-// limiter counts failures per key in a fixed window (in memory, per process).
-type limiter struct {
+// Limiter counts attempts per key in a fixed window (in memory, per process).
+//
+// Take reserves an attempt before the work starts, so a burst of parallel
+// requests cannot all slip in under the limit. Give it back with Release when
+// the attempt should not count (a correct password, an internal error).
+type Limiter struct {
 	mu     sync.Mutex
 	max    int
 	window time.Duration
@@ -20,11 +25,19 @@ type bucket struct {
 	start time.Time
 }
 
-func newLimiter(max int, window time.Duration, now func() time.Time) *limiter {
-	return &limiter{max: max, window: window, now: now, m: map[string]*bucket{}}
+// NewLimiter allows max attempts per key in each window.
+func NewLimiter(max int, window time.Duration, now func() time.Time) *Limiter {
+	if now == nil {
+		now = time.Now
+	}
+	return &Limiter{max: max, window: window, now: now, m: map[string]*bucket{}}
 }
 
-func (l *limiter) get(key string, now time.Time) *bucket {
+// Take counts one attempt and reports whether it is allowed.
+func (l *Limiter) Take(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
 	if now.Sub(l.sweep) > l.window {
 		for k, b := range l.m {
 			if now.Sub(b.start) > l.window {
@@ -38,24 +51,43 @@ func (l *limiter) get(key string, now time.Time) *bucket {
 		b = &bucket{start: now}
 		l.m[key] = b
 	}
-	return b
+	if b.n >= l.max {
+		return false
+	}
+	b.n++
+	return true
 }
 
-// allow reports whether another attempt is permitted.
-func (l *limiter) allow(key string) bool {
+// Release gives back one attempt taken with Take.
+func (l *Limiter) Release(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.get(key, l.now()).n < l.max
+	if b := l.m[key]; b != nil && b.n > 0 {
+		b.n--
+	}
 }
 
-func (l *limiter) fail(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.get(key, l.now()).n++
-}
-
-func (l *limiter) reset(key string) {
+// Reset forgets every attempt of key.
+func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.m, key)
+}
+
+// IPKey turns a client IP into a rate-limit key. An IPv6 customer owns a whole
+// /64, so single addresses in it must not each get their own allowance.
+func IPKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap().WithZone("")
+	if a.Is4() {
+		return a.String()
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return a.String()
+	}
+	return p.String()
 }

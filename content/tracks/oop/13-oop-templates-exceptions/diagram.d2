@@ -1,0 +1,21 @@
+direction: down
+tpl: "Templates: one recipe, many classes" {
+  direction: right
+  t: "template <typename T>\nclass Pair" {style.stroke-dash: 4}
+  a: "Pair<int>"
+  b: "Pair<string>"
+  t -> a: "T = int"
+  t -> b: "T = string"
+}
+ex: "Exceptions: the way out" {
+  direction: right
+  m: "main()\ntry { work(); }"
+  w: "work()\nLog a"
+  s: "step2()\nLog b\nthrow"
+  c: "catch\nerror: no paper"
+  m -> w: "calls"
+  w -> s: "calls"
+  s -> w: "close b" {style.stroke-dash: 3}
+  w -> c: "close a" {style.stroke-dash: 3}
+}
+tpl -> ex: "both are used in the lab" {style.stroke-dash: 5}

@@ -1,0 +1,71 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to its part in the furniture story."
+    pairs:
+      - ["build stage", "the factory with all the tools"]
+      - ["final stage", "the clean delivery truck"]
+      - ["COPY --from", "carrying the chair to the truck"]
+      - ["scratch", "a completely empty truck"]
+    explain: "Only what you carry onto the truck is shipped. The saws and sawdust stay in the factory."
+  - after: see
+    type: mcq
+    q: "Why not just delete the compiler in a last RUN line?"
+    options: ["RUN cannot delete files", "The compiler is needed to run", "Its layer still ships in the image"]
+    answer: 2
+    explain: "A later delete only hides the files. A new FROM starts empty, so the compiler was never there."
+  - after: "The problem: build tools are not run tools"
+    type: mcq
+    q: "What does a finished Go program need at run time?"
+    options: ["Only the built binary", "The Go compiler", "The source code"]
+    answer: 0
+    explain: "The compiler and the source only matter while building. Shipping them just makes the image huge."
+  - after: "A multi-stage Dockerfile"
+    type: truefalse
+    q: "Each new FROM line starts with a fresh filesystem."
+    answer: true
+    explain: "Nothing from the stage before is there. You copy across only what you need with COPY --from."
+  - after: "A multi-stage Dockerfile"
+    type: fill
+    q: "To take a file out of the stage named builder, write `COPY ___ /out/notes /usr/local/bin/notes`."
+    options: ["--target=builder", "--from=builder", "--chown=builder"]
+    answer: 1
+    explain: "--from names the stage to copy from. Without it, COPY looks in your build folder."
+  - after: "Build it and measure"
+    type: output
+    q: "How big is the image that will be downloaded, compared to the single-stage one?"
+    code: |
+      IMAGE          SIZE IN BYTES   LAYERS
+      notes:single   99876383        8
+      notes:1.0      5844329         2
+    options: ["About half", "The same", "About 17 times smaller"]
+    answer: 2
+    explain: "99.9 MB shrinks to 5.8 MB, because the Go tools stay behind in the build stage."
+  - after: "--target: build only up to one stage"
+    type: mcq
+    q: "When is `--target builder` useful?"
+    options: ["To look inside the build stage", "To make the final image smaller", "To choose where the image is pushed"]
+    answer: 0
+    explain: "It stops after that stage and gives you an image of it, tools included. Good for debugging a failing build."
+  - after: "Going smaller: FROM scratch"
+    type: output
+    q: "The app works fine. Why does this fail?"
+    code: |
+      $ docker exec notes-scratch sh
+      exec: "sh": executable file not found in $PATH
+    options: ["The container has stopped", "The image has no shell at all", "You need to be root"]
+    answer: 1
+    explain: "scratch is empty, so only your binary is inside. Nothing to break into, but nothing to debug with either."
+  - after: "Why the binary must be static"
+    type: truefalse
+    q: "A static binary needs a C library in the final image."
+    answer: false
+    explain: "Static means everything it needs is inside the one file. That is why it can run on an empty scratch image."
+  - after: "Same idea, other languages"
+    type: match
+    q: "Match each project to what goes into the final stage."
+    pairs:
+      - ["React site", "the dist folder, on nginx"]
+      - ["Java app", "the jar, on a JRE image"]
+      - ["Python app", "the virtualenv, on a slim image"]
+    explain: "The final stage gets only what is needed at run time, whatever the language."

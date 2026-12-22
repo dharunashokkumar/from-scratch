@@ -236,7 +236,7 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 6-question quiz in quiz.yaml. Aim for 5/6 before moving on.
+Take the 6-question quiz. Aim for 5/6 before moving on.
 
 ## Interview angle
 - Signal words: "consecutive", "contiguous", "substring", "subarray", "last k", "at most / at least".
@@ -244,4 +244,4 @@ Take the 6-question quiz in quiz.yaml. Aim for 5/6 before moving on.
 - State the window invariant out loud: "the window [l..r] always has no repeated characters".
 - Be ready to say when it breaks (negative numbers) and what to use instead (prefix sums + hashing).
 - AI-pair rounds: AI often writes the "abba" bug or forgets `k > n`. Test those first.
-- See interview.md for practice questions with model answers.
+- The interview questions of this lesson have model answers.

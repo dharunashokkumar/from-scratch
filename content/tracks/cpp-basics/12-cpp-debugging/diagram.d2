@@ -1,0 +1,9 @@
+direction: right
+title: "Search, do not guess" {shape: text; near: top-center; style.font-size: 22}
+a: "1. Repeat it\nfind an input\nthat fails" {style.fill: "#ffe8e8"}
+b: "2. Make it small\nn = 4,\nnot n = 1000" {style.fill: "#fff3e0"}
+c: "3. Look inside\ndry run or\ndebug print" {style.fill: "#fff3e0"}
+d: "4. Fix\none thing" {style.fill: "#e8f4ff"}
+e: "5. Run all\ntests again" {style.fill: "#e8ffe8"}
+a -> b -> c -> d -> e
+e -> a: "still wrong"

@@ -1,0 +1,61 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the post office to routing."
+    pairs: [["sorting chart on the wall", "routing table"], ["anything else: head office", "default route"], ["tokens on the envelope", "TTL"], ["next office for the bag", "next hop"]]
+    explain: "The address on the envelope never changes. Each office only decides who gets the bag next."
+  - after: "Step by step: a host sends a packet"
+    type: order
+    q: "A laptop pings a server in another network. Put the steps in order."
+    options: ["Find the MAC of the gateway", "Send the frame to the gateway", "Look up the route"]
+    answer: [2, 0, 1]
+    explain: "The route tells the laptop which gateway to use. Only then does it know whose MAC to ask for."
+  - after: "Step by step: a router forwards a packet"
+    type: truefalse
+    q: "A plain router without NAT writes its own IP as the new source address."
+    answer: false
+    explain: "Source and destination IP stay the same. The router changes only the MAC addresses and the TTL."
+  - after: "Reading a routing table"
+    type: output
+    q: "How is 10.0.1.77 reached?"
+    code: "default via 10.0.1.1 dev eth0\n10.0.1.0/24 dev eth0 proto kernel scope link src 10.0.1.2"
+    options: ["Through 10.0.1.1", "Not at all", "Directly on this link", "Through 10.0.1.2"]
+    answer: 2
+    explain: "10.0.1.77 is inside 10.0.1.0/24. That row has no via, so no router is needed."
+  - after: "Longest prefix match"
+    type: output
+    q: "Which row is used for 10.0.2.5?"
+    code: "default via 10.0.1.1\n10.0.0.0/8 via 10.0.1.2\n10.0.2.0/24 via 10.0.1.3"
+    options: ["10.0.2.0/24 via 10.0.1.3", "10.0.0.0/8 via 10.0.1.2", "default via 10.0.1.1", "All three, one after another"]
+    answer: 0
+    explain: "All three match, and the most specific one wins. A bigger number after / means more specific."
+  - after: "Asking the kernel directly"
+    type: fill
+    q: "To see which way the kernel would send to an address, run ip route ___ 10.0.2.2."
+    options: ["add", "get", "del", "ping"]
+    answer: 1
+    explain: "It only reads the table and sends nothing, so it is safe to run on any server."
+  - after: "TTL, and what ping's `ttl=` tells you"
+    type: mcq
+    q: "Why does every packet have a TTL?"
+    options: ["To measure the time in ms", "To encrypt the packet", "To choose the fastest path", "To stop packets from looping forever"]
+    answer: 3
+    explain: "Each router lowers it by one. When it would reach 0, the packet is dropped, even if routes form a circle."
+  - after: "How traceroute works"
+    type: output
+    q: "Hop 2 shows only stars. What does this tell you?"
+    code: " 1  192.168.1.1   0.4 ms\n 2  * * *\n 3  10.0.0.5      1.3 ms"
+    options: ["The path is broken at hop 2", "Hop 2 sent no answer, but the path works", "The server is down", "There are only 2 routers"]
+    answer: 1
+    explain: "Hop 3 answered, so packets pass hop 2. That router just does not send the ICMP message."
+  - after: "Static vs dynamic routing"
+    type: match
+    q: "Match each kind of routing to its use."
+    pairs: [["static routes", "rows typed by hand"], ["OSPF", "inside one organization"], ["BGP", "between independent networks"]]
+    explain: "Typed rows do not change when a link dies. OSPF and BGP let routers tell each other about changes."
+  - after: "The return path and asymmetric routing"
+    type: mcq
+    q: "The server receives your ping, but you get no reply. What do you check?"
+    options: ["Your keyboard", "The DNS name", "The route from the server back to you", "Your own default route"]
+    answer: 2
+    explain: "The reply is a new packet that uses the far side's own tables. A good way there says nothing about the way back."

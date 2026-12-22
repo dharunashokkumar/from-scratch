@@ -57,7 +57,7 @@ trips and only room 12 goes dark (the out-of-memory kill), not the whole hostel.
 - nsenter = walking into an existing room through its curtains
 - unshare = putting up new curtains around yourself (making a room by hand)
 
-The six namespaces Docker gives a container, and the main cgroup limits:
+The six namespaces (Docker makes the first five; `user` is off by default), and the main cgroup limits:
 
 ```
 namespace  what the container sees privately            proof command

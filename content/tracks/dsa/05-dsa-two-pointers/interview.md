@@ -5,17 +5,7 @@
 
 Use opposite ends: `i = 0`, `j = n - 1`. If `a[i] + a[j]` equals the target, return the pair. If it is too small, `a[i]` cannot pair with anything left (its biggest possible partner `a[j]` is not enough), so `i++`. If it is too big, `a[j]` is too big for every remaining partner, so `j--`. Each step discards one element, so O(n) time and O(1) extra space. Loop while `i < j` so an element is never paired with itself, and add as `long long` to avoid overflow.
 
-```cpp
-std::pair<int, int> pairSum(const std::vector<int>& a, long long target) {
-    int i = 0, j = (int)a.size() - 1;
-    while (i < j) {
-        long long s = (long long)a[i] + a[j];
-        if (s == target) return {i, j};
-        if (s < target) i++; else j--;
-    }
-    return {-1, -1};
-}
-```
+In the interview, write the code you wrote for `pairSum` in the lab, and say why each move is safe while you write it. Then dry-run [1, 2, 4, 7, 11] with target 9: it returns 1 and 3.
 
 **Follow-ups:**
 - What if the array is not sorted? (Hash map in O(n) average, or sort pairs of (value, index) in O(n log n).)
@@ -26,15 +16,7 @@ std::pair<int, int> pairSum(const std::vector<int>& a, long long target) {
 
 Keep a write index `w`: positions before `w` hold the distinct values found so far. `a[0]` is always kept, so `w` starts at 1. Read every `a[r]` from index 1; if it differs from the last kept value `a[w - 1]`, write it to `a[w]` and increment `w`. Because the array is sorted, equal values are adjacent, so comparing with the last kept value is enough. O(n) time, O(1) space.
 
-```cpp
-int dedupe(std::vector<int>& a) {
-    if (a.empty()) return 0;
-    int w = 1;
-    for (int r = 1; r < (int)a.size(); r++)
-        if (a[r] != a[w - 1]) a[w++] = a[r];
-    return w;
-}
-```
+In the interview, write the code you wrote for `dedupe` in the lab, start with the empty-array check, and dry-run [1, 1, 2, 3, 3, 3]: it returns 3.
 
 **Follow-ups:**
 - Allow each value at most twice. (Compare `a[r]` with `a[w - 2]` when `w >= 2`.)
@@ -45,17 +27,7 @@ int dedupe(std::vector<int>& a) {
 
 The area of lines i and j is `min(h[i], h[j]) * (j - i)`. Start with the widest pair (both ends) and record its area. Then move the shorter line inwards. Proof sketch: every other pair that uses the shorter line is narrower and still capped by that shorter height, so none of them can beat what we just recorded; the shorter line is done. Each step drops one line: O(n) time, O(1) space, versus O(n^2) for all pairs. Use `long long` for the area.
 
-```cpp
-long long maxWater(const std::vector<int>& h) {
-    long long best = 0;
-    int i = 0, j = (int)h.size() - 1;
-    while (i < j) {
-        best = std::max(best, (long long)std::min(h[i], h[j]) * (j - i));
-        if (h[i] < h[j]) i++; else j--;
-    }
-    return best;
-}
-```
+In the interview, write the code you wrote for `maxWater` in the lab. Then dry-run a short case: [3, 1, 2] gives min(3, 2) * 2 = 4.
 
 **Follow-ups:**
 - When the heights are equal, does it matter which one you move?

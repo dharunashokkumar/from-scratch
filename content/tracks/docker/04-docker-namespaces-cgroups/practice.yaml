@@ -1,0 +1,70 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each hostel item to the Linux feature."
+    pairs:
+      - ["curtain around the room", "namespace"]
+      - ["meter and fuse box", "cgroup"]
+      - ["the fuse tripping", "OOM killer"]
+      - ["the building and its warden", "kernel"]
+    explain: "Curtains hide things (namespaces), meters limit things (cgroups), and there is only one building (kernel)."
+  - after: see
+    type: mcq
+    q: "One container reaches its CPU limit, another its memory limit. Which one gets killed?"
+    options: ["The one at its CPU limit", "Both of them", "The one at its memory limit"]
+    answer: 2
+    explain: "Too much CPU use is only slowed down. Memory cannot be slowed down, so the kernel kills a process."
+  - after: "A container is a process: find it"
+    type: output
+    q: "What do the two numbers mean?"
+    code: |
+      $ grep NSpid /proc/6606/status
+      NSpid:  6606    1
+    options: ["PID on the host, then in the container", "Two different processes", "Process number and exit code"]
+    answer: 0
+    explain: "It is one process with two numbers: 6606 as the host sees it, and 1 in its own PID namespace."
+  - after: "Namespaces: what a process can see"
+    type: output
+    q: "What do these two lines tell you?"
+    code: |
+      net   shop=net:[4026532631]    host=net:[4026532467]
+      user  shop=user:[4026531837]   host=user:[4026531837]
+    options: ["Network is shared, users are private", "Network is private, users are shared", "Both are private"]
+    answer: 1
+    explain: "The number is the namespace's ID. A different number means a private view, the same number means a shared one."
+  - after: "nsenter: step into a container's namespaces"
+    type: fill
+    q: "To use the host's `ip` tool on a container's network, run `nsenter -t 6606 ___ ip addr`."
+    options: ["-u", "-m", "-n"]
+    answer: 2
+    explain: "-n enters only the network namespace, so the tool still comes from the host's disk."
+  - after: "unshare: make namespaces by hand"
+    type: output
+    q: "What does the last command print?"
+    code: |
+      $ hostname
+      lab
+      $ unshare --uts sh -c 'hostname ravi-box; hostname'
+      ravi-box
+      $ hostname
+    options: ["lab", "ravi-box", "nothing"]
+    answer: 0
+    explain: "The name was changed only inside the new UTS namespace. The host keeps its own."
+  - after: "cgroups: what a process can use"
+    type: match
+    q: "Match each limit to what happens when it is reached."
+    pairs:
+      - ["-m 64m", "a process is killed, exit 137"]
+      - ["--cpus 0.5", "the process is slowed down"]
+      - ["--pids-limit 50", "new processes cannot be created"]
+    explain: "Each limit has its own effect. Only the memory limit ends with a kill."
+  - after: "Where the cgroup lives (for the curious)"
+    type: truefalse
+    q: "Every Linux machine keeps its cgroup files in the same place."
+    answer: false
+    explain: "The layout differs between cgroup v1 and v2. That is why `docker inspect` is the safer way to read limits."
+  - after: "Why this matters for security"
+    type: truefalse
+    q: "By default, root inside a container is also user number 0 on the host."
+    answer: true
+    explain: "Docker does not use user namespaces by default. That is why apps should run as a non-root user."

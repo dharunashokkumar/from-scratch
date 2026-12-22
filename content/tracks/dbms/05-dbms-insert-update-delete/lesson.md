@@ -140,7 +140,7 @@ in table order, and the day someone adds a column your insert breaks or, worse,
 puts a value in the wrong column. Columns you leave out get their **default**
 (NULL if no default was declared). Here `deleted_at` was left out, so it is NULL.
 
-The table's rules (constraints, lesson 3) still guard every insert:
+The table's rules (constraints, lessons 2 and 3) still guard every insert:
 ```
 INSERT INTO customers (id, name) VALUES (6, 'Arjun');
 ERROR:  null value in column "city" of relation "customers" violates not-null constraint

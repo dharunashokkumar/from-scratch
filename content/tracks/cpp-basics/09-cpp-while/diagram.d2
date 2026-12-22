@@ -1,0 +1,10 @@
+direction: down
+title: "Ask, work, come back" {shape: text; near: top-center; style.font-size: 22}
+start: "start\nint i = 1;" {style.fill: "#e8f4ff"}
+ask: "i <= 3 ?" {shape: diamond; style.fill: "#fff3e0"}
+body: "body\ncout << i;   i++;" {style.fill: "#e8ffe8"}
+after: "the code after the loop" {style.fill: "#e8f4ff"}
+start -> ask
+ask -> body: "yes"
+body -> ask: "back to the question"
+ask -> after: "no"

@@ -1,0 +1,48 @@
+questions:
+  - type: mcq
+    q: "In int area(int w, int h), what is the first int, the one before the name?"
+    options: ["The type of the first parameter", "The number of parameters", "The kind of value the function gives back", "It is only decoration"]
+    answer: 2
+    explain: "The word before the name is the return type. This function promises to give back an int."
+  - type: short
+    q: |
+      What does this print?
+      int twice(int n) { return n * 2; }
+      int main() {
+          cout << twice(twice(3)) + 1;
+      }
+    answer: "13"
+    explain: "Work from the inside out: twice(3) is 6, twice(6) is 12, and 12 + 1 is 13."
+  - type: mcq
+    q: "You call line(4) for void line(int count). Which word describes the 4?"
+    options: ["Argument", "Parameter", "Return value", "Prototype"]
+    answer: 0
+    explain: "The real value you send is the argument. The name count in the definition is the parameter."
+  - type: mcq
+    q: "Which line is wrong if greet is void greet(string name)?"
+    options: ["greet(\"Anu\");", "string n = \"Ravi\"; greet(n);", "greet(\"\");", "int x = greet(\"Anu\");"]
+    answer: 3
+    explain: "A void function gives nothing back, so there is no value to store in x. The compiler reports an error."
+  - type: short
+    q: |
+      What does this print?
+      int check(int n) {
+          if (n > 10) return 1;
+          return 2;
+          return 3;
+      }
+      int main() {
+          cout << check(10) << check(11);
+      }
+    answer: "21"
+    explain: "10 > 10 is false, so check(10) gives 2. check(11) gives 1. return leaves at once, so return 3 never runs."
+  - type: mcq
+    q: "Your function is written below main and the compiler says it 'was not declared in this scope'. What fixes it?"
+    options: ["Add a prototype, or move the function above main", "Make the function void", "Call it twice", "Rename main"]
+    answer: 0
+    explain: "C++ reads from top to bottom. It must see the function, or at least its prototype, before the call."
+  - type: order
+    q: "Put these events in order for int b = square(4);"
+    options: ["16 is stored in b", "square works out 4 * 4", "4 is copied into the parameter n", "return sends 16 back to main"]
+    answer: [2, 1, 3, 0]
+    explain: "The value goes in, the work is done, the answer comes back, and only then is it stored."

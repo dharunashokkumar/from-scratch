@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each database word to its place in the library."
+    pairs:
+      - ["table", "the shelves of books"]
+      - ["index", "the card catalogue"]
+      - ["ctid", "shelf 56, slot 57"]
+      - ["Seq Scan", "walking every shelf"]
+    explain: "The index is a small sorted copy that tells you where to walk. Without it you must look at every book."
+  - after: "Why a full table scan is slow"
+    type: mcq
+    q: "No index fits your filter, and only 10 rows match. How much does PostgreSQL read?"
+    options: ["10 pages", "Every page of the table", "One page", "Half of the pages"]
+    answer: 1
+    explain: "Rows are in no useful order, so a match could be on any page. All of them must be checked."
+  - after: "What an index is"
+    type: truefalse
+    q: "A primary key gets its index automatically."
+    answer: true
+    explain: "PRIMARY KEY and UNIQUE both build an index. That is how the duplicate check stays fast."
+  - after: "The B-tree, level by level"
+    type: order
+    q: "You look up one id through the index. Put the pages in the order they are read."
+    options: ["leaf page", "table page", "root page", "inner page"]
+    answer: [2, 3, 0, 1]
+    explain: "The walk goes down the tree from the root to a leaf. The leaf says which table page holds the row."
+  - after: "Three ways to use an index"
+    type: match
+    q: "Match each scan to the time it is chosen."
+    pairs:
+      - ["Index Scan", "a few rows match"]
+      - ["Bitmap scan", "hundreds or thousands of rows match"]
+      - ["Index Only Scan", "the index holds every column needed"]
+    explain: "Jumping to the table for each row is fine for a few rows. For many, reading each page once is cheaper."
+  - after: "Composite indexes and the leftmost-prefix rule"
+    type: mcq
+    q: "Which index fits WHERE city = 'Salem' AND age > 20 best?"
+    options: ["(age, city)", "(age)", "(city, age)"]
+    answer: 2
+    explain: "Put the column tested with = first and the range second. Then all matching rows sit next to each other."
+  - after: "When the index is NOT used"
+    type: mcq
+    q: "Names are sorted in an index. Which test can use that sorting?"
+    options: ["name LIKE 'Ravi%'", "name LIKE '%Ravi'", "upper(name) = 'RAVI'"]
+    answer: 0
+    explain: "A known start tells you where to begin in a sorted list. An unknown start or a function on the column does not."
+  - after: "Expression and partial indexes"
+    type: fill
+    q: "An index that holds only the pending orders is a ___ index."
+    options: ["composite", "expression", "unique", "partial"]
+    answer: 3
+    explain: "Its WHERE keeps most rows out, so it stays tiny. It helps only queries with the same filter."
+  - after: "Indexes cost writes"
+    type: truefalse
+    q: "An index that no query uses costs nothing."
+    answer: false
+    explain: "Every INSERT must still add an entry to it, and it takes disk space. Drop indexes that are never used."
+  - after: "Other index types (briefly)"
+    type: match
+    q: "Match each index type to its best use."
+    pairs:
+      - ["Hash", "only = tests"]
+      - ["GIN", "JSONB keys and arrays"]
+      - ["GiST", "geometry and nearest places"]
+      - ["BRIN", "huge log tables in time order"]
+    explain: "The B-tree is the normal choice. The others exist for special kinds of data."

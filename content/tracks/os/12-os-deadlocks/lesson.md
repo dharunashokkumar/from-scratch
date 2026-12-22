@@ -221,11 +221,11 @@ Recovery: kill victim(s) or preempt + rollback      Ignore: Linux/Windows for ap
 Lab "Banker's algorithm" (C++): read Total, Allocation and Max, compute Need and Available, run the safety algorithm with the lowest-index rule, and process requests with the resource-request algorithm (GRANTED with the new safe sequence, or DENIED with the reason). The first test is exactly this lesson's textbook state, so every number above is checked.
 
 ## Check yourself
-Take the quiz in quiz.yaml: compute a Need row, finish a safety trace, decide on requests, read a RAG, name the Coffman condition each fix breaks. Aim for 8/10.
+Take the quiz: compute a Need row, finish a safety trace, decide on requests, read a RAG, name the Coffman condition each fix breaks. Aim for 8/10.
 
 ## Interview angle
 - List the four Coffman conditions in order and give one way to break each. Say which one you use in real code: lock ordering (circular wait).
 - For a Banker's question: write Need first, then a table of Work after each step, then the sequence. Then say "any valid safe sequence is accepted".
 - Be precise: unsafe is not deadlock; a RAG cycle means deadlock only with single instances.
 - Mention what real systems do: databases detect and kill a victim, Linux ignores application deadlocks but uses lockdep in the kernel, Java and Go can dump all thread stacks to show the cycle.
-- AI-pair: AI-written Banker's code often adds Need instead of Allocation to Work, or skips the rollback. Test with the textbook state (see interview.md).
+- AI-pair: AI-written Banker's code often adds Need instead of Allocation to Work, or skips the rollback. Test with the textbook state (see the interview part).

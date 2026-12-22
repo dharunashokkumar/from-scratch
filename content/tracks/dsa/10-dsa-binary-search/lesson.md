@@ -215,11 +215,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - State your range convention ([lo, hi) or [lo, hi]) and the invariant before writing code.
 - Trace a 2-element case out loud to prove the loop ends. Interviewers watch for infinite loops.
 - "Minimum X such that ..." or "maximum X such that ..." usually means binary search on the answer.
 - Mention `std::lower_bound` / `upper_bound` and that `count` is their difference.
-- AI-pair: AI-written binary search often has an off-by-one or a stuck loop on 2 elements. See interview.md.
+- AI-pair: AI-written binary search often has an off-by-one or a stuck loop on 2 elements.

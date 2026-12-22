@@ -1,0 +1,67 @@
+id: cpp-strings-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The text desk"
+steps:
+  - prompt: "Complete countVowels(s): count a, e, i, o, u, capital letters included."
+    hint: "Turn each letter into a small one, then compare it with the five vowels."
+  - prompt: "Complete isPalindrome(s): ignore capital letters, spaces and signs. \"Never odd or even\" is a palindrome."
+    hint: "First build a clean text with only small letters and digits (isalpha, isdigit, tolower). Then compare from both ends."
+  - prompt: "Complete reverseWords(s): give back the words in the opposite order, with one space between them. \"I like tea\" becomes \"tea like I\"."
+    hint: "Read the words with a stringstream. Put each new word in front of the result."
+  - prompt: "Complete areAnagrams(a, b): do both words use the same letters equally often? Ignore capital letters. The input has only letters."
+    hint: "26 boxes: add for the first word, subtract for the second, and check that all are 0."
+io: |
+  Input: one command per line.
+    vowels TEXT, palindrome TEXT, words TEXT, anagram WORD WORD
+  Output: one line per command.
+tests:
+  - name: "sample"
+    input: |
+      vowels Hello World
+      palindrome Madam
+      words I like tea
+      anagram listen silent
+    expected: |
+      3
+      yes
+      tea like I
+      yes
+  - name: "vowels with capital letters and none"
+    input: |
+      vowels AEIOU aeiou
+      vowels rhythm
+    expected: |
+      10
+      0
+  - name: "palindrome with spaces and signs"
+    input: |
+      palindrome Never odd or even
+      palindrome A man, a plan, a canal: Panama!
+      palindrome almost
+      palindrome 12321
+      palindrome 1231
+    expected: |
+      yes
+      yes
+      no
+      yes
+      no
+  - name: "words with extra spaces and a single word"
+    input: |
+      words   two   spaces  here
+      words alone
+    expected: |
+      here spaces two
+      alone
+  - name: "anagrams"
+    input: |
+      anagram Dusty study
+      anagram aab abb
+      anagram abc abcd
+    expected: |
+      yes
+      no
+      no

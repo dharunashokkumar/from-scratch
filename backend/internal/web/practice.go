@@ -190,6 +190,11 @@ func (s *Server) recordPractice(ctx context.Context, u *store.User, l *content.L
 	if err != nil {
 		return
 	}
+	if res.Passed {
+		if err := s.d.Game.LabPassed(ctx, u.ID, l.ID); err != nil {
+			s.log.Error("pay for practice", "lesson", l.ID, "err", err)
+		}
+	}
 	ev := &store.LearnerEvent{UserID: u.ID, Kind: store.EventNote, LessonID: l.ID, CreatedAt: s.now(),
 		Body: fmt.Sprintf("practice-submit %s score %s/%s, %d correct, %d wrong, %d blank, time %s",
 			l.Lab.ID, practice.Num(res.Score), practice.Num(res.Max), res.Correct, res.Wrong, res.Blank, practice.Clock(res.Taken))}

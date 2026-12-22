@@ -1,0 +1,48 @@
+{{define "content"}}
+{{- $d := .D}}
+<section class="auth consent">
+  {{- if $d.Error}}
+  <h1>Could not connect</h1>
+  <p class="notice no" role="alert">{{$d.Error}}</p>
+  <p>Nothing was connected. Go back to the app and try again from there.</p>
+  {{- else if $d.Return}}
+  <h1>{{if $d.Denied}}Not connected{{else}}Connected{{end}}</h1>
+  <p role="status">{{if $d.Denied}}{{$d.Req.ClientName}} did not get access.{{else}}{{$d.Req.ClientName}} can now use your from-scratch learning data.{{end}}</p>
+  <p>Taking you back to <strong>{{$d.Req.RedirectHost}}</strong>. If nothing happens, use this button.</p>
+  <p><a class="btn" href="{{$d.Return}}" rel="noreferrer">Go back to the app</a></p>
+  {{- else}}
+  <h1>Connect {{$d.Req.ClientName}}?</h1>
+  <p>An app wants to use your from-scratch account.</p>
+  <dl class="facts">
+    <dt>It calls itself</dt><dd>{{$d.Req.ClientName}}</dd>
+    <dt>You go back to</dt><dd><strong>{{$d.Req.RedirectHost}}</strong></dd>
+    <dt>Your account</dt><dd>{{$d.Email}}</dd>
+  </dl>
+  {{- if $d.Req.Local}}
+  <p class="notice info">This app runs on your own computer, not on a website. Allow it only if you started it yourself just now.</p>
+  {{- end}}
+  <h2>If you allow it, it can</h2>
+  <ul>
+    <li>read the lessons, your progress and your learning history</li>
+    <li>save your quiz, lab and practice results</li>
+    <li>leave you short notes and change your learning goal</li>
+    <li>suggest changes to lessons, which a person checks first</li>
+  </ul>
+  <h2>It can never</h2>
+  <ul>
+    <li>see or change your password</li>
+    <li>delete anything</li>
+    <li>see another learner</li>
+  </ul>
+  <form method="post" action="/oauth/authorize" class="actions">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{- range $k, $v := $d.Req.Form}}
+    <input type="hidden" name="{{$k}}" value="{{index $v 0}}">
+    {{- end}}
+    <button type="submit" name="action" value="allow" class="primary">Allow</button>
+    <button type="submit" name="action" value="deny">Do not allow</button>
+  </form>
+  <p class="muted small">The app chose its own name, so check the address above. Allow only if you started this yourself. You can disconnect it at any time in <a href="/settings/tokens">Settings</a>.</p>
+  {{- end}}
+</section>
+{{end}}

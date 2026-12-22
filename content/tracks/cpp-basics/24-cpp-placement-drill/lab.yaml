@@ -1,0 +1,85 @@
+id: cpp-placement-drill-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "One hour, six questions"
+steps:
+  - prompt: "Task 1 (8 minutes). A number is an Armstrong number if the sum of its digits, each raised to the power of the number of digits, is the number itself. 153 = 1*1*1 + 5*5*5 + 3*3*3. Complete isArmstrong(n)."
+    hint: "First count the digits. Then take the digits again, and multiply each one with itself in a small loop."
+  - prompt: "Task 2 (6 minutes). Complete toBinary(n): give back the number in binary as a text. 6 becomes 110, and 0 becomes 0."
+    hint: "n % 2 gives the last binary digit, and n / 2 removes it. The digits come from right to left."
+  - prompt: "Task 3 (8 minutes). Complete compress(s): each row of equal letters becomes the letter and its count. aaabcc becomes a3b1c2."
+    hint: "It is the row counter from the last lesson. to_string turns a number into a text. Do not forget the last row."
+  - prompt: "Task 4 (8 minutes). Complete common(a, b): all values that are in both lists, each value once, sorted from small to large."
+    hint: "Sort first. Then two pointers, or a search for each value. Think about double values."
+  - prompt: "Task 5 (12 minutes). Complete bestSum(a): the largest sum of neighbours in a row, with at least one element. For -2 3 -1 4 -6 it is 6, from 3 -1 4."
+    hint: "At each place you either go on with the row before, or you start new here. When is it better to start new?"
+  - prompt: "Task 6 (15 minutes). Complete spiral(m): walk through the matrix from the outside to the inside, clockwise, starting at the top left, and give back the values in this order."
+    hint: "Keep four borders: top, bottom, left and right. Walk along one side, then move that border inwards. Check the borders before the way back."
+io: |
+  Input: commands, one per line. A list is its size and then its numbers.
+    armstrong N, binary N, compress WORD, common LIST LIST, best LIST, spiral ROWS COLS NUMBERS
+  Output: one line per command. An empty list is shown as (empty).
+tests:
+  - name: "armstrong"
+    input: |
+      armstrong 153
+      armstrong 154
+      armstrong 9474
+      armstrong 7
+    expected: |
+      yes
+      no
+      yes
+      yes
+  - name: "binary"
+    input: |
+      binary 6
+      binary 0
+      binary 255
+    expected: |
+      110
+      0
+      11111111
+  - name: "compress"
+    input: |
+      compress aaabcc
+      compress z
+      compress abab
+      compress kkkkkkkkkkkk
+    expected: |
+      a3b1c2
+      z1
+      a1b1a1b1
+      k12
+  - name: "common values"
+    input: |
+      common 4 5 1 3 3 5 3 9 3 5 7
+      common 2 1 2 2 3 4
+    expected: |
+      3 5
+      (empty)
+  - name: "best sum"
+    input: |
+      best 5 -2 3 -1 4 -6
+      best 3 -5 -2 -9
+      best 4 1 2 3 4
+    expected: |
+      6
+      -2
+      10
+  - name: "spiral, square"
+    input: |
+      spiral 3 3 1 2 3 4 5 6 7 8 9
+    expected: |
+      1 2 3 6 9 8 7 4 5
+  - name: "spiral, not square"
+    input: |
+      spiral 2 4 1 2 3 4 5 6 7 8
+      spiral 1 3 1 2 3
+      spiral 3 1 1 2 3
+    expected: |
+      1 2 3 4 8 7 6 5
+      1 2 3
+      1 2 3

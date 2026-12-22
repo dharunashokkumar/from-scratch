@@ -129,7 +129,7 @@ from day one:
 
 The **root user** is the email address that created the account. It can do
 everything, including things no IAM policy can grant (closing the account,
-changing the account's contact and some billing settings), and **IAM
+changing the root email address and some billing settings), and **IAM
 policies cannot restrict it** (only an organization's service control
 policies can, lesson 5).
 

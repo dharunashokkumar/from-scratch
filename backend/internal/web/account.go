@@ -1,12 +1,14 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/oauth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
@@ -34,16 +36,34 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	f := authForm{Next: safeNext(r.PostFormValue("next")), Email: strings.TrimSpace(r.PostFormValue("email"))}
 	tok, _, err := s.d.Auth.Login(r.Context(), f.Email, r.PostFormValue("password"))
 	if err != nil {
-		f.Error = "Wrong email or password."
-		if !errors.Is(err, auth.ErrBadCredentials) {
+		code := http.StatusUnauthorized
+		if errors.Is(err, auth.ErrBadCredentials) {
+			f.Error = "Wrong email or password."
+		} else if c, msg, ok := waitError(w, err); ok {
+			code, f.Error = c, msg
+		} else {
 			s.log.Warn("login failed", "err", err)
 			f.Error = "Could not sign you in. Try again."
 		}
-		s.render(w, r, http.StatusUnauthorized, "login", s.newView(r, "Sign in", f))
+		s.render(w, r, code, "login", s.newView(r, "Sign in", f))
 		return
 	}
 	s.d.Auth.SetSessionCookie(w, tok)
 	seeOther(w, r, f.Next)
+}
+
+// waitError maps "slow down" and "server busy" to a status, a Retry-After
+// header and a message.
+func waitError(w http.ResponseWriter, err error) (code int, msg string, ok bool) {
+	switch {
+	case errors.Is(err, auth.ErrTooManyAttempts):
+		w.Header().Set("Retry-After", "600")
+		return http.StatusTooManyRequests, "Too many tries. Wait 10 minutes, then try again.", true
+	case errors.Is(err, auth.ErrBusy):
+		w.Header().Set("Retry-After", "10")
+		return http.StatusServiceUnavailable, "The site is busy right now. Wait a few seconds and try again.", true
+	}
+	return 0, "", false
 }
 
 func (s *Server) registerPage(w http.ResponseWriter, r *http.Request) {
@@ -67,9 +87,20 @@ func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
 	}
 	tok, _, err := s.d.Auth.Register(r.Context(), f.Email, f.Name, r.PostFormValue("password"))
 	if err != nil {
+		code := http.StatusBadRequest
 		switch {
+		case errors.Is(err, auth.ErrTooManyAttempts):
+			code = http.StatusTooManyRequests
+			w.Header().Set("Retry-After", "3600")
+			f.Error = "Too many tries from this network. Try again in an hour."
+		case errors.Is(err, auth.ErrBusy):
+			code, f.Error, _ = waitError(w, err)
+		case errors.Is(err, auth.ErrInvalidEmail):
+			f.Error = "That email address does not look right. Check it and try again."
+		case errors.Is(err, auth.ErrPasswordTooLong):
+			f.Error = "That password is too long. Use 1,000 characters or fewer."
 		case errors.Is(err, auth.ErrEmailTaken):
-			f.Error = "That email already has an account. Sign in instead."
+			f.Error = "Could not make an account with that email. If you already have one, sign in instead."
 		case errors.Is(err, auth.ErrWeakPassword):
 			f.Error = "Use a password of at least 10 characters."
 		case errors.Is(err, auth.ErrRegistrationClosed):
@@ -78,7 +109,7 @@ func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
 			s.log.Warn("register failed", "err", err)
 			f.Error = "Could not create the account. Check the fields and try again."
 		}
-		s.render(w, r, http.StatusBadRequest, "register", s.newView(r, "Create account", f))
+		s.render(w, r, code, "register", s.newView(r, "Create account", f))
 		return
 	}
 	s.d.Auth.SetSessionCookie(w, tok)
@@ -95,11 +126,81 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/")
 }
 
+// ---- Password ----
+
+type passwordData struct {
+	Email string
+	Done  bool
+	Error string
+}
+
+// passwordChanger is the part of *auth.Service behind /settings/password.
+type passwordChanger interface {
+	ChangePassword(ctx context.Context, userID int64, sessionToken, current, next string) error
+}
+
+// cookieSession returns the raw session cookie when the request is signed in
+// by it. API tokens must not be able to change the password or approve apps.
+func (s *Server) cookieSession(r *http.Request) (string, bool) {
+	c, err := r.Cookie(auth.SessionCookie)
+	if err != nil || c.Value == "" || s.d.Auth.CSRFToken(r) == "" {
+		return "", false
+	}
+	return c.Value, true
+}
+
+func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, "password", s.newView(r, "Change password", passwordData{Email: auth.UserFrom(r.Context()).Email}))
+}
+
+func (s *Server) passwordPost(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r.Context())
+	pc, ok := s.d.Auth.(passwordChanger)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	sess, ok := s.cookieSession(r)
+	if !ok {
+		s.forbidden(w, r, "Sign in with your browser to change the password.")
+		return
+	}
+	d := passwordData{Email: u.Email}
+	code := http.StatusBadRequest
+	next := r.PostFormValue("new")
+	if next != r.PostFormValue("again") {
+		d.Error = "The two new passwords are not the same. Type them again."
+	} else {
+		err := pc.ChangePassword(r.Context(), u.ID, sess, r.PostFormValue("current"), next)
+		switch {
+		case err == nil:
+			code, d.Done = http.StatusOK, true
+		case errors.Is(err, auth.ErrBadCredentials):
+			d.Error = "The current password is wrong."
+		case errors.Is(err, auth.ErrWeakPassword):
+			d.Error = "Use a new password of at least 10 characters."
+		case errors.Is(err, auth.ErrPasswordTooLong):
+			d.Error = "That new password is too long. Use 1,000 characters or fewer."
+		case errors.Is(err, auth.ErrSamePassword):
+			d.Error = "The new password is the same as the old one. Pick a different one."
+		default:
+			c, msg, ok := waitError(w, err)
+			if !ok {
+				s.fail(w, r, err)
+				return
+			}
+			code, d.Error = c, msg
+		}
+	}
+	s.render(w, r, code, "password", s.newView(r, "Change password", d))
+}
+
 // ---- API tokens ----
 
 type tokensData struct {
 	Tokens  []store.APIToken
-	Created string // raw token, shown once
+	Apps    []oauth.App // connected apps; disconnect with POST /settings/apps/{ID}/disconnect
+	Created string      // raw token, shown once
 	Name    string
 	Error   string
 	BaseURL string
@@ -111,7 +212,11 @@ func (s *Server) tokensData(r *http.Request) (*tokensData, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tokensData{Tokens: ts, BaseURL: s.d.BaseURL}, nil
+	apps, err := s.connectedApps(r)
+	if err != nil {
+		return nil, err
+	}
+	return &tokensData{Tokens: ts, Apps: apps, BaseURL: s.d.BaseURL}, nil
 }
 
 func (s *Server) tokensPage(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,7 @@
 # from-scratch build contract (v0, 2026-12-21)
 
+**`docs/requests/platform-v2.md` (2026-12-22) adds parts, practice.yaml, paths.yaml and two MCP tools, and wins where they differ.**
+
 Shared rules for every parallel workstream. Change this file only through the coordinator.
 
 ## Ownership (one writer per folder)
@@ -26,6 +28,7 @@ content/tracks/<track>/<NN-lesson-id>/
   diagram.d2       at least one; more as diagram-<name>.d2
   lab.yaml         hands-on steps + checker
   quiz.yaml        questions
+  practice.yaml    short exercises shown between the reading cards
   interview.md     interview questions + model answers
 ```
 
@@ -79,13 +82,27 @@ questions:
     explain: "..."
 ```
 
+practice.yaml (full rules: `docs/requests/platform-v2.md` section 3):
+```yaml
+exercises:
+  - after: see              # "see", or the exact text of a ### heading under Learn
+    type: mcq | truefalse | fill | order | match | output
+    q: "..."                # fill: the gap is ___
+    options: [..]           # mcq, fill, output, order
+    pairs: [["a", "b"]]     # match
+    code: "..."             # output
+    answer: 1               # as in quiz.yaml; truefalse: true | false
+    explain: "..."          # why, one or two sentences
+```
+Check with `python .claude/scripts/practice_check.py <track>`.
+
 interview.md: `### Q:` headings, each followed by `**Mode:** no-ai|ai-pair`, a model answer, and `**Follow-ups:**` list.
 
 ## Learner data (backend owns schema)
 Skill levels 0-4: unseen, seen, can explain, can implement, interview-ready.
 
 ## Platform MCP tools (learner role) - names fixed
-my_state, my_history(query), record_result(lesson_id, kind, score, notes), get_lesson(id), search_lessons(q), propose_change(kind, target, diff_or_content, reason).
+my_state, my_history(query), record_result(lesson_id, kind, score, notes, part), get_lesson(id), search_lessons(q), propose_change(kind, target, diff_or_content, reason), leave_message (one note on the learner's home page), set_goal (daily XP, path; only when the learner asks).
 
 ## Rules
 - English only in content and UI.

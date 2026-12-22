@@ -1,0 +1,105 @@
+id: oop-interview-drill-lab
+title: Parking lot
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Set a timer for 20 minutes. Complete Bike and Car: a Bike costs 10 for each started hour, a Car costs 30 for the first hour and 20 for each more. The fee gets the number of hours, at least 1."
+    hint: "Both override fee(hours). Car: 30 + 20 * (hours - 1)."
+  - prompt: "Complete ParkingLot::enter: refuse when the plate is already inside or no slot is free. Otherwise use the free slot with the smallest number and remember the time."
+    hint: "slots[i] is nullptr when slot i + 1 is free. Check for the plate first, then look for the free slot."
+  - prompt: "Complete ParkingLot::leave: find the plate, count started hours (61 minutes are 2 hours, 0 minutes count as 1), add the fee to the income, free the slot and return the fee. Return -1 when the plate is not inside."
+    hint: "Started hours: (minutes + 59) / 60. slots[i] = nullptr also deletes the vehicle."
+io: |
+  Input: the number of slots, then q, then q commands. Times are minutes since midnight and never go back.
+    in KIND PLATE T    KIND is bike or car
+    out PLATE T
+    status
+  Output:
+    in       "slot <number>", "already inside" or "full"
+    out      "pay <fee>" or "not found"
+    status   "free <count>, income <sum>"
+tests:
+  - name: sample
+    input: |
+      2 6
+      in car KA01 600
+      in bike KA02 610
+      in car KA03 620
+      out KA01 725
+      in car KA03 730
+      status
+    expected: |
+      slot 1
+      slot 2
+      full
+      pay 70
+      slot 1
+      free 0, income 70
+  - name: started hours
+    input: |
+      1 8
+      in bike B1 0
+      out B1 60
+      in bike B1 100
+      out B1 161
+      in car C1 200
+      out C1 200
+      in car C1 300
+      out C1 420
+    expected: |
+      slot 1
+      pay 10
+      slot 1
+      pay 20
+      slot 1
+      pay 30
+      slot 1
+      pay 50
+  - name: same plate twice and unknown plate
+    input: |
+      3 6
+      in car X 10
+      in bike X 20
+      out Y 30
+      out X 40
+      out X 50
+      status
+    expected: |
+      slot 1
+      already inside
+      not found
+      pay 30
+      not found
+      free 3, income 30
+  - name: smallest free slot
+    input: |
+      3 8
+      in bike A 0
+      in bike B 0
+      in bike C 0
+      out B 10
+      out A 10
+      in car D 20
+      in car E 20
+      status
+    expected: |
+      slot 1
+      slot 2
+      slot 3
+      pay 10
+      pay 10
+      slot 1
+      slot 2
+      free 0, income 20
+  - name: no slots at all
+    input: |
+      0 3
+      in car A 5
+      out A 6
+      status
+    expected: |
+      full
+      not found
+      free 0, income 0

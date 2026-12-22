@@ -1,0 +1,55 @@
+questions:
+  - type: mcq
+    q: "What does the O in SOLID demand?"
+    options:
+      - "All members should be public (open)"
+      - "New behaviour is added by new code, tested code stays unchanged"
+      - "Source code should be open to everybody"
+      - "Every class should have a close() function"
+    answer: 1
+    explain: "Open for extension, closed for modification."
+  - type: mcq
+    q: "A function has a long else-if chain about the kind of shape, and it grows each month. Which principle is hurt first?"
+    options: ["Liskov substitution", "Interface segregation", "Open/closed", "None"]
+    answer: 2
+    explain: "Each new kind forces a change in old code. An interface with one class per kind cures it."
+  - type: mcq
+    q: "Why is Square as a child of a Rectangle with setters a problem?"
+    options:
+      - "Code that sets width and height separately gets a wrong area"
+      - "A square needs more memory"
+      - "The compiler does not allow it"
+      - "Squares have no area"
+    answer: 0
+    explain: "The parent promises independent sides, and the child cannot keep that."
+  - type: mcq
+    q: "Which change follows dependency inversion?"
+    options:
+      - "Report creates its own SmsSender in the constructor"
+      - "Report uses a global SmsSender"
+      - "Report inherits from SmsSender"
+      - "Report receives a Sender& that SmsSender implements"
+    answer: 3
+    explain: "Report depends on the promise only, and the concrete object comes from outside."
+  - type: short
+    q: "Which letter of SOLID says that a class should have only one reason to change? Answer with the letter."
+    answer: "S"
+    explain: "Single responsibility: one job, one reason to change."
+  - type: mcq
+    q: "An interface Worker has work() and eat(). A class Robot must write an empty eat(). What is the best repair?"
+    options:
+      - "Let Robot throw an exception in eat()"
+      - "Split it into two interfaces, one for work and one for eat"
+      - "Remove Robot"
+      - "Make eat() private"
+    answer: 1
+    explain: "Interface segregation: Robot promises only what it can do."
+  - type: mcq
+    q: "What is a good reason not to apply a SOLID rule?"
+    options:
+      - "The code is small and nobody expects it to grow"
+      - "The rule is hard to pronounce"
+      - "Virtual functions are forbidden in C++20"
+      - "Tests are written anyway"
+    answer: 0
+    explain: "The rules make change cheap. If no change will come, they only add parts."

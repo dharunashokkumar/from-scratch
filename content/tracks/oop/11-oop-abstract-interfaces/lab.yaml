@@ -1,0 +1,67 @@
+id: oop-abstract-interfaces-lab
+title: Three ways to pay
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Make Payment an interface: pay(amount) and name() are pure virtual, and the destructor is virtual."
+    hint: "Write = 0 after both functions. Then remove the bodies."
+  - prompt: "Write Cash, Card and Upi. pay() returns the amount really taken, or -1 when it is refused. Cash takes multiples of 5 only. Card adds a fee of 2 percent, rounded down. Upi refuses more than 5000."
+    hint: "All three derive from Payment and write override behind pay() and name()."
+  - prompt: "Complete checkout(p, amount): refuse amounts below 1, otherwise ask p. Print the result."
+    hint: "checkout uses only p.name() and p.pay(). It has no if about the kind of payment."
+io: |
+  Input: q, then q lines "<way> <amount>", where the way is cash, card or upi.
+  Output, one line each:
+    "<way>: paid <taken>"   or   "<way>: refused"
+  and at the end "money in: <sum of everything taken>"
+tests:
+  - name: sample
+    input: |
+      3
+      cash 500
+      card 1000
+      upi 250
+    expected: |
+      cash: paid 500
+      card: paid 1020
+      upi: paid 250
+      money in: 1770
+  - name: refused
+    input: |
+      4
+      cash 502
+      upi 5001
+      card 0
+      cash -5
+    expected: |
+      cash: refused
+      upi: refused
+      card: refused
+      cash: refused
+      money in: 0
+  - name: at the borders
+    input: |
+      4
+      cash 5
+      upi 5000
+      upi 1
+      card 1
+    expected: |
+      cash: paid 5
+      upi: paid 5000
+      upi: paid 1
+      card: paid 1
+      money in: 5007
+  - name: the fee is rounded down
+    input: |
+      3
+      card 49
+      card 50
+      card 149
+    expected: |
+      card: paid 49
+      card: paid 51
+      card: paid 151
+      money in: 251

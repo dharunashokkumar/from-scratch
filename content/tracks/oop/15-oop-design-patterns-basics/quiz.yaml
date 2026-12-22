@@ -1,0 +1,74 @@
+questions:
+  - type: mcq
+    q: "What are the three parts of a singleton in modern C++?"
+    options:
+      - "Public constructor, global variable, friend"
+      - "Private constructor, deleted copy, static function that returns the one object"
+      - "Virtual constructor, virtual destructor, vtable"
+      - "Template, exception, static variable"
+    answer: 1
+    explain: "Nobody else can create one, nobody can copy it, and there is one way to reach it."
+  - type: mcq
+    q: "What is a common criticism of the singleton?"
+    options:
+      - "It needs too much memory"
+      - "It cannot have member functions"
+      - "It is hidden global state, which makes testing hard"
+      - "It works only in Java"
+    answer: 2
+    explain: "Any function may use and change it, and this is not visible in its parameters."
+  - type: mcq
+    q: "A game reads the words orc and troll from a file and must create the right enemy objects. Which pattern fits?"
+    options: ["Factory", "Singleton", "Observer", "None, use a vector"]
+    answer: 0
+    explain: "The class is known only at run time, and the choice should be in one place."
+  - type: short
+    q: |
+      What does this print?
+      class Op { public: virtual int go(int a, int b) const = 0; virtual ~Op() {} };
+      class Add : public Op { public: int go(int a, int b) const override { return a + b; } };
+      class Mul : public Op { public: int go(int a, int b) const override { return a * b; } };
+      class Calc {
+          const Op* op;
+      public:
+          Calc(const Op* o) : op(o) {}
+          void set(const Op* o) { op = o; }
+          int run(int a, int b) const { return op->go(a, b); }
+      };
+      int main() {
+          Add add;
+          Mul mul;
+          Calc c(&add);
+          cout << c.run(3, 4);
+          c.set(&mul);
+          cout << c.run(3, 4);
+      }
+    answer: "712"
+    explain: "First 3 + 4 = 7, then the strategy is exchanged and 3 * 4 = 12. No space is printed between them."
+  - type: mcq
+    q: "In the observer pattern, what does the subject know about its observers?"
+    options:
+      - "Their real classes and all members"
+      - "Nothing, it writes to a file"
+      - "Only their number"
+      - "Only that they implement an interface with an update function"
+    answer: 3
+    explain: "So new kinds of observers can join without a change in the subject."
+  - type: mcq
+    q: "Factory and strategy both use an interface with several classes. What is the difference?"
+    options:
+      - "Factory is about creating objects, strategy about exchanging a method"
+      - "Factory is for C++, strategy for Java"
+      - "Strategy has no virtual functions"
+      - "There is none"
+    answer: 0
+    explain: "One belongs to the creational group, the other to the behavioural group."
+  - type: mcq
+    q: "An observer object is destroyed but never left the list of the subject. What can happen at the next change?"
+    options:
+      - "The subject removes it automatically"
+      - "The compiler reports an error"
+      - "The subject calls a function through a dangling pointer"
+      - "The observer is created again"
+    answer: 2
+    explain: "The list still holds the old address. This is undefined behaviour."

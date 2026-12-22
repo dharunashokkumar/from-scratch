@@ -1,0 +1,61 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the C++ words to the school office."
+    pairs:
+      - ["struct", "the design of the empty form"]
+      - ["object", "one filled form"]
+      - ["member", "one field on the form"]
+      - ["vector of structs", "the folder with all forms"]
+    explain: "The struct is only a plan. Values live in the objects that you make from it."
+  - after: "Design your own type"
+    type: mcq
+    q: "s is a Student. How do you change the marks to 70?"
+    options: ["marks = 70;", "Student.marks = 70;", "s.marks = 70;", "s = 70;"]
+    answer: 2
+    explain: "You need the object, then the dot, then the field. Student is only the plan."
+  - after: "Fill it in one line"
+    type: output
+    q: "Two forms, or one?"
+    code: |
+      struct Point { int x = 0; int y = 0; };
+      Point a = {1, 2};
+      Point b = a;
+      b.y = 9;
+      cout << a.y;
+    options: ["2", "9", "0"]
+    answer: 0
+    explain: "b is a full copy. A change in b does not touch a."
+  - after: "Many records in a vector"
+    type: fill
+    q: "The name of the first student in the list all is ___."
+    options: ["all.name[0]", "all[0].name", "all.0.name"]
+    answer: 1
+    explain: "First take one form out of the folder with [0], then open the field with the dot."
+  - after: "Structs and functions"
+    type: mcq
+    q: "A function must raise the price inside an Item of the caller. Which parameter is right?"
+    options: ["Item it", "const Item& it", "Item& it"]
+    answer: 2
+    explain: "Without & it changes a copy, and const forbids the change."
+  - after: "Sort by a field"
+    type: truefalse
+    q: "A comparison function for sort may use >= so that equal elements are handled too."
+    answer: false
+    explain: "For two equal elements the answer must be false. With >= it is true, and sort can crash."
+  - after: "A form that can do something"
+    type: output
+    q: "The function works on its own form."
+    code: |
+      struct Counter {
+          int n = 0;
+          void add() { n += 2; }
+      };
+      Counter a, b;
+      a.add();
+      a.add();
+      b.add();
+      cout << a.n << " " << b.n;
+    options: ["6 6", "4 2", "2 2"]
+    answer: 1
+    explain: "Each object has its own n. a was called twice and b once."

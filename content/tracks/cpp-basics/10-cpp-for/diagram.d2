@@ -1,0 +1,12 @@
+direction: right
+title: "for (start; question; step)" {shape: text; near: top-center; style.font-size: 22}
+start: "start\nint i = 1\n(only once)" {style.fill: "#e8f4ff"}
+ask: "question\ni <= 3 ?" {shape: diamond; style.fill: "#fff3e0"}
+body: "body\ncout << i * 7" {style.fill: "#e8ffe8"}
+next: "step\ni++" {style.fill: "#e8f4ff"}
+after: "after the loop" {style.fill: "#ffffff"}
+start -> ask
+ask -> body: "yes"
+body -> next
+next -> ask: "again"
+ask -> after: "no"

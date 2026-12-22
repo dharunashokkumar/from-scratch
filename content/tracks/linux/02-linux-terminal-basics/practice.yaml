@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its part in the post office picture."
+    pairs: [["command", "the service you ask for"], ["option", "a tick box on the slip"], ["argument", "the parcel"], ["exit status", "the receipt"]]
+    explain: "The command says what to do, options change how, arguments say on what, and the exit status tells you if it worked."
+  - after: see
+    type: mcq
+    q: "Which command makes ONE file called my notes.txt?"
+    options: ["touch my notes.txt", "touch my, notes.txt", "touch 'my notes.txt'", "touch my notes.txt '1'"]
+    answer: 2
+    explain: "Bash cuts the line at every space. Quotes are an envelope that keeps the two words together as one name."
+  - after: "The prompt"
+    type: output
+    q: "What does this prompt tell you?"
+    code: "root@lab:/lab#"
+    options: ["You are user lab on machine root", "You are root on machine lab", "You are a normal user", "A command is still running"]
+    answer: 1
+    explain: "The name before @ is the user, after @ is the machine. The # also says you are root; a normal user sees $."
+  - after: "Reading any command line"
+    type: fill
+    q: "ls -la does the same as ls ___."
+    options: ["--la", "l a", "- l a", "-l -a"]
+    answer: 3
+    explain: "Short options can be joined behind one dash, so -la means -l and -a."
+  - after: "The receipt: exit status"
+    type: match
+    q: "Match each exit status to its meaning."
+    pairs: [["0", "success"], ["1", "general failure"], ["2", "wrong usage, like a bad option"], ["127", "command not found"]]
+    explain: "Zero means done. Any other number means a problem, and the number hints at which kind."
+  - after: "Getting help without Google"
+    type: mcq
+    q: "You want help for cd, which is a shell builtin. What works even on a minimal server?"
+    options: ["help cd", "man cd", "apropos cd", "which cd"]
+    answer: 0
+    explain: "help describes commands built into bash. Small images often remove the manuals that man and apropos need."
+  - after: "Builtin or program? How bash finds a command"
+    type: truefalse
+    q: "If two folders in $PATH hold a program with the same name, bash runs the first one it finds."
+    answer: true
+    explain: "Bash walks the folders in $PATH from left to right and stops at the first match."
+  - after: "Keys that save hours"
+    type: match
+    q: "Match the key to what it does."
+    pairs: [["Tab", "complete a name"], ["Ctrl-C", "stop the running command"], ["Ctrl-R", "search old commands"], ["Ctrl-L", "clear the screen"]]
+    explain: "These four keys save the most time. Tab also prevents typing mistakes in long file names."
+  - after: "echo, saving output, and quoting"
+    type: output
+    q: "What is in hi.txt after these three lines?"
+    code: "echo one > hi.txt\necho two >> hi.txt\necho three > hi.txt"
+    options: ["one, two and three", "one and two", "only three", "two and three"]
+    answer: 2
+    explain: "A single > empties the file first, so the last line wipes out everything written before it."
+  - after: "echo, saving output, and quoting"
+    type: output
+    q: "What does this print?"
+    code: "echo a      b"
+    options: ["a b", "a      b", "ab", "nothing"]
+    answer: 0
+    explain: "Without quotes bash cuts the line into two words, and echo puts one space between them."

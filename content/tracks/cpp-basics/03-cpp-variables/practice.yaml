@@ -1,0 +1,65 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the kitchen picture."
+    pairs:
+      - ["variable", "a steel box"]
+      - ["name", "the label on the box"]
+      - ["assign", "put new content in, old content out"]
+      - ["const", "a sealed box"]
+    explain: "A variable holds one value at a time under one name. A const variable is filled once and stays that way."
+  - after: "Make a box, give it a name"
+    type: output
+    q: "What appears on the screen?"
+    code: |
+      int age = 21;
+      cout << "age " << age;
+    options: ["21 21", "age 21", "age age"]
+    answer: 1
+    explain: "The word in quotes is shown as text. The name without quotes means: look into the box."
+  - after: "The = sign means \"put into\""
+    type: output
+    q: "Follow the box line by line. What does it show at the end?"
+    code: |
+      int n = 4;
+      n = n + 1;
+      n = n + n;
+      cout << n;
+    options: ["5", "8", "10"]
+    answer: 2
+    explain: "n is 4, then 5. In the last step the right side is 5 + 5, so 10 is stored."
+  - after: "Copying is not linking"
+    type: truefalse
+    q: "After b = a; the variable a is empty."
+    answer: false
+    explain: "Assignment copies. Both boxes hold the same value afterwards, and nothing is taken out of a."
+  - after: "Good names, legal names"
+    type: mcq
+    q: "Which name does the compiler accept?"
+    options: ["1st_mark", "total marks", "total_marks", "return"]
+    answer: 2
+    explain: "A name cannot start with a digit, cannot have a space, and cannot be a word that C++ already uses."
+  - after: "A box that was never filled"
+    type: mcq
+    q: "What is in count after the line int count; ?"
+    options: ["An unknown value", "Always 0", "The word count"]
+    answer: 0
+    explain: "C++ does not clean the box for you inside main. It may look like 0 by luck, and that hides the bug."
+  - after: "Values that must not change"
+    type: fill
+    q: "A value that may never change is declared with ___ int DAYS = 7;"
+    options: ["fixed", "const", "sealed"]
+    answer: 1
+    explain: "const makes the variable read-only, and the compiler reports an error if a later line tries to change it."
+  - after: "Swapping two boxes"
+    type: output
+    q: "Someone tries to swap without a third box. What appears?"
+    code: |
+      int x = 3;
+      int y = 8;
+      x = y;
+      y = x;
+      cout << x << " " << y;
+    options: ["8 8", "8 3", "3 8"]
+    answer: 0
+    explain: "x = y throws the 3 away. The next line copies 8 back into y, so both boxes hold 8."

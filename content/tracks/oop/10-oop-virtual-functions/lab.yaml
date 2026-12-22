@@ -1,0 +1,68 @@
+id: oop-virtual-functions-lab
+title: Payday
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "In Employee, make pay() and the destructor virtual."
+    hint: "Without it, every call uses the version of the pointer's type."
+  - prompt: "Override pay() in Monthly (the salary), Hourly (rate * hours, and hours above 160 count double) and Sales (basic + percent of the sales, rounded down)."
+    hint: "Write override behind const. For Hourly: rate * (hours + extra hours)."
+  - prompt: "Complete total(list): the sum of all pays, through the base pointers."
+    hint: "One loop, one call e->pay(). No if about the kind."
+io: |
+  Input: q, then q lines, one employee each:
+    monthly N S      name, salary
+    hourly N R H     name, rate per hour, hours
+    sales N B P S    name, basic pay, percent, sales
+  Output: "<name> gets <pay>" for each, then "total <sum>",
+  then "bye <kind> <name>" from each destructor, in the order of the list.
+tests:
+  - name: sample
+    input: |
+      3
+      monthly Anu 50000
+      hourly Ravi 200 100
+      sales Meena 10000 5 200000
+    expected: |
+      Anu gets 50000
+      Ravi gets 20000
+      Meena gets 20000
+      total 90000
+      bye monthly Anu
+      bye hourly Ravi
+      bye sales Meena
+  - name: overtime
+    input: |
+      3
+      hourly A 100 160
+      hourly B 100 161
+      hourly C 100 200
+    expected: |
+      A gets 16000
+      B gets 16200
+      C gets 24000
+      total 56200
+      bye hourly A
+      bye hourly B
+      bye hourly C
+  - name: nobody works here
+    input: |
+      0
+    expected: |
+      total 0
+  - name: rounding and zero
+    input: |
+      3
+      sales Tom 0 3 99
+      hourly Tim 300 0
+      sales Jim 500 10 0
+    expected: |
+      Tom gets 2
+      Tim gets 0
+      Jim gets 500
+      total 502
+      bye sales Tom
+      bye hourly Tim
+      bye sales Jim

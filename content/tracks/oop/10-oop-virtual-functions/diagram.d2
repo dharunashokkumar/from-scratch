@@ -1,0 +1,19 @@
+direction: right
+ptr: "Employee* e"
+objs: "Objects" {
+  m: "Manager m\nvptr | id"
+  w: "Worker w\nvptr | id"
+}
+tabs: "One vtable per class" {
+  tm: "vtable of Manager\npay: Manager::pay\nname: Employee::name"
+  tw: "vtable of Worker\npay: Worker::pay\nname: Employee::name"
+}
+code: "Functions" {
+  mp: "Manager::pay()"
+  wp: "Worker::pay()"
+}
+ptr -> objs.m: "1. go to the object"
+objs.m -> tabs.tm: "2. follow vptr"
+tabs.tm -> code.mp: "3. call"
+objs.w -> tabs.tw: "vptr"
+tabs.tw -> code.wp: "call"

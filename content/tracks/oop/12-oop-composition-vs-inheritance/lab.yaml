@@ -1,0 +1,83 @@
+id: oop-composition-vs-inheritance-lab
+title: Editor with undo
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Complete History: save(text) puts a text on top, isEmpty() tells if nothing is saved, and takeLast() removes the newest text and returns it. Return an empty string when nothing is saved."
+    hint: "The private vector does the work: push_back, back, pop_back."
+  - prompt: "Complete Editor::type(word): save the old text first, then add the word, with a space between words."
+    hint: "history.save(text) comes before the change."
+  - prompt: "Complete Editor::clear(): save the old text, then empty it. If the text is already empty, do nothing."
+    hint: "Without the check, an undo would seem to do nothing."
+  - prompt: "Complete Editor::undo(): return false if there is no history, otherwise bring back the last text and return true."
+    hint: "The editor asks history. It never touches the vector."
+io: |
+  Input: q, then q commands:
+    type W    add the word W at the end
+    clear     remove the whole text
+    undo      take back the last change
+    show      print the text
+  Output:
+    show      "[<text>] undo steps: <count>"
+    undo      "nothing to undo" when there is no history, otherwise no output
+tests:
+  - name: sample
+    input: |
+      6
+      type hello
+      type world
+      show
+      undo
+      show
+      undo
+    expected: |
+      [hello world] undo steps: 2
+      [hello] undo steps: 1
+  - name: nothing to undo
+    input: |
+      4
+      undo
+      type a
+      undo
+      undo
+    expected: |
+      nothing to undo
+      nothing to undo
+  - name: clear can be undone
+    input: |
+      6
+      type one
+      type two
+      clear
+      show
+      undo
+      show
+    expected: |
+      [] undo steps: 3
+      [one two] undo steps: 2
+  - name: clear on an empty text is no change
+    input: |
+      4
+      clear
+      show
+      undo
+      show
+    expected: |
+      [] undo steps: 0
+      nothing to undo
+      [] undo steps: 0
+  - name: undo, then type something else
+    input: |
+      7
+      type tea
+      type cold
+      undo
+      type hot
+      show
+      undo
+      show
+    expected: |
+      [tea hot] undo steps: 2
+      [tea] undo steps: 1

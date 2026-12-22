@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each restaurant part to its computer part."
+    pairs: [["head chef", "kernel"], ["waiter", "shell"], ["order window", "terminal"], ["order slip", "system call"]]
+    explain: "The waiter (shell) takes your order, but only the head chef (kernel) touches the kitchen, and every request to him is a slip."
+  - after: see
+    type: truefalse
+    q: "When cat shows a file, cat reads the disk by itself."
+    answer: false
+    explain: "A program never touches the disk. It asks the kernel with a system call, and the kernel hands back the bytes."
+  - after: "Hardware, and why programs may not touch it"
+    type: fill
+    q: "Your programs, like ls and nginx, run in ___ mode."
+    options: ["kernel", "user", "safe", "root"]
+    answer: 1
+    explain: "In user mode a program can only use its own memory, so one buggy program cannot crash the whole machine."
+  - after: "The kernel and its four jobs"
+    type: match
+    q: "Which kernel job is at work?"
+    pairs: [["300 programs take turns on 4 CPUs", "processes"], ["program A cannot read B's passwords", "memory"], ["the same read works on disk and USB", "files and devices"], ["browser and apt share one network card", "network"]]
+    explain: "The kernel shares out the CPU, memory, files and the network, so programs do not fight over the hardware."
+  - after: "System calls: the order slips"
+    type: output
+    q: "cat reads twice. What does the 0 in the second read mean?"
+    code: "read(3, \"Ravi 85\\n\", 131072) = 8\nread(3, \"\", 131072)          = 0"
+    options: ["The read failed", "The file was deleted", "The file name is 0", "End of file: nothing left"]
+    answer: 3
+    explain: "read returns how many bytes it got. Zero bytes means the end of the file, so cat stops."
+  - after: "Linux is a kernel; a distro is the whole bundle"
+    type: match
+    q: "Match each distro to the tool that installs software on it."
+    pairs: [["Ubuntu", "apt"], ["Rocky Linux", "dnf"], ["Alpine", "apk"]]
+    explain: "The kernel is the same everywhere. The package manager is the biggest difference you will feel."
+  - after: "Terminal, shell, command"
+    type: order
+    q: "You type a command. Put what happens in order."
+    options: ["The kernel starts a new process", "The terminal sends your keys to the shell", "The program exits with a number", "The shell splits the line and finds the program"]
+    answer: [1, 3, 0, 2]
+    explain: "Keys go to the shell, the shell finds the program and asks the kernel to start it, and the program ends with an exit number."
+  - after: "Everything is a file"
+    type: mcq
+    q: "What happens to text you write to /dev/null?"
+    options: ["It is thrown away", "It is printed on the screen", "It is saved in a hidden file", "It goes to the printer"]
+    answer: 0
+    explain: "/dev/null is a device that discards whatever you write to it. It looks like a file, but keeps nothing."
+  - after: "Your first commands, with real output"
+    type: output
+    q: "This is one line of /etc/passwd. What is the login shell of root?"
+    code: "root:x:0:0:root:/root:/bin/bash"
+    options: ["x", "/root", "/bin/bash", "0"]
+    answer: 2
+    explain: "The line has seven fields split by colons. The last one, field 7, is the login shell."
+  - after: "Two surprises"
+    type: mcq
+    q: "Why does a container start in milliseconds?"
+    options: ["Its kernel is very small", "No kernel has to boot", "It uses a faster CPU", "It skips the shell"]
+    answer: 1
+    explain: "A container uses the host's kernel, which is already running. Only the program has to start."

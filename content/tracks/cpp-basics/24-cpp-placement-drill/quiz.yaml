@@ -1,0 +1,60 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      int x = 10;
+      if (x > 5)
+          if (x > 20)
+              cout << "A";
+          else
+              cout << "B";
+    answer: "B"
+    explain: "The else belongs to the nearest if. 10 is above 5 but not above 20."
+  - type: short
+    q: |
+      What does this print?
+      int f(int n) {
+          static int total = 0;
+          total += n;
+          return total;
+      }
+      int main() {
+          f(2);
+          f(3);
+          cout << f(4);
+      }
+    answer: "9"
+    explain: "total is static, so it keeps its value between the calls: 2, 5, 9."
+  - type: mcq
+    q: "Three questions, 60 minutes. The first one looks hard. What do you do?"
+    options: ["Work on it until it is finished", "Solve them in the given order", "Read the others and start with the easiest", "Leave the test"]
+    answer: 2
+    explain: "All questions wait in parallel. Safe points come first."
+  - type: short
+    q: |
+      What does this print?
+      int a[5] = {1, 2, 3, 4, 5};
+      for (int i = 0; i < 4; i++) {
+          a[i + 1] = a[i];
+      }
+      cout << a[4];
+    answer: "1"
+    explain: "Each step copies the value that was just written, so the 1 travels through the whole array."
+  - type: mcq
+    q: "void set(int x) { x = 9; } After int n = 4; set(n); what is n?"
+    options: ["4", "9", "0", "Unknown"]
+    answer: 0
+    explain: "There is no &, so the function changes only its own copy."
+  - type: short
+    q: |
+      What does this print?
+      char c = 'A';
+      c += 2;
+      cout << c << 'C' - 'A';
+    answer: "C2"
+    explain: "'A' plus 2 is the letter C. The difference of two characters is a number."
+  - type: mcq
+    q: "Your code is finished at minute 58. What is the best use of the last two minutes?"
+    options: ["Rewrite it in a more elegant way", "Try a faster method", "Add comments to every line", "Check that it is submitted and that no debug print is left"]
+    answer: 3
+    explain: "A late change can break a working program. A missing submit loses everything."

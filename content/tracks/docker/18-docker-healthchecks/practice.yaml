@@ -1,0 +1,70 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each health check setting to the shop inspector."
+    pairs:
+      - ["interval", "how often the inspector knocks"]
+      - ["timeout", "how long the inspector waits"]
+      - ["retries", "failed knocks in a row before SICK"]
+      - ["start period", "time to bake the first batch"]
+    explain: "The four settings decide how fast a sick shop is noticed, and how patient we are with a new one."
+  - after: see
+    type: truefalse
+    q: "\"Up 3 hours\" in `docker ps` proves that the app answers its users."
+    answer: false
+    explain: "Up only means the main process has not ended. The app may be stuck and answer nobody."
+  - after: "HEALTHCHECK in a Dockerfile"
+    type: fill
+    q: "A health check command that ends with exit code ___ means healthy."
+    options: ["1", "0", "200"]
+    answer: 1
+    explain: "0 means success for a command. 200 is the web status, which the check command must turn into 0."
+  - after: "Which probe command? (no curl in alpine)"
+    type: match
+    q: "Match each image to a probe that is already inside it."
+    pairs:
+      - ["an Alpine web app", "wget"]
+      - ["redis", "redis-cli ping"]
+      - ["postgres", "pg_isready"]
+    explain: "The probe runs inside the container, so the tool must be in the image. Alpine has wget but not curl."
+  - after: "Watching the states"
+    type: output
+    q: "What did Docker do when the container became unhealthy?"
+    code: |
+      t=3 status=running health=healthy   streak=2 restarts=0
+      t=5 status=running health=unhealthy streak=3 restarts=0
+    options: ["It restarted the container", "It stopped the container", "It only changed the label"]
+    answer: 2
+    explain: "The status is still running and restarts is still 0. Health is a sign on the door, not an action."
+  - after: "Reading the health record"
+    type: mcq
+    q: "A container is unhealthy, but the app's logs look fine. Where do you look?"
+    options: ["In .State.Health.Log with docker inspect", "In the Dockerfile's EXPOSE line", "In docker images"]
+    answer: 0
+    explain: "It keeps the last 5 probe results with the probe's own output, for example that a tool is missing."
+  - after: "Health checks at run time: `--health-*` flags"
+    type: truefalse
+    q: "You can add a health check to a ready-made image without writing a Dockerfile."
+    answer: true
+    explain: "Pass --health-cmd and its friends to `docker run`. That is handy for images like redis."
+  - after: "Compose: wait for a dependency to be **ready**"
+    type: order
+    q: "Compose waits with `condition: service_healthy`. Put the start in order."
+    options: ["redis becomes healthy", "notes starts", "redis starts", "the probe redis-cli ping passes"]
+    answer: [2, 3, 0, 1]
+    explain: "notes is held back until the probe says redis can really answer, not just that it was started."
+  - after: "Why plain Docker does not restart unhealthy containers"
+    type: mcq
+    q: "What makes a restart policy such as `always` act?"
+    options: ["The label unhealthy", "The main process ending", "A failed web request"]
+    answer: 1
+    explain: "The policy watches the process, not the health label. An unhealthy app that keeps running is left alone."
+  - after: "Liveness vs readiness: design good probes"
+    type: match
+    q: "Match each check to its question or action."
+    pairs:
+      - ["liveness", "is it broken for good?"]
+      - ["readiness", "can it take traffic now?"]
+      - ["failed liveness", "restart it"]
+      - ["failed readiness", "stop sending traffic"]
+    explain: "A shop that is still baking needs patience, not a restart. That is why there are two questions."

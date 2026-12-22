@@ -1,0 +1,16 @@
+direction: right
+bad: "Inheritance: Stack is a vector" {
+  direction: up
+  s: "BadStack\npush()"
+  v: "vector\npush_back, insert, erase, clear ..."
+  s -> v: "is a: everything is open"
+}
+good: "Composition: Stack has a vector" {
+  s: "Stack\npush()  top()  size()" {
+    v: "private: vector data"
+  }
+}
+u1: "main(): b.insert(...)\nallowed, rule broken" {shape: text}
+u2: "main(): s.insert(...)\ncompile error" {shape: text}
+u1 -> bad.s
+u2 -> good.s {style.stroke-dash: 4}

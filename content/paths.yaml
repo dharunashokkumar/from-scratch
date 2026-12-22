@@ -1,0 +1,25 @@
+paths:
+  - id: placement
+    title: Campus placement
+    summary: From your first line of code to the final HR round.
+    sections:
+      - {title: "Start from zero", tracks: [cpp-basics, git, linux]}
+      - {title: "Solve problems", tracks: [oop, dsa, aptitude]}
+      - {title: "Core subjects", tracks: [dbms, os, networking]}
+      - {title: "Get the offer", tracks: [system-design, interview-rounds]}
+  - id: backend
+    title: Backend developer
+    summary: Build, store and serve data, then explain how you did it.
+    sections:
+      - {title: "Start from zero", tracks: [cpp-basics, git, linux]}
+      - {title: "Build services", tracks: [go-backend, dbms, networking]}
+      - {title: "Ship them", tracks: [docker, cicd, cloud]}
+      - {title: "Think bigger", tracks: [dsa, os, system-design, interview-rounds]}
+  - id: devops
+    title: DevOps, cloud and SRE
+    summary: Run systems other people depend on, and fix them when they break.
+    sections:
+      - {title: "Start from zero", tracks: [linux, git, networking]}
+      - {title: "Containers and pipelines", tracks: [docker, cicd, kubernetes]}
+      - {title: "Cloud and reliability", tracks: [cloud, os, system-design]}
+      - {title: "Get the offer", tracks: [cpp-basics, dsa, interview-rounds]}

@@ -1,0 +1,56 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      class A {
+          char c;
+      public:
+          A(char x) : c(x) { cout << c; }
+          ~A() { cout << c; }
+      };
+      int main() {
+          A a('1');
+          A b('2');
+      }
+    answer: "1221"
+    explain: "Made in order 1, 2. At the end of main they are destroyed in reverse: 2, 1."
+  - type: mcq
+    q: "Which line is a correct constructor of class Bus?"
+    options: ["void Bus() {}", "Bus() {}", "int Bus() { return 0; }", "~Bus() {}"]
+    answer: 1
+    explain: "Same name as the class and no return type at all. With ~ it would be the destructor."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class Bus { public: Bus(int seats) {} };
+      int main() {
+          Bus b;
+          cout << "ok";
+      }
+    options:
+      - "It prints ok, seats is 0"
+      - "It prints ok, seats is garbage"
+      - "It crashes when it runs"
+      - "It does not compile: there is no default constructor"
+    answer: 3
+    explain: "Because you wrote one constructor, the compiler no longer adds an empty one."
+  - type: mcq
+    q: "Which member must be set in the initializer list?"
+    options: ["a const int", "an int", "a string", "a double"]
+    answer: 0
+    explain: "A const can only get its value at birth. The body of the constructor is already too late."
+  - type: mcq
+    q: "What does malloc not do that new does?"
+    options: ["Reserve memory", "Use the heap", "Call the constructor", "Return an address"]
+    answer: 2
+    explain: "malloc hands out raw bytes. The object inside is never set up."
+  - type: mcq
+    q: "How many destructors can a class have?"
+    options: ["As many as it has constructors", "Exactly one", "Two", "None, unless you write one"]
+    answer: 1
+    explain: "A destructor has no parameters, so it cannot be overloaded. If you do not write it, the compiler makes one."
+  - type: order
+    q: "Put these moments in the life of a local object in order."
+    options: ["The destructor runs", "Memory is reserved", "Member functions are called", "The constructor runs"]
+    answer: [1, 3, 2, 0]
+    explain: "Memory, constructor, normal use, destructor at the closing brace."
