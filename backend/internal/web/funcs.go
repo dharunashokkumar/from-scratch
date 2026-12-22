@@ -30,8 +30,13 @@ func (s *Server) funcs(ts *tmplSet) template.FuncMap {
 		"pips":      pips,
 		"pct":       pct,
 		// frac and ratio feed transform: scaleX().
-		"frac":     func(p int) string { return strconv.FormatFloat(float64(max(0, min(p, 100)))/100, 'f', 2, 64) },
-		"ratio":    func(a, b int) string { return strconv.FormatFloat(float64(pct(a, b))/100, 'f', 2, 64) },
+		"frac": func(p int) string { return strconv.FormatFloat(float64(max(0, min(p, 100)))/100, 'f', 2, 64) },
+		"ratio": func(a, b int) string {
+			if b <= 0 {
+				return "0"
+			}
+			return strconv.FormatFloat(max(0, min(float64(a)/float64(b), 1)), 'f', 3, 64)
+		},
 		"passMark": func() int { return quizPassPercent },
 		"pctf":     func(f float64) int { return int(f*100 + 0.5) },
 		"timeago":  func(t time.Time) string { return timeago(s.now(), t) },

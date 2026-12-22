@@ -12,7 +12,7 @@
 **Mode:** no-ai
 
 ```cpp
-int reversed = 0;
+long long reversed = 0;
 while (n > 0) {
     reversed = reversed * 10 + n % 10;
     n /= 10;
@@ -21,7 +21,7 @@ while (n > 0) {
 
 In each round I take the last digit with `% 10`, push it into the result, and remove it from `n`. For 472: 2, then 27, then 274.
 
-Three things can go wrong. The loop destroys `n`, so I keep a copy if I need it. A result such as 9999999991 does not fit in an `int`, so I use `long long`. And negative numbers skip the loop, so I must ask how to treat them.
+Three things can go wrong. The loop destroys `n`, so I keep a copy if I need it. A result such as 9999999991 does not fit in an `int`, so `reversed` is a `long long`. And negative numbers skip the loop, so I must ask how to treat them.
 
 **Follow-ups:**
 - What is the reverse of 1200? (21, because a number has no zeros at the front. If zeros matter, treat the input as text.)
@@ -58,7 +58,7 @@ The 0 that means "stop" is also counted. For `4 8 0` the sum is 12, but `count` 
 
 There is a second bug: `sum / count` drops the decimals.
 
-Fix: read once before the loop, and read again as the last line of the body. Then the 0 never reaches `sum` or `count`. Divide with `double(sum) / count`, and check that `count` is not 0. I test with `4 8 0`, `5 0` and only `0`.
+Fix: read once before the loop, and read again as the last line of the body. Then the 0 never reaches `sum` or `count`. Divide with `double(sum) / count` (and make `sum` a `long long` if the numbers can be big), and check that `count` is not 0. I test with `4 8 0`, `5 0` and only `0`.
 
 **Follow-ups:**
 - Another way to write it? (`while (cin >> x && x != 0)`. It also stops when the input ends.)

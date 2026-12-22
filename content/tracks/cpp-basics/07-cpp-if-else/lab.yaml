@@ -54,6 +54,16 @@ tests:
       3 5
     expected: |
       50
+  - name: "task 3: just below 18"
+    input: |
+      3 17
+    expected: |
+      50
+  - name: "task 3: just below 60"
+    input: |
+      3 59
+    expected: |
+      100
   - name: "task 3: the border at 18"
     input: |
       3 18
@@ -74,6 +84,16 @@ tests:
       4 75
     expected: |
       B
+  - name: "task 4: the border at 90"
+    input: |
+      4 90
+    expected: |
+      A
+  - name: "task 4: the border at 40"
+    input: |
+      4 40
+    expected: |
+      C
   - name: "task 4: just below the pass mark"
     input: |
       4 39

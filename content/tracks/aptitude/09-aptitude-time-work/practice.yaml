@@ -45,7 +45,7 @@ exercises:
     explain: "Pay follows the work done. A did 3 of the 5 units, so A gets 3/5 of 1,000 = Rs 600."
   - after: "Pipes and cisterns"
     type: mcq
-    q: "A tank holds 24 units. A tap adds 6 units an hour and a leak removes 2. How long does it take to fill?"
+    q: "An empty tank holds 24 units. A tap adds 6 units an hour and a leak removes 2. How long does it take to fill?"
     options: ["3 hours", "6 hours", "4 hours", "12 hours"]
     answer: 1
     explain: "The tank gains 6 - 2 = 4 units an hour, and 24 / 4 = 6. A leak is subtracted, never added."

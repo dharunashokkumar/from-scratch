@@ -36,10 +36,10 @@ exercises:
     q: "The app starts fine, but reading from S3 gives AccessDenied. Which role do you fix?"
     options: ["The execution role", "Your own user's role", "The task role"]
     answer: 2
-    explain: "Your code uses the task role. The execution role only helps ECS pull the image and write logs."
+    explain: "Your code uses the task role. The execution role helps ECS start the task: pull the image, write logs, fetch the secrets to inject."
   - after: "Task role vs execution role (asked in almost every interview)"
     type: mcq
-    q: "The task never starts: \"CannotPullContainerError\". Which role do you check?"
+    q: "The task never starts: \"CannotPullContainerError ... not authorized to perform ecr:BatchGetImage\". Which role do you fix?"
     options: ["The task role", "The execution role", "The database user"]
     answer: 1
     explain: "Pulling the image happens before your code runs, so it is the delivery staff's badge, not the cook's."

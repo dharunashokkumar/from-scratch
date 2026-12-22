@@ -17,7 +17,7 @@ questions:
     answer: "12.00 0.46"
     explain: "Both numbers are shown with two digits after the point. 0.456 is rounded to 0.46."
   - type: mcq
-    q: "A program reads a number with cin >> n; and then uses getline(cin, line); line is always empty. Why?"
+    q: "A program reads a number with cin >> n; and then uses getline(cin, line); You type 5, press Enter, and line is empty. Why?"
     options: ["getline cannot read letters", "line has the wrong type", "The Enter after the number is still in the buffer", "cin can be used only once"]
     answer: 2
     explain: "getline takes everything up to the next Enter, and that Enter comes at once. Use getline(cin >> ws, line)."

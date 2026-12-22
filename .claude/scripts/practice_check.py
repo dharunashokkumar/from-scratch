@@ -3,7 +3,10 @@
 Usage: python .claude/scripts/practice_check.py [track ...] [--require]
 --require: a lesson without practice.yaml is an error. Exit 1 on any error."""
 import glob, os, re, sys
-import yaml
+try:
+    import yaml
+except ImportError:
+    sys.exit("practice check: needs PyYAML (python3-yaml)")
 
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -49,7 +52,7 @@ def check(d):
         for k in ("q", "explain"):
             if not isinstance(e.get(k), str) or not e[k].strip():
                 bad(f"{k} missing")
-        if norm(str(e.get("q", ""))) in seen and t not in ("output", "fill"):
+        if norm(str(e.get("q", ""))) in seen and t != "output":
             bad("same question as quiz.yaml or an earlier exercise")
         seen.add(norm(str(e.get("q", ""))))
         if t == "truefalse":
@@ -65,12 +68,12 @@ def check(d):
         if not isinstance(o, list) or not 2 <= len(o) <= 6 or not all(isinstance(x, str) for x in o) or len(set(o)) < len(o):
             bad("options: 2 to 6 different strings (quote numbers)"); continue
         if t == "order":
-            if not isinstance(a, list) or sorted(a) != list(range(len(o))): bad("answer must list every option index once")
+            if not isinstance(a, list) or not all(map(isint, a)) or sorted(a) != list(range(len(o))): bad("answer must list every option index once")
             elif a == sorted(a): bad("options are already in the right order, shuffle them")
         elif not isint(a) or not 0 <= a < len(o):
             bad("answer must be an option index")
-        if t == "fill" and "___" not in e.get("q", ""): bad("q needs ___")
-        if t == "output" and not e.get("code"): bad("code missing")
+        if t == "fill" and str(e.get("q", "")).count("___") != 1: bad("q needs exactly one ___")
+        if t == "output" and not (isinstance(e.get("code"), str) and e["code"].strip()): bad("code missing")
     pos = [e["answer"] for e in ex if isint(e.get("answer"))]
     if len(pos) >= 4 and len(set(pos)) == 1:
         errs.append("every answer is at the same position")
@@ -81,6 +84,8 @@ def main():
     tracks = [a for a in sys.argv[1:] if not a.startswith("--")] or ["*"]
     n = bad = 0
     for t in tracks:
+        if not os.path.exists(os.path.join(ROOT, "content", "tracks", t if t != "*" else "")):
+            print(f"no track {t!r}"); bad += 1
         for d in sorted(glob.glob(os.path.join(ROOT, "content", "tracks", t, "*", ""))):
             rel = os.path.relpath(d, ROOT).replace("\\", "/")
             if not os.path.exists(os.path.join(d, "practice.yaml")):

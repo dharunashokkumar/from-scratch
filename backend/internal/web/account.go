@@ -229,6 +229,11 @@ func (s *Server) tokensPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) tokensCreate(w http.ResponseWriter, r *http.Request) {
+	// A key must not be able to make another key: ending it would then not end the access.
+	if auth.IsBearer(r) {
+		s.forbidden(w, r, "Sign in with your browser to make an access key.")
+		return
+	}
 	u := auth.UserFrom(r.Context())
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if len(name) > 80 {

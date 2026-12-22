@@ -18,7 +18,7 @@ exercises:
     type: truefalse
     q: "You can write a security group rule that says \"deny 203.0.113.7\"."
     answer: false
-    explain: "Security groups have only allow rules. To block one address you need a network ACL."
+    explain: "Security groups have only allow rules. To block one address for a whole subnet you use a network ACL."
   - after: "Security group referencing: the badge trick"
     type: mcq
     q: "App servers come and go with new IPs. What should db-sg allow as the source?"

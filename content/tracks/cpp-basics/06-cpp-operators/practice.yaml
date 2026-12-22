@@ -53,7 +53,7 @@ exercises:
     explain: "* comes before -, so first 2 * 3 is 6, and then 10 - 6 is 4."
   - after: "Short forms: += and ++"
     type: order
-    q: "x starts as 4. Put the lines in the order that ends with x = 11."
-    options: ["x++;", "x *= 2;", "x += 2;"]
-    answer: [1, 0, 2]
-    explain: "4 * 2 is 8, plus 1 is 9, plus 2 is 11. Any other order gives another number."
+    q: "x starts as 4. Put the lines in the order that ends with x = 12."
+    options: ["x *= 2;", "x += 2;", "x++;"]
+    answer: [2, 0, 1]
+    explain: "4 plus 1 is 5, times 2 is 10, plus 2 is 12. Any other order gives another number."

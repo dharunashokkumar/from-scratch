@@ -10,7 +10,7 @@ exercises:
     explain: "You write the paper, the compiler translates it, and the computer does the steps. The output is what you get back."
   - after: "A program is a list of instructions"
     type: fill
-    q: "Each statement in C++ ends with a ___ ."
+    q: "A simple statement such as cout << \"Hi\" ends with a ___ ."
     options: ["full stop", "comma", "semicolon"]
     answer: 2
     explain: "The semicolon ; tells the compiler that this instruction is finished."

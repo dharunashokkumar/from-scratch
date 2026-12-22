@@ -16,7 +16,7 @@ steps:
 io: |
   Input: commands, one per line.
     swap A B
-    largest N NUMBERS        prints the value and its index, or none
+    largest N NUMBERS        prints the value and its index, or none (N is 0 to 100)
     count WANTED N NUMBERS
     raise NAME AMOUNT        there are two workers: ravi 100 and anu 200
   Output: one line per command.

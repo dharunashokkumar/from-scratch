@@ -6,8 +6,8 @@ exercises:
       - ["route table", "the signboard at a block's exit"]
       - ["internet gateway", "the main gate to the highway"]
       - ["NAT gateway", "the courier office, outgoing only"]
-      - ["gateway endpoint", "a private tunnel to S3"]
-    explain: "The signboard only points the way. The gate, the courier and the tunnel are the ways out."
+      - ["gateway endpoint", "a private side path to S3"]
+    explain: "The signboard only points the way. The gate, the courier and the side path are the ways out."
   - after: "Route tables and the local route"
     type: mcq
     q: "A new subnet has no route table of its own. Which one does it use?"
@@ -55,7 +55,7 @@ exercises:
     explain: "Two lines fit, /16 and /0. The longer prefix is the more exact one, so the packet stays inside."
   - after: "Connecting VPCs: peering vs Transit Gateway"
     type: mcq
-    q: "A is peered with B, and B with C. A needs to reach C. What must you do?"
+    q: "A is peered with B, and B with C. You use only peering. A needs to reach C. What must you do?"
     options: ["Nothing, it goes through B", "Give B a bigger range", "Peer A with C as well"]
     answer: 2
     explain: "Peering is not passed on. With many VPCs, a Transit Gateway hub is simpler than all those pairs."

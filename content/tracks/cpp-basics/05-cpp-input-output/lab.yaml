@@ -13,8 +13,8 @@ steps:
     hint: "The task number was read before, so an Enter is still waiting. Use getline with cin >> ws."
   - prompt: "Task 4: read a price and print it with exactly two decimals."
     hint: "You need fixed and setprecision(2). The header is already included."
-  - prompt: "Task 5: read an age, then a full name on the next line. Print: FULL NAME is AGE years old."
-    hint: "First cin >> for the number, then getline for the name."
+  - prompt: "Task 5: read an age, then a full name on the next line. Print FULL NAME is AGE years old, without a full stop at the end."
+    hint: "First cin >> for the number. An Enter is still waiting after it, so read the name with getline(cin >> ws, name)."
 io: |
   Input: the task number (1 to 5), then the values for that task.
   Output: exactly the text of the task, and no prompts.

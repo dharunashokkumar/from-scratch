@@ -84,7 +84,7 @@ the role may do** once assumed. Both are needed.
    itself more, and alert on `AssumeRole` events in CloudTrail.
 
 **Follow-ups:**
-- What is an ExternalId and when do you need it? (A shared secret condition for third-party vendors that assume roles in many customers' accounts; it prevents the confused-deputy problem.)
+- What is an ExternalId and when do you need it? (A unique id, not a secret, for third-party vendors that assume roles in many customers' accounts. The trust policy asks for it, and that prevents the confused-deputy problem.)
 - Why `:root` and not each dev user ARN? (Prod does not need to know dev's people; dev controls who gets the AssumeRole permission. Naming users also breaks when they are recreated.)
 
 ### Q: An AI assistant wrote this to "let the CI pipeline deploy". Review it.

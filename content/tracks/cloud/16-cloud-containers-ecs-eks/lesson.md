@@ -62,7 +62,7 @@ team brings the floor (node groups) or asks for ready spots (Fargate profiles).
 - EKS = managed Kubernetes: AWS runs the control plane (API server, etcd), you run pods
 - node group = EC2 instances that join the EKS cluster as Kubernetes nodes
 - Fargate profile = "pods in namespace X run on Fargate" for EKS
-- App Runner = a ready-made kiosk: give it an image or repo, it gives you an HTTPS URL
+- App Runner = a ready-made kiosk: give it an image or repo, it gives you an HTTPS URL (closed to new customers since 30 April 2026; new projects use ECS Express Mode)
 
 The choices you will meet:
 
@@ -77,7 +77,7 @@ EKS + node groups      Kubernetes API, your EC2 nodes               portable K8s
                                                                     control plane fee + more to run
 EKS + Fargate profile  Kubernetes API, pods on Fargate              no nodes for those pods; some K8s features
                                                                     (daemonsets, privileged pods) not allowed
-App Runner             give an image, get a URL                     simplest; fewer knobs
+App Runner             give an image, get a URL                     only for existing customers now
 Lambda                 functions per event                          no containers to run; 15-min limit
 
 network mode awsvpc    task = own ENI + private IP + security group required for Fargate

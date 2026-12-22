@@ -51,6 +51,9 @@ var (
 
 // acquireHash takes an argon2 slot. The caller must call releaseHash.
 func acquireHash(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err // the visitor is gone; do not spend 64 MiB on them
+	}
 	select {
 	case hashSem <- struct{}{}:
 		return nil

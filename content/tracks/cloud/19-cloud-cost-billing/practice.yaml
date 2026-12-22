@@ -10,9 +10,9 @@ exercises:
     explain: "Some meters count time, some count storage, some count what leaves. Most run even when you do nothing."
   - after: "see"
     type: truefalse
-    q: "When a budget reaches its limit, AWS switches your servers off."
+    q: "You set a normal budget alert. When it reaches its limit, AWS switches your servers off."
     answer: false
-    explain: "A budget only sends a message. The server keeps running and billing until you stop it."
+    explain: "The alert only sends a message (stopping servers needs an extra budget action that you set up). The server keeps running and billing until you stop it."
   - after: "How a cloud bill is built"
     type: fill
     q: "Bringing data in from the internet is free, but sending it ___ costs money per GB."
@@ -21,8 +21,8 @@ exercises:
     explain: "Data going out to the internet is a line on many bills. A cache such as CloudFront lowers it."
   - after: "The billing traps, one by one"
     type: mcq
-    q: "You stopped an EC2 instance. What still costs money?"
-    options: ["Its disk and its public IP", "Nothing at all", "Its CPU and memory"]
+    q: "You stopped an EC2 instance that has an Elastic IP. What still costs money?"
+    options: ["Its disk and its Elastic IP", "Nothing at all", "Its CPU and memory"]
     answer: 0
     explain: "Stopped means no compute bill. The disk is still kept for you, and the address is still reserved."
   - after: "Free tier and how students get surprise bills"

@@ -180,7 +180,13 @@ func (s *Server) recordPractice(ctx context.Context, u *store.User, l *content.L
 	defer cancel()
 	res := a.Score(s.now())
 	lr := &store.LabResult{LabID: l.Lab.ID, Passed: res.Passed, StepsPassed: res.Correct, StepsTotal: a.Plan.N, Output: res.Summary()}
-	err := s.d.Learn.LabResult(ctx, u.ID, l, lr)
+	var err error
+	if res.Passed { // paid once however often it is asked for, so a retry is safe
+		err = s.d.Game.LabPassed(ctx, u.ID, l.ID)
+	}
+	if err == nil {
+		err = s.d.Learn.LabResult(ctx, u.ID, l, lr)
+	}
 	if err != nil {
 		s.log.Error("record practice result", "lesson", l.ID, "err", err)
 	}
@@ -189,11 +195,6 @@ func (s *Server) recordPractice(ctx context.Context, u *store.User, l *content.L
 	}
 	if err != nil {
 		return
-	}
-	if res.Passed {
-		if err := s.d.Game.LabPassed(ctx, u.ID, l.ID); err != nil {
-			s.log.Error("pay for practice", "lesson", l.ID, "err", err)
-		}
 	}
 	ev := &store.LearnerEvent{UserID: u.ID, Kind: store.EventNote, LessonID: l.ID, CreatedAt: s.now(),
 		Body: fmt.Sprintf("practice-submit %s score %s/%s, %d correct, %d wrong, %d blank, time %s",

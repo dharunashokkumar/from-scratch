@@ -24,7 +24,7 @@ I keep the best value so far. It starts with the first number, then each other n
 
 **Follow-ups:**
 - What happens with equal numbers, such as 5 5 5? (`best` stays 5, which is right.)
-- Is there a ready tool? (Yes: `max({a, b, c})` from the header `algorithm`.)
+- Is there a ready tool? (Yes: `std::max({a, b, c})` from the header `algorithm`.)
 
 ### Q: When do you use else if, and when separate ifs?
 **Mode:** no-ai
@@ -46,7 +46,7 @@ else if (marks > 40) cout << "C";
 else cout << "F";
 ```
 
-The rule says "90 or more is A". So the borders are wrong: 90 gets B, 75 gets C and 40 fails. All other marks are right, so a quick test with 95, 80 and 20 looks fine.
+The rule for this task is: 90 or more is A, 75 or more is B, 40 or more is C. So the borders are wrong: 90 gets B, 75 gets C and 40 fails. All other marks are right, so a quick test with 95, 80 and 20 looks fine.
 
 Fix: use `>=` in all three lines. Then I test each border and its neighbour: 39, 40, 74, 75, 89, 90. I also ask what should happen with -5 or 150, because the code gives them F and A.
 

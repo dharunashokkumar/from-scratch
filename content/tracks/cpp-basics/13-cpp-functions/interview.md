@@ -3,7 +3,7 @@
 ### Q: What is a function, and why do we use functions?
 **Mode:** no-ai
 
-A function is a named block of code that does one job. It can take values in through parameters and give one value back with `return`.
+A function is a named block of code that does one job. It can take values in through parameters and give one value back with `return`, or give nothing back if its type is `void`.
 
 We use functions for three reasons:
 1. **No repetition.** Write the code once and call it many times. A fix in one place fixes every use.
@@ -64,7 +64,7 @@ int largest(int a, int b, int c) {
 }
 ```
 
-Problem: with equal numbers no `if` is true. For `largest(5, 5, 1)` the function reaches the closing brace without a `return`, so the result is undefined. The compiler warns: "control reaches end of non-void function".
+Problem: when the largest value appears twice, no `if` is true. For `largest(5, 5, 1)` the function reaches the closing brace without a `return`, so the result is undefined. The compiler warns: "control reaches end of non-void function".
 
 How to check: compile with `-Wall`, then test equal values such as 5 5 1 and 7 7 7.
 

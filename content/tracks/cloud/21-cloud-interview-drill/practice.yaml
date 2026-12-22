@@ -39,7 +39,7 @@ exercises:
     q: "App servers get their AWS rights from an IAM ___, never from keys on disk."
     options: ["group", "role", "user"]
     answer: 1
-    explain: "A role gives short-lived keys by itself, so there is nothing on the disk to steal."
+    explain: "The server wears the role and gets short-lived keys for it, so there is nothing on the disk to steal."
   - after: "Cost: name the drivers, not invented prices"
     type: mcq
     q: "You are not sure of a price. Which answer is stronger?"
@@ -48,7 +48,7 @@ exercises:
     explain: "A made-up number can be proven wrong. Naming what drives the cost shows real knowledge."
   - after: "Troubleshooting questions inside a design round"
     type: mcq
-    q: "Users see 502 Bad Gateway. Where do you look first?"
+    q: "Users see 502 Bad Gateway from the load balancer. Where do you look first?"
     options: ["At the DNS record", "At the monthly bill", "At the health of the targets"]
     answer: 2
     explain: "The load balancer answered, so DNS works. It could not get a good reply from the servers behind it."
