@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -8,6 +9,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -28,25 +31,71 @@ var defaultParams = argon2Params{Memory: 64 * 1024, Time: 3, Threads: 2, SaltLen
 // MinPasswordLen is the minimum password length in characters.
 const MinPasswordLen = 10
 
-// hashSem bounds concurrent argon2 computations (each uses Memory KiB of RAM).
-var hashSem = make(chan struct{}, 4)
+// MaxPasswordLen is the maximum password length in bytes.
+const MaxPasswordLen = 1024
+
+// One argon2 run needs 64 MiB, so sign-ins and sign-ups share a small number
+// of slots: 2 runs = 128 MiB, which fits a 1 GB container. A bounded number of
+// requests may wait for a slot, for a bounded time; the rest get ErrBusy
+// instead of piling up in memory.
+const (
+	hashSlots   = 2
+	maxHashWait = 32
+	hashTimeout = 10 * time.Second
+)
+
+var (
+	hashSem     = make(chan struct{}, hashSlots)
+	hashWaiting atomic.Int32
+)
+
+// acquireHash takes an argon2 slot. The caller must call releaseHash.
+func acquireHash(ctx context.Context) error {
+	select {
+	case hashSem <- struct{}{}:
+		return nil
+	default:
+	}
+	defer hashWaiting.Add(-1)
+	if hashWaiting.Add(1) > maxHashWait {
+		return ErrBusy
+	}
+	t := time.NewTimer(hashTimeout)
+	defer t.Stop()
+	select {
+	case hashSem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return ErrBusy
+	}
+}
+
+func releaseHash() { <-hashSem }
 
 var b64 = base64.RawStdEncoding
 
 // HashPassword returns an argon2id PHC string:
 // $argon2id$v=19$m=65536,t=3,p=2$<salt>$<hash> (raw std base64, no padding).
 func HashPassword(password string) (string, error) {
-	return hashWith(password, defaultParams)
+	return hashCtx(context.Background(), password, defaultParams)
 }
 
 func hashWith(password string, p argon2Params) (string, error) {
+	return hashCtx(context.Background(), password, p)
+}
+
+func hashCtx(ctx context.Context, password string, p argon2Params) (string, error) {
 	salt := make([]byte, p.SaltLen)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	hashSem <- struct{}{}
+	if err := acquireHash(ctx); err != nil {
+		return "", err
+	}
+	defer releaseHash()
 	key := argon2.IDKey([]byte(password), salt, p.Time, p.Memory, p.Threads, uint32(p.KeyLen))
-	<-hashSem
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, p.Memory, p.Time, p.Threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
@@ -109,13 +158,19 @@ func parsePHC(s string) (p argon2Params, salt, key []byte, err error) {
 
 // VerifyPassword reports whether password matches the PHC hash (constant-time).
 func VerifyPassword(phc, password string) (bool, error) {
+	return verifyCtx(context.Background(), phc, password)
+}
+
+func verifyCtx(ctx context.Context, phc, password string) (bool, error) {
 	p, salt, key, err := parsePHC(phc)
 	if err != nil {
 		return false, err
 	}
-	hashSem <- struct{}{}
+	if err := acquireHash(ctx); err != nil {
+		return false, err
+	}
+	defer releaseHash()
 	got := argon2.IDKey([]byte(password), salt, p.Time, p.Memory, p.Threads, uint32(len(key)))
-	<-hashSem
 	return subtle.ConstantTimeCompare(got, key) == 1, nil
 }
 

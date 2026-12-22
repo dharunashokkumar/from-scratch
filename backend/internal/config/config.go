@@ -30,6 +30,7 @@ type Config struct {
 	Dev          bool   // FS_DEV: reload templates and content
 	UIDir        string // FS_UI_DIR, default ./ui
 	Registration string // FS_REGISTRATION: open | first-only (default) | closed
+	OwnerSignup  bool   // FS_ALLOW_OWNER_SIGNUP: with open, the first web sign-up becomes the owner
 	LogLevel     slog.Level
 	Secret       []byte // FS_SECRET (hex, >= 32 bytes); nil = generate at startup
 	TrustProxy   bool   // FS_TRUST_PROXY: take the client IP from CF-Connecting-IP / X-Forwarded-For
@@ -77,6 +78,14 @@ func load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("FS_TRUST_PROXY %q: %w", v, err))
 		}
 		c.TrustProxy = b
+	}
+
+	if v := getenv("FS_ALLOW_OWNER_SIGNUP"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("FS_ALLOW_OWNER_SIGNUP %q: %w", v, err))
+		}
+		c.OwnerSignup = b
 	}
 
 	switch c.Registration {

@@ -7,10 +7,12 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
+	"github.com/dharunashokkumar/from-scratch/backend/protocol"
 )
 
 type authMethod int
@@ -59,16 +61,16 @@ func clientIPFrom(ctx context.Context) string {
 	return ip
 }
 
-// ClientIP returns the request's client IP (proxy headers only with TrustProxy).
+// ClientIP returns the request's client IP. Proxy headers count only with
+// TrustProxy: CF-Connecting-IP, which Cloudflare overwrites, else the last
+// X-Forwarded-For entry, the one our own proxy added (the client can write
+// anything into the earlier ones).
 func (s *Service) ClientIP(r *http.Request) string {
 	if s.opt.TrustProxy {
-		if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); v != "" {
-			return v
-		}
-		if v := r.Header.Get("X-Forwarded-For"); v != "" {
-			first, _, _ := strings.Cut(v, ",")
-			if first = strings.TrimSpace(first); first != "" {
-				return first
+		xff := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
+		for _, v := range []string{r.Header.Get("CF-Connecting-IP"), xff[strings.LastIndex(xff, ",")+1:]} {
+			if a, err := netip.ParseAddr(strings.TrimSpace(v)); err == nil {
+				return a.String()
 			}
 		}
 	}
@@ -77,6 +79,19 @@ func (s *Service) ClientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// LimitDeviceCodes rate-limits POST /api/device/code per client IP: anyone can
+// call it without signing in and every call writes a row.
+func (s *Service) LimitDeviceCodes(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == protocol.PathDeviceCode && !s.limDevice.Take(IPKey(s.ClientIP(r))) {
+			w.Header().Set("Retry-After", "600")
+			writeJSONError(w, http.StatusTooManyRequests, "slow_down", "too many device logins from this address, try again in 10 minutes")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func bearerToken(r *http.Request) (string, bool) {
