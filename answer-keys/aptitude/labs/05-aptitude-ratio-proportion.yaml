@@ -1,0 +1,69 @@
+lab_id: aptitude-ratio-proportion-lab
+title: Ratio and proportion practice set
+time_limit_minutes: 15
+intro: Dividing in a ratio, combining ratios, proportionals, coins, ages, partnership and variation. 12 questions, about 15 minutes.
+questions:
+  - q: "Rs 1,800 is divided between Ravi and Anu in the ratio 4 : 5. How much does Anu get (in rupees)?"
+    answer: "1000"
+    hint: "Add the parts, find one part, then multiply."
+    solution: "9 parts, one part = 200. Anu = 5 x 200 = 1000."
+    verify: "next(5 * k for k in range(1, 1801) if 4 * k + 5 * k == 1800)"
+  - q: "a : b = 2 : 3 and b : c = 4 : 5. If a + b + c = 700, what is c?"
+    answer: "300"
+    hint: "Make b the same in both ratios first."
+    solution: "a : b : c = 8 : 12 : 15, 35 parts, one part = 20, c = 15 x 20 = 300."
+    verify: "next(c for a in range(1, 701) for b in range(1, 701) for c in [700 - a - b] if c > 0 and 3 * a == 2 * b and 5 * b == 4 * c)"
+  - q: "What is the fourth proportional to 4, 9 and 12? (4 : 9 = 12 : x)"
+    answer: "27"
+    hint: "Product of the outer terms = product of the inner terms."
+    solution: "4x = 9 x 12 = 108, x = 27."
+    verify: "next(x for x in range(1, 1000) if 4 * x == 9 * 12)"
+  - q: "What is the mean proportional between 9 and 25? (9 : x = x : 25)"
+    options: ["12", "14", "15", "17"]
+    answer: c
+    hint: "x squared = 9 x 25."
+    solution: "x^2 = 225, x = 15."
+    verify: "next(x for x in range(1, 100) if x * x == 9 * 25)"
+  - q: "A bag has Re 1, 50 paise and 25 paise coins in the count ratio 2 : 3 : 4. The total value is Rs 72. How many 50 paise coins are there?"
+    answer: "48"
+    hint: "Find the value of one set of 2 + 3 + 4 coins."
+    solution: "One set = 2 x 1 + 3 x 0.5 + 4 x 0.25 = Rs 4.50. Sets = 72 / 4.5 = 16. 50 paise coins = 3 x 16 = 48."
+    verify: "next(3 * k for k in range(1, 1000) if 2 * k * 100 + 3 * k * 50 + 4 * k * 25 == 7200)"
+  - q: "The ratio of Priya's age to Meena's age is 5 : 7. After 6 years it will be 3 : 4. What is Priya's present age in years?"
+    answer: "30"
+    hint: "Write the ages as 5x and 7x and add 6 to both."
+    solution: "(5x + 6)/(7x + 6) = 3/4, so 20x + 24 = 21x + 18, x = 6. Priya = 30, Meena = 42. Check: 36 : 48 = 3 : 4."
+    verify: "next(p for p in range(1, 200) for m in range(1, 200) if 7 * p == 5 * m and 4 * (p + 6) == 3 * (m + 6))"
+  - q: "Kumar starts a business with Rs 24,000. After 5 months Ravi joins with Rs 36,000. At the end of the year the profit is Rs 15,000. What is Ravi's share in rupees?"
+    answer: "7000"
+    hint: "Ravi's money is in for 12 - 5 months. Share by capital x months."
+    solution: "Kumar 24000 x 12 = 288000, Ravi 36000 x 7 = 252000. Ratio 8 : 7, 15 parts, one part = 1000. Ravi = 7000."
+    verify: "Fraction(15000 * 36000 * (12 - 5), 24000 * 12 + 36000 * (12 - 5))"
+  - q: "x varies directly as y. x = 12 when y = 8. What is x when y = 14?"
+    answer: "21"
+    hint: "x / y stays the same."
+    solution: "x / y = 12/8 = 1.5. x = 1.5 x 14 = 21."
+    verify: "Fraction(12, 8) * 14"
+  - q: "12 workers can finish a wall in 15 days. Working at the same rate, how many days will 20 workers take?"
+    options: ["9 days", "10 days", "8 days", "12 days"]
+    answer: a
+    hint: "More workers, fewer days: the product stays fixed."
+    solution: "12 x 15 = 180 worker-days. 180 / 20 = 9 days."
+    verify: "next(d for d in range(1, 100) if 20 * d == 12 * 15)"
+  - q: "Two numbers are in the ratio 3 : 5. If 10 is added to each, the ratio becomes 5 : 7. What is the larger number?"
+    answer: "25"
+    hint: "Write them as 3x and 5x, add 10 to both, cross-multiply."
+    solution: "(3x + 10)/(5x + 10) = 5/7, 21x + 70 = 25x + 50, x = 5. Numbers 15 and 25."
+    verify: "next(b for a in range(1, 500) for b in range(a, 500) if 5 * a == 3 * b and 7 * (a + 10) == 5 * (b + 10))"
+  - q: "The salaries of Kumar and Ravi are in the ratio 4 : 5. Each gets a raise of Rs 4,000 and the ratio becomes 6 : 7. What was Ravi's salary before the raise?"
+    options: ["Rs 8,000", "Rs 10,000", "Rs 12,000", "Rs 14,000"]
+    answer: b
+    hint: "Write the salaries as 4x and 5x and add 4,000 to both."
+    solution: "(4x + 4000)/(5x + 4000) = 6/7, 28x + 28000 = 30x + 24000, x = 2000. Kumar 8000, Ravi 10000. Check: 12000 : 14000 = 6 : 7. (Rs 12,000 is Kumar's new salary, a trap.)"
+    verify: "next(r for k in range(1000, 50001, 1000) for r in range(1000, 50001, 1000) if 5 * k == 4 * r and 7 * (k + 4000) == 6 * (r + 4000))"
+  - q: "Anu, Kumar and Meena invest capital in the ratio 2 : 3 : 5 for 6, 4 and 3 months respectively. The total profit is Rs 26,000. What is Meena's share?"
+    options: ["Rs 8,000", "Rs 9,000", "Rs 9,500", "Rs 10,000"]
+    answer: d
+    hint: "Multiply each capital part by its months, then simplify."
+    solution: "2 x 6 = 12, 3 x 4 = 12, 5 x 3 = 15. Ratio 12 : 12 : 15 = 4 : 4 : 5, 13 parts, one part = 2000. Meena = 5 x 2000 = 10000."
+    verify: "Fraction(26000 * 5 * 3, 2 * 6 + 3 * 4 + 5 * 3)"

@@ -1,0 +1,361 @@
+steps:
+- |
+  cat > /lab/logstats.py <<'EOF_LAB'
+  #!/usr/bin/env python3
+  """logstats: small stats over an nginx-style access log, one pass, streaming."""
+  import math
+  import re
+  import sys
+  from collections import Counter, defaultdict
+
+  LINE = re.compile(
+      r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
+      r'"(?P<method>[A-Z]+) (?P<target>\S+) HTTP/[0-9.]+" '
+      r'(?P<status>\d{3}) (?P<bytes>\d+|-) "[^"]*" "[^"]*" (?P<rt>\d+\.\d+)$')
+  USAGE = "usage: logstats.py top5xx FILE [N] | logstats.py p95 FILE   (FILE may be - for stdin)"
+
+
+  def parse_line(line):
+      m = LINE.match(line.rstrip("\n"))
+      if not m:
+          return None
+      return {
+          "ip": m["ip"],
+          "time": m["time"],
+          "method": m["method"],
+          "path": m["target"].split("?", 1)[0],
+          "status": int(m["status"]),
+          "bytes": 0 if m["bytes"] == "-" else int(m["bytes"]),
+          "rt": float(m["rt"]),
+      }
+
+
+  def iter_records(lines, stats=None):
+      """Yield parsed records from any iterable of lines, skipping malformed ones (streaming)."""
+      raise NotImplementedError
+
+
+  def top_ips_5xx(records, n=5):
+      """[(ip, count), ...] of 5xx responses, most first, ties by ip string ascending, at most n."""
+      raise NotImplementedError
+
+
+  def p95_by_endpoint(records):
+      """{"METHOD /path": nearest-rank p95 of rt}."""
+      raise NotImplementedError
+
+
+  def main(argv):
+      """CLI: top5xx FILE [N] | p95 FILE. Returns the exit code."""
+      raise NotImplementedError
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv[1:]))
+  EOF_LAB
+- |
+  cat > /lab/logstats.py <<'EOF_LAB'
+  #!/usr/bin/env python3
+  """logstats: small stats over an nginx-style access log, one pass, streaming."""
+  import math
+  import re
+  import sys
+  from collections import Counter, defaultdict
+
+  LINE = re.compile(
+      r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
+      r'"(?P<method>[A-Z]+) (?P<target>\S+) HTTP/[0-9.]+" '
+      r'(?P<status>\d{3}) (?P<bytes>\d+|-) "[^"]*" "[^"]*" (?P<rt>\d+\.\d+)$')
+  USAGE = "usage: logstats.py top5xx FILE [N] | logstats.py p95 FILE   (FILE may be - for stdin)"
+
+
+  def parse_line(line):
+      m = LINE.match(line.rstrip("\n"))
+      if not m:
+          return None
+      return {
+          "ip": m["ip"],
+          "time": m["time"],
+          "method": m["method"],
+          "path": m["target"].split("?", 1)[0],
+          "status": int(m["status"]),
+          "bytes": 0 if m["bytes"] == "-" else int(m["bytes"]),
+          "rt": float(m["rt"]),
+      }
+
+
+  def iter_records(lines, stats=None):
+      for line in lines:
+          rec = parse_line(line)
+          if rec is None:
+              if stats is not None:
+                  stats["bad"] = stats.get("bad", 0) + 1
+              continue
+          if stats is not None:
+              stats["good"] = stats.get("good", 0) + 1
+          yield rec
+
+
+  def top_ips_5xx(records, n=5):
+      """[(ip, count), ...] of 5xx responses, most first, ties by ip string ascending, at most n."""
+      raise NotImplementedError
+
+
+  def p95_by_endpoint(records):
+      """{"METHOD /path": nearest-rank p95 of rt}."""
+      raise NotImplementedError
+
+
+  def main(argv):
+      """CLI: top5xx FILE [N] | p95 FILE. Returns the exit code."""
+      raise NotImplementedError
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv[1:]))
+  EOF_LAB
+- |
+  cat > /lab/logstats.py <<'EOF_LAB'
+  #!/usr/bin/env python3
+  """logstats: small stats over an nginx-style access log, one pass, streaming."""
+  import math
+  import re
+  import sys
+  from collections import Counter, defaultdict
+
+  LINE = re.compile(
+      r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
+      r'"(?P<method>[A-Z]+) (?P<target>\S+) HTTP/[0-9.]+" '
+      r'(?P<status>\d{3}) (?P<bytes>\d+|-) "[^"]*" "[^"]*" (?P<rt>\d+\.\d+)$')
+  USAGE = "usage: logstats.py top5xx FILE [N] | logstats.py p95 FILE   (FILE may be - for stdin)"
+
+
+  def parse_line(line):
+      m = LINE.match(line.rstrip("\n"))
+      if not m:
+          return None
+      return {
+          "ip": m["ip"],
+          "time": m["time"],
+          "method": m["method"],
+          "path": m["target"].split("?", 1)[0],
+          "status": int(m["status"]),
+          "bytes": 0 if m["bytes"] == "-" else int(m["bytes"]),
+          "rt": float(m["rt"]),
+      }
+
+
+  def iter_records(lines, stats=None):
+      for line in lines:
+          rec = parse_line(line)
+          if rec is None:
+              if stats is not None:
+                  stats["bad"] = stats.get("bad", 0) + 1
+              continue
+          if stats is not None:
+              stats["good"] = stats.get("good", 0) + 1
+          yield rec
+
+
+  def top_ips_5xx(records, n=5):
+      c = Counter(r["ip"] for r in records if 500 <= r["status"] <= 599)
+      return sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
+
+
+  def p95_by_endpoint(records):
+      """{"METHOD /path": nearest-rank p95 of rt}."""
+      raise NotImplementedError
+
+
+  def main(argv):
+      """CLI: top5xx FILE [N] | p95 FILE. Returns the exit code."""
+      raise NotImplementedError
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv[1:]))
+  EOF_LAB
+- |
+  cat > /lab/logstats.py <<'EOF_LAB'
+  #!/usr/bin/env python3
+  """logstats: small stats over an nginx-style access log, one pass, streaming."""
+  import math
+  import re
+  import sys
+  from collections import Counter, defaultdict
+
+  LINE = re.compile(
+      r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
+      r'"(?P<method>[A-Z]+) (?P<target>\S+) HTTP/[0-9.]+" '
+      r'(?P<status>\d{3}) (?P<bytes>\d+|-) "[^"]*" "[^"]*" (?P<rt>\d+\.\d+)$')
+  USAGE = "usage: logstats.py top5xx FILE [N] | logstats.py p95 FILE   (FILE may be - for stdin)"
+
+
+  def parse_line(line):
+      m = LINE.match(line.rstrip("\n"))
+      if not m:
+          return None
+      return {
+          "ip": m["ip"],
+          "time": m["time"],
+          "method": m["method"],
+          "path": m["target"].split("?", 1)[0],
+          "status": int(m["status"]),
+          "bytes": 0 if m["bytes"] == "-" else int(m["bytes"]),
+          "rt": float(m["rt"]),
+      }
+
+
+  def iter_records(lines, stats=None):
+      for line in lines:
+          rec = parse_line(line)
+          if rec is None:
+              if stats is not None:
+                  stats["bad"] = stats.get("bad", 0) + 1
+              continue
+          if stats is not None:
+              stats["good"] = stats.get("good", 0) + 1
+          yield rec
+
+
+  def top_ips_5xx(records, n=5):
+      c = Counter(r["ip"] for r in records if 500 <= r["status"] <= 599)
+      return sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
+
+
+  def p95_by_endpoint(records):
+      by = defaultdict(list)
+      for r in records:
+          by[r["method"] + " " + r["path"]].append(r["rt"])
+      out = {}
+      for ep, xs in by.items():
+          xs.sort()
+          out[ep] = xs[math.ceil(0.95 * len(xs)) - 1]
+      return out
+
+
+  def main(argv):
+      """CLI: top5xx FILE [N] | p95 FILE. Returns the exit code."""
+      raise NotImplementedError
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv[1:]))
+  EOF_LAB
+- |
+  cat > /lab/logstats.py <<'EOF_LAB'
+  #!/usr/bin/env python3
+  """logstats: small stats over an nginx-style access log, one pass, streaming."""
+  import math
+  import re
+  import sys
+  from collections import Counter, defaultdict
+
+  LINE = re.compile(
+      r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
+      r'"(?P<method>[A-Z]+) (?P<target>\S+) HTTP/[0-9.]+" '
+      r'(?P<status>\d{3}) (?P<bytes>\d+|-) "[^"]*" "[^"]*" (?P<rt>\d+\.\d+)$')
+  USAGE = "usage: logstats.py top5xx FILE [N] | logstats.py p95 FILE   (FILE may be - for stdin)"
+
+
+  def parse_line(line):
+      m = LINE.match(line.rstrip("\n"))
+      if not m:
+          return None
+      return {
+          "ip": m["ip"],
+          "time": m["time"],
+          "method": m["method"],
+          "path": m["target"].split("?", 1)[0],
+          "status": int(m["status"]),
+          "bytes": 0 if m["bytes"] == "-" else int(m["bytes"]),
+          "rt": float(m["rt"]),
+      }
+
+
+  def iter_records(lines, stats=None):
+      for line in lines:
+          rec = parse_line(line)
+          if rec is None:
+              if stats is not None:
+                  stats["bad"] = stats.get("bad", 0) + 1
+              continue
+          if stats is not None:
+              stats["good"] = stats.get("good", 0) + 1
+          yield rec
+
+
+  def top_ips_5xx(records, n=5):
+      c = Counter(r["ip"] for r in records if 500 <= r["status"] <= 599)
+      return sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
+
+
+  def p95_by_endpoint(records):
+      by = defaultdict(list)
+      for r in records:
+          by[r["method"] + " " + r["path"]].append(r["rt"])
+      out = {}
+      for ep, xs in by.items():
+          xs.sort()
+          out[ep] = xs[math.ceil(0.95 * len(xs)) - 1]
+      return out
+
+
+  def main(argv):
+      if len(argv) < 2 or argv[0] not in ("top5xx", "p95") or \
+              (argv[0] == "p95" and len(argv) != 2) or (argv[0] == "top5xx" and len(argv) > 3):
+          print(USAGE, file=sys.stderr)
+          return 2
+      n = 5
+      if argv[0] == "top5xx" and len(argv) == 3:
+          if not argv[2].isdigit() or int(argv[2]) < 1:
+              print(USAGE, file=sys.stderr)
+              return 2
+          n = int(argv[2])
+      try:
+          f = sys.stdin if argv[1] == "-" else open(argv[1], encoding="utf-8", errors="replace")
+      except OSError as e:
+          print("logstats: cannot open %s: %s" % (argv[1], e.strerror), file=sys.stderr)
+          return 1
+      stats = {}
+      with f:
+          recs = iter_records(f, stats)
+          if argv[0] == "top5xx":
+              for ip, c in top_ips_5xx(recs, n):
+                  print(ip, c)
+          else:
+              for ep, v in sorted(p95_by_endpoint(recs).items()):
+                  print("%s %.3f" % (ep, v))
+      if stats.get("bad"):
+          print("skipped %d malformed lines" % stats["bad"], file=sys.stderr)
+      return 0
+
+
+  if __name__ == "__main__":
+      sys.exit(main(sys.argv[1:]))
+  EOF_LAB
+- |
+  cat > /lab/answers/scale.env <<'EOF_LAB'
+  avg_line_bytes=120.8
+  lines_10gb=82800000
+  EOF_LAB
+  cat > /lab/answers/scale.md <<'EOF_LAB'
+  ## Memory
+  top5xx keeps one counter per ip that had a 5xx, so a few thousand entries at most: kilobytes, whatever
+  the file size. The exact p95 keeps every request time for every endpoint until the end. For about 83
+  million lines that is 83 million Python floats in lists, roughly 2 to 3 GB, which can kill a small box.
+
+  ## Time
+  The regex parse dominates. At about 300,000 lines per second in Python, 83 million lines take about
+  4 to 5 minutes on one core; reading 10 GB from disk is faster than that, so the CPU is the limit.
+
+  ## Exact or approximate p95
+  Exact p95 needs every value (or an external sort -n on disk). Fixed latency buckets, like a Prometheus
+  histogram, keep a few dozen counters per endpoint and give p95 within a bucket width. A t-digest sketch
+  gives a small error with bounded memory. For on-call, approximate within a few ms is fine.
+
+  ## What I would change
+  Keep the streaming design and FILE = - so zcat big.log.gz | logstats.py p95 - works. Switch p95 to
+  buckets, split the file by byte ranges across processes and merge counters, and test on the sample
+  first, comparing the bucket p95 with the exact one.
+  EOF_LAB

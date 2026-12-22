@@ -1,0 +1,13 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE TABLE products (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL, price numeric(8,2) NOT NULL, stock int NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true, added_at timestamptz NOT NULL DEFAULT now())"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "ALTER TABLE products ADD CHECK (price > 0)" -c "ALTER TABLE products ADD CHECK (stock >= 0)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "INSERT INTO products (name, price, stock) VALUES ('Pen', 10, 100), ('Notebook', 50, 40), ('Bag', 400, 5)" -c "INSERT INTO products (name, price) VALUES ('Lamp', 300)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "ALTER TABLE products ADD COLUMN category text NOT NULL DEFAULT 'general'" -c "ALTER TABLE products ADD CONSTRAINT name_not_blank CHECK (length(trim(name)) > 0)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "ALTER TABLE payments_float ALTER COLUMN amount TYPE numeric(10,2)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "ALTER TABLE events ALTER COLUMN happened_at TYPE timestamptz USING happened_at AT TIME ZONE 'Asia/Kolkata'"

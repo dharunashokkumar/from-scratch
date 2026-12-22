@@ -13,7 +13,7 @@ The Claude Duet build sessions stop here. From now on the repo is worked on by h
 
 - Every track's validator: 0 errors. Every lab passed against its answer key when written (DBMS on real PostgreSQL 17, Kubernetes on real k3s, Cloud on the offline AWS sim).
 - All 18 Go test packages pass on a real Postgres. Slop checker finds nothing.
-- Aptitude answers are stored as hashes. Lab answer keys are NOT in this repo (they stayed in the build workspace and are not part of the handoff).
+- Aptitude answers are stored as hashes. Lab answer keys are in `answer-keys/` (one folder per track), added on purpose so you have everything.
 
 ## Not checked / still open
 

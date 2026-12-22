@@ -1,0 +1,24 @@
+steps:
+  - |
+    pg_dump -d shop -Fc -f /lab/shop.dump
+    pg_restore -l /lab/shop.dump | grep TABLE
+  - |
+    createdb shop_restore
+    pg_restore -d shop_restore /lab/shop.dump
+  - |
+    pg_dumpall --globals-only -f /lab/globals.sql
+  - |
+    mkdir -p /lab/replica
+    chown postgres:postgres /lab/replica
+    chmod 700 /lab/replica
+    su postgres -c "pg_basebackup -h 127.0.0.1 -U postgres -D /lab/replica -R -X stream -c fast -P"
+    su postgres -c "pg_ctl -D /lab/replica -o '-p 5433' -l /tmp/replica.log start"
+    sleep 1
+  - |
+    psql -d shop -v ON_ERROR_STOP=1 -c "INSERT INTO customers VALUES (6, 'Lakshmi', 'Salem')"
+    sleep 1
+    psql -p 5433 -d shop -c "SELECT * FROM customers WHERE id = 6"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_replication AS SELECT state, sync_state, pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS lag_bytes FROM pg_stat_replication"
+  - |
+    su postgres -c "pg_ctl -D /lab/replica promote"

@@ -1,0 +1,69 @@
+"steps":
+- |
+  python3 - <<'PY'
+  p = "/lab/shard.py"; s = open(p).read()
+  old = '''    mod_shard("user:42", 4) must give the same answer in every process, every day."""
+      raise NotImplementedError'''
+  new = '''    mod_shard("user:42", 4) must give the same answer in every process, every day."""
+      return stable_hash(key) % n
+
+
+  def stable_hash(key):
+      return int(hashlib.md5(key.encode()).hexdigest(), 16)'''
+  assert old in s
+  open(p, "w").write(s.replace(old, new))
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/shard.py"; s = open(p).read()
+  old_add = s[s.index("    def add_node(self, node):"):s.index("    def remove_node(self, node):")]
+  new_add = '''    def add_node(self, node):
+          for i in range(self.vnodes):
+              h = stable_hash("%s#%d" % (node, i))
+              self.owner[h] = node
+              bisect.insort(self.points, h)
+
+      def get_node(self, key):
+          if not self.points:
+              raise ValueError("ring is empty")
+          i = bisect.bisect_left(self.points, stable_hash(key)) % len(self.points)
+          return self.owner[self.points[i]]
+
+  '''
+  open(p, "w").write(s.replace(old_add, new_add))
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/shard.py"; s = open(p).read()
+  old = s[s.index("    def remove_node(self, node):"):]
+  new = '''    def remove_node(self, node):
+          mine = {h for h, n in self.owner.items() if n == node}
+          self.points = [h for h in self.points if h not in mine]
+          for h in mine:
+              del self.owner[h]
+  '''
+  open(p, "w").write(s.replace(old, new))
+  PY
+- |
+  python3 measure.py
+  python3 - <<'PY'
+  import re, subprocess
+  out = subprocess.run(["python3", "/lab/measure.py"], capture_output=True, text=True, cwd="/lab").stdout
+  mod, ring = re.findall(r"moved ([0-9.]+)", out)[:2]
+  open("/lab/answers/shard.env", "w").write("mod_moved=%s\nring_moved=%s\n" % (mod, ring))
+  PY
+  cat /lab/answers/shard.env
+- |
+  python3 - <<'PY'
+  p = "/lab/routing.py"; s = open(p).read()
+  old = '''      3. otherwise                                                        -> "replica" """
+      raise NotImplementedError'''
+  new = '''      3. otherwise                                                        -> "replica" """
+      if replica_lag is None:
+          return "leader"
+      if last_write_at is not None and now - last_write_at < max(window, replica_lag):
+          return "leader"
+      return "replica"'''
+  assert old in s
+  open(p, "w").write(s.replace(old, new))
+  PY

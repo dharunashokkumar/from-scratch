@@ -1,0 +1,55 @@
+steps:
+  - |
+    code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health)
+    pid=$(ss -tlnpH 'sport = :8080' | grep -o 'pid=[0-9]*' | head -n1 | cut -d= -f2)
+    user=$(ps -o user= -p "$pid" | tr -d ' ')
+    if pgrep -f '^python3 /opt/orders/app[.]py' >/dev/null; then running=yes; else running=no; fi
+    first=$(grep -v ' 200 ' /var/log/probe/orders-health.log | head -n1 | cut -c12-16)
+    printf 'health_code=%s\nport_owner_pid=%s\nport_owner_user=%s\napp_running=%s\nfirst_fail=%s\n' \
+      "$code" "$pid" "$user" "$running" "$first" > /lab/answers/scope.env
+    cat /lab/answers/scope.env
+  - |
+    chown root:orders /etc/orders/app.conf
+    chmod 640 /etc/orders/app.conf
+    setpriv --reuid=orders --regid=orders --init-groups cat /etc/orders/app.conf >/dev/null
+  - |
+    mkdir -p /var/log/orders
+    chown orders:orders /var/log/orders
+    chmod 750 /var/log/orders
+  - |
+    pid=$(ss -tlnpH 'sport = :8080' | grep -o 'pid=[0-9]*' | head -n1 | cut -d= -f2)
+    ps -o pid,user,cmd -p "$pid"
+    kill "$pid"
+    sleep 1
+    ss -tlnp 'sport = :8080'
+solution: |
+  appctl start
+  sleep 1
+  curl -s http://127.0.0.1:8080/health
+  cat > /lab/notes.md <<'MD'
+  # Orders API outage, 2026-12-21
+
+  ## Scope
+  - curl /health returned 404 from a SimpleHTTP server, not from the orders app.
+  - Probe log: refused from 02:12, 404 from 02:14. All order traffic on this box is down.
+  - The metrics agent on 9100 is fine.
+
+  ## Evidence
+  - ss -tlnp 'sport = :8080': pid owned by root, `python3 -m http.server 8080` from /tmp/hotfix.
+  - appctl status: dead, stale pid file. tail /var/lib/orders/boot.log: PermissionError on /etc/orders/app.conf.
+  - ls -l /etc/orders/app.conf: root root 0600 after the 02:10 manual deploy with umask 077.
+  - After fixing that, boot.log: FileNotFoundError for /var/log/orders/app.log; /etc/cron.daily/orders-logclean does rm -rf /var/log/orders.
+  - After that: Address already in use on 8080 (the forgotten debug server).
+
+  ## Fix
+  1. chown root:orders + chmod 640 on the config (it holds a password, so not 644).
+  2. mkdir /var/log/orders, chown orders:orders, chmod 750.
+  3. kill the one stale pid on 8080 (not pkill python3: the metrics agent is python too).
+  4. appctl start; curl /health -> ok; ss shows app.py as orders.
+
+  ## Prevention
+  - Deploy as a service account with install -o root -g orders -m 640 for config files.
+  - Fix the cleanup job: delete only app.log.* older than 7 days, never the directory.
+  - End every deploy with a health check on /health that fails the deploy.
+  - On real servers: a systemd unit with User=orders and LogsDirectory=orders.
+  MD

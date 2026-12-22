@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notes
+  template:
+    metadata:
+      labels:
+        app: notes
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+      - name: api
+        image: python:3.12-alpine
+        command: ["sh", "-c", "echo loading notes index...; sleep 25; echo ready on 8080; exec python -m http.server 8080"]
+        ports:
+        - containerPort: 8080
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          periodSeconds: 3
+          failureThreshold: 3

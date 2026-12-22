@@ -1,0 +1,15 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_second_highest AS SELECT DISTINCT salary FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS r FROM employees WHERE salary IS NOT NULL) t WHERE r = 2"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_dup_emails AS SELECT lower(email) AS email, count(*) AS n FROM signups WHERE email IS NOT NULL GROUP BY lower(email) HAVING count(*) > 1"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_above_manager AS SELECT e.name AS employee, e.salary, m.name AS manager FROM employees e JOIN employees m ON m.id = e.manager_id WHERE e.salary > m.salary"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_top3_per_dept AS SELECT d.name AS dept, r.name, r.salary FROM (SELECT e.*, DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rnk FROM employees e WHERE salary IS NOT NULL) r JOIN departments d ON d.id = r.dept_id WHERE r.rnk <= 3"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_streaks AS WITH days AS (SELECT DISTINCT user_name, login_date FROM logins), g AS (SELECT user_name, login_date, login_date - (ROW_NUMBER() OVER (PARTITION BY user_name ORDER BY login_date))::int AS grp FROM days) SELECT user_name, min(login_date) AS streak_start, max(login_date) AS streak_end, count(*) AS days FROM g GROUP BY user_name, grp"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_pen_not_notebook AS SELECT c.name FROM customers c WHERE EXISTS (SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.customer_id = c.id AND p.name = 'Pen') AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.customer_id = c.id AND p.name = 'Notebook')"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_mom AS WITH months AS (SELECT generate_series(date '2026-01-01', date '2026-06-01', interval '1 month')::date AS month), rev AS (SELECT m.month, coalesce(sum(o.total), 0) AS revenue FROM months m LEFT JOIN orders o ON date_trunc('month', o.ordered_on) = m.month GROUP BY m.month) SELECT month, revenue, round(100.0 * (revenue - LAG(revenue) OVER (ORDER BY month)) / NULLIF(LAG(revenue) OVER (ORDER BY month), 0), 1) AS growth_pct FROM rev"

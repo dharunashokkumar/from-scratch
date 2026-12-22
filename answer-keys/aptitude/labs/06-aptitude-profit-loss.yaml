@@ -1,0 +1,69 @@
+lab_id: aptitude-profit-loss-lab
+title: Profit, loss and discount practice set
+time_limit_minutes: 15
+intro: Twelve profit, loss and discount questions, easy first. Profit and loss % are on CP, discount % is on MP.
+questions:
+  - q: "Anu buys a bag for Rs 450 and sells it for Rs 540. What is Anu's profit percent?"
+    answer: "20"
+    hint: "Profit divided by the cost price, times 100."
+    solution: "Profit = 540 - 450 = 90. 90 / 450 x 100 = 20."
+    verify: "(Fraction(540,450)-1)*100"
+  - q: "Ravi sells a table for Rs 1,170 at a loss of 10%. What was the cost price in rupees?"
+    answer: "1300"
+    hint: "A 10% loss means SP is 0.9 of CP. Go backwards by dividing."
+    solution: "CP = 1170 / 0.9 = 1300. Check: 10% of 1300 = 130, 1300 - 130 = 1170."
+    verify: "next(c for c in range(1,10000) if c*90 == 1170*100)"
+  - q: "A shirt is marked Rs 1,200 and sold at a 15% discount. What is the selling price in rupees?"
+    answer: "1020"
+    hint: "Discount is taken from the marked price."
+    solution: "Discount = 15% of 1200 = 180. SP = 1200 - 180 = 1020."
+    verify: "1200 - 1200*15//100"
+  - q: "A shop offers 'buy 4, get 1 free'. What is the effective discount percent?"
+    answer: "20"
+    hint: "You pay for some items and carry home more. What fraction is free?"
+    solution: "Pay for 4, take 5. 1 of 5 is free: 1/5 = 20%."
+    verify: "(1 - Fraction(4,5))*100"
+  - q: "Two successive discounts of 25% and 20% are equal to a single discount of"
+    options: ["35%", "40%", "42%", "45%"]
+    answer: b
+    hint: "The second discount is taken from the price left after the first."
+    solution: "On Rs 100: after 25% off, 75; 20% of 75 = 15, so 60 left. Total discount 40%. Formula: 25 + 20 - 5 = 40."
+    verify: "100 - 100*Fraction(75,100)*Fraction(80,100)"
+  - q: "Priya marks goods 40% above cost price and then gives a 10% discount. What is Priya's profit percent?"
+    answer: "26"
+    hint: "Take CP = 100 and chain the two changes."
+    solution: "CP 100, MP 140, discount 14, SP 126. Profit 26%. Fast: 1.4 x 0.9 = 1.26."
+    verify: "(lambda cp: (cp*140//100 - (cp*140//100)*10//100 - cp)*100//cp)(1000)"
+  - q: "The cost price of 15 notebooks equals the selling price of 12 notebooks. What is the profit percent?"
+    answer: "25"
+    hint: "Let each notebook cost Rs 1. How much does each one sell for?"
+    solution: "15 rupees of cost come back from 12 notebooks, so each sells at 15/12 = 1.25. Profit 25%. The base is the 12 sold."
+    verify: "(Fraction(15,12) - 1)*100"
+  - q: "Kumar sells two cycles at Rs 4,800 each. On one Kumar gains 20% and on the other Kumar loses 20%. What is the overall result?"
+    options: ["No profit, no loss", "2% gain", "2% loss", "4% loss"]
+    answer: d
+    hint: "Find each cost price first. Equal SPs do not mean equal CPs."
+    solution: "CPs: 4800/1.2 = 4000 and 4800/0.8 = 6000, total 10000. SP total 9600. Loss 400 = 4% of 10000. Shortcut 20 x 20 / 100 = 4% loss."
+    verify: "(Fraction(4800*10,12) + Fraction(4800*10,8) - 9600) * 100 / (Fraction(4800*10,12) + Fraction(4800*10,8))"
+  - q: "An article costs Rs 600. At what marked price (in rupees) should it be listed so that after a 20% discount the seller still makes a 20% profit?"
+    answer: "900"
+    hint: "Write the SP you want, then the SP after discount, and set them equal."
+    solution: "Wanted SP = 1.2 x 600 = 720. SP = 0.8 x MP, so MP = 720 / 0.8 = 900."
+    verify: "next(m for m in range(1,5000) if m*80 == 600*120)"
+  - q: "A grocer sells rice at 10% above cost price and also uses an 880 g weight in place of 1 kg. What is the grocer's total gain percent?"
+    options: ["25%", "20%", "12.5%", "35%"]
+    answer: a
+    hint: "The grocer is paid for 1000 g at 1.1 times cost but only gives 880 g."
+    solution: "Gain multiplier = 1.1 x 1000 / 880 = 1.25. Gain 25%."
+    verify: "(Fraction(110,100)*Fraction(1000,880) - 1)*100"
+  - q: "Meena sells a watch for Rs 1,440 at a loss of 10%. At what price should Meena sell it to gain 15%?"
+    options: ["Rs 1,656", "Rs 1,821.6", "Rs 1,840", "Rs 1,872"]
+    answer: c
+    hint: "Find the cost price first. The 10% loss is on CP, not on 1440."
+    solution: "CP = 1440 / 0.9 = 1600. SP for 15% gain = 1600 x 1.15 = 1840. 1821.6 is the trap from taking 10% of 1440."
+    verify: "next(c for c in range(1,5000) if c*9 == 14400) * Fraction(115,100)"
+  - q: "Anu sells a lamp at 20% profit. Had Anu bought it for 10% less and sold it for Rs 60 less, Anu would have made a 25% profit. What is the cost price in rupees?"
+    answer: "800"
+    hint: "Let CP = x. Write the new CP and the new SP, then use the 25% condition."
+    solution: "SP = 1.2x. New CP = 0.9x, new SP = 1.2x - 60 = 1.25 x 0.9x = 1.125x. So 0.075x = 60 and x = 800."
+    verify: "next(x for x in range(1,10000) if Fraction(12,10)*x - 60 == Fraction(125,100)*Fraction(9,10)*x)"

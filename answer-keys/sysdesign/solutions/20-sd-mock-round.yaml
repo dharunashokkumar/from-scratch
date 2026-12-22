@@ -1,0 +1,108 @@
+# Reference solution for content/tracks/system-design/20-sd-mock-round (lab: sd-mock-round-lab).
+# Step 4 answer key: the flawed paragraphs of /lab/ai-design.md are P4, P5, P8, P10, P11.
+#   P4  sync insert of every point into one Postgres primary with 4 indexes (20,000 commits/s in the request path)
+#   P5  latest-location key never expires: offline riders shown as live
+#   P8  one WebSocket server, ingest calls it directly, no registry/fan-out layer: single point of failure
+#   P10 straight-line ETA shown as an exact time
+#   P11 retries without idempotency: duplicate rows and double-counted km in rider pay
+# Fine paragraphs: P1 P2 P3 P6 P7 P9 P12.
+steps:
+- |
+  cat > /lab/answers/requirements.md <<'MD'
+  # Requirements: live order tracking for TiffinBox
+
+  ## Functional
+  - Rider app sends its GPS location every 5 s while on duty.
+  - The customer of an active order sees the rider's dot on a map and an ETA.
+  - The ops team sees a city-wide map of active riders.
+  - History of every rider's points is kept 30 days (disputes, rider pay in km per day).
+
+  ## Non-functional
+  - Peak: about 100,000 active riders.
+  - Freshness: the dot the customer sees is under 10 s old (two GPS rounds).
+  - Live view available 99.9% of the time.
+  - Losing a single point is fine; losing a trip's history is not (it is used for pay).
+  - Rider phone battery and mobile data matter: small payloads, batch after a gap.
+
+  ## Out of scope
+  - Assigning riders to orders (dispatch), payments, chat.
+  - Building the map or routing engine itself (we call one).
+  MD
+- |
+  cat > /lab/answers/estimates.env <<'ENV'
+  # 100,000 riders / 5 s = 20,000 writes/s
+  location_writes_per_sec=20000
+  # 20,000 x 100 B = 2,000,000 B/s x 8 = 16,000,000 bit/s = 16 Mbps
+  ingest_mbps=16
+  # 20,000 x 3,600 x 8 h = 576,000,000 points/day x 100 B = 57.6 GB/day
+  history_gb_per_day=57.6
+  # 57.6 x 30 = 1,728 GB = 1.728 TB (one copy; x3 replicas = ~5.2 TB before compression)
+  history_tb_30d=1.728
+  # watchers: ~100,000 open customer connections, 100,000 / 5 = 20,000 pushes/s
+  ENV
+- |
+  cat > /lab/answers/design.md <<'MD'
+  # Design: live order tracking for TiffinBox
+
+  ## API
+  - POST /v1/riders/{rider_id}/locations  body: [{seq, lat, lon, ts, speed, heading}] -> 202
+  - GET  /v1/orders/{order_id}/location   snapshot: {lat, lon, ts, eta_min_low, eta_min_high}
+  - WS   /v1/orders/{order_id}/track      server pushes the newest point about every 5 s
+
+  ## Data model
+  - Redis loc:{rider_id} -> {lat, lon, ts, seq}, SET ... EX 30 (TTL 30 s = 6 missed updates)
+  - Redis ord:{order_id}:rider -> rider_id (set at assignment, deleted on delivery)
+  - Redis riders:geo:blr GEO set for dispatch; a sweeper removes riders whose loc: key expired
+  - History (Cassandra): partition (rider_id, day), clustered by (ts, seq), table TTL 30 days
+
+  ## High-level
+  Rider app -> LB -> ingest x6 (20,000 writes/s, ~5,000/s per node, N+2) -> Redis latest,
+  Redis pub/sub ord:{order}, Kafka rider-locations (12 partitions, key rider_id) ->
+  history writer (batches of 1,000) -> Cassandra (57.6 GB/day, ~1.7 TB per 30 days, x3).
+  WebSocket gateways x6 (~25,000 sockets each, ~100,000 total) subscribe per order.
+  ETA service reads Kafka, routes on roads every 30 s, publishes a range.
+
+  ## Deep dive
+  1. App sends point with seq over a kept-alive HTTPS connection.
+  2. Ingest checks the token, drops a (rider_id, seq) already seen (retries are idempotent).
+  3. Lua script: SET loc:R7 only if seq is newer, EX 30 (latest-wins, never moves back).
+  4. PUBLISH ord:O9; append to Kafka; reply 202 after the Kafka ack.
+  5. Gateway: on connect, send snapshot from loc:R7, then SUBSCRIBE ord:O9 and push.
+  6. Slow client: keep only the newest point per socket, no growing queue.
+
+  ## Failures
+  - Redis primary dies: replica promoted; riders resend every 5 s so data refills; UI shows "last seen".
+  - Gateway dies: apps reconnect with backoff + jitter, get a snapshot from another node.
+  - Kafka slow: live path does not wait; ingest buffers locally; alert on consumer lag.
+  - Rider offline: app buffers points with seq, uploads a batch later; key expires, UI shows "last seen".
+
+  ## Trade-offs
+  - WebSocket vs SSE vs polling every 5 s (20,000 req/s of mostly unchanged answers): push wins.
+  - Redis latest (fast, refills in 5 s) vs Postgres (durable, 20,000 hot-row updates/s): Redis.
+  - Cassandra (append-heavy, TTL) vs partitioned Postgres (one engine): Cassandra at 576 M rows/day.
+  MD
+- |
+  cat > /lab/answers/flaws.txt <<'TXT'
+  P4 - 20,000 synchronous commits/s with 4 index updates each on one primary, in the request path -> ack after Kafka, batch writes to a history store -> load test at 20,000 writes/s, watch p99
+  P5 - no TTL: a rider whose phone died shows as live forever -> SET ... EX 30, show "last seen" -> kill a test rider app, check the key expires in 30 s
+  P8 - one WebSocket server: a deploy or crash drops all 100,000 customers, ingest coupled to it -> N gateways + pub/sub per order -> kill one gateway in a drill, clients reconnect
+  P10 - straight-line ETA shown as an exact time, wrong across a flyover or one-way road -> road routing, show a range -> compare ETA error on last week's trips
+  P11 - retries insert duplicates and double-count km in rider pay -> seq per point, dedupe on (rider_id, seq), upsert -> replay the same batch 5 times, totals unchanged
+  TXT
+- |
+  cat > /lab/answers/score.env <<'ENV'
+  requirements=4
+  # "dot under 10 s old", out of scope: dispatch, payments, chat
+  estimation=3
+  # 20,000 x 3,600 x 8 = 576 M points/day; needed two tries on history_tb
+  high_level=3
+  # node counts with N+2 on each part
+  deep_dive=3
+  # latest-wins by seq, snapshot on connect
+  trade_offs=3
+  # polling 20,000 req/s vs push
+  reliability=3
+  # four failures, mitigate first; no rollout plan
+  communication=2
+  # no recording, so 2
+  ENV

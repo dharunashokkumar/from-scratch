@@ -1,0 +1,19 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "INSERT INTO customers (id, name, city) VALUES (5, 'Meena', 'Madurai')" -c "INSERT INTO products (id, name, category, price) VALUES (6, 'Stapler', 'stationery', 45), (7, 'Glue', 'stationery', 12)"
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    BEGIN;
+    UPDATE products SET price = price + 2 WHERE category = 'stationery' AND price < 50;
+    COMMIT;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -c "UPDATE orders o SET status = 'shipped', shipped_on = s.shipped_on FROM shipments s WHERE s.order_id = o.id AND o.status = 'new'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "INSERT INTO stock (product_id, qty) SELECT product_id, qty FROM delivery ON CONFLICT (product_id) DO UPDATE SET qty = stock.qty + EXCLUDED.qty"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "DELETE FROM stock s USING products p, discontinued d WHERE s.product_id = p.id AND p.name = d.name"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "DELETE FROM order_items oi USING orders o WHERE oi.order_id = o.id AND o.status = 'cancelled'" -c "DELETE FROM orders WHERE status = 'cancelled'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "UPDATE customers SET deleted_at = now() WHERE id = 4" -c "CREATE OR REPLACE VIEW q_active_customers AS SELECT name FROM customers WHERE deleted_at IS NULL"

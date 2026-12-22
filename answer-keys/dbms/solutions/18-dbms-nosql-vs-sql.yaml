@@ -1,0 +1,23 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_named AS SELECT id, doc->>'name' AS name, doc->'specs'->>'color' AS color FROM products WHERE id < 100"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_cheap_stationery AS SELECT doc->>'name' AS name FROM products WHERE doc @> '{\"tags\":[\"stationery\"]}' AND (doc->>'price')::numeric < 100"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_black AS SELECT id, doc->>'name' AS name FROM products WHERE doc @> '{\"specs\":{\"color\":\"black\"}}'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX products_doc_gin ON products USING gin (doc)"
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    UPDATE products SET doc = jsonb_set(doc, '{specs,color}', '"green"') WHERE id = 1;
+    UPDATE products SET doc = jsonb_set(doc, '{price}', '55') WHERE id = 2;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE TABLE cache (key text PRIMARY KEY, value jsonb NOT NULL, expires_at timestamptz NOT NULL);
+    CREATE FUNCTION cache_put(k text, v jsonb, ttl interval) RETURNS void LANGUAGE sql AS $$
+      INSERT INTO cache VALUES (k, v, now() + ttl)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at;
+    $$;
+    CREATE VIEW cache_live AS SELECT key, value FROM cache WHERE expires_at > now();
+    SQL

@@ -1,0 +1,85 @@
+steps:
+  - |
+    cat > /lab/answers/plan.env <<'EOF'
+    read_min=5
+    p1_min=25
+    p2_min=50
+    buffer_min=10
+    p1_n2_seconds=400
+    p1_complexity=n
+    p2_rounds=60
+    EOF
+  - |
+    cat > /lab/p1.cpp <<'CPP'
+    #include <bits/stdc++.h>
+    using namespace std;
+    int main() {
+        ios::sync_with_stdio(false);
+        cin.tie(nullptr);
+        int n; long long k;
+        cin >> n >> k;
+        unordered_map<long long, long long> seen;
+        seen.reserve(n * 2);
+        long long pairs = 0;
+        for (int i = 0; i < n; i++) {
+            long long x; cin >> x;
+            auto it = seen.find(k - x);
+            if (it != seen.end()) pairs += it->second;
+            seen[x]++;
+        }
+        cout << pairs << "\n";
+    }
+    CPP
+  - |
+    cat > /lab/p2_brute.cpp <<'CPP'
+    #include <bits/stdc++.h>
+    using namespace std;
+    int main() {
+        int n; long long m;
+        cin >> n >> m;
+        vector<long long> t(n);
+        for (auto &x : t) cin >> x;
+        for (long long T = 1;; T++) {
+            long long done = 0;
+            for (long long x : t) done += T / x;
+            if (done >= m) { cout << T << "\n"; return 0; }
+        }
+    }
+    CPP
+  - |
+    cat > /lab/p2.cpp <<'CPP'
+    #include <bits/stdc++.h>
+    using namespace std;
+    int n; long long m;
+    vector<long long> t;
+    bool enough(long long T) {
+        long long done = 0;
+        for (long long x : t) {
+            done += T / x;
+            if (done >= m) return true;
+        }
+        return false;
+    }
+    int main() {
+        ios::sync_with_stdio(false);
+        cin.tie(nullptr);
+        cin >> n >> m;
+        t.resize(n);
+        for (auto &x : t) cin >> x;
+        long long lo = 1, hi = m * *min_element(t.begin(), t.end());
+        while (lo < hi) {
+            long long mid = lo + (hi - lo) / 2;
+            if (enough(mid)) hi = mid; else lo = mid + 1;
+        }
+        cout << lo << "\n";
+    }
+    CPP
+  - |
+    cat > /lab/answers/score.env <<'EOF'
+    p1_now=40
+    p1_fixed=50
+    p2_brute=60
+    p2_gamble=50
+    p2_bank_then_try=80
+    best_total=130
+    EOF

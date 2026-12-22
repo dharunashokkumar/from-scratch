@@ -1,0 +1,137 @@
+# Spec for the practice set (holds the real answers; build with tools/build_lab.py).
+lab_id: aptitude-sentence-correction-lab
+title: Sentence correction practice set
+time_limit_minutes: 12
+intro: '12 questions: error spotting, fill in the blanks, sentence improvement, a para-jumble, a synonym and an antonym. Answer with the option letter. In error spotting the sentence is split into parts (a), (b), (c); (d) means no error.'
+questions:
+- q: |-
+    Find the part with an error (choose (d) if there is no error):
+    The list of books / that the students need / are pinned on the notice board.
+  options:
+  - The list of books
+  - that the students need
+  - are pinned on the notice board.
+  - No error
+  answer: c
+  hint: 'What is the true subject: the list or the books?'
+  solution: 'The subject is ''list'' (singular); ''of books'' is only a describing phrase. So ''are pinned'' must be ''is pinned''. Part (c). Solved twice: once with the rule, once by testing every other option.'
+  verify: '''c'''
+- q: |-
+    Find the part with an error (choose (d) if there is no error):
+    Ravi has finished the report yesterday / and sent it to the manager / before lunch.
+  options:
+  - Ravi has finished the report yesterday
+  - and sent it to the manager
+  - before lunch.
+  - No error
+  answer: a
+  hint: Which tense goes with a finished past time like 'yesterday'?
+  solution: '''Yesterday'' is a finished past time, so the simple past is needed: ''Ravi finished the report yesterday''. The present perfect cannot take ''yesterday''. Part (a). Solved twice: once with the rule, once by testing every other option.'
+  verify: '''a'''
+- q: 'Fill in the blanks: Anu wants to join ___ university that offers ___ hour-long yoga class every morning.'
+  options:
+  - an, a
+  - the, a
+  - an, an
+  - a, an
+  answer: d
+  hint: Choose a/an by the first SOUND, not the first letter.
+  solution: '''university'' starts with a ''yoo'' (consonant) sound, so ''a university''; ''hour'' starts with a vowel sound (silent h), so ''an hour-long''. Only (d) has a, an. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''d'''
+- q: 'Fill in the blank: Meena has been working here ___ three years.'
+  options:
+  - since
+  - from
+  - for
+  - by
+  answer: c
+  hint: A length of time or a starting point?
+  solution: '''Three years'' is a length of time, so ''for''. ''Since'' needs a starting point (since 2022). Part (c). Solved twice: once with the rule, once by testing every other option.'
+  verify: '''c'''
+- q: 'Fill in the blank: Between you and ___, the new timetable is a mistake.'
+  options:
+  - I
+  - me
+  - myself
+  - mine
+  answer: b
+  hint: After a preposition, use the object form.
+  solution: '''Between'' is a preposition, so both pronouns after it take the object form: between you and me. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''b'''
+- q: 'Choose the best version of the sentence: ''Walking to the station, the rain caught Kumar.'''
+  options:
+  - Walking to the station, Kumar was caught in the rain.
+  - Walking to the station, the rain was catching Kumar.
+  - The rain, walking to the station, caught Kumar.
+  - No improvement
+  answer: a
+  hint: Who was walking? That person must come right after the comma.
+  solution: 'The opening phrase must describe the subject. The rain was not walking; Kumar was. Only (a) puts Kumar right after the comma. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''a'''
+- q: 'Fill in the blank: The job needs someone who can write code, test it and ___ it to production.'
+  options:
+  - deploying
+  - deploy
+  - to deploy
+  - deployed
+  answer: b
+  hint: Items in a list must have the same shape.
+  solution: 'The list is ''can write ..., test ... and deploy ...'': three plain verbs after ''can''. Parallel form is ''deploy''. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''b'''
+- q: 'Choose the best replacement for the underlined part: Priya is [more taller than any other student] in the class.'
+  options:
+  - more tall than any student
+  - tallest than any other student
+  - No improvement
+  - taller than any other student
+  answer: d
+  hint: Never use 'more' with an -er word; compare with 'any OTHER'.
+  solution: '''More taller'' is a double comparative. ''Taller than any other student'' is correct (Priya is one of the students, so the comparison must leave Priya out). (a) drops ''other'', (b) mixes superlative with ''than''. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''d'''
+- q: |-
+    Arrange the sentences in the right order.
+    P: Then it is collected and sorted at the nearest post office by pin code.
+    Q: A letter's journey begins when it is dropped into a post box.
+    R: Finally, a postal worker delivers it to the address on the envelope.
+    S: From the post office, it travels by road, rail or air to the destination town.
+  options:
+  - QSPR
+  - PQSR
+  - QPRS
+  - QPSR
+  answer: d
+  hint: Find the opener (needs no earlier sentence), then follow the link words.
+  solution: 'Q opens (it introduces ''a letter''). P follows with ''Then ... post office''. S needs ''the post office'' already mentioned. R says ''Finally''. Order QPSR. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''d'''
+- q: Choose the word closest in meaning to METICULOUS.
+  options:
+  - very careful and precise
+  - careless
+  - quick
+  - noisy
+  answer: a
+  hint: Think of a meticulous engineer checking every line.
+  solution: 'Meticulous means paying great attention to detail: very careful and precise. ''Careless'' is its opposite. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''a'''
+- q: Choose the word most nearly OPPOSITE in meaning to TRANSPARENT.
+  options:
+  - clear
+  - honest
+  - opaque
+  - bright
+  answer: c
+  hint: Transparent glass lets light through. What does not?
+  solution: 'Transparent = see-through. Its opposite is opaque (light cannot pass). ''Clear'' is a synonym; ''honest'' is a synonym of its figurative meaning. Solved twice: once with the rule, once by testing every other option.'
+  verify: '''c'''
+- q: |-
+    Find the part with an error (choose (d) if there is no error):
+    Neither the manager nor the team members / was aware / of the change before the meeting.
+  options:
+  - Neither the manager nor the team members
+  - was aware
+  - of the change before the meeting.
+  - No error
+  answer: b
+  hint: With 'neither ... nor', the verb agrees with the nearer subject.
+  solution: 'The subject nearer the verb is ''team members'' (plural), so ''were aware'' is needed. Part (b). Solved twice: once with the rule, once by testing every other option.'
+  verify: '''b'''

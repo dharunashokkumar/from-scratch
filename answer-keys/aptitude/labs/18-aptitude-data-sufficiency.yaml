@@ -1,0 +1,176 @@
+# Spec for the practice set (holds the real answers; build with tools/build_lab.py).
+lab_id: aptitude-data-sufficiency-lab
+title: Data sufficiency practice set
+time_limit_minutes: 15
+intro: |-
+  12 data sufficiency questions. Do NOT solve fully: decide which statements give exactly one answer. Options for every question:
+  (a) I alone, not II (b) II alone, not I (c) each alone (d) both together, neither alone (e) not even both together.
+questions:
+- q: |-
+    What is Ravi's present age (in whole years)?
+      I. Ravi is 4 years older than Anu.
+      II. Anu is 20 years old.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: d
+  hint: Does either statement give a number on its own?
+  solution: I gives only a link (R = A + 4). II gives only Anu's age. Together R = 24. Both needed.
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in product(range(1,100),repeat=2) if True], lambda v: v[0], lambda v: v[0]==v[1]+4, lambda v: v[1]==20)'
+- q: |-
+    x is a positive integer. What is x?
+      I. 3x + 5 = 26.
+      II. x squared is 49.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: c
+  hint: 'Positive integer: does II leave one value?'
+  solution: 'I: 3x = 21, x = 7. II: x = 7 or -7, but x is positive, so 7. Each alone works.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in ((x,) for x in range(1,200)) if True], lambda v: v[0], lambda v: 3*v[0]+5==26, lambda v: v[0]**2==49)'
+- q: |-
+    n is a positive integer. Is n even?
+      I. 3n is an even number.
+      II. n + 4 is a multiple of 3.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: a
+  hint: A yes/no question is answered when the answer is ALWAYS yes or ALWAYS no.
+  solution: 'I: 3 is odd, so 3n even forces n even: always yes. II: n = 2 (yes) and n = 5 (no) both fit. Only I.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in ((n,) for n in range(1,300)) if True], lambda v: v[0]%2==0, lambda v: (3*v[0])%2==0, lambda v: (v[0]+4)%3==0)'
+- q: |-
+    The ages of Priya and Meena are in the ratio 3 : 4. What is Meena's age?
+      I. The sum of their ages is 35 years.
+      II. Five years from now the ratio of their ages will be 4 : 5.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: c
+  hint: Call the ages 3k and 4k. Does each statement fix k?
+  solution: 'I: 7k = 35, k = 5, Meena 20. II: (3k+5)/(4k+5) = 4/5, so 15k + 25 = 16k + 20, k = 5, Meena 20. Each alone.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in product(range(1,100),repeat=2) if 4*v[0]==3*v[1]], lambda v: v[1], lambda v: v[0]+v[1]==35, lambda v: 5*(v[0]+5)==4*(v[1]+5))'
+- q: |-
+    In a class of 40 students (no ties), what is Kumar's rank from the top?
+      I. Anu is 10th from the top and Kumar is below Anu.
+      II. Kumar is 15th from the bottom.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: b
+  hint: Rank from top + rank from bottom = total + 1.
+  solution: 'I: Kumar is anywhere from 11th to 40th. II: 40 - 15 + 1 = 26th from the top. Only II.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in permutations(range(1,41),2) if True], lambda v: v[0], lambda v: v[1]==10 and v[0]>v[1], lambda v: 41-v[0]==15)'
+- q: |-
+    Among P, Q, R and S (all heights different), who is the tallest?
+      I. P is taller than Q and taller than R.
+      II. S is shorter than R.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: d
+  hint: With I alone, can S still beat P?
+  solution: 'I: P beats Q and R, but S is unknown. II: says nothing about P or Q. Together: S < R < P and Q < P, so P is tallest. Both needed.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in permutations(range(4)) if True], lambda v: v.index(3), lambda v: v[0]>v[1] and v[0]>v[2], lambda v: v[3]<v[2])'
+- q: |-
+    What is the two-digit number?
+      I. The sum of its digits is 9.
+      II. The number is odd.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: e
+  hint: List the numbers that fit both.
+  solution: 'Both together: 27, 45, 63, 81 all fit. Still more than one number, so not even both are enough.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in ((n,) for n in range(10,100)) if True], lambda v: v[0], lambda v: v[0]//10+v[0]%10==9, lambda v: v[0]%2==1)'
+- q: |-
+    Five students took a test. Every score is a multiple of 10 from 40 to 100. What is the average score?
+      I. The total of the five scores is 360.
+      II. The highest score is 90 and the lowest is 50.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: a
+  hint: Average = total / count. Which statement gives the total?
+  solution: 'I: 360 / 5 = 72. II: the middle three scores are unknown (50, 60, 60, 60, 90 and 50, 90, 90, 90, 90 both fit), so the average is not fixed. Only I.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in product(range(40,101,10),repeat=5) if True], lambda v: sum(v), lambda v: sum(v)==360, lambda v: max(v)==90 and min(v)==50)'
+- q: |-
+    x and y are positive integers. What is x + y?
+      I. x - y = 4.
+      II. 2x + 2y = 20.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: b
+  hint: Is x + y hiding inside one statement?
+  solution: 'I: (5,1), (6,2), ... give different sums. II: 2(x + y) = 20, so x + y = 10 without finding x or y. Only II.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in product(range(1,100),repeat=2) if True], lambda v: v[0]+v[1], lambda v: v[0]-v[1]==4, lambda v: 2*v[0]+2*v[1]==20)'
+- q: |-
+    What is Anu's present age (in whole years)?
+      I. Five years ago Anu was 15 years old.
+      II. Ten years from now Anu's age will be 1.5 times Anu's present age.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: c
+  hint: Write each statement as an equation in Anu's age a.
+  solution: 'I: a - 5 = 15, a = 20. II: a + 10 = 1.5a, so 0.5a = 10, a = 20. Each alone.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in ((a,) for a in range(1,100)) if True], lambda v: v[0], lambda v: v[0]-5==15, lambda v: 2*(v[0]+10)==3*v[0])'
+- q: |-
+    Kumar, Priya and Meena sit in a row of three seats facing north. Who sits in the middle?
+      I. Kumar does not sit at the left end.
+      II. Priya sits somewhere to the right of Meena.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: e
+  hint: List every seating that obeys both statements.
+  solution: Both together still allow Meena-Kumar-Priya (Kumar in the middle) and Meena-Priya-Kumar (Priya in the middle). Not sufficient even together.
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in permutations(range(3)) if True], lambda v: v.index(1), lambda v: v[0]!=0, lambda v: v[1]>v[2])'
+- q: |-
+    x and y are non-zero integers. Is x > y?
+      I. x squared is greater than y squared.
+      II. x + y > 0.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: d
+  hint: x squared minus y squared = (x - y)(x + y).
+  solution: 'I alone: x = 3, y = 1 (yes) and x = -3, y = 1 (no). II alone: x = 3, y = 1 (yes) and x = 1, y = 3 (no). Together (x - y)(x + y) > 0 with x + y > 0 forces x - y > 0: always yes. Both needed.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in product([i for i in range(-12,13) if i],repeat=2) if True], lambda v: v[0]>v[1], lambda v: v[0]**2>v[1]**2, lambda v: v[0]+v[1]>0)'

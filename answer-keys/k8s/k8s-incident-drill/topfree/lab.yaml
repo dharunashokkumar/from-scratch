@@ -1,0 +1,138 @@
+id: k8s-incident-drill-lab
+kind: break-fix
+env: k8s:k3s
+time_limit_minutes: 25
+setup: "lab-wait traefik\nmkdir -p /lab/incident\ncd /lab/incident\ncat > shop.yaml\
+  \ <<'EOF'\n# Ravi's shop: page (ConfigMap) + nginx (Deployment) + Service + Ingress.\n\
+  # Deployed by the 23:40 \"tidy up\" change. Do not trust it.\napiVersion: v1\nkind:\
+  \ ConfigMap\nmetadata:\n  name: shop-page\n  labels:\n    app: shop\ndata:\n  index.htm:\
+  \ |\n    <h1>Ravi's shop is open</h1>\n---\napiVersion: apps/v1\nkind: Deployment\n\
+  metadata:\n  name: shop\n  labels:\n    app: shop\nspec:\n  replicas: 2\n  selector:\n\
+  \    matchLabels:\n      app: shop\n  template:\n    metadata:\n      labels:\n\
+  \        app: shop\n    spec:\n      containers:\n        - name: nginx\n      \
+  \    image: nginx:1.27-alpine\n          ports:\n            - name: http\n    \
+  \          containerPort: 80\n          readinessProbe:\n            httpGet:\n\
+  \              path: /\n              port: 8080\n            periodSeconds: 3\n\
+  \          volumeMounts:\n            - name: page\n              mountPath: /usr/share/nginx/html\n\
+  \      volumes:\n        - name: page\n          configMap:\n            name: shop-page\n\
+  \            items:\n              - key: index.html\n                path: index.html\n\
+  ---\napiVersion: v1\nkind: Service\nmetadata:\n  name: shop\n  labels:\n    app:\
+  \ shop\nspec:\n  selector:\n    app: shpo\n  ports:\n    - name: http\n      port:\
+  \ 80\n      targetPort: 80\n---\napiVersion: networking.k8s.io/v1\nkind: Ingress\n\
+  metadata:\n  name: shop\nspec:\n  rules:\n    - host: shop.local\n      http:\n\
+  \        paths:\n          - path: /\n            pathType: Prefix\n           \
+  \ backend:\n              service:\n                name: shop\n               \
+  \ port:\n                  number: 80\nEOF\ncat > INCIDENT.txt <<'EOF'\nINC-4127\
+  \  SEV1  opened 09:05 by support\nCustomers: \"the shop site is down\" (http://shop.local/\
+  \ through the ingress).\nLast change: 23:40 last night, ravi applied /lab/incident/shop.yaml\n\
+  (\"tidy up labels, rename page file, add readiness probe\").\nExpected: curl -H\
+  \ 'Host: shop.local' http://localhost/ -> 200 with \"Ravi's shop is open\",\n2 of\
+  \ 2 shop pods ready.\nEOF\nkubectl apply -f shop.yaml\nsleep 5\n"
+goal: "Incident INC-4127 (read /lab/incident/INCIDENT.txt). Since last night's change,\n\
+  Ravi's shop is down: `curl -H 'Host: shop.local' http://localhost/` through the\n\
+  Traefik ingress does not return the shop page. You are on call. Fixed means:\n1.\
+  \ `curl -H 'Host: shop.local' http://localhost/` returns HTTP 200 with\n   \"Ravi's\
+  \ shop is open\", and 2 of 2 shop pods are ready.\n2. The shop container still has\
+  \ a readiness probe (fix it, do not delete it).\n3. Every fix lives in /lab/incident/shop.yaml\
+  \ and is applied with\n   `kubectl apply -f /lab/incident/shop.yaml` (`kubectl diff\
+  \ -f shop.yaml` shows nothing).\n4. /lab/incident/postmortem.md has at least 3 lines:\
+  \ what broke, the root\n   causes, and how you will stop it happening again.\nThere\
+  \ is more than one fault, and each one hides the next. Fix one, re-test, look again.\n"
+hints:
+- 'Walk the request path from the outside in: curl (status code) -> kubectl get ingress
+  / describe ingress (which Service and port?) -> kubectl get endpoints shop (any
+  pod IPs?) -> kubectl get pods --show-labels -> kubectl describe pod. Write down
+  each finding.'
+- Endpoints <none> means the Service matched no ready pod. Compare `kubectl get svc
+  shop -o wide` (SELECTOR column) with `kubectl get pods --show-labels`. One letter
+  matters.
+- 'Pods stuck in ContainerCreating: the Events at the bottom of `kubectl describe
+  pod` say why. A configMap volume with `items` fails if the key it names is not in
+  the ConfigMap (`kubectl get cm shop-page -o yaml`). After the fix, the kubelet retries
+  the mount; deleting the stuck pods makes it instant.'
+- 'Pods Running but 0/1 READY: describe a pod and read the Readiness line and the
+  ''Readiness probe failed'' event. Which port does nginx listen on? The container
+  port is named http.'
+- Re-applying the file brings back any fault you only fixed live with kubectl edit/patch.
+  Fix shop.yaml, apply it, check `kubectl diff -f shop.yaml` is empty.
+rubric:
+- 'Triage order: confirmed the symptom from the user''s side first (curl status code
+  and body, INCIDENT.txt for the last change), then walked ingress -> service -> endpoints
+  -> pods -> events instead of guessing.'
+- 'Communication: gave short status updates while working (impact, what is known,
+  what is being tried, next update), and said each hypothesis out loud before testing
+  it.'
+- 'Root cause vs symptom: explained that 503 ''no available server'' is a symptom
+  (no ready endpoints) and found all three causes: Service selector app=shpo, ConfigMap
+  key index.htm vs index.html, readiness probe on port 8080 instead of 80.'
+- 'Fix: one change at a time, re-tested after each, fixed in shop.yaml (the source
+  of truth) and applied, kept the readiness probe, verified with curl through the
+  ingress and 2/2 ready.'
+- 'Prevention / postmortem: blameless, names each root cause, and proposes system
+  changes (kubectl diff and a dry-run in CI, a smoke test through the ingress after
+  deploy, Helm or Kustomize with one source for labels, alerts on 0 ready endpoints)
+  instead of ''be more careful''.'
+check: "fail() { echo \"$1\"; exit 1; }\ncd /lab/incident || fail \"no /lab/incident\"\
+  \nkubectl get deploy shop >/dev/null 2>&1 || fail \"Deployment shop is gone: fix\
+  \ it, do not delete it\"\np=$(kubectl get deploy shop -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.port}')\n\
+  [ -n \"$p\" ] || fail \"the shop container must keep a readiness probe (fix it,\
+  \ do not delete it)\"\ncode=\"\"; body=\"\"\nfor i in $(seq 1 30); do\n  code=$(curl\
+  \ -s -o /tmp/shop-body -w '%{http_code}' -m 3 -H 'Host: shop.local' http://localhost/\
+  \ || true)\n  body=$(cat /tmp/shop-body 2>/dev/null || true)\n  if [ \"$code\" =\
+  \ 200 ] && echo \"$body\" | grep -q \"Ravi's shop is open\"; then break; fi\n  sleep\
+  \ 2\ndone\n[ \"$code\" = 200 ] || fail \"curl -H 'Host: shop.local' http://localhost/\
+  \ returns $code, not 200\"\necho \"$body\" | grep -q \"Ravi's shop is open\" ||\
+  \ fail \"the ingress answers 200 but not with Ravi's shop page: $body\"\n[ \"$(kubectl\
+  \ get deploy shop -o jsonpath='{.status.readyReplicas}')\" = 2 ] || fail \"expected\
+  \ 2 of 2 shop pods ready\"\nkubectl diff -f /lab/incident/shop.yaml >/dev/null 2>&1\
+  \ || fail \"the live objects differ from /lab/incident/shop.yaml: put every fix\
+  \ in the file and kubectl apply it\"\nf=/lab/incident/postmortem.md\n[ -s \"$f\"\
+  \ ] || fail \"missing /lab/incident/postmortem.md\"\n[ \"$(grep -c '[^[:space:]]'\
+  \ \"$f\")\" -ge 3 ] || fail \"postmortem.md needs at least 3 non-empty lines\"\n\
+  f=/lab/incident/postmortem.md\ngrep -qi 'selector' \"$f\" || fail \"postmortem should\
+  \ name the Service selector fault\"\ngrep -Eqi 'readiness|probe' \"$f\" || fail\
+  \ \"postmortem should name the readiness probe fault\"\ngrep -Eqi 'configmap|key|index\\\
+  .htm' \"$f\" || fail \"postmortem should name the ConfigMap key fault\"\n"
+solution: 'cd /lab/incident
+
+  cat INCIDENT.txt
+
+  curl -s -o /dev/null -w ''%{http_code}\n'' -H ''Host: shop.local'' http://localhost/
+  || true
+
+  # Fault 1: Service selector typo app=shpo -> no endpoints.
+
+  sed -i ''s/app: shpo/app: shop/'' shop.yaml
+
+  # Fault 2: ConfigMap key renamed to index.htm, the volume asks for index.html.
+
+  sed -i ''s/^  index.htm: |$/  index.html: |/'' shop.yaml
+
+  # Fault 3: readiness probe on 8080, nginx listens on 80 (named port http).
+
+  sed -i ''s/^              port: 8080$/              port: http/'' shop.yaml
+
+  kubectl apply -f shop.yaml
+
+  kubectl delete pod -l app=shop --wait=false
+
+  kubectl rollout status deploy/shop --timeout=150s
+
+  cat > postmortem.md <<''EOF''
+
+  INC-4127: shop.local returned 503 "no available server" for all customers from 23:40
+  until the fix, because the shop Service had 0 ready endpoints.
+
+  Root causes (three stacked): Service selector typo app=shpo matched no pods; ConfigMap
+  key renamed to index.htm while the volume asks for index.html (pods stuck in ContainerCreating);
+  readiness probe on port 8080 while nginx listens on 80 (pods never ready).
+
+  Prevention: kubectl diff and a server-side dry-run in CI, a smoke test through the
+  ingress after every deploy, labels and ports from one Helm/Kustomize source, and
+  an alert when a Service has 0 ready endpoints.
+
+  EOF
+
+  curl -s -H ''Host: shop.local'' http://localhost/
+
+  '

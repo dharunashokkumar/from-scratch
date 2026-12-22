@@ -1,0 +1,74 @@
+steps:
+- |
+  cat >> /lab/notify.py <<'PY'
+
+
+  def render(template, lang, params):
+      texts = TEMPLATES[template]
+      return texts.get(lang, texts["en"]).format(**params)
+  PY
+- |
+  cat >> /lab/notify.py <<'PY'
+
+
+  def _plan_v2(self, event, prefs, now):
+      cat = event["category"]
+      text = render(event["template"], prefs.get("lang", "en"), event.get("params", {}))
+      off = set() if cat in CRITICAL else prefs.get("opted_out", {}).get(cat, set())
+      return [(ch, text) for ch in event["channels"] if ch not in off]
+
+
+  Dispatcher.plan = _plan_v2
+  PY
+- |
+  cat >> /lab/notify.py <<'PY'
+
+
+  def _plan_v3(self, event, prefs, now):
+      if event["category"] in MARKETING:
+          local = now + timedelta(minutes=prefs.get("utc_offset_minutes", 0))
+          if local.hour >= QUIET_START or local.hour < QUIET_END:
+              return []
+      return _plan_v2(self, event, prefs, now)
+
+
+  Dispatcher.plan = _plan_v3
+  PY
+- |
+  cat >> /lab/notify.py <<'PY'
+
+
+  def _plan_v4(self, event, prefs, now):
+      key = event["dedupe_key"]
+      t = self.sent_keys.get(key)
+      if t is not None and now - t < DEDUPE_WINDOW:
+          return []
+      result = _plan_v3(self, event, prefs, now)
+      if result:
+          self.sent_keys[key] = now
+      return result
+
+
+  Dispatcher.plan = _plan_v4
+  PY
+- |
+  cat >> /lab/notify.py <<'PY'
+
+
+  def _plan_v5(self, event, prefs, now):
+      user = event["user"]
+      if event["category"] in MARKETING:
+          log = [t for t in self.marketing_log.get(user, []) if now - t < CAP_WINDOW]
+          self.marketing_log[user] = log
+          if len(log) >= MARKETING_CAP:
+              return []
+      result = _plan_v4(self, event, prefs, now)
+      if result and event["category"] in MARKETING:
+          self.marketing_log[user].append(now)
+      return result
+
+
+  Dispatcher.plan = _plan_v5
+  PY
+- |
+  printf 'campaign_per_sec=3333\nworker_concurrency=667\nsms_cost_rs=400000\n' > /lab/answers/notify.env

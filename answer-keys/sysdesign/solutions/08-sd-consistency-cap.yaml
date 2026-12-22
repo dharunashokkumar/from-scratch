@@ -1,0 +1,181 @@
+steps:
+- |
+  cat > /lab/quorum.py <<'PY'
+  class Unavailable(Exception):
+      pass
+
+
+  class QuorumStore:
+      def __init__(self, n, w, r):
+          self.n, self.w, self.r = n, w, r
+          self.replicas = [dict() for _ in range(n)]
+          self.next_version = 1
+
+      def write(self, key, value, up):
+          targets = sorted(up)[:self.w]
+          if len(targets) < self.w:
+              raise Unavailable("need %d replicas, %d up" % (self.w, len(targets)))
+          v = self.next_version
+          for i in targets:
+              self.replicas[i][key] = (v, value)
+          self.next_version += 1
+          return v
+
+      def read(self, key, up):
+          raise NotImplementedError
+
+
+  def is_strong(n, w, r):
+      raise NotImplementedError
+
+
+  def failures_tolerated(n, w, r):
+      raise NotImplementedError
+  PY
+- |
+  cat > /lab/quorum.py <<'PY'
+  class Unavailable(Exception):
+      pass
+
+
+  class QuorumStore:
+      def __init__(self, n, w, r):
+          self.n, self.w, self.r = n, w, r
+          self.replicas = [dict() for _ in range(n)]
+          self.next_version = 1
+
+      def write(self, key, value, up):
+          targets = sorted(up)[:self.w]
+          if len(targets) < self.w:
+              raise Unavailable("need %d replicas, %d up" % (self.w, len(targets)))
+          v = self.next_version
+          for i in targets:
+              self.replicas[i][key] = (v, value)
+          self.next_version += 1
+          return v
+
+      def read(self, key, up):
+          asked = sorted(up)[:self.r]
+          if len(asked) < self.r:
+              raise Unavailable("need %d replicas, %d up" % (self.r, len(asked)))
+          found = [self.replicas[i].get(key) for i in asked]
+          found = [f for f in found if f is not None]
+          return max(found)[1] if found else None
+
+
+  def is_strong(n, w, r):
+      raise NotImplementedError
+
+
+  def failures_tolerated(n, w, r):
+      raise NotImplementedError
+  PY
+  python3 /lab/play.py
+- |
+  cat > /lab/quorum.py <<'PY'
+  class Unavailable(Exception):
+      pass
+
+
+  class QuorumStore:
+      def __init__(self, n, w, r):
+          self.n, self.w, self.r = n, w, r
+          self.replicas = [dict() for _ in range(n)]
+          self.next_version = 1
+
+      def write(self, key, value, up):
+          targets = sorted(up)[:self.w]
+          if len(targets) < self.w:
+              raise Unavailable("need %d replicas, %d up" % (self.w, len(targets)))
+          v = self.next_version
+          for i in targets:
+              self.replicas[i][key] = (v, value)
+          self.next_version += 1
+          return v
+
+      def read(self, key, up):
+          asked = sorted(up)[:self.r]
+          if len(asked) < self.r:
+              raise Unavailable("need %d replicas, %d up" % (self.r, len(asked)))
+          found = [self.replicas[i].get(key) for i in asked]
+          found = [f for f in found if f is not None]
+          if not found:
+              return None
+          best = max(found)
+          for i in asked:
+              cur = self.replicas[i].get(key)
+              if cur is None or cur[0] < best[0]:
+                  self.replicas[i][key] = best
+          return best[1]
+
+
+  def is_strong(n, w, r):
+      raise NotImplementedError
+
+
+  def failures_tolerated(n, w, r):
+      raise NotImplementedError
+  PY
+- |
+  cat > /lab/quorum.py <<'PY'
+  class Unavailable(Exception):
+      pass
+
+
+  class QuorumStore:
+      def __init__(self, n, w, r):
+          self.n, self.w, self.r = n, w, r
+          self.replicas = [dict() for _ in range(n)]
+          self.next_version = 1
+
+      def write(self, key, value, up):
+          targets = sorted(up)[:self.w]
+          if len(targets) < self.w:
+              raise Unavailable("need %d replicas, %d up" % (self.w, len(targets)))
+          v = self.next_version
+          for i in targets:
+              self.replicas[i][key] = (v, value)
+          self.next_version += 1
+          return v
+
+      def read(self, key, up):
+          asked = sorted(up)[:self.r]
+          if len(asked) < self.r:
+              raise Unavailable("need %d replicas, %d up" % (self.r, len(asked)))
+          found = [self.replicas[i].get(key) for i in asked]
+          found = [f for f in found if f is not None]
+          if not found:
+              return None
+          best = max(found)
+          for i in asked:
+              cur = self.replicas[i].get(key)
+              if cur is None or cur[0] < best[0]:
+                  self.replicas[i][key] = best
+          return best[1]
+
+
+  def is_strong(n, w, r):
+      return w + r > n
+
+
+  def failures_tolerated(n, w, r):
+      return (n - w, n - r)
+  PY
+- |
+  cat > /lab/answers/quorum.env <<'EOF2'
+  strong_pairs=6
+  w1r3_writes=2
+  w1r3_reads=0
+  w2r2_writes=1
+  w2r2_reads=1
+  w2r3_writes=1
+  w2r3_reads=0
+  w3r1_writes=0
+  w3r1_reads=2
+  w3r2_writes=0
+  w3r2_reads=1
+  w3r3_writes=0
+  w3r3_reads=0
+  best_w=2
+  best_r=2
+  EOF2

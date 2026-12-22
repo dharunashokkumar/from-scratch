@@ -1,0 +1,44 @@
+"steps":
+- |
+  printf 'avg_order_qps=5.8\npeak_order_qps=28.9\nmenu_read_qps=463\npeak_menu_read_qps=2315\n' > /lab/answers/estimate.env
+- |
+  printf 'storage_gb_per_year=1095\ncache_gb=0.3\n' >> /lab/answers/estimate.env
+- |
+  printf 'egress_mbps=370.4\nservers_needed=10\n' >> /lab/answers/estimate.env
+- |
+  cat > /lab/estimate.py <<'PY'
+  import math
+
+  SECONDS_PER_DAY = 86_400
+
+  def per_second(per_day):
+      return per_day / SECONDS_PER_DAY
+
+  def peak(avg_per_sec, factor):
+      return avg_per_sec * factor
+
+  def storage_gb(records_per_day, kb_each, days, copies=1):
+      return records_per_day * kb_each * days * copies / 1_000_000
+
+  def mbps(per_sec, kb_each):
+      return per_sec * kb_each * 8 / 1000
+
+  def cache_gb(items, kb_each, hot_fraction=0.2, overhead=1.0):
+      return items * kb_each * hot_fraction * overhead / 1_000_000
+
+  def servers(peak_per_sec, per_server, spare=2):
+      return math.ceil(peak_per_sec / per_server) + spare
+  PY
+- |
+  n=$(python3 -c "import estimate as e; print(e.servers(e.peak(e.per_second(40_000_000), 10) + e.peak(e.per_second(500_000), 10), 300))")
+  echo "ipl_servers_needed=$n" >> /lab/answers/estimate.env
+  cat > /lab/answers/aloud.md <<'MD'
+  ## Assumptions
+  2 M DAU, 20 menus and 0.25 orders per user a day, dinner peak 5x, 300 req/s per server.
+  ## Traffic
+  About 460 menu reads a second, about 2,300 at dinner; about 6 orders a second, about 30 at dinner. Read-heavy: cache menus.
+  ## Storage
+  About 1 GB of orders a day, 1.1 TB a year with 3 copies: one Postgres primary with replicas.
+  ## Servers
+  About 2,350 req/s at peak / 300 = 8, plus 2 spare = 10; 18 on IPL night, pre-scaled before the match.
+  MD

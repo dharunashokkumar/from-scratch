@@ -1,0 +1,74 @@
+lab_id: aptitude-coding-decoding-lab
+title: Coding-decoding practice set
+time_limit_minutes: 13
+intro: Twelve coding-decoding questions, easy first. Write the alphabet with positions (A1 ... Z26) on your rough sheet before you start.
+questions:
+  - q: "In a certain code, CAT is written as DBU. How is DOG written in that code?"
+    options: ["EPH", "CNF", "EOH", "FPH"]
+    answer: a
+    hint: "Compare C with D, A with B, T with U. How far did each letter move?"
+    solution: "Each letter moves +1: D -> E, O -> P, G -> H. Answer EPH."
+    verify: "''.join(chr(ord(c) + 1) for c in 'DOG')"
+  - q: "In a code language, ACE is written as 135. How is BIG written?"
+    answer: "297"
+    hint: "Each letter is replaced by its position in the alphabet."
+    solution: "B = 2, I = 9, G = 7. Written side by side: 297."
+    verify: "int(''.join(str(ord(c) - 64) for c in 'BIG'))"
+  - q: "In a code, MOUSE is written as ESUOM. How is CABLE written?"
+    options: ["ELABC", "ELBAC", "EBLAC", "CELBA"]
+    answer: b
+    hint: "Read MOUSE and ESUOM side by side. What happened to the order?"
+    solution: "The word is written backwards. CABLE backwards = ELBAC."
+    verify: "'CABLE'[::-1]"
+  - q: "In a code, the value of a word is the sum of the positions of its letters (A = 1 ... Z = 26). CAB has value 6. What is the value of FACE?"
+    answer: "15"
+    hint: "F is the 6th letter."
+    solution: "F = 6, A = 1, C = 3, E = 5. 6 + 1 + 3 + 5 = 15."
+    verify: "sum(ord(c) - 64 for c in 'FACE')"
+  - q: "In a code, RIVER is written as PGTCP. How is BOAT written in the same code?"
+    options: ["DQCV", "ZNYR", "ZMYR", "ZMZR"]
+    answer: c
+    hint: "Every letter moves back by the same amount. What comes 2 letters before A? Go round the circle."
+    solution: "Rule: -2 for every letter (R -> P, I -> G, V -> T, E -> C, R -> P). B -> Z (wraps round), O -> M, A -> Y (wraps round), T -> R. Answer ZMYR."
+    verify: "''.join(chr((ord(c) - 65 - 2) % 26 + 65) for c in 'BOAT')"
+  - q: "In a code, A is written as Z, B as Y, C as X, and so on (the alphabet reversed). How is LIGHT written?"
+    options: ["ORTSG", "OQTSG", "ORUSG", "MJHIU"]
+    answer: a
+    hint: "A letter and its code always add up to 27 in positions (A1 + Z26)."
+    solution: "L = 12 -> 27 - 12 = 15 = O. I = 9 -> 18 = R. G = 7 -> 20 = T. H = 8 -> 19 = S. T = 20 -> 7 = G. Answer ORTSG."
+    verify: "''.join(chr(155 - ord(c)) for c in 'LIGHT')"
+  - q: "If sky is called sea, sea is called water, water is called air, air is called cloud and cloud is called rain, then what do fish live in?"
+    options: ["water", "sea", "air", "cloud"]
+    answer: c
+    hint: "Fish really live in water. Now ask: what is water CALLED in this language?"
+    solution: "Fish live in water, and water is called air. Answer: air. (Solved twice: forward from the real answer, and by reading the list again.)"
+    verify: "{'sky': 'sea', 'sea': 'water', 'water': 'air', 'air': 'cloud', 'cloud': 'rain'}['water']"
+  - q: "In a code language, 'ka lu mo' means 'red rose smells', 'mo zi ta' means 'rose is pretty' and 'ta pi ka' means 'pretty red flower'. Which code means 'smells'?"
+    options: ["ka", "lu", "mo", "zi"]
+    answer: b
+    hint: "A word that appears in two sentences has its code in both sentences. Find the codes for red and rose first."
+    solution: "Sentences 1 and 2 share 'rose' and the code 'mo'. Sentences 1 and 3 share 'red' and 'ka'. So in 'ka lu mo', ka = red, mo = rose, and lu = smells."
+    verify: "(set('ka lu mo'.split()) - set('mo zi ta'.split()) - set('ta pi ka'.split())).pop()"
+  - q: "In a code, FRIEND is written as HUMJTK. How is CANDLE written?"
+    options: ["EDRIRL", "EDRJRL", "DCQHQK", "EDQIRL"]
+    answer: a
+    hint: "Find the shift for each letter separately. Is it the same for every letter?"
+    solution: "Shifts are +2, +3, +4, +5, +6, +7 (F->H, R->U, I->M, E->J, N->T, D->K). CANDLE: C+2 = E, A+3 = D, N+4 = R, D+5 = I, L+6 = R, E+7 = L. Answer EDRIRL."
+    verify: "''.join(chr(ord(c) + 2 + i) for i, c in enumerate('CANDLE'))"
+  - q: "In a code, PENCIL is written as EPCNLI. How is MARKET written?"
+    options: ["AMRKTE", "TEKRAM", "AMKRTE", "MAKRET"]
+    answer: c
+    hint: "Split PENCIL into pairs: PE NC IL. What happened inside each pair?"
+    solution: "Each pair of letters is swapped: PE -> EP, NC -> CN, IL -> LI. MARKET: MA -> AM, RK -> KR, ET -> TE. Answer AMKRTE."
+    verify: "''.join('MARKET'[i + 1] + 'MARKET'[i] for i in range(0, 6, 2))"
+  - q: "In a code, each digit is written as a symbol: 2 = M, 3 = @, 4 = K, 5 = #, 6 = P, 7 = &. Rule: if the first digit is odd and the last digit is even, the codes of the first and last digits are swapped. How is 734256 written?"
+    options: ["&@KM#P", "P@KM#&", "P@MK#&", "&@KMP#"]
+    answer: b
+    hint: "Code every digit first. Then check the rule: is 7 odd? is 6 even?"
+    solution: "Plain codes: 7 3 4 2 5 6 -> & @ K M # P. First digit 7 is odd and last digit 6 is even, so swap the first and last codes: P @ K M # &. Answer P@KM#&."
+    verify: "(lambda c: c[-1] + c[1:-1] + c[0] if int('734256'[0]) % 2 == 1 and int('734256'[-1]) % 2 == 0 else c)(''.join({'2': 'M', '3': '@', '4': 'K', '5': '#', '6': 'P', '7': '&'}[d] for d in '734256'))"
+  - q: "In a code, every letter is replaced by its position counted from the END of the alphabet (Z = 1, Y = 2, ... A = 26), and the code of a word is the sum of these numbers. What is the code of DOG?"
+    answer: "55"
+    hint: "Position from the end = 27 - position from the start."
+    solution: "D: 27 - 4 = 23. O: 27 - 15 = 12. G: 27 - 7 = 20. 23 + 12 + 20 = 55."
+    verify: "sum('ZYXWVUTSRQPONMLKJIHGFEDCBA'.index(c) + 1 for c in 'DOG')"

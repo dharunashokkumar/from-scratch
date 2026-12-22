@@ -1,0 +1,75 @@
+lab_id: aptitude-oa-strategy-lab
+title: OA strategy practice set
+time_limit_minutes: 15
+intro: Time budgeting, negative-marking expected value and score arithmetic. 12 questions, about 15 minutes.
+questions:
+  - q: "A section has 25 questions and 30 minutes. You keep 5 minutes at the end for guessing and review. How many seconds can you spend on each question?"
+    answer: "60"
+    hint: "Take the 5 minutes away first, then turn minutes into seconds."
+    solution: "Working time = 30 - 5 = 25 min = 1500 s. 1500 / 25 = 60 s."
+    verify: "(30-5)*60//25"
+  - q: "Marking is +1 for right and -0.25 for wrong. Kumar attempts 40 questions and gets 32 right. What is Kumar's score?"
+    answer: "30"
+    hint: "Count the wrong answers first."
+    solution: "Wrong = 8. Score = 32 - 8 x 0.25 = 32 - 2 = 30."
+    verify: "sum(1 for _ in range(32)) - Fraction(1,4)*sum(1 for _ in range(40-32))"
+  - q: "Marking is +1 / -0.25 and each question has 4 options. What is the expected value (in marks) of a completely blind guess?"
+    format: "a fraction in lowest terms, like 1/8"
+    answer: "1/16"
+    accept: ["0.0625"]
+    hint: "P(right) x 1 minus P(wrong) x 0.25."
+    solution: "EV = 1/4 - 3/4 x 1/4 = 4/16 - 3/16 = 1/16."
+    verify: "sum((Fraction(1) if o == 0 else Fraction(-1,4)) for o in range(4)) / 4"
+  - q: "Same marking (+1 / -0.25, 4 options). You can rule out 2 options and guess between the other 2. What is the expected value of the guess?"
+    format: "a fraction in lowest terms, like 1/8"
+    answer: "3/8"
+    accept: ["0.375"]
+    hint: "Now P(right) is 1/2."
+    solution: "EV = 1/2 x 1 - 1/2 x 1/4 = 1/2 - 1/8 = 3/8."
+    verify: "sum((Fraction(1) if o == 0 else Fraction(-1,4)) for o in range(2)) / 2"
+  - q: "A test gives +3 for a right answer and -1 for a wrong answer, with 4 options per question. What is the expected value of a blind guess?"
+    options: ["0.25 marks", "0 marks", "-0.25 marks", "0.75 marks"]
+    answer: b
+    hint: "Weight each result by its chance: 1/4 and 3/4."
+    solution: "EV = 1/4 x 3 - 3/4 x 1 = 3/4 - 3/4 = 0. Checked twice: the break-even penalty for 4 options is one third of the reward, and 1 is one third of 3."
+    verify: "sum((3 if o == 0 else -1) for o in range(4)) / Fraction(4)"
+  - q: "Marking is +2 for right and -0.5 for wrong. Anu attempts 50 questions and scores 80. How many did Anu get right?"
+    answer: "42"
+    hint: "Each wrong answer costs the 2 you missed plus the 0.5 penalty."
+    solution: "All right would give 100. Each wrong costs 2.5. (100 - 80) / 2.5 = 8 wrong, so 42 right. Check: 84 - 4 = 80."
+    verify: "next(c for c in range(51) if 2*c - Fraction(1,2)*(50-c) == 80)"
+  - q: "Cut-off is 60% in EACH of three 20-question sections A, B and C (no negative marking). Priya scores 15 in A, 11 in B and 14 in C. Which statement is true?"
+    options: ["Priya clears every section", "Priya fails section A", "Priya fails section B", "Priya fails section C"]
+    answer: c
+    hint: "60% of 20 is 12. Check each section, not the total."
+    solution: "A 15 >= 12 ok, B 11 < 12 fails, C 14 >= 12 ok. Total 40/60 = 66.7% does not matter. Solved twice: by marks (12 needed) and by percent (55% in B)."
+    verify: "'abcd'[1 + [i for i, s in enumerate([15, 11, 14]) if s * 100 < 60 * 20][0]]"
+  - q: "A test has 5 options per question and +1 for a right answer. What penalty for a wrong answer makes a blind guess worth exactly 0 on average? Give a decimal."
+    answer: "0.25"
+    accept: ["1/4"]
+    hint: "Set 1/5 - 4/5 x p equal to 0."
+    solution: "1/5 = 4/5 x p, so p = 1/4 = 0.25. General rule: 1/(k - 1) for k options."
+    verify: "next(Fraction(n, 100) for n in range(1, 101) if Fraction(1,5) - Fraction(4,5)*Fraction(n,100) == 0)"
+  - q: "A section has 20 questions and 25 minutes. Ravi has used 9 minutes on the first 5 questions. To finish all the rest in the remaining time, how many seconds can Ravi spend on each remaining question?"
+    answer: "64"
+    hint: "Remaining time divided by remaining questions."
+    solution: "Remaining time = 16 min = 960 s. Remaining questions = 15. 960 / 15 = 64 s."
+    verify: "Fraction((25-9)*60, 20-5)"
+  - q: "Marking is +1 / -1/3 with 4 options. You rule out exactly one option and guess among the other three. What is the expected value of the guess?"
+    format: "a fraction in lowest terms, like 1/8"
+    answer: "1/9"
+    hint: "P(right) = 1/3, P(wrong) = 2/3, penalty 1/3."
+    solution: "EV = 1/3 - 2/3 x 1/3 = 3/9 - 2/9 = 1/9."
+    verify: "sum((Fraction(1) if o == 0 else Fraction(-1,3)) for o in range(3)) / 3"
+  - q: "Without exact multiplication, 49.8% of 601 is closest to which option?"
+    options: ["280", "300", "320", "340"]
+    answer: b
+    hint: "49.8% is almost a half, and 601 is almost 600."
+    solution: "About 50% of 600 = 300. Exact value 299.3, still nearest 300."
+    verify: "min([280, 300, 320, 340], key=lambda o: abs(o - Fraction(498,1000)*601))"
+  - q: "Marking is +1 / -0.25 with 4 options. Meena has 3 unanswered questions and time only to guess. In the first Meena can rule out 2 options, in the second none, in the third 1. What is Meena's total expected gain if Meena guesses all three?"
+    format: "a fraction in lowest terms, like 5/12"
+    answer: "29/48"
+    hint: "Find the EV of each guess separately and add them."
+    solution: "3/8 + 1/16 + 1/6 = 18/48 + 3/48 + 8/48 = 29/48 (about 0.6 marks)."
+    verify: "sum(sum((Fraction(1) if o == 0 else Fraction(-1,4)) for o in range(k)) / k for k in (2, 4, 3))"

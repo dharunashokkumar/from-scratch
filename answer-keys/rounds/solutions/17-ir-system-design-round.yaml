@@ -1,0 +1,90 @@
+steps:
+  - |
+    cat > /lab/answers/estimates.env <<'ENV'
+    # 50,000 x 100 lines/s
+    lines_per_sec=5000000
+    peak_lines_per_sec=15000000
+    # 50,000 / 5 s
+    agent_rps=10000
+    # 5e6 x 200 B = 1e9 B/s = 1 GB/s = 8 Gbps
+    ingest_gbps=8
+    peak_gbps=24
+    # 1 GB/s x 86,400 s = 86.4 TB
+    raw_tb_per_day=86.4
+    # 86.4 / 5 x 3 x 30
+    stored_tb_30d=1555.2
+    ENV
+  - |
+    cat > /lab/answers/provisioning.env <<'ENV'
+    # 3 GB/s / 100 MB/s
+    ingest_servers_peak=30
+    # one zone down: 30 / 2 = 15, + 2
+    ingest_per_zone=17
+    ingest_total=51
+    # 1555.2 / 70 = 22.2 -> 23
+    storage_nodes_min=23
+    storage_per_zone=8
+    storage_total=24
+    ENV
+  - |
+    printf 'requirements=10\nestimates=15\ndesign=20\nfailures=10\nwrap=5\n' > /lab/answers/plan.env
+  - |
+    cat > /lab/answers/design.md <<'MD'
+    # Kaveri logs
+
+    ## Requirements
+    Every server's logs land in one place; search by time, host, service and text.
+    SLO: 99.9% of lines searchable within 60 s. Acknowledged lines are never lost.
+    Retention 30 days. Out of scope: alert rules, dashboards, long-term archive.
+
+    ## Estimates
+    50,000 servers x 100 lines/s = 5,000,000 lines/s; peak 15,000,000.
+    5e6 x 200 B = 1 GB/s = 8 Gbps; peak 3 GB/s = 24 Gbps. Agents: 10,000 batches/s.
+    Per day 86.4 TB raw; on disk 86.4 / 5 x 3 = 51.84 TB/day, 30 days = 1,555 TB.
+
+    ## Design
+    Agent on every server: tails files, batches every 5 s, buffers to local disk,
+    retries with backoff and jitter. Ingest tier: stateless servers behind a load
+    balancer in each zone; a batch is acknowledged only after it is written to a
+    replicated queue (3 copies, one per zone). The queue absorbs the 3x peak.
+    Indexers read the queue, index time, host, service and level, compress 5:1 and
+    write to storage nodes (3 copies, one per zone). A search API fans out a query
+    to the storage nodes. Trade-off: index only a few fields and scan the text
+    (cheaper disk, slower free-text search) instead of indexing every word.
+    Retention: a daily job deletes data older than 30 days per index.
+
+    ## Provisioning
+    Ingest: 30 servers carry peak; with one zone down the two left carry it, 15
+    each, + 2 = 17 per zone, 51 total. Average load is about 20% of safe capacity,
+    peak about 59%. Storage: 1,555 TB / 70 TB = 23 nodes, 8 per zone = 24.
+
+    ## Failure modes
+    Zone loss, a slow storage node, and a 10x spike: see failures.md. Retries have
+    timeouts and a cap so a slow tier does not get a retry storm.
+
+    ## Operations
+    Roll out ingest and indexer changes zone by zone with a canary. Alert on queue
+    lag (freshness SLO), on shed lines and on disk above 70%. Capacity review every
+    quarter against the measured lines per server.
+    MD
+  - |
+    cat > /lab/answers/failures.md <<'MD'
+    # Follow-ups
+
+    ## Zone loss
+    Zone b goes dark at peak. The load balancers send all agents to zones a and c:
+    34 ingest servers left, 3.4 GB/s of safe capacity against a 3 GB/s peak, so
+    users see nothing. The queue and storage still have 2 of 3 copies of every
+    line, so acknowledged lines are safe; we re-replicate when b is back.
+
+    ## Slow storage
+    One node writes 10x slower. Indexer writes time out after 2 s and go to the
+    other replicas; the node is marked unhealthy and drained. Queue lag rises for
+    a few minutes; we watch it against the 60 s freshness SLO and page if it stays above 30 s.
+
+    ## 10x spike
+    10x average is 10 GB/s, more than 51 x 100 MB/s = 5.1 GB/s. Agents buffer to
+    local disk, the ingest tier sheds DEBUG lines first and keeps ERROR lines,
+    and we page the team that deployed to roll back. Freshness is at risk for that
+    service; acknowledged lines are never dropped.
+    MD

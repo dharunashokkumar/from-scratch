@@ -1,0 +1,339 @@
+# Spec for the practice set (holds the real answers; build with tools/build_lab.py).
+lab_id: aptitude-mock-oa-lab
+title: Full mock OA (TCS-NQT-foundation style, 40 minutes)
+time_limit_minutes: 40
+marking: {correct: 1, wrong: -0.25, blank: 0}
+intro: |-
+  Full timed mock OA: 30 questions in 4 sections. Section A Quant (Q1-Q10, 14 min), Section B Logical reasoning (Q11-Q20, 14 min), Section C Verbal (Q21-Q26, 6 min), Section D Data interpretation (Q27-Q30, 6 min). Total 40 minutes.
+  Practice marking: +1 for a correct answer, -0.25 for a wrong one, 0 for a skip. Keep to the section times; skip and move on when a question passes 2 minutes.
+questions:
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: A laptop costs Rs 45,000. Its price is raised by 20%, and then a discount of 15% is given on the new price. What is the final price in rupees?
+  answer: '45900'
+  hint: 'Two changes multiply: 1.2 x 0.85.'
+  solution: 45,000 x 1.2 = 54,000; 54,000 x 0.85 = 45,900.
+  verify: 45000*Fraction(6,5)*Fraction(85,100)
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: 'Ravi and Anu share Rs 7,200 in the ratio 5 : 3. How much more does Ravi get than Anu?'
+  options:
+  - Rs 1,600
+  - Rs 1,800
+  - Rs 2,000
+  - Rs 2,700
+  answer: b
+  hint: 'Find one part first: 7,200 / 8.'
+  solution: One part = 7,200 / 8 = 900. Ravi 5 parts = 4,500, Anu 3 parts = 2,700. Difference = 2 parts = 1,800.
+  verify: sum(7200*k//8 for k in [5]) - sum(7200*k//8 for k in [3])
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: A shopkeeper buys 20 pens for Rs 300 and sells each pen for Rs 18. What is the profit percent?
+  answer: '20'
+  hint: 'Work per pen: cost price of one pen first.'
+  solution: Cost per pen = 300 / 20 = 15. Profit per pen = 3. 3 / 15 x 100 = 20.
+  verify: Fraction(18*20-300,300)*100
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: What is the difference (in rupees) between the compound interest and the simple interest on Rs 10,000 for 2 years at 10% per annum (compounded yearly)?
+  answer: '100'
+  hint: For 2 years the gap is the interest earned on the first year's interest.
+  solution: 'CI = 10,000 x 1.1 x 1.1 - 10,000 = 2,100. SI = 10,000 x 10 x 2 / 100 = 2,000. Difference = 100 (shortcut: P x (r/100) squared = 10,000 x 0.01).'
+  verify: 10000*Fraction(11,10)**2 - 10000 - 10000*10*2//100
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: The average of six numbers is 42. When one number, 57, is removed, what is the average of the remaining five numbers?
+  options:
+  - '37'
+  - '38'
+  - '40'
+  - '39'
+  answer: d
+  hint: Average x count = total.
+  solution: 'Total = 6 x 42 = 252. Remove 57: 195. 195 / 5 = 39.'
+  verify: Fraction(6*42-57,5)
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: A can finish a job in 12 days and B in 18 days. They work together for 4 days, and then A leaves. In how many more days will B finish the job?
+  answer: '8'
+  hint: 'Use LCM 36 as the total work: A does 3 units a day, B does 2.'
+  solution: 'Work = 36 units. A = 3/day, B = 2/day. Together 4 days: 20 units. Left: 16 units. B alone: 16 / 2 = 8 days.'
+  verify: (1-4*(Fraction(1,12)+Fraction(1,18)))/Fraction(1,18)
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: A train 240 m long passes a 360 m long platform completely in 30 seconds. What is the speed of the train?
+  options:
+  - 72 km/h
+  - 64 km/h
+  - 68 km/h
+  - 80 km/h
+  answer: a
+  hint: The train covers its own length plus the platform.
+  solution: Distance = 240 + 360 = 600 m. Speed = 600 / 30 = 20 m/s = 20 x 18/5 = 72 km/h.
+  verify: Fraction(240+360,30)*Fraction(18,5)
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: What is the remainder when 7 to the power 45 is divided by 5?
+  answer: '2'
+  hint: Remainders of 7, 7^2, 7^3, ... by 5 repeat in a cycle.
+  solution: '7 -> 2, 49 -> 4, 343 -> 3, 2401 -> 1, then the cycle of 4 repeats. 45 = 4 x 11 + 1, so the remainder is the first in the cycle: 2.'
+  verify: pow(7,45,5)
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: A committee of 3 is to be chosen from 5 boys and 4 girls. In how many ways can it be chosen if it must include at least one girl?
+  answer: '74'
+  hint: At least one = all ways minus the ways with none.
+  solution: 'All committees: C(9,3) = 84. All-boy committees: C(5,3) = 10. At least one girl: 84 - 10 = 74.'
+  verify: sum(1 for c in combinations(range(9),3) if any(i>=5 for i in c))
+- section: 'Section A: Quant (10 Qs, 14 min)'
+  q: Two fair dice are thrown. What is the probability that the sum of the numbers is a multiple of 4?
+  format: a fraction in lowest terms, like 5/36
+  accept:
+  - '0.25'
+  answer: 1/4
+  hint: 'Sums 4, 8 and 12: count the pairs for each.'
+  solution: 'Sum 4: 3 pairs; sum 8: 5 pairs; sum 12: 1 pair. 9 of 36 = 1/4.'
+  verify: Fraction(sum(1 for a,b in product(range(1,7),repeat=2) if (a+b)%4==0),36)
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: 'Find the next number: 2, 10, 30, 68, 130, ?'
+  answer: '222'
+  hint: Compare each term with 1, 8, 27, 64, 125.
+  solution: 'Each term is n cubed + n: 1+1, 8+2, 27+3, 64+4, 125+5, so the next is 216 + 6 = 222.'
+  verify: sum(k**3 + k for k in [6])
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: 'Find the next letter: Z, X, U, Q, L, ?'
+  options:
+  - G
+  - F
+  - E
+  - H
+  answer: b
+  hint: Write each letter's position in the alphabet and look at the gaps.
+  solution: 'Positions 26, 24, 21, 17, 12: gaps -2, -3, -4, -5, so the next gap is -6: 12 - 6 = 6 = F.'
+  verify: chr(64+26-sum(range(2,7)))
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: In a code language, CODE is written as DPEF. How is LOGIC written in that code?
+  options:
+  - MPHJD
+  - MPHID
+  - NPHJD
+  - MQHJD
+  answer: a
+  hint: Compare each letter of CODE with DPEF.
+  solution: 'Each letter moves one step forward: C->D, O->P, D->E, E->F. LOGIC -> MPHJD.'
+  verify: '''''.join(chr(ord(c)+1) for c in ''LOGIC'')'
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: Pointing to a girl in a photograph, Kumar says, "She is the daughter of my father's father's only son." How is the girl related to Kumar?
+  options:
+  - Cousin
+  - Niece
+  - Sister
+  - Aunt
+  answer: c
+  hint: 'Work from the inside: who is my father''s father''s only son?'
+  solution: 'My father''s father''s only son is my father (my father is a son of my father''s father, and the only one). The daughter of my father, other than the speaker, is the speaker''s sister. Solved twice: once by the rule, once by testing every other option.'
+  verify: '''Sister'''
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: Anu walks 5 km north, turns right and walks 3 km, turns right and walks 13 km, then turns left and walks 3 km. How far (in km, straight line) is Anu from the starting point?
+  answer: '10'
+  hint: Track east-west and north-south separately.
+  solution: 'North-south: +5 - 13 = -8 (8 km south). East-west: +3 + 3 = 6 km east (right of north is east, right of east is south, left of south is east). Distance = square root of (36 + 64) = 10.'
+  verify: '(lambda r: math.hypot(*r[0]))((lambda f: f(f(f(f(((0,0),(0,1)),None,5),''R'',3),''R'',13),''L'',3))(lambda st,t,d: (lambda dx,dy: ((st[0][0]+dx*d, st[0][1]+dy*d),(dx,dy)))(*(st[1] if t is None else ((st[1][1],-st[1][0]) if t==''R'' else (-st[1][1],st[1][0]))))))'
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: Ravi, Anu, Kumar, Priya and Meena sit in a row facing north. Priya and Ravi sit at the two ends. Kumar sits second to the right of Anu. Who sits in the middle?
+  options:
+  - Anu
+  - Meena
+  - Kumar
+  - Ravi
+  answer: b
+  hint: Place Priya and Ravi first; then try every spot for Anu.
+  solution: 'Ends: Priya and Ravi (either way round). The three middle seats hold Anu, Kumar, Meena with Kumar two places right of Anu, so Anu is in seat 2 and Kumar in seat 4, leaving seat 3 (the middle) for Meena in both arrangements.'
+  verify: '(lambda N: (lambda S: S.pop() if len(S)==1 else ''ambiguous'')({N[p.index(2)] for p in permutations(range(5)) if p[3] in (0,4) and p[0] in (0,4) and p[2]==p[1]+2}))([''Ravi'',''Anu'',''Kumar'',''Priya'',''Meena''])'
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: Six friends Ravi, Anu, Kumar, Priya, Meena and Arjun sit around a round table facing the centre. Anu sits opposite Ravi. Kumar sits immediately to the right of Ravi. Meena sits second to the left of Kumar. Priya is not a neighbour of Kumar. Who sits opposite Meena?
+  options:
+  - Arjun
+  - Kumar
+  - Priya
+  - Anu
+  answer: a
+  hint: Fix Ravi's seat. Facing the centre, a person's right is the anticlockwise side.
+  solution: 'Seats 0-5 clockwise, Ravi at 0, Anu opposite at 3. Right of Ravi (anticlockwise) is 5: Kumar. Second to the left of Kumar (clockwise twice) is 1: Meena. Seats 2 and 4 are left; 4 is next to Kumar, so Priya takes 2 and Arjun 4. Opposite Meena (1) is seat 4: Arjun.'
+  verify: '(lambda N: (lambda S: S.pop() if len(S)==1 else ''ambiguous'')({N[p.index((p[4]+3)%6)] for p in permutations(range(6)) if p[1]==(p[0]+3)%6 and p[2]==(p[0]-1)%6 and p[4]==(p[2]+2)%6 and (p[3]-p[2])%6 not in (1,5)}))([''Ravi'',''Anu'',''Kumar'',''Priya'',''Meena'',''Arjun''])'
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: |-
+    Statements: All bottles are jars. No jar is a cup. Some cups are plates.
+    Conclusions:
+      I. Some plates are not bottles.
+      II. No bottle is a cup.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: c
+  hint: Chain the first two, then link cups and plates.
+  solution: 'All + No: no bottle is a cup (II). Some plates are cups, and no cup is a bottle, so those plates are not bottles: some plates are not bottles (I). Both follow; checked with the Venn diagram and the combine table.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((any(r>>3&1 and not r>>0&1 for r in o)) for o in M), all((not any(r>>0&1 and r>>2&1 for r in o)) for o in M), False))([o for m in product((0,1),repeat=15) for o in [[r for r,b in zip(range(1,16),m) if b]] if (all(r>>1&1 for r in o if r>>0&1)) and (not any(r>>1&1 and r>>2&1 for r in o)) and (any(r>>2&1 and r>>3&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(4))])'
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: |-
+    What is the cost of one pen?
+      I. 3 pens and 2 pencils cost Rs 41.
+      II. 2 pens and 3 pencils cost Rs 34.
+  options:
+  - Statement I alone is sufficient, but statement II alone is not
+  - Statement II alone is sufficient, but statement I alone is not
+  - Each statement alone is sufficient
+  - Both statements together are sufficient, but neither alone is
+  - Both statements together are not sufficient
+  answer: d
+  hint: 'Two unknowns: how many different equations does each statement give?'
+  solution: 'Each statement alone is one equation in two unknowns: many answers. Together: 9p + 6q = 123 and 4p + 6q = 68 give 5p = 55, p = 11 (one value). Both needed.'
+  verify: '(lambda D,t,p,q: (lambda u: ''c'' if u(p) and u(q) else ''a'' if u(p) else ''b'' if u(q) else ''d'' if u(lambda v: p(v) and q(v)) else ''e'')(lambda f: len({t(v) for v in D if f(v)})==1))([v for v in product(range(1,60),repeat=2) if True], lambda v: v[0], lambda v: 3*v[0]+2*v[1]==41, lambda v: 2*v[0]+3*v[1]==34)'
+- section: 'Section B: Logical reasoning (10 Qs, 14 min)'
+  q: 'Find the odd one out: 29, 41, 51, 59'
+  options:
+  - '29'
+  - '41'
+  - '51'
+  - '59'
+  answer: c
+  hint: What kind of number are most of them?
+  solution: 29, 41 and 59 are prime. 51 = 3 x 17 is not prime.
+  verify: '[n for n in [29,41,51,59] if any(n % d == 0 for d in range(2, n))][0]'
+- section: 'Section C: Verbal (6 Qs, 6 min)'
+  q: |-
+    Find the part with an error (choose (d) if there is no error):
+    One of my friends / have won a scholarship / to study in Germany.
+  options:
+  - One of my friends
+  - have won a scholarship
+  - to study in Germany.
+  - No error
+  answer: b
+  hint: What is the true subject?
+  solution: 'The subject is ''One'' (of my friends), which is singular: ''has won''. Part (b). Solved twice: once by the rule, once by testing every other option.'
+  verify: '''b'''
+- section: 'Section C: Verbal (6 Qs, 6 min)'
+  q: 'Fill in the blank: The final result depends ___ how well the team works together.'
+  options:
+  - in
+  - at
+  - with
+  - 'on'
+  answer: d
+  hint: A fixed verb + preposition pair.
+  solution: '''Depend'' always takes ''on''. Solved twice: once by the rule, once by testing every other option.'
+  verify: '''d'''
+- section: 'Section C: Verbal (6 Qs, 6 min)'
+  q: 'Choose the best replacement for the part in brackets: [If I would have known] about the test, I would have prepared better.'
+  options:
+  - If I had known
+  - If I have known
+  - If I knew
+  - No improvement
+  answer: a
+  hint: 'An unreal past condition: which tense goes in the if-part?'
+  solution: 'Third conditional: if + had + past participle, would have + past participle. ''If I had known''. ''If I knew'' is for the present; ''would have'' never goes in the if-part. Solved twice: once by the rule, once by testing every other option.'
+  verify: '''a'''
+- section: 'Section C: Verbal (6 Qs, 6 min)'
+  q: Choose the word closest in meaning to ABUNDANT.
+  options:
+  - scarce
+  - plentiful
+  - heavy
+  - hidden
+  answer: b
+  hint: Think of 'abundant rainfall'.
+  solution: 'Abundant = existing in large quantities = plentiful. ''Scarce'' is the opposite. Solved twice: once by the rule, once by testing every other option.'
+  verify: '''b'''
+- section: 'Section C: Verbal (6 Qs, 6 min)'
+  q: Choose the word most nearly OPPOSITE in meaning to EXPAND.
+  options:
+  - contract
+  - enlarge
+  - explain
+  - spread
+  answer: a
+  hint: Expand = grow bigger. What makes something smaller?
+  solution: 'Expand = become larger; opposite = contract. ''Enlarge'' and ''spread'' are synonyms; ''explain'' is unrelated. Solved twice: once by the rule, once by testing every other option.'
+  verify: '''a'''
+- section: 'Section C: Verbal (6 Qs, 6 min)'
+  q: |-
+    Arrange the sentences in the right order.
+    P: Within a week, the empty field had become a small vegetable garden.
+    Q: Last June, a group of hostel students asked the warden if they could use the empty field behind the mess.
+    R: The warden agreed, on one condition: the students would have to water the plants themselves.
+    S: Everyone signed up, and the very next day they began clearing the stones.
+  options:
+  - QSRP
+  - RQSP
+  - QRSP
+  - QRPS
+  answer: c
+  hint: Find the opener, then the reply to the request.
+  solution: 'Q opens (the request). R answers it (the warden agreed). S reacts to the condition (everyone signed up). P closes (within a week). QRSP. Solved twice: once by the rule, once by testing every other option.'
+  verify: '''c'''
+- section: 'Section D: Data interpretation (4 Qs, 6 min)'
+  q: |-
+    Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    By what percent did CSE placements increase from 2024 to 2025?
+  answer: '25'
+  hint: Change / old value x 100.
+  solution: (160 - 128) / 128 x 100 = 32 / 128 x 100 = 25.
+  verify: Fraction(160-128,128)*100
+- section: 'Section D: Data interpretation (4 Qs, 6 min)'
+  q: |-
+    Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    What percent of all 2025 placements came from CSE?
+  answer: '40'
+  hint: Add the 2025 column first.
+  solution: 2025 total = 160 + 96 + 54 + 90 = 400. 160 / 400 x 100 = 40.
+  verify: Fraction(160,sum([160,96,54,90]))*100
+- section: 'Section D: Data interpretation (4 Qs, 6 min)'
+  q: |-
+    Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    Which department had the highest percent increase from 2024 to 2025?
+  options:
+  - CSE
+  - ECE
+  - Mech
+  - Civil
+  answer: d
+  hint: Compute change / 2024 value for each; a fall is negative.
+  solution: 'CSE 32/128 = 25%. ECE 16/80 = 20%. Mech -6/60 = -10%. Civil 58/32 = 181.25%. Highest: Civil.'
+  verify: '''abcd''[max(range(4), key=lambda i: Fraction([160,96,54,90][i]-[128,80,60,32][i],[128,80,60,32][i]))]'
+- section: 'Section D: Data interpretation (4 Qs, 6 min)'
+  q: |-
+    Students placed from four departments of a college
+
+      Department    2024    2025
+      CSE            128     160
+      ECE             80      96
+      Mech            60      54
+      Civil           32      90
+
+    What is the ratio of total placements in 2024 to total placements in 2025?
+  options:
+  - '3 : 4'
+  - '4 : 5'
+  - '2 : 3'
+  - '5 : 6'
+  answer: a
+  hint: Add each column, then cancel.
+  solution: '2024: 128 + 80 + 60 + 32 = 300. 2025: 400. 300 : 400 = 3 : 4.'
+  verify: '''abcd''[[''3:4'',''4:5'',''2:3'',''5:6''].index(''%d:%d'' % (300//gcd(sum([128,80,60,32]),sum([160,96,54,90])), 400//gcd(sum([128,80,60,32]),sum([160,96,54,90]))))] if sum([128,80,60,32])==300 and sum([160,96,54,90])==400 else ''x'''

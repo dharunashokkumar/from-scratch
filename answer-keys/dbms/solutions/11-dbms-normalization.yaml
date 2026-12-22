@@ -1,0 +1,27 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_conflicts AS SELECT customer_name FROM orders_flat GROUP BY customer_name HAVING count(DISTINCT customer_city) > 1 OR count(DISTINCT customer_phone) > 1"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "UPDATE orders_flat SET customer_phone = '98400 33333' WHERE customer_name = 'Kumar'"
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE TABLE customers (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL UNIQUE, city text NOT NULL, phone text NOT NULL);
+    INSERT INTO customers (name, city, phone) SELECT DISTINCT customer_name, customer_city, customer_phone FROM orders_flat;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE TABLE products (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL UNIQUE, price numeric(8,2) NOT NULL);
+    INSERT INTO products (name, price) SELECT DISTINCT product_name, product_price FROM orders_flat;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE TABLE orders (id int PRIMARY KEY, customer_id int NOT NULL REFERENCES customers(id), ordered_on date NOT NULL);
+    INSERT INTO orders (id, customer_id, ordered_on) SELECT DISTINCT f.order_id, c.id, f.ordered_on FROM orders_flat f JOIN customers c ON c.name = f.customer_name;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE TABLE order_items (order_id int NOT NULL REFERENCES orders(id), product_id int NOT NULL REFERENCES products(id), qty int NOT NULL CHECK (qty > 0), PRIMARY KEY (order_id, product_id));
+    INSERT INTO order_items (order_id, product_id, qty) SELECT f.order_id, p.id, f.qty FROM orders_flat f JOIN products p ON p.name = f.product_name;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_rebuilt AS SELECT o.id AS order_id, o.ordered_on, c.name AS customer_name, c.city AS customer_city, c.phone AS customer_phone, p.name AS product_name, p.price AS product_price, oi.qty FROM orders o JOIN customers c ON c.id = o.customer_id JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id"

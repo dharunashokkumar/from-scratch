@@ -1,0 +1,15 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX orders_customer_id_idx ON orders (customer_id)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX orders_cust_created_idx ON orders (customer_id, created_at)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX customers_lower_email_idx ON customers (lower(email))" -c "ANALYZE customers"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX orders_pending_idx ON orders (created_at) WHERE status = 'pending'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX orders_created_at_idx ON orders (created_at)" -c "CREATE OR REPLACE VIEW q_day_count AS SELECT count(*) AS n FROM orders WHERE created_at >= '2026-11-15' AND created_at < '2026-11-16'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX orders_cust_total_idx ON orders (customer_id) INCLUDE (total)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE UNIQUE INDEX customers_email_ci_key ON customers (lower(email))"

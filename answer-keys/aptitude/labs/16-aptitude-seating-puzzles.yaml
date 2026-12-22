@@ -1,0 +1,209 @@
+lab_id: aptitude-seating-puzzles-lab
+title: Seating and arrangement puzzles practice set
+time_limit_minutes: 20
+intro: Twelve questions on six puzzles (two or three questions per puzzle, the puzzle is repeated each
+  time). Draw the row, circle or building before you answer. Every puzzle has exactly one arrangement.
+questions:
+- q: Five friends, Ravi, Anu, Kumar, Priya and Meena, sit in a row, all facing North. Priya sits at one
+    of the two ends. Kumar sits second to the right of Priya. Anu sits next to Kumar. Meena does not sit
+    next to Priya. Ravi sits to the immediate left of Meena. Who sits in the middle of the row?
+  options:
+  - Kumar
+  - Anu
+  - Ravi
+  - Meena
+  answer: a
+  hint: Facing North, your right is the East end of the row. Priya at the left end is the only way Kumar
+    can be second to the right of Priya.
+  solution: 'Priya cannot be at the right end (nobody would be second to the right of Priya), so Priya is seat
+    1 and Kumar seat 3. Anu is next to Kumar: seat 2 or 4. Meena is not next to Priya, so Meena is seat
+    4 or 5. Ravi is immediately left of Meena: Meena 5 and Ravi 4 (Meena 4 would need Ravi in seat 3,
+    taken). Anu takes seat 2. Row: Priya, Anu, Kumar, Ravi, Meena. Middle = Kumar. Brute force over all
+    120 orders finds exactly this one.'
+  verify: '(lambda S: (S[0][2]) if len(S) == 1 else None)([p for p in permutations(["Ravi", "Anu", "Kumar",
+    "Priya", "Meena"]) if p.index("Priya") in (0, 4) and p.index("Kumar") == p.index("Priya") + 2 and
+    abs(p.index("Anu") - p.index("Kumar")) == 1 and abs(p.index("Meena") - p.index("Priya")) != 1 and
+    p.index("Ravi") == p.index("Meena") - 1])'
+- q: Five friends, Ravi, Anu, Kumar, Priya and Meena, sit in a row, all facing North. Priya sits at one
+    of the two ends. Kumar sits second to the right of Priya. Anu sits next to Kumar. Meena does not sit
+    next to Priya. Ravi sits to the immediate left of Meena. How many people sit between Anu and Meena?
+  answer: '2'
+  hint: Solve the row fully first, then count the seats strictly between the two names.
+  solution: 'Row: Priya, Anu, Kumar, Ravi, Meena. Between Anu (seat 2) and Meena (seat 5): Kumar and Ravi
+    = 2.'
+  verify: '(lambda S: (abs(S[0].index("Meena") - S[0].index("Anu")) - 1) if len(S) == 1 else None)([p
+    for p in permutations(["Ravi", "Anu", "Kumar", "Priya", "Meena"]) if p.index("Priya") in (0, 4) and
+    p.index("Kumar") == p.index("Priya") + 2 and abs(p.index("Anu") - p.index("Kumar")) == 1 and abs(p.index("Meena")
+    - p.index("Priya")) != 1 and p.index("Ravi") == p.index("Meena") - 1])'
+- q: Six colleagues, Arjun, Bala, Chitra, Deepa, Esha and Farhan, sit in a row, all facing South. Chitra
+    sits at one of the two ends. Esha sits third to the left of Chitra. Bala sits next to Esha. Farhan
+    sits to the immediate right of Arjun. Deepa does not sit at either end. Who sits at the extreme WEST
+    end of the row?
+  options:
+  - Arjun
+  - Deepa
+  - Farhan
+  - Chitra
+  answer: d
+  hint: Facing South, each person's left hand points East and right hand points West. Work in their left-right
+    first, then turn it into East-West.
+  solution: 'Number seats 1-6 from each person''s own left. Esha is third to the left of Chitra, so Chitra
+    must be at the right end (seat 6) and Esha in seat 3. Bala is next to Esha: seat 2 or 4. Arjun and
+    Farhan sit together with Farhan on Arjun''s right: seats 1-2 or 4-5. If 4-5, Bala is seat 2 and Deepa
+    gets seat 1, an end, which is not allowed. So Arjun 1, Farhan 2, Bala 4, Deepa 5. Own-left to own-right:
+    Arjun, Farhan, Esha, Bala, Deepa, Chitra. Facing South, own right = West, so the West end is Chitra
+    (Arjun is at the East end). Brute force over 720 orders finds exactly one.'
+  verify: '(lambda S: (S[0][5]) if len(S) == 1 else None)([p for p in permutations(["Arjun", "Bala", "Chitra",
+    "Deepa", "Esha", "Farhan"]) if p.index("Chitra") in (0, 5) and p.index("Esha") == p.index("Chitra")
+    - 3 and abs(p.index("Bala") - p.index("Esha")) == 1 and p.index("Farhan") == p.index("Arjun") + 1
+    and p.index("Deepa") not in (0, 5)])'
+- q: Six colleagues, Arjun, Bala, Chitra, Deepa, Esha and Farhan, sit in a row, all facing South. Chitra
+    sits at one of the two ends. Esha sits third to the left of Chitra. Bala sits next to Esha. Farhan
+    sits to the immediate right of Arjun. Deepa does not sit at either end. Who sits exactly in the middle
+    between Esha and Deepa?
+  options:
+  - Farhan
+  - Bala
+  - Arjun
+  - Chitra
+  answer: b
+  hint: Solve the full row first (watch the South-facing left and right), then look between the two names.
+  solution: 'Row from their own left: Arjun, Farhan, Esha, Bala, Deepa, Chitra. Between Esha (seat 3)
+    and Deepa (seat 5) sits Bala.'
+  verify: '(lambda S: (S[0][(S[0].index("Esha") + S[0].index("Deepa")) // 2]) if len(S) == 1 else None)([p
+    for p in permutations(["Arjun", "Bala", "Chitra", "Deepa", "Esha", "Farhan"]) if p.index("Chitra")
+    in (0, 5) and p.index("Esha") == p.index("Chitra") - 3 and abs(p.index("Bala") - p.index("Esha"))
+    == 1 and p.index("Farhan") == p.index("Arjun") + 1 and p.index("Deepa") not in (0, 5)])'
+- q: Six friends, Ravi, Anu, Kumar, Priya, Meena and Arjun, sit around a round table at equal distances,
+    all facing the centre. Ravi sits opposite Anu. Kumar sits to the immediate left of Ravi. Meena sits
+    second to the right of Kumar. Arjun is not a neighbour of Kumar. Who sits to the immediate left of
+    Anu?
+  options:
+  - Priya
+  - Meena
+  - Arjun
+  - Kumar
+  answer: c
+  hint: Facing the centre, your left neighbour is the next seat clockwise. Fix Ravi first, then place
+    Anu opposite Ravi.
+  solution: 'Seats 0-5 clockwise, Ravi at 0, Anu opposite at 3. Kumar immediate left of Ravi = clockwise
+    = seat 1. Second to the right of Kumar = 2 seats anticlockwise = seat 5: Meena. Seats 2 and 4 remain
+    for Priya and Arjun; Arjun not next to Kumar (seat 1) so Arjun 4, Priya 2. Immediate left of Anu (seat
+    3) = seat 4 = Arjun. Brute force: exactly one seating.'
+  verify: '(lambda S: (S[0][(S[0].index("Anu") + 1) % 6]) if len(S) == 1 else None)([p for q in permutations(["Anu",
+    "Kumar", "Priya", "Meena", "Arjun"]) for p in [("Ravi",) + q] if (p.index("Anu") - p.index("Ravi"))
+    % 6 == 3 and p.index("Kumar") == (p.index("Ravi") + 1) % 6 and p.index("Meena") == (p.index("Kumar")
+    - 2) % 6 and (p.index("Arjun") - p.index("Kumar")) % 6 not in (1, 5)])'
+- q: Six friends, Ravi, Anu, Kumar, Priya, Meena and Arjun, sit around a round table at equal distances,
+    all facing the centre. Ravi sits opposite Anu. Kumar sits to the immediate left of Ravi. Meena sits
+    second to the right of Kumar. Arjun is not a neighbour of Kumar. Who sits opposite Meena?
+  options:
+  - Priya
+  - Kumar
+  - Arjun
+  - Anu
+  answer: a
+  hint: Opposite means 3 seats away in a circle of 6. Solve the seating first.
+  solution: 'Seating clockwise from Ravi: Ravi 0, Kumar 1, Priya 2, Anu 3, Arjun 4, Meena 5. Opposite
+    Meena (5) is seat 2 = Priya.'
+  verify: '(lambda S: (S[0][(S[0].index("Meena") + 3) % 6]) if len(S) == 1 else None)([p for q in permutations(["Anu",
+    "Kumar", "Priya", "Meena", "Arjun"]) for p in [("Ravi",) + q] if (p.index("Anu") - p.index("Ravi"))
+    % 6 == 3 and p.index("Kumar") == (p.index("Ravi") + 1) % 6 and p.index("Meena") == (p.index("Kumar")
+    - 2) % 6 and (p.index("Arjun") - p.index("Kumar")) % 6 not in (1, 5)])'
+- q: Six friends, Ravi, Anu, Kumar, Priya, Meena and Arjun, sit around a round table at equal distances,
+    all facing the centre. Ravi sits opposite Anu. Kumar sits to the immediate left of Ravi. Meena sits
+    second to the right of Kumar. Arjun is not a neighbour of Kumar. Who sits second to the right of Anu?
+  options:
+  - Priya
+  - Meena
+  - Ravi
+  - Kumar
+  answer: d
+  hint: Facing the centre, right means anticlockwise. Count two seats that way.
+  solution: 'Seating clockwise: Ravi, Kumar, Priya, Anu, Arjun, Meena. Anu is seat 3. Right = anticlockwise:
+    first to the right is seat 2 (Priya), second is seat 1 = Kumar.'
+  verify: '(lambda S: (S[0][(S[0].index("Anu") - 2) % 6]) if len(S) == 1 else None)([p for q in permutations(["Anu",
+    "Kumar", "Priya", "Meena", "Arjun"]) for p in [("Ravi",) + q] if (p.index("Anu") - p.index("Ravi"))
+    % 6 == 3 and p.index("Kumar") == (p.index("Ravi") + 1) % 6 and p.index("Meena") == (p.index("Kumar")
+    - 2) % 6 and (p.index("Arjun") - p.index("Kumar")) % 6 not in (1, 5)])'
+- q: Five friends, Gopi, Hari, Indu, Jaya and Kavin, sit around a round table at equal distances, all
+    facing AWAY from the centre. Hari sits to the immediate right of Gopi. Jaya sits second to the left
+    of Hari. Indu does not sit next to Jaya. Who sits to the immediate left of Kavin?
+  options:
+  - Jaya
+  - Indu
+  - Hari
+  - Gopi
+  answer: b
+  hint: 'Facing OUTWARD flips the circle rule: your right neighbour is clockwise and your left neighbour
+    is anticlockwise.'
+  solution: 'Seats 0-4 clockwise, Gopi at 0. Facing outward, right = clockwise, so Hari is seat 1. Second
+    to the left of Hari = 2 seats anticlockwise = seat 4: Jaya. Indu not next to Jaya (seats 3 and 0),
+    so Indu 2 and Kavin 3. Immediate left of Kavin (seat 3) = anticlockwise = seat 2 = Indu. Brute force:
+    exactly one seating.'
+  verify: '(lambda S: (S[0][(S[0].index("Kavin") - 1) % 5]) if len(S) == 1 else None)([p for q in permutations(["Hari",
+    "Indu", "Jaya", "Kavin"]) for p in [("Gopi",) + q] if p.index("Hari") == (p.index("Gopi") + 1) % 5
+    and p.index("Jaya") == (p.index("Hari") - 2) % 5 and (p.index("Indu") - p.index("Jaya")) % 5 not in
+    (1, 4)])'
+- q: Five friends, Gopi, Hari, Indu, Jaya and Kavin, sit around a round table at equal distances, all
+    facing AWAY from the centre. Hari sits to the immediate right of Gopi. Jaya sits second to the left
+    of Hari. Indu does not sit next to Jaya. Who sits to the immediate right of Jaya?
+  options:
+  - Kavin
+  - Hari
+  - Gopi
+  - Indu
+  answer: c
+  hint: Facing outward, right = clockwise. Solve the seating first.
+  solution: 'Clockwise from seat 0: Gopi, Hari, Indu, Kavin, Jaya. Jaya is seat 4; clockwise from 4 is
+    seat 0 = Gopi.'
+  verify: '(lambda S: (S[0][(S[0].index("Jaya") + 1) % 5]) if len(S) == 1 else None)([p for q in permutations(["Hari",
+    "Indu", "Jaya", "Kavin"]) for p in [("Gopi",) + q] if p.index("Hari") == (p.index("Gopi") + 1) % 5
+    and p.index("Jaya") == (p.index("Hari") - 2) % 5 and (p.index("Indu") - p.index("Jaya")) % 5 not in
+    (1, 4)])'
+- q: Five people, Ravi, Anu, Kumar, Priya and Meena, live in a 5-floor building, one person on each floor.
+    The ground floor is floor 1 and the top floor is floor 5. Kumar lives on an odd-numbered floor, but
+    not on the top floor. Exactly one person lives between Kumar and Meena. Anu lives on the floor just
+    above Priya. Ravi lives on some floor above Meena. Who lives on the top floor?
+  options:
+  - Anu
+  - Priya
+  - Ravi
+  - Kumar
+  answer: a
+  hint: Try Kumar on floor 1, then on floor 3, and see which one survives every clue.
+  solution: 'Kumar on 1: Meena on 3, Ravi on 4 or 5, and the floors left for Anu and Priya are never next
+    to each other: fails. Kumar on 3: Meena on 1 or 5; Ravi must be above Meena so Meena is on 1. Floors
+    2, 4, 5 remain; Anu just above Priya forces Priya 4, Anu 5, Ravi 2. Top floor = Anu. Brute force over
+    120 orders: exactly one.'
+  verify: '(lambda S: (S[0][4]) if len(S) == 1 else None)([p for p in permutations(["Ravi", "Anu", "Kumar",
+    "Priya", "Meena"]) if p.index("Kumar") + 1 in (1, 3) and abs(p.index("Kumar") - p.index("Meena"))
+    == 2 and p.index("Anu") == p.index("Priya") + 1 and p.index("Ravi") > p.index("Meena")])'
+- q: Five people, Ravi, Anu, Kumar, Priya and Meena, live in a 5-floor building, one person on each floor.
+    The ground floor is floor 1 and the top floor is floor 5. Kumar lives on an odd-numbered floor, but
+    not on the top floor. Exactly one person lives between Kumar and Meena. Anu lives on the floor just
+    above Priya. Ravi lives on some floor above Meena. On which floor does Ravi live?
+  answer: '2'
+  hint: Solve the whole building first. Floor numbers count from the ground floor = 1.
+  solution: 'Floors 1 to 5: Meena, Ravi, Kumar, Priya, Anu. Ravi lives on floor 2.'
+  verify: '(lambda S: (S[0].index("Ravi") + 1) if len(S) == 1 else None)([p for p in permutations(["Ravi",
+    "Anu", "Kumar", "Priya", "Meena"]) if p.index("Kumar") + 1 in (1, 3) and abs(p.index("Kumar") - p.index("Meena"))
+    == 2 and p.index("Anu") == p.index("Priya") + 1 and p.index("Ravi") > p.index("Meena")])'
+- q: Five talks, Docker, Linux, SQL, Git and Python, are held one per day from Monday to Friday. Git is
+    held on the day just before Docker. Linux is held neither on Monday nor on Friday. SQL is held on
+    some day before Python. Exactly one talk is held between SQL and Linux. Which talk is held on Thursday?
+  options:
+  - Linux
+  - Git
+  - Docker
+  - Python
+  answer: b
+  hint: Linux can only be Tuesday, Wednesday or Thursday. Try each and use the SQL-Linux gap and the Git-Docker
+    pair.
+  solution: 'Linux Tue: SQL Thu, then Python must be Fri, and Git-Docker need two days in a row from Mon/Wed:
+    impossible. Linux Thu: SQL Tue, Git-Docker need a pair from Mon/Wed/Fri: impossible. Linux Wed: SQL
+    Mon or Fri; SQL before Python rules out Fri, so SQL Mon. Git-Docker take Thu-Fri, Python Tue. Thursday
+    = Git. Brute force over 120 orders: exactly one.'
+  verify: '(lambda S: (S[0][3]) if len(S) == 1 else None)([p for p in permutations(["Docker", "Linux",
+    "SQL", "Git", "Python"]) if p.index("Git") == p.index("Docker") - 1 and p.index("Linux") not in (0,
+    4) and p.index("SQL") < p.index("Python") and abs(p.index("SQL") - p.index("Linux")) == 2])'

@@ -1,0 +1,108 @@
+"steps":
+- |
+  python3 - <<'PY'
+  p = "/lab/balancer.py"; s = open(p).read()
+  i = s.index("class RoundRobin:"); j = s.index("class WeightedRoundRobin:")
+  s = s[:i] + '''class RoundRobin:
+      def __init__(self, backends):
+          self.backends = list(backends)
+          self.down = set()
+          self.next = 0
+
+      def pick(self):
+          n = len(self.backends)
+          for k in range(n):
+              b = self.backends[(self.next + k) % n]
+              if b not in self.down:
+                  self.next = (self.next + k + 1) % n
+                  return b
+          raise NoBackend("all backends are down")
+
+      def mark_down(self, backend):
+          self.down.add(backend)
+
+      def mark_up(self, backend):
+          self.down.discard(backend)
+
+
+  ''' + s[j:]
+  open(p, "w").write(s)
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/balancer.py"; s = open(p).read()
+  i = s.index("    def pick(self):\n        raise NotImplementedError", s.index("class WeightedRoundRobin:"))
+  j = s.index("class LeastConnections:")
+  s = s[:i] + '''    def pick(self):
+          healthy = [b for b in self.weights if b not in self.down]
+          if not healthy:
+              raise NoBackend("all backends are down")
+          total = 0
+          for b in healthy:
+              self.current[b] += self.weights[b]
+              total += self.weights[b]
+          best = max(healthy, key=lambda b: self.current[b])
+          self.current[best] -= total
+          return best
+
+      def mark_down(self, backend):
+          self.down.add(backend)
+
+      def mark_up(self, backend):
+          self.down.discard(backend)
+
+
+  ''' + s[j:]
+  open(p, "w").write(s)
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/balancer.py"; s = open(p).read()
+  i = s.index("    def pick(self):", s.index("class LeastConnections:"))
+  s = s[:i] + '''    def pick(self):
+          healthy = [b for b in self.backends if b not in self.down]
+          if not healthy:
+              raise NoBackend("all backends are down")
+          return min(healthy, key=lambda b: self.active[b])
+
+      def acquire(self):
+          b = self.pick()
+          self.active[b] += 1
+          return b
+
+      def release(self, backend):
+          self.active[backend] = max(0, self.active[backend] - 1)
+
+      def mark_down(self, backend):
+          self.down.add(backend)
+
+      def mark_up(self, backend):
+          self.down.discard(backend)
+  '''
+  open(p, "w").write(s)
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/lb_server.py"; s = open(p).read()
+  s = s.replace("        backend = BACKENDS[0]          # TODO step 4: ask POOL instead", "        backend = POOL.pick()")
+  s = s.replace("    BACKENDS = a.backends.split(\",\")", "    BACKENDS = a.backends.split(\",\")\n    POOL = RoundRobin(BACKENDS)")
+  open(p, "w").write(s)
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/lb_server.py"; s = open(p).read()
+  old = s[s.index("        backend = POOL.pick()"):s.index("        self.send_response(status)")]
+  new = '''        status, body = 502, b"bad gateway"
+          for _ in range(len(BACKENDS)):
+              try:
+                  backend = POOL.pick()
+              except NoBackend:
+                  break
+              try:
+                  status, body = forward(backend, self.path)
+                  break
+              except OSError:
+                  POOL.mark_down(backend)   # passive health check
+  '''
+  open(p, "w").write(s.replace(old, new))
+  PY

@@ -1,0 +1,668 @@
+steps:
+- |
+  cat > /lab/orders_api.py <<'PY'
+  """TiffinBox orders API: Python stdlib only (http.server + sqlite3).
+
+  Run it:   python3 orders_api.py --port 8080            (database file: /lab/orders.db)
+            python3 orders_api.py --port 8080 --db /tmp/test.db
+  Try it:   curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+                 -d '{"item": "masala dosa", "qty": 2}'
+            curl -i localhost:8080/orders/1
+
+  Endpoints
+    POST /orders                     body {"item": "masala dosa", "qty": 2}  -> create one order
+    GET  /orders/<id>                -> one order
+    GET  /orders?limit=2&cursor=...  -> one page of orders, newest first (step 4)
+
+  Every error answer uses ONE shape (use self.error, never invent another):
+    {"error": {"code": "not_found", "message": "order 99 does not exist"}}
+
+  Work through the TODOs in order: step 1, step 2, step 3, step 4.
+  """
+  import argparse
+  import base64
+  import hashlib
+  import json
+  import re
+  import sqlite3
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+  from urllib.parse import parse_qs, urlparse
+
+  DB_PATH = "/lab/orders.db"
+
+
+  def connect():
+      conn = sqlite3.connect(DB_PATH, timeout=5)
+      conn.row_factory = sqlite3.Row
+      return conn
+
+
+  def init_db():
+      with connect() as conn:
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS orders ("
+              " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+              " item TEXT NOT NULL,"
+              " qty INTEGER NOT NULL)"
+          )
+          # Step 3 uses this table: one row per Idempotency-Key the server has seen.
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS idempotency_keys ("
+              " key TEXT PRIMARY KEY,"
+              " request_hash TEXT NOT NULL,"
+              " order_id INTEGER NOT NULL)"
+          )
+
+
+  def order_json(row):
+      return {"id": row["id"], "item": row["item"], "qty": row["qty"]}
+
+
+  class Handler(BaseHTTPRequestHandler):
+      protocol_version = "HTTP/1.1"
+
+      # ---------- helpers (already done) ----------
+      def send_json(self, status, body, headers=None):
+          data = json.dumps(body).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(data)))
+          for name, value in (headers or {}).items():
+              self.send_header(name, value)
+          self.end_headers()
+          self.wfile.write(data)
+
+      def error(self, status, code, message):
+          self.send_json(status, {"error": {"code": code, "message": message}})
+
+      def log_message(self, fmt, *args):  # keep the terminal quiet
+          pass
+
+      # ---------- POST /orders ----------
+      def do_POST(self):
+          if urlparse(self.path).path != "/orders":
+              return self.error(404, "not_found", "no such endpoint")
+          raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+          # TODO step 1: a body that is not valid JSON must get 400 with code "bad_json".
+          #              Right now json.loads raises, the server crashes the request and
+          #              curl sees an empty reply.
+          try:
+              data = json.loads(raw)
+          except ValueError:
+              return self.error(400, "bad_json", "body is not valid JSON")
+
+          # TODO step 2: validate. "item" must be a non-empty string and "qty" a whole
+          #              number from 1 to 50 (True/False and "2" are not numbers).
+          #              Anything else: 422 with code "validation_failed".
+
+          # TODO step 3: Idempotency-Key header (see the lab prompt).
+
+          with connect() as conn:
+              cur = conn.execute("INSERT INTO orders (item, qty) VALUES (?, ?)",
+                                 (data.get("item"), data.get("qty")))
+              row = conn.execute("SELECT * FROM orders WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+          # TODO step 1: creating something answers 201 Created plus a Location header
+          #              that points at the new order, e.g. "Location: /orders/7".
+          self.send_json(201, order_json(row), {"Location": "/orders/%d" % row["id"]})
+
+      # ---------- GET ----------
+      def do_GET(self):
+          url = urlparse(self.path)
+          m = re.fullmatch(r"/orders/(\d+)", url.path)
+          if m:
+              with connect() as conn:
+                  row = conn.execute("SELECT * FROM orders WHERE id = ?", (int(m.group(1)),)).fetchone()
+              # TODO step 1: an id that does not exist must be 404 with code "not_found".
+              if row is None:
+                  return self.error(404, "not_found", "order %s does not exist" % m.group(1))
+              return self.send_json(200, order_json(row))
+          if url.path == "/orders":
+              # TODO step 4: cursor pagination (see the lab prompt).
+              return self.error(501, "not_implemented", "listing orders is step 4")
+          self.error(404, "not_found", "no such endpoint")
+
+
+  def main():
+      global DB_PATH
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default=DB_PATH)
+      args = ap.parse_args()
+      DB_PATH = args.db
+      init_db()
+      server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+      print("TiffinBox orders API on http://127.0.0.1:%d (db %s)" % (args.port, DB_PATH), flush=True)
+      server.serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+- |
+  cat > /lab/orders_api.py <<'PY'
+  """TiffinBox orders API: Python stdlib only (http.server + sqlite3).
+
+  Run it:   python3 orders_api.py --port 8080            (database file: /lab/orders.db)
+            python3 orders_api.py --port 8080 --db /tmp/test.db
+  Try it:   curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+                 -d '{"item": "masala dosa", "qty": 2}'
+            curl -i localhost:8080/orders/1
+
+  Endpoints
+    POST /orders                     body {"item": "masala dosa", "qty": 2}  -> create one order
+    GET  /orders/<id>                -> one order
+    GET  /orders?limit=2&cursor=...  -> one page of orders, newest first (step 4)
+
+  Every error answer uses ONE shape (use self.error, never invent another):
+    {"error": {"code": "not_found", "message": "order 99 does not exist"}}
+
+  Work through the TODOs in order: step 1, step 2, step 3, step 4.
+  """
+  import argparse
+  import base64
+  import hashlib
+  import json
+  import re
+  import sqlite3
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+  from urllib.parse import parse_qs, urlparse
+
+  DB_PATH = "/lab/orders.db"
+
+
+  def connect():
+      conn = sqlite3.connect(DB_PATH, timeout=5)
+      conn.row_factory = sqlite3.Row
+      return conn
+
+
+  def init_db():
+      with connect() as conn:
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS orders ("
+              " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+              " item TEXT NOT NULL,"
+              " qty INTEGER NOT NULL)"
+          )
+          # Step 3 uses this table: one row per Idempotency-Key the server has seen.
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS idempotency_keys ("
+              " key TEXT PRIMARY KEY,"
+              " request_hash TEXT NOT NULL,"
+              " order_id INTEGER NOT NULL)"
+          )
+
+
+  def validate(data):
+      if not isinstance(data, dict):
+          return "body must be a JSON object"
+      item, qty = data.get("item"), data.get("qty")
+      if not isinstance(item, str) or not item.strip():
+          return "item must be a non-empty string"
+      if type(qty) is not int or not 1 <= qty <= 50:
+          return "qty must be a whole number from 1 to 50"
+      return None
+
+
+  def order_json(row):
+      return {"id": row["id"], "item": row["item"], "qty": row["qty"]}
+
+
+  class Handler(BaseHTTPRequestHandler):
+      protocol_version = "HTTP/1.1"
+
+      # ---------- helpers (already done) ----------
+      def send_json(self, status, body, headers=None):
+          data = json.dumps(body).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(data)))
+          for name, value in (headers or {}).items():
+              self.send_header(name, value)
+          self.end_headers()
+          self.wfile.write(data)
+
+      def error(self, status, code, message):
+          self.send_json(status, {"error": {"code": code, "message": message}})
+
+      def log_message(self, fmt, *args):  # keep the terminal quiet
+          pass
+
+      # ---------- POST /orders ----------
+      def do_POST(self):
+          if urlparse(self.path).path != "/orders":
+              return self.error(404, "not_found", "no such endpoint")
+          raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+          # TODO step 1: a body that is not valid JSON must get 400 with code "bad_json".
+          #              Right now json.loads raises, the server crashes the request and
+          #              curl sees an empty reply.
+          try:
+              data = json.loads(raw)
+          except ValueError:
+              return self.error(400, "bad_json", "body is not valid JSON")
+
+          # TODO step 2: validate. "item" must be a non-empty string and "qty" a whole
+          #              number from 1 to 50 (True/False and "2" are not numbers).
+          #              Anything else: 422 with code "validation_failed".
+
+          problem = validate(data)
+          if problem:
+              return self.error(422, "validation_failed", problem)
+
+          # TODO step 3: Idempotency-Key header (see the lab prompt).
+
+          with connect() as conn:
+              cur = conn.execute("INSERT INTO orders (item, qty) VALUES (?, ?)",
+                                 (data.get("item"), data.get("qty")))
+              row = conn.execute("SELECT * FROM orders WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+          # TODO step 1: creating something answers 201 Created plus a Location header
+          #              that points at the new order, e.g. "Location: /orders/7".
+          self.send_json(201, order_json(row), {"Location": "/orders/%d" % row["id"]})
+
+      # ---------- GET ----------
+      def do_GET(self):
+          url = urlparse(self.path)
+          m = re.fullmatch(r"/orders/(\d+)", url.path)
+          if m:
+              with connect() as conn:
+                  row = conn.execute("SELECT * FROM orders WHERE id = ?", (int(m.group(1)),)).fetchone()
+              # TODO step 1: an id that does not exist must be 404 with code "not_found".
+              if row is None:
+                  return self.error(404, "not_found", "order %s does not exist" % m.group(1))
+              return self.send_json(200, order_json(row))
+          if url.path == "/orders":
+              # TODO step 4: cursor pagination (see the lab prompt).
+              return self.error(501, "not_implemented", "listing orders is step 4")
+          self.error(404, "not_found", "no such endpoint")
+
+
+  def main():
+      global DB_PATH
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default=DB_PATH)
+      args = ap.parse_args()
+      DB_PATH = args.db
+      init_db()
+      server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+      print("TiffinBox orders API on http://127.0.0.1:%d (db %s)" % (args.port, DB_PATH), flush=True)
+      server.serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+- |
+  cat > /lab/orders_api.py <<'PY'
+  """TiffinBox orders API: Python stdlib only (http.server + sqlite3).
+
+  Run it:   python3 orders_api.py --port 8080            (database file: /lab/orders.db)
+            python3 orders_api.py --port 8080 --db /tmp/test.db
+  Try it:   curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+                 -d '{"item": "masala dosa", "qty": 2}'
+            curl -i localhost:8080/orders/1
+
+  Endpoints
+    POST /orders                     body {"item": "masala dosa", "qty": 2}  -> create one order
+    GET  /orders/<id>                -> one order
+    GET  /orders?limit=2&cursor=...  -> one page of orders, newest first (step 4)
+
+  Every error answer uses ONE shape (use self.error, never invent another):
+    {"error": {"code": "not_found", "message": "order 99 does not exist"}}
+
+  Work through the TODOs in order: step 1, step 2, step 3, step 4.
+  """
+  import argparse
+  import base64
+  import hashlib
+  import json
+  import re
+  import sqlite3
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+  from urllib.parse import parse_qs, urlparse
+
+  DB_PATH = "/lab/orders.db"
+
+
+  def connect():
+      conn = sqlite3.connect(DB_PATH, timeout=5)
+      conn.row_factory = sqlite3.Row
+      return conn
+
+
+  def init_db():
+      with connect() as conn:
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS orders ("
+              " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+              " item TEXT NOT NULL,"
+              " qty INTEGER NOT NULL)"
+          )
+          # Step 3 uses this table: one row per Idempotency-Key the server has seen.
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS idempotency_keys ("
+              " key TEXT PRIMARY KEY,"
+              " request_hash TEXT NOT NULL,"
+              " order_id INTEGER NOT NULL)"
+          )
+
+
+  def validate(data):
+      if not isinstance(data, dict):
+          return "body must be a JSON object"
+      item, qty = data.get("item"), data.get("qty")
+      if not isinstance(item, str) or not item.strip():
+          return "item must be a non-empty string"
+      if type(qty) is not int or not 1 <= qty <= 50:
+          return "qty must be a whole number from 1 to 50"
+      return None
+
+
+  def order_json(row):
+      return {"id": row["id"], "item": row["item"], "qty": row["qty"]}
+
+
+  class Handler(BaseHTTPRequestHandler):
+      protocol_version = "HTTP/1.1"
+
+      # ---------- helpers (already done) ----------
+      def send_json(self, status, body, headers=None):
+          data = json.dumps(body).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(data)))
+          for name, value in (headers or {}).items():
+              self.send_header(name, value)
+          self.end_headers()
+          self.wfile.write(data)
+
+      def error(self, status, code, message):
+          self.send_json(status, {"error": {"code": code, "message": message}})
+
+      def log_message(self, fmt, *args):  # keep the terminal quiet
+          pass
+
+      # ---------- POST /orders ----------
+      def do_POST(self):
+          if urlparse(self.path).path != "/orders":
+              return self.error(404, "not_found", "no such endpoint")
+          raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+          # TODO step 1: a body that is not valid JSON must get 400 with code "bad_json".
+          #              Right now json.loads raises, the server crashes the request and
+          #              curl sees an empty reply.
+          try:
+              data = json.loads(raw)
+          except ValueError:
+              return self.error(400, "bad_json", "body is not valid JSON")
+
+          # TODO step 2: validate. "item" must be a non-empty string and "qty" a whole
+          #              number from 1 to 50 (True/False and "2" are not numbers).
+          #              Anything else: 422 with code "validation_failed".
+
+          problem = validate(data)
+          if problem:
+              return self.error(422, "validation_failed", problem)
+
+          key = self.headers.get("Idempotency-Key")
+          body_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+          with connect() as conn:
+              conn.execute("BEGIN IMMEDIATE")          # one writer at a time: no race on the same key
+              if key:
+                  seen = conn.execute("SELECT request_hash, order_id FROM idempotency_keys WHERE key = ?",
+                                      (key,)).fetchone()
+                  if seen:
+                      if seen["request_hash"] != body_hash:
+                          conn.rollback()
+                          return self.error(422, "idempotency_key_reused",
+                                            "this Idempotency-Key was used with a different body")
+                      row = conn.execute("SELECT * FROM orders WHERE id = ?", (seen["order_id"],)).fetchone()
+                      conn.rollback()
+                      return self.send_json(201, order_json(row), {"Location": "/orders/%d" % row["id"],
+                                                                   "Idempotent-Replayed": "true"})
+              cur = conn.execute("INSERT INTO orders (item, qty) VALUES (?, ?)", (data["item"], data["qty"]))
+              if key:
+                  conn.execute("INSERT INTO idempotency_keys (key, request_hash, order_id) VALUES (?, ?, ?)",
+                               (key, body_hash, cur.lastrowid))
+              row = conn.execute("SELECT * FROM orders WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+          # TODO step 1: creating something answers 201 Created plus a Location header
+          #              that points at the new order, e.g. "Location: /orders/7".
+          self.send_json(201, order_json(row), {"Location": "/orders/%d" % row["id"]})
+
+      # ---------- GET ----------
+      def do_GET(self):
+          url = urlparse(self.path)
+          m = re.fullmatch(r"/orders/(\d+)", url.path)
+          if m:
+              with connect() as conn:
+                  row = conn.execute("SELECT * FROM orders WHERE id = ?", (int(m.group(1)),)).fetchone()
+              # TODO step 1: an id that does not exist must be 404 with code "not_found".
+              if row is None:
+                  return self.error(404, "not_found", "order %s does not exist" % m.group(1))
+              return self.send_json(200, order_json(row))
+          if url.path == "/orders":
+              # TODO step 4: cursor pagination (see the lab prompt).
+              return self.error(501, "not_implemented", "listing orders is step 4")
+          self.error(404, "not_found", "no such endpoint")
+
+
+  def main():
+      global DB_PATH
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default=DB_PATH)
+      args = ap.parse_args()
+      DB_PATH = args.db
+      init_db()
+      server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+      print("TiffinBox orders API on http://127.0.0.1:%d (db %s)" % (args.port, DB_PATH), flush=True)
+      server.serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+- |
+  cat > /lab/orders_api.py <<'PY'
+  """TiffinBox orders API: Python stdlib only (http.server + sqlite3).
+
+  Run it:   python3 orders_api.py --port 8080            (database file: /lab/orders.db)
+            python3 orders_api.py --port 8080 --db /tmp/test.db
+  Try it:   curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+                 -d '{"item": "masala dosa", "qty": 2}'
+            curl -i localhost:8080/orders/1
+
+  Endpoints
+    POST /orders                     body {"item": "masala dosa", "qty": 2}  -> create one order
+    GET  /orders/<id>                -> one order
+    GET  /orders?limit=2&cursor=...  -> one page of orders, newest first (step 4)
+
+  Every error answer uses ONE shape (use self.error, never invent another):
+    {"error": {"code": "not_found", "message": "order 99 does not exist"}}
+
+  Work through the TODOs in order: step 1, step 2, step 3, step 4.
+  """
+  import argparse
+  import base64
+  import hashlib
+  import json
+  import re
+  import sqlite3
+  from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+  from urllib.parse import parse_qs, urlparse
+
+  DB_PATH = "/lab/orders.db"
+
+
+  def connect():
+      conn = sqlite3.connect(DB_PATH, timeout=5)
+      conn.row_factory = sqlite3.Row
+      return conn
+
+
+  def init_db():
+      with connect() as conn:
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS orders ("
+              " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+              " item TEXT NOT NULL,"
+              " qty INTEGER NOT NULL)"
+          )
+          # Step 3 uses this table: one row per Idempotency-Key the server has seen.
+          conn.execute(
+              "CREATE TABLE IF NOT EXISTS idempotency_keys ("
+              " key TEXT PRIMARY KEY,"
+              " request_hash TEXT NOT NULL,"
+              " order_id INTEGER NOT NULL)"
+          )
+
+
+  def validate(data):
+      if not isinstance(data, dict):
+          return "body must be a JSON object"
+      item, qty = data.get("item"), data.get("qty")
+      if not isinstance(item, str) or not item.strip():
+          return "item must be a non-empty string"
+      if type(qty) is not int or not 1 <= qty <= 50:
+          return "qty must be a whole number from 1 to 50"
+      return None
+
+
+  def order_json(row):
+      return {"id": row["id"], "item": row["item"], "qty": row["qty"]}
+
+
+  class Handler(BaseHTTPRequestHandler):
+      protocol_version = "HTTP/1.1"
+
+      # ---------- helpers (already done) ----------
+      def send_json(self, status, body, headers=None):
+          data = json.dumps(body).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(data)))
+          for name, value in (headers or {}).items():
+              self.send_header(name, value)
+          self.end_headers()
+          self.wfile.write(data)
+
+      def error(self, status, code, message):
+          self.send_json(status, {"error": {"code": code, "message": message}})
+
+      def log_message(self, fmt, *args):  # keep the terminal quiet
+          pass
+
+      # ---------- POST /orders ----------
+      def do_POST(self):
+          if urlparse(self.path).path != "/orders":
+              return self.error(404, "not_found", "no such endpoint")
+          raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+          # TODO step 1: a body that is not valid JSON must get 400 with code "bad_json".
+          #              Right now json.loads raises, the server crashes the request and
+          #              curl sees an empty reply.
+          try:
+              data = json.loads(raw)
+          except ValueError:
+              return self.error(400, "bad_json", "body is not valid JSON")
+
+          # TODO step 2: validate. "item" must be a non-empty string and "qty" a whole
+          #              number from 1 to 50 (True/False and "2" are not numbers).
+          #              Anything else: 422 with code "validation_failed".
+
+          problem = validate(data)
+          if problem:
+              return self.error(422, "validation_failed", problem)
+
+          key = self.headers.get("Idempotency-Key")
+          body_hash = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+          with connect() as conn:
+              conn.execute("BEGIN IMMEDIATE")          # one writer at a time: no race on the same key
+              if key:
+                  seen = conn.execute("SELECT request_hash, order_id FROM idempotency_keys WHERE key = ?",
+                                      (key,)).fetchone()
+                  if seen:
+                      if seen["request_hash"] != body_hash:
+                          conn.rollback()
+                          return self.error(422, "idempotency_key_reused",
+                                            "this Idempotency-Key was used with a different body")
+                      row = conn.execute("SELECT * FROM orders WHERE id = ?", (seen["order_id"],)).fetchone()
+                      conn.rollback()
+                      return self.send_json(201, order_json(row), {"Location": "/orders/%d" % row["id"],
+                                                                   "Idempotent-Replayed": "true"})
+              cur = conn.execute("INSERT INTO orders (item, qty) VALUES (?, ?)", (data["item"], data["qty"]))
+              if key:
+                  conn.execute("INSERT INTO idempotency_keys (key, request_hash, order_id) VALUES (?, ?, ?)",
+                               (key, body_hash, cur.lastrowid))
+              row = conn.execute("SELECT * FROM orders WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+          # TODO step 1: creating something answers 201 Created plus a Location header
+          #              that points at the new order, e.g. "Location: /orders/7".
+          self.send_json(201, order_json(row), {"Location": "/orders/%d" % row["id"]})
+
+      def list_orders(self, q):
+          try:
+              limit = int(q.get("limit", ["20"])[0])
+          except ValueError:
+              return self.error(400, "bad_request", "limit must be a number")
+          if not 1 <= limit <= 100:
+              return self.error(400, "bad_request", "limit must be 1 to 100")
+          before = None
+          if "cursor" in q:
+              try:
+                  pad = "=" * (-len(q["cursor"][0]) % 4)
+                  before = json.loads(base64.urlsafe_b64decode(q["cursor"][0] + pad))["before_id"]
+                  assert type(before) is int
+              except Exception:
+                  return self.error(400, "bad_request", "cursor is not valid")
+          with connect() as conn:
+              if before is None:
+                  rows = conn.execute("SELECT * FROM orders ORDER BY id DESC LIMIT ?", (limit + 1,)).fetchall()
+              else:
+                  rows = conn.execute("SELECT * FROM orders WHERE id < ? ORDER BY id DESC LIMIT ?",
+                                      (before, limit + 1)).fetchall()
+          page, more = rows[:limit], len(rows) > limit
+          nxt = None
+          if more:
+              nxt = base64.urlsafe_b64encode(json.dumps({"before_id": page[-1]["id"]}).encode()).decode().rstrip("=")
+          self.send_json(200, {"items": [order_json(r) for r in page], "next_cursor": nxt})
+
+      # ---------- GET ----------
+      def do_GET(self):
+          url = urlparse(self.path)
+          m = re.fullmatch(r"/orders/(\d+)", url.path)
+          if m:
+              with connect() as conn:
+                  row = conn.execute("SELECT * FROM orders WHERE id = ?", (int(m.group(1)),)).fetchone()
+              # TODO step 1: an id that does not exist must be 404 with code "not_found".
+              if row is None:
+                  return self.error(404, "not_found", "order %s does not exist" % m.group(1))
+              return self.send_json(200, order_json(row))
+          if url.path == "/orders":
+              return self.list_orders(parse_qs(url.query))
+          self.error(404, "not_found", "no such endpoint")
+
+
+  def main():
+      global DB_PATH
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default=DB_PATH)
+      args = ap.parse_args()
+      DB_PATH = args.db
+      init_db()
+      server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+      print("TiffinBox orders API on http://127.0.0.1:%d (db %s)" % (args.port, DB_PATH), flush=True)
+      server.serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+- |
+  printf 'offset_rows_skipped=100000\nduplicate_orders_per_day=3000\nidem_storage_mb=150\n' > /lab/answers/api.env

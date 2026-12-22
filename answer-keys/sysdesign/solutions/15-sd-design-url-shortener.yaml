@@ -1,0 +1,154 @@
+"steps":
+- |
+  cat >> /lab/shortener.py <<'PY'
+
+
+  def encode(n):
+      if n < 0:
+          raise ValueError("negative")
+      if n == 0:
+          return "0"
+      out = []
+      while n > 0:
+          n, r = divmod(n, BASE)
+          out.append(ALPHABET[r])
+      return "".join(reversed(out))
+
+
+  def decode(s):
+      if not s:
+          raise ValueError("empty code")
+      n = 0
+      for ch in s:
+          n = n * BASE + ALPHABET.index(ch)
+      return n
+  PY
+- |
+  cat >> /lab/app.py <<'PY'
+
+
+  def valid_url(url):
+      if not isinstance(url, str) or len(url) > 2048:
+          return False
+      p = urlsplit(url)
+      return p.scheme in ("http", "https") and bool(p.netloc)
+
+
+  def shorten(conn, url):
+      cur = conn.execute("INSERT INTO links (url, created_at) VALUES (?, ?)", (url, time.time()))
+      conn.commit()
+      return encode(cur.lastrowid)
+
+
+  def resolve(conn, code):
+      if not code or len(code) > MAX_CODE_LEN:
+          return None
+      try:
+          n = decode(code)
+      except ValueError:
+          return None
+      row = conn.execute("SELECT url FROM links WHERE id = ?", (n,)).fetchone()
+      return row[0] if row else None
+  PY
+- |
+  cat > /lab/app.py <<'PY'
+  import argparse
+  import json
+  import sqlite3
+  import time
+  from http.server import BaseHTTPRequestHandler, HTTPServer
+  from urllib.parse import urlsplit
+
+  from shortener import decode, encode
+
+  MAX_CODE_LEN = 10
+
+
+  def open_db(path):
+      conn = sqlite3.connect(path)
+      conn.execute("CREATE TABLE IF NOT EXISTS links ("
+                   " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                   " url TEXT NOT NULL,"
+                   " created_at REAL NOT NULL)")
+      conn.commit()
+      return conn
+
+
+  def valid_url(url):
+      if not isinstance(url, str) or len(url) > 2048:
+          return False
+      p = urlsplit(url)
+      return p.scheme in ("http", "https") and bool(p.netloc)
+
+
+  def shorten(conn, url):
+      cur = conn.execute("INSERT INTO links (url, created_at) VALUES (?, ?)", (url, time.time()))
+      conn.commit()
+      return encode(cur.lastrowid)
+
+
+  def resolve(conn, code):
+      if not code or len(code) > MAX_CODE_LEN:
+          return None
+      try:
+          n = decode(code)
+      except ValueError:
+          return None
+      row = conn.execute("SELECT url FROM links WHERE id = ?", (n,)).fetchone()
+      return row[0] if row else None
+
+
+  class Handler(BaseHTTPRequestHandler):
+      conn = None
+
+      def send_json(self, status, obj):
+          body = json.dumps(obj).encode()
+          self.send_response(status)
+          self.send_header("Content-Type", "application/json")
+          self.send_header("Content-Length", str(len(body)))
+          self.end_headers()
+          self.wfile.write(body)
+
+      def read_json(self):
+          n = int(self.headers.get("Content-Length") or 0)
+          try:
+              return json.loads(self.rfile.read(n) or b"null")
+          except ValueError:
+              return None
+
+      def do_POST(self):
+          if self.path != "/shorten":
+              return self.send_json(404, {"error": "not found"})
+          data = self.read_json()
+          if not isinstance(data, dict) or not valid_url(data.get("url")):
+              return self.send_json(400, {"error": "send {\"url\": \"http(s)://...\"}"})
+          self.send_json(201, {"code": shorten(self.conn, data["url"])})
+
+      def do_GET(self):
+          url = resolve(self.conn, self.path.lstrip("/"))
+          if url is None:
+              return self.send_json(404, {"error": "not found"})
+          self.send_response(302)
+          self.send_header("Location", url)
+          self.send_header("Content-Length", "0")
+          self.end_headers()
+
+      def log_message(self, *args):
+          pass
+
+
+  def main():
+      ap = argparse.ArgumentParser()
+      ap.add_argument("--port", type=int, default=8080)
+      ap.add_argument("--db", default="/lab/links.db")
+      a = ap.parse_args()
+      Handler.conn = open_db(a.db)
+      print("listening on 127.0.0.1:%d" % a.port, flush=True)
+      HTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
+
+
+  if __name__ == "__main__":
+      main()
+  PY
+- |
+  printf 'write_qps=38.6\nread_qps=3858\nlinks_5y_billion=6\nstorage_tb=3\ncode_length=6\nhot_cache_gb=10\n' > /lab/answers/shortener.env

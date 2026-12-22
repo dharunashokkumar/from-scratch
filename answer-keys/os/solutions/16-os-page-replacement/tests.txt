@@ -1,0 +1,31 @@
+=== sample: FIFO on the main string
+fifo 3 13 7 0 1 2 0 3 0 4 2 3 0 3 2
+=== OPT on the main string
+opt 3 13 7 0 1 2 0 3 0 4 2 3 0 3 2
+=== LRU on the main string
+lru 3 13 7 0 1 2 0 3 0 4 2 3 0 3 2
+=== Clock on the main string
+clock 3 13 7 0 1 2 0 3 0 4 2 3 0 3 2
+=== Belady's anomaly: FIFO with 3 and 4 frames
+fifo 3 12 1 2 3 4 1 2 5 1 2 3 4 5
+fifo 4 12 1 2 3 4 1 2 5 1 2 3 4 5
+=== LRU and OPT have no anomaly
+lru 3 12 1 2 3 4 1 2 5 1 2 3 4 5
+lru 4 12 1 2 3 4 1 2 5 1 2 3 4 5
+opt 3 12 1 2 3 4 1 2 5 1 2 3 4 5
+opt 4 12 1 2 3 4 1 2 5 1 2 3 4 5
+=== textbook 20-reference string
+fifo 3 20 7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1
+opt 3 20 7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1
+lru 3 20 7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1
+=== OPT tie: several pages never used again, lowest frame index goes
+opt 3 5 1 2 3 4 5
+opt 3 7 1 2 3 4 2 5 3
+=== edge cases: one frame, enough frames, same page again
+fifo 1 5 1 1 2 1 2
+lru 4 6 1 2 1 3 2 1
+clock 2 4 9 9 9 9
+=== Clock gives second chances
+clock 3 12 1 2 3 4 1 2 5 1 2 3 4 5
+clock 4 12 1 2 3 4 1 2 5 1 2 3 4 5
+clock 3 8 1 2 3 1 4 1 5 2

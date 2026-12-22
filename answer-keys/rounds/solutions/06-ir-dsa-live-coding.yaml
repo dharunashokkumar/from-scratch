@@ -1,0 +1,89 @@
+steps:
+  - |
+    cat > /lab/plan.md <<'EOF'
+    # Plan: longest run of different riders
+
+    ## Clarify
+    - How big is n? Up to 10^5, so O(n^2) = 10^10 is too slow.
+    - Range of ids? 1 to 10^9, so no plain array indexed by id; use a hash map.
+    - Consecutive means a contiguous stretch of the log.
+
+    ## Examples
+    - 4 2 4 1 2 3 1 4 -> 4
+    - 7 7 7 -> 1 (edge case: all the same)
+    - 5 -> 1 (one delivery)
+
+    ## Brute force
+    Every start, extend to the right until an id repeats, keep the longest. O(n^2) time.
+
+    ## Optimal
+    Sliding window: left edge plus a map id -> last index. When x was last seen at
+    or after left, move left to last[x] + 1. Never move left backwards.
+
+    ## Complexity
+    Time O(n): each element enters the window once. Space O(n) for the map.
+
+    ## Tests
+    - one element
+    - all equal
+    - all different
+    - an old repeat already outside the window (3 1 2 1 3 4 -> 4)
+    - ids near 10^9
+    EOF
+  - |
+    cat > /lab/solution.cpp <<'CPP'
+    #include <bits/stdc++.h>
+    using namespace std;
+    int main() {
+        ios::sync_with_stdio(false);
+        cin.tie(nullptr);
+        int n; cin >> n;
+        unordered_map<int, int> last;
+        last.reserve(2 * n);
+        int left = 0, best = 0;
+        for (int i = 0; i < n; i++) {
+            int x; cin >> x;
+            auto it = last.find(x);
+            if (it != last.end() && it->second >= left) left = it->second + 1;
+            last[x] = i;
+            best = max(best, i - left + 1);
+        }
+        cout << best << "\n";
+    }
+    CPP
+  - |
+    printf '0 4 -1 0 1\n1 2 -1 0 2\n2 4 0 1 2\n3 1 -1 1 3\n4 2 1 2 3\n5 3 -1 2 4\n6 1 3 4 4\n7 4 2 4 4\n' > /lab/answers/dryrun.txt
+  - |
+    cat > /lab/followup.cpp <<'CPP'
+    #include <bits/stdc++.h>
+    using namespace std;
+    int main() {
+        ios::sync_with_stdio(false);
+        cin.tie(nullptr);
+        int n; cin >> n;
+        unordered_map<int, int> last;
+        last.reserve(2 * n);
+        int left = 0, best = 0, start = 0;
+        for (int i = 0; i < n; i++) {
+            int x; cin >> x;
+            auto it = last.find(x);
+            if (it != last.end() && it->second >= left) left = it->second + 1;
+            last[x] = i;
+            if (i - left + 1 > best) { best = i - left + 1; start = left; }
+        }
+        cout << best << " " << start << "\n";
+    }
+    CPP
+  - |
+    cat > /lab/answers/score.env <<'EOF'
+    clarifying=3
+    first_code_min=8
+    hints=1
+    dryrun_bugs=1
+    tests_named=5
+    left_min=11
+    overall=3.0
+    score=67
+    verdict=pass
+    overall_no_hint=3.3
+    EOF

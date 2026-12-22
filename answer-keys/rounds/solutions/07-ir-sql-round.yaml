@@ -1,0 +1,57 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -q <<'SQL'
+    CREATE OR REPLACE VIEW q_idle_riders AS
+    SELECT r.name FROM riders r
+    WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.rider_id = r.id);
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -q <<'SQL'
+    CREATE OR REPLACE VIEW q_avg_tip AS
+    SELECT city, round(avg(coalesce(tip, 0)), 2) AS avg_tip
+    FROM orders WHERE status = 'delivered'
+    GROUP BY city;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -q <<'SQL'
+    CREATE OR REPLACE VIEW q_double_charged AS
+    SELECT p.order_id, count(*) AS charges, sum(p.amount) - o.amount AS refund
+    FROM payments p JOIN orders o ON o.id = p.order_id
+    WHERE lower(p.status) = 'success'
+    GROUP BY p.order_id, o.amount
+    HAVING count(*) > 1;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -q <<'SQL'
+    CREATE OR REPLACE VIEW q_top_rider AS
+    WITH d AS (
+      SELECT r.city, r.name AS rider, count(*) AS deliveries
+      FROM orders o JOIN riders r ON r.id = o.rider_id
+      WHERE o.status = 'delivered'
+      GROUP BY r.city, r.name
+    ), ranked AS (
+      SELECT d.*, rank() OVER (PARTITION BY city ORDER BY deliveries DESC) AS rnk FROM d
+    )
+    SELECT city, rider, deliveries FROM ranked WHERE rnk = 1;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -q <<'SQL'
+    CREATE OR REPLACE VIEW q_running AS
+    WITH days AS (
+      SELECT g::date AS day FROM generate_series(date '2026-12-01', date '2026-12-07', interval '1 day') g
+    ), daily AS (
+      SELECT d.day, coalesce(sum(o.amount), 0) AS revenue
+      FROM days d LEFT JOIN orders o ON o.placed_at::date = d.day AND o.status = 'delivered'
+      GROUP BY d.day
+    )
+    SELECT day, revenue, sum(revenue) OVER (ORDER BY day) AS running_total FROM daily;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 -q <<'SQL'
+    CREATE OR REPLACE VIEW q_late_pct AS
+    SELECT r.name AS rider, count(*) AS delivered,
+           round(100.0 * count(*) FILTER (WHERE o.delivered_at - o.placed_at > interval '45 minutes') / count(*), 1) AS late_pct
+    FROM orders o JOIN riders r ON r.id = o.rider_id
+    WHERE o.status = 'delivered'
+    GROUP BY r.name;
+    SQL

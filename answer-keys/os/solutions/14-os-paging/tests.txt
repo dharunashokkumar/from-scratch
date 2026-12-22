@@ -1,0 +1,65 @@
+=== sample: 4 KB pages, decimal and hex
+pagesize 4096
+table 4 5 9 -1 2
+translate 0
+translate 4660
+translate 0x1234
+translate 8195
+translate 12287
+translate 20000
+=== textbook: 4-byte pages, 32-byte memory
+pagesize 4
+table 4 5 6 1 2
+translate 0
+translate 3
+translate 4
+translate 13
+translate 15
+translate 16
+=== last byte of a page and first byte of the next
+pagesize 1024
+table 3 7 0 3
+translate 1023
+translate 1024
+translate 2047
+translate 2048
+translate 3071
+translate 3072
+=== every page invalid
+pagesize 256
+table 2 -1 -1
+translate 0
+translate 255
+translate 511
+translate 512
+=== bits math
+bits 32 4096 4
+bits 32 1024 4
+bits 16 256 2
+bits 48 4096 8
+bits 20 4096 4
+=== EAT
+eat 20 100 0.80
+eat 20 100 0.98
+eat 0 10 0.80
+eat 0 10 0.99
+eat 10 100 1
+eat 10 100 0
+=== big addresses with 2 MB huge pages
+pagesize 2097152
+table 3 100 -1 7
+translate 0x1fffff
+translate 0x200000
+translate 0x400010
+translate 0x600000
+=== everything together
+pagesize 8192
+table 5 3 -1 12 1 0
+translate 0x0
+translate 0x3abc
+translate 0x5000
+translate 0x8001
+translate 0x9fff
+translate 40960
+bits 64 8192 8
+eat 5 50 0.9

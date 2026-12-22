@@ -1,0 +1,103 @@
+steps:
+- |
+  cat > /lab/chat.py <<'PY'
+  TIMEOUT = 30
+
+
+  class ChatServer:
+      def __init__(self):
+          self.messages, self.next_seq, self.seen, self.read_upto, self.last_beat = {}, {}, {}, {}, {}
+
+      def send(self, conv_id, sender, text, client_msg_id):
+          seq = self.next_seq.get(conv_id, 1)
+          self.next_seq[conv_id] = seq + 1
+          self.messages.setdefault(conv_id, []).append(
+              {"seq": seq, "sender": sender, "text": text, "client_msg_id": client_msg_id})
+          return seq
+
+      def sync(self, conv_id, after_seq=0):
+          return [m for m in self.messages.get(conv_id, []) if m["seq"] > after_seq]
+
+      def mark_read(self, conv_id, user, seq):
+          raise NotImplementedError
+
+      def unread_count(self, conv_id, user):
+          raise NotImplementedError
+
+      def heartbeat(self, user, now):
+          raise NotImplementedError
+
+      def is_online(self, user, now):
+          raise NotImplementedError
+
+      def fanout(self, conv_id, sender, members, now):
+          raise NotImplementedError
+  PY
+- |
+  cat >> /lab/chat.py <<'PY'
+
+
+  _plain_send = ChatServer.send
+
+
+  def _send(self, conv_id, sender, text, client_msg_id):
+      key = (conv_id, sender, client_msg_id)
+      if key in self.seen:
+          return self.seen[key]
+      seq = _plain_send(self, conv_id, sender, text, client_msg_id)
+      self.seen[key] = seq
+      return seq
+
+
+  ChatServer.send = _send
+  PY
+- |
+  cat >> /lab/chat.py <<'PY'
+
+
+  def _mark_read(self, conv_id, user, seq):
+      key = (conv_id, user)
+      self.read_upto[key] = max(self.read_upto.get(key, 0), seq)
+
+
+  def _unread_count(self, conv_id, user):
+      p = self.read_upto.get((conv_id, user), 0)
+      return sum(1 for m in self.messages.get(conv_id, []) if m["seq"] > p and m["sender"] != user)
+
+
+  ChatServer.mark_read = _mark_read
+  ChatServer.unread_count = _unread_count
+  PY
+- |
+  cat >> /lab/chat.py <<'PY'
+
+
+  def _heartbeat(self, user, now):
+      self.last_beat[user] = now
+
+
+  def _is_online(self, user, now):
+      last = self.last_beat.get(user)
+      return last is not None and now - last < TIMEOUT
+
+
+  ChatServer.heartbeat = _heartbeat
+  ChatServer.is_online = _is_online
+  PY
+- |
+  cat >> /lab/chat.py <<'PY'
+
+
+  def _fanout(self, conv_id, sender, members, now):
+      online, push = [], []
+      for m in members:
+          if m == sender:
+              continue
+          (online if self.is_online(m, now) else push).append(m)
+      return online, push
+
+
+  ChatServer.fanout = _fanout
+  PY
+- |
+  printf 'avg_msgs_per_sec=23148\npeak_msgs_per_sec=69444\nstorage_gb_per_day=400\ngateway_servers=150\n' > /lab/answers/chat.env

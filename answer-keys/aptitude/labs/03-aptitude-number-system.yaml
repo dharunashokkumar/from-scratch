@@ -1,0 +1,69 @@
+lab_id: aptitude-number-system-lab
+title: Number system practice set
+time_limit_minutes: 14
+intro: Factors, HCF and LCM word problems, divisibility, unit digits, trailing zeros and remainders. 12 questions, about 14 minutes.
+questions:
+  - q: "How many factors (divisors) does 360 have, counting 1 and 360?"
+    answer: "24"
+    hint: "Write 360 as powers of primes, then add 1 to each power and multiply."
+    solution: "360 = 2^3 x 3^2 x 5. (3+1)(2+1)(1+1) = 24."
+    verify: "sum(1 for d in range(1, 361) if 360 % d == 0)"
+  - q: "Three bells ring every 6, 8 and 12 minutes. They ring together at 9:00 AM. After how many minutes will they next ring together?"
+    answer: "24"
+    hint: "'Together again' is the smallest common multiple."
+    solution: "LCM(6, 8, 12) = 2^3 x 3 = 24 minutes (9:24 AM)."
+    verify: "next(t for t in range(1, 1000) if t % 6 == 0 and t % 8 == 0 and t % 12 == 0)"
+  - q: "A floor measures 4.8 m by 3.6 m. It is covered with equal square tiles, as large as possible, with no cutting. How many tiles are needed?"
+    answer: "12"
+    hint: "Convert to cm, find the largest tile side that divides both, then count."
+    solution: "480 and 360 cm: HCF = 120 cm. Tiles = (480/120) x (360/120) = 4 x 3 = 12."
+    verify: "(lambda s: (480 // s) * (360 // s))(max(d for d in range(1, 361) if 480 % d == 0 and 360 % d == 0))"
+  - q: "The HCF of two numbers is 12 and their LCM is 360. One of the numbers is 72. What is the other?"
+    answer: "60"
+    hint: "For two numbers, HCF x LCM = their product."
+    solution: "12 x 360 = 4320 = 72 x other, so other = 60. Check: HCF(72, 60) = 12, LCM = 360."
+    verify: "next(b for b in range(1, 1000) if gcd(72, b) == 12 and lcm(72, b) == 360)"
+  - q: "Which of these numbers is NOT divisible by 11?"
+    options: ["918082", "819082", "2754246", "981082"]
+    answer: d
+    hint: "Alternate sum of digits: odd places minus even places."
+    solution: "981082: 9 - 8 + 1 - 0 + 8 - 2 = 8, not a multiple of 11. The others: 918082 -> 22, 819082 -> 22, 2754246 -> 2-7+5-4+2-4+6 = 0. Solved twice: rule and direct division (981082 = 11 x 89189 + 3)."
+    verify: "'abcd'[[i for i, n in enumerate([918082, 819082, 2754246, 981082]) if n % 11][0]]"
+  - q: "What is the unit (last) digit of 7^95?"
+    options: ["3", "7", "9", "1"]
+    answer: a
+    hint: "Last digits of powers of 7 repeat every 4."
+    solution: "Cycle 7, 9, 3, 1. 95 = 4 x 23 + 3, place 3: 3."
+    verify: "int(str(7**95)[-1])"
+  - q: "How many zeros are there at the end of 125! (125 factorial)?"
+    answer: "31"
+    hint: "Count the 5s: divide by 5, by 25, by 125, and add."
+    solution: "125/5 = 25, 125/25 = 5, 125/125 = 1. Total 31."
+    verify: "len(str(factorial(125))) - len(str(factorial(125)).rstrip('0'))"
+  - q: "What is the smallest number that leaves remainder 5 when divided by 12, by 15 and by 20?"
+    options: ["60", "65", "125", "185"]
+    answer: b
+    hint: "Find the smallest number all three divide, then add the remainder."
+    solution: "LCM(12, 15, 20) = 60. 60 + 5 = 65. (125 and 185 also leave 5 but are not the smallest.)"
+    verify: "next(n for n in range(6, 1000) if all(n % d == 5 for d in (12, 15, 20)))"
+  - q: "What is the remainder when 37 x 41 x 43 is divided by 9?"
+    answer: "8"
+    hint: "Replace each number by its remainder first."
+    solution: "37 -> 1, 41 -> 5, 43 -> 7. 1 x 5 x 7 = 35, 35 mod 9 = 8."
+    verify: "(37 * 41 * 43) % 9"
+  - q: "What is the remainder when 2^100 is divided by 7?"
+    answer: "2"
+    hint: "Find the cycle of remainders of 2, 4, 8, ... by 7."
+    solution: "2^1 -> 2, 2^2 -> 4, 2^3 -> 1. Cycle length 3. 100 = 3 x 33 + 1, place 1: 2."
+    verify: "(2**100) % 7"
+  - q: "How many numbers from 1 to 300 (inclusive) are divisible by 4 or by 6 (or both)?"
+    options: ["75", "125", "100", "112"]
+    answer: c
+    hint: "Count multiples of 4, add multiples of 6, and remove what you counted twice (multiples of 12)."
+    solution: "300/4 = 75, 300/6 = 50, 300/12 = 25. 75 + 50 - 25 = 100."
+    verify: "sum(1 for n in range(1, 301) if n % 4 == 0 or n % 6 == 0)"
+  - q: "What is the largest number that divides 205, 359 and 667 and leaves the same remainder in each case?"
+    answer: "154"
+    hint: "If they all leave the same remainder, the divisor divides every DIFFERENCE."
+    solution: "Differences 154, 308, 462. HCF = 154. Check: 205, 359, 667 each leave remainder 51."
+    verify: "max(d for d in range(1, 206) if 205 % d == 359 % d == 667 % d)"

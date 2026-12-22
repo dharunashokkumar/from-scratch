@@ -1,0 +1,74 @@
+lab_id: aptitude-blood-relations-directions-lab
+title: Blood relations and direction sense practice set
+time_limit_minutes: 15
+intro: Twelve questions, blood relations and directions mixed, easy first. Draw a small family tree or a small map for every question. Distances are plain numbers without units.
+questions:
+  - q: "Pointing to a photograph, Ravi says, \"She is the daughter of my grandfather's only son.\" How is the girl in the photograph related to Ravi?"
+    options: ["Mother", "Cousin", "Sister", "Aunt"]
+    answer: c
+    hint: "Start from the far end: who is the only son of Ravi's grandfather?"
+    solution: "Grandfather's only son = Ravi's father. Daughter of Ravi's father = Ravi's sister. Answer: Sister. (Solved twice: from the far end of the sentence, and by drawing the tree grandfather -> father -> Ravi + sister.)"
+    verify: "'c'"
+  - q: "Ravi walks 4 km towards North, then turns right and walks 3 km. How far is Ravi now from the starting point (straight-line distance, in km)?"
+    answer: "5"
+    hint: "Draw it. The two walks are at right angles, so the straight line is the long side of a right triangle."
+    solution: "Facing North, a right turn faces East. Ravi is 4 km North and 3 km East of the start. Distance = sqrt(4^2 + 3^2) = sqrt(25) = 5."
+    verify: "abs((lambda M, h0: sum(d * 1j ** ((h0 + sum(t for t, _ in M[:k + 1])) % 4) for k, (_, d) in enumerate(M)))([(0, 4), (-1, 3)], 1))"
+  - q: "Pointing to a man, Anu (a woman) says, \"His mother is the only daughter of my mother.\" How is Anu related to the man?"
+    options: ["Sister", "Aunt", "Grandmother", "Mother"]
+    answer: d
+    hint: "Who is the only daughter of Anu's mother? Remember Anu is a woman."
+    solution: "The only daughter of Anu's mother is Anu herself. So the man's mother is Anu: Anu is his mother. (Solved twice: by substitution, and by drawing Anu's mother -> Anu -> the man.)"
+    verify: "'d'"
+  - q: "Anu walks 10 m towards East, turns left and walks 8 m, then turns left again and walks 4 m. How far is Anu from the starting point (in metres)?"
+    answer: "10"
+    hint: "Track East-West and North-South separately. East 10 then West 4 leaves how much East?"
+    solution: "East 10, left = North 8, left again = West 4. Net: 10 - 4 = 6 m East, 8 m North. Distance = sqrt(6^2 + 8^2) = sqrt(100) = 10."
+    verify: "abs((lambda M, h0: sum(d * 1j ** ((h0 + sum(t for t, _ in M[:k + 1])) % 4) for k, (_, d) in enumerate(M)))([(0, 10), (1, 8), (1, 4)], 0))"
+  - q: "Meena is the sister of Priya's father. Priya's father is the only son of Raman. How is Meena related to Raman?"
+    options: ["Sister", "Daughter", "Wife", "Niece"]
+    answer: b
+    hint: "Priya's father is Raman's son. Meena is that son's sister."
+    solution: "Raman's son is Priya's father. Meena is his sister, so Meena is also Raman's child, and she is female: daughter. (Solved twice: tree Raman -> (son, Meena) -> Priya, and by checking each option.)"
+    verify: "'b'"
+  - q: "X is the son of Y. Y is the daughter of Z. Z is the husband of W. How is W related to X?"
+    options: ["Grandmother", "Mother", "Aunt", "Sister"]
+    answer: a
+    hint: "Draw three generations: Z and W at the top, then Y, then X."
+    solution: "Z and W are a couple. Y is their daughter, so W is Y's mother. X is Y's son, so W is X's mother's mother: grandmother. (Solved twice: tree drawn top-down and bottom-up.)"
+    verify: "'a'"
+  - q: "Kumar walks 5 km towards South, turns left and walks 3 km, then turns left again and walks 9 km. In which direction is the STARTING POINT from where Kumar stands now?"
+    options: ["North-East", "South-West", "South-East", "North-West"]
+    answer: b
+    hint: "First find where Kumar is from the start. The question asks the opposite way round."
+    solution: "South 5: (0, -5). Facing South, left = East: 3 km -> (3, -5). Facing East, left = North: 9 km -> (3, 4). Kumar is North-East of the start, so the start is South-West of Kumar."
+    verify: "(lambda p: ('North' if p.imag > 1e-9 else 'South' if p.imag < -1e-9 else '') + ('-' if abs(p.imag) > 1e-9 and abs(p.real) > 1e-9 else '') + ('East' if p.real > 1e-9 else 'West' if p.real < -1e-9 else ''))(-(lambda M, h0: sum(d * 1j ** ((h0 + sum(t for t, _ in M[:k + 1])) % 4) for k, (_, d) in enumerate(M)))([(0, 5), (1, 3), (1, 9)], 3))"
+  - q: "In a code, P + Q means P is the father of Q; P - Q means P is the wife of Q; P * Q means P is the brother of Q; P / Q means P is the daughter of Q. If P / Q + R * S, how is P related to S?"
+    options: ["Cousin", "Niece", "Mother", "Sister"]
+    answer: d
+    hint: "Decode one symbol at a time, left to right: P / Q, then Q + R, then R * S."
+    solution: "P / Q: P is the daughter of Q. Q + R: Q is the father of R. R * S: R is the brother of S, so S is also Q's child. P is a female child of Q, like S, so P is the sister of S. (Solved twice: decoded left to right and drawn as a tree.)"
+    verify: "'d'"
+  - q: "One morning after sunrise, Priya stands facing a pole. The shadow of the pole falls exactly to Priya's right. Which direction is Priya facing?"
+    options: ["East", "West", "North", "South"]
+    answer: d
+    hint: "In the morning the sun is in the East, so shadows fall towards the West. Which way must Priya face so that West is on Priya's right?"
+    solution: "Morning shadow points West. West must be on Priya's right. Facing South, your right hand points West. Answer: South."
+    verify: "{1: 'East', 1j: 'North', -1: 'West', -1j: 'South'}[[f for f in (1, 1j, -1, -1j) if f * -1j == -1][0]]"
+  - q: "In the evening, before sunset, Meena walks straight towards Meena's own shadow. After 10 m Meena turns left. Which direction is Meena walking now?"
+    options: ["North", "South", "East", "West"]
+    answer: a
+    hint: "Evening sun is in the West. Where does your shadow fall then?"
+    solution: "Evening sun in the West, so the shadow falls East. Walking towards it = walking East. Left of East is North."
+    verify: "{1: 'East', 1j: 'North', -1: 'West', -1j: 'South'}[(-(-1)) * 1j]"
+  - q: "A cyclist rides 7 km towards North, turns right and rides 8 km, turns right again and rides 2 km, then turns left and rides 4 km. How far is the cyclist from the starting point (in km)?"
+    answer: "13"
+    hint: "Each turn changes the facing direction. Write the facing direction before every ride, then add up East-West and North-South."
+    solution: "North 7: (0, 7). Right -> East 8: (8, 7). Right -> South 2: (8, 5). Left (from South) -> East 4: (12, 5). Distance = sqrt(12^2 + 5^2) = sqrt(169) = 13."
+    verify: "abs((lambda M, h0: sum(d * 1j ** ((h0 + sum(t for t, _ in M[:k + 1])) % 4) for k, (_, d) in enumerate(M)))([(0, 7), (-1, 8), (-1, 2), (1, 4)], 1))"
+  - q: "In a code, P + Q means P is the mother of Q; P - Q means P is the brother of Q; P * Q means P is the husband of Q; P / Q means P is the son of Q. If A * B + C - D, how is D related to A?"
+    options: ["Son", "Daughter", "Child, but D's gender cannot be told", "Nephew"]
+    answer: c
+    hint: "Decode left to right. Then ask: does any symbol tell you whether D is male or female?"
+    solution: "A * B: A is the husband of B. B + C: B is the mother of C. C - D: C is the brother of D, so D is also B's (and A's) child. Nothing says D is male or female, so D is A's child, gender unknown. (Solved twice: decoded left to right and drawn as a tree.)"
+    verify: "'c'"

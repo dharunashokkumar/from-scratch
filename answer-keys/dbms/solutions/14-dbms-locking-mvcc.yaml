@@ -1,0 +1,43 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE TABLE mvcc_seen (step text, row_xmin text, row_xmax text, row_ctid text);
+    INSERT INTO mvcc_seen SELECT 'before', xmin, xmax, ctid FROM accounts WHERE id = 1;
+    UPDATE accounts SET balance = 450 WHERE id = 1;
+    INSERT INTO mvcc_seen SELECT 'after', xmin, xmax, ctid FROM accounts WHERE id = 1;
+    TABLE mvcc_seen;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE OR REPLACE FUNCTION claim_job(p_worker text) RETURNS int
+    LANGUAGE plpgsql AS $$
+    DECLARE
+      v_id int;
+    BEGIN
+      SELECT id INTO v_id FROM jobs WHERE status = 'queued'
+      ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
+      PERFORM pg_sleep(1);
+      UPDATE jobs SET status = 'running', worker = p_worker WHERE id = v_id;
+      RETURN v_id;
+    END $$;
+    SQL
+  - |
+    psql -X <<'SQL'
+    SELECT pid, application_name, state, now() - xact_start AS open_for, query
+    FROM pg_stat_activity
+    WHERE pid IN (SELECT DISTINCT unnest(pg_blocking_pids(a.pid)) FROM pg_stat_activity a)
+       OR pid IN (SELECT l.pid FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                  WHERE c.relname = 'accounts' AND l.mode = 'RowExclusiveLock' AND l.pid <> pg_backend_pid());
+    SELECT pg_terminate_backend(l.pid) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+    WHERE c.relname = 'accounts' AND l.mode = 'RowExclusiveLock' AND l.pid <> pg_backend_pid();
+    SQL
+    sleep 0.5
+  - |
+    psql -X -c "VACUUM (VERBOSE) events"
+  - |
+    cat > /lab/migrate.sql <<'EOF'
+    -- Migration 042: customers get a phone number.
+    -- Never queue the whole site behind this ALTER: give up after 2 seconds.
+    SET lock_timeout = '2s';
+    ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone text;
+    EOF

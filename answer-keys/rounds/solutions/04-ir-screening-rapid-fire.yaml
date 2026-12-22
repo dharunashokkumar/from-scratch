@@ -1,0 +1,58 @@
+steps:
+  - |
+    cat > /lab/answers/intro.md <<'MD'
+    ## Intro
+    Hi, I'm Ravi, a final-year B.Tech CSE student. For the last year I have
+    run a small home server on Proxmox that hosts a public logo API for
+    Indian companies; it serves about 3,000 requests a day, and I keep it up
+    with systemd units, Docker and a Cloudflare tunnel. When it went down
+    twice in March, I wrote a Python health check that restarts the service
+    and pings me on my phone, and the downtime dropped from hours to under
+    five minutes. In college I lead the Linux club, where I help juniors
+    debug permission and networking problems. I am comfortable in Linux,
+    Docker and SQL, and I write my tools in Go and Python. Now I want to do
+    this on real production systems, with on-call and a team that cares
+    about reliability, which is why I applied here.
+
+    ## Why this role
+    Kaveri Cloud runs managed Postgres and VMs for startups, and the post
+    says Associate SREs do on-call with a senior buddy and automate manual
+    work. That is exactly what I have been doing on a small scale at home,
+    and I want to learn it at real scale, with real incidents.
+
+    ## If I don't know
+    I'm not sure about that one; I would check the man page or the official
+    docs before I give you a wrong answer.
+    MD
+  - |
+    cat >> /lab/answers/rapid.env <<'ENV'
+    q1=443
+    q2=SIGKILL
+    q3=22
+    q4=404
+    q5=transport
+    q6=750
+    ENV
+  - |
+    cat >> /lab/answers/rapid.env <<'ENV'
+    q7=logn
+    q8=HAVING
+    q9=CMD
+    q10=254
+    q11=A
+    q12=unordered_map
+    ENV
+  - |
+    cat >> /lab/answers/rapid.env <<'ENV'
+    p1=SIGTERM
+    p2=62
+    p3=20
+    ENV
+  - |
+    cat > /lab/answers/score.env <<'ENV'
+    correct=8
+    accuracy_pct=66.7
+    idk=1
+    bluffs=2
+    accuracy_score=2
+    ENV

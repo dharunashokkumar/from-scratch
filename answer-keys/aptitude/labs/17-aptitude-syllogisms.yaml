@@ -1,0 +1,188 @@
+# Spec for the practice set (holds the real answers; build with tools/build_lab.py).
+lab_id: aptitude-syllogisms-lab
+title: Syllogisms practice set
+time_limit_minutes: 14
+intro: |-
+  12 syllogism questions. Take every statement as true, even if it sounds odd. For each one pick:
+  (a) only I follows (b) only II follows (c) both follow (d) neither follows (e) either I or II follows.
+questions:
+- q: |-
+    Statements: All pens are books. All books are bags.
+    Conclusions:
+      I. All pens are bags.
+      II. Some bags are pens.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: c
+  hint: Draw pens inside books, books inside bags.
+  solution: 'Pens circle sits inside books, which sits inside bags, so every pen is a bag (I). Pens exist, and each pen is a bag, so some bags are pens (II). Both follow. Checked twice: chain rule All+All=All, and the converse of All gives Some.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((all(r>>2&1 for r in o if r>>0&1)) for o in M), all((any(r>>2&1 and r>>0&1 for r in o)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (all(r>>1&1 for r in o if r>>0&1)) and (all(r>>2&1 for r in o if r>>1&1)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: Some cups are plates. All plates are spoons.
+    Conclusions:
+      I. Some cups are spoons.
+      II. All spoons are cups.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: a
+  hint: The cups that are plates sit inside spoons.
+  solution: The cups that are plates are inside the plates circle, which is inside spoons, so some cups are spoons (I follows; Some+All=Some). Spoons can stretch far outside cups, so II does not follow.
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((all(r>>0&1 for r in o if r>>2&1)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (any(r>>0&1 and r>>1&1 for r in o)) and (all(r>>2&1 for r in o if r>>1&1)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: All kings are queens. Some queens are jacks.
+    Conclusions:
+      I. Some kings are jacks.
+      II. Some queens are kings.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: b
+  hint: All + Some gives nothing between kings and jacks. Look at the first statement alone for II.
+  solution: Jacks may touch only the part of queens outside kings, so I is not certain. All kings are queens converts to Some queens are kings, so II follows. Only II.
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((any(r>>1&1 and r>>0&1 for r in o)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (all(r>>1&1 for r in o if r>>0&1)) and (any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: All cats are dogs. Some dogs are rats.
+    Conclusions:
+      I. Some cats are rats.
+      II. All rats are dogs.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: d
+  hint: Try a drawing where rats overlap dogs but stay away from cats and stick out of dogs.
+  solution: 'Draw rats overlapping dogs outside the cats circle and partly outside dogs: I false, II false. They are not a complementary pair (different term pairs), so neither follows.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((all(r>>1&1 for r in o if r>>2&1)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (all(r>>1&1 for r in o if r>>0&1)) and (any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: No pen is an ink. No ink is a nib.
+    Conclusions:
+      I. No pen is a nib.
+      II. Some pens are nibs.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: e
+  hint: No + No gives nothing definite. Are I and II opposites about the same two words?
+  solution: 'Pens and nibs can be apart or can overlap, so neither is certain. I (No pen is a nib) and II (Some pens are nibs) are about the same pair and exactly one of them is always true: either I or II.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((not any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((not any(r>>0&1 and r>>2&1 for r in o)) or (any(r>>0&1 and r>>2&1 for r in o)) for o in M)))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (not any(r>>0&1 and r>>1&1 for r in o)) and (not any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: No apple is a mango. All mangoes are fruits.
+    Conclusions:
+      I. No apple is a fruit.
+      II. Some fruits are not apples.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: b
+  hint: Where do the mangoes sit? Inside fruits and outside apples.
+  solution: 'Apples could be inside fruits (outside the mango part), so I is not certain. The mangoes are fruits and none of them is an apple, so some fruits are not apples: II follows (No+All gives Some C are not A).'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((not any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((any(r>>2&1 and not r>>0&1 for r in o)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (not any(r>>0&1 and r>>1&1 for r in o)) and (all(r>>2&1 for r in o if r>>1&1)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: All doctors are singers. No singer is a dancer.
+    Conclusions:
+      I. No doctor is a dancer.
+      II. Some dancers are doctors.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: a
+  hint: Doctors sit inside singers, and singers are far away from dancers.
+  solution: 'Doctors are inside singers and singers never touch dancers, so no doctor is a dancer (I; All+No=No). II says the opposite of I, so it is false. Only I. (Not either-or: I is already definite.)'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((not any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((any(r>>2&1 and r>>0&1 for r in o)) for o in M), all((not any(r>>0&1 and r>>2&1 for r in o)) or (any(r>>2&1 and r>>0&1 for r in o)) for o in M)))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (all(r>>1&1 for r in o if r>>0&1)) and (not any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: Some trains are buses. Some buses are cars.
+    Conclusions:
+      I. Some trains are cars.
+      II. No train is a car.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: e
+  hint: Some + Some gives nothing definite. Check if I and II are an opposite pair.
+  solution: 'Trains and cars may or may not overlap, so neither is definite. Same two words, Some vs No: exactly one is true in every drawing, so either I or II follows.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((not any(r>>0&1 and r>>2&1 for r in o)) for o in M), all((any(r>>0&1 and r>>2&1 for r in o)) or (not any(r>>0&1 and r>>2&1 for r in o)) for o in M)))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (any(r>>0&1 and r>>1&1 for r in o)) and (any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: Some fans are coolers. No cooler is a heater.
+    Conclusions:
+      I. No fan is a heater.
+      II. Some fans being heaters is a possibility.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: b
+  hint: The part of fans outside coolers is free. Can it touch heaters?
+  solution: Fans outside coolers can overlap heaters in one drawing and stay apart in another. So I is not definite, and II (a possibility) is true because one valid drawing has it. Only II.
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((not any(r>>0&1 and r>>2&1 for r in o)) for o in M), any((any(r>>0&1 and r>>2&1 for r in o)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (any(r>>0&1 and r>>1&1 for r in o)) and (not any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: All chairs are tables. Some tables are sofas.
+    Conclusions:
+      I. Some chairs being sofas is a possibility.
+      II. All sofas being chairs is a possibility.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: c
+  hint: For each possibility, try to draw ONE picture where it is true and no statement breaks.
+  solution: 'Draw sofas overlapping chairs inside tables: I is possible. Draw sofas as a small circle inside chairs (still inside tables, so some tables are sofas holds): II is possible. Both follow.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(any((any(r>>0&1 and r>>2&1 for r in o)) for o in M), any((all(r>>0&1 for r in o if r>>2&1)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (all(r>>1&1 for r in o if r>>0&1)) and (any(r>>1&1 and r>>2&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: Only a few books are files. All files are pins.
+    Conclusions:
+      I. Some books are not files.
+      II. All books are pins.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: a
+  hint: '''Only a few A are B'' means two facts: some A are B, and some A are not B.'
+  solution: '''Only a few books are files'' already says some books are not files, so I follows. The books outside files may or may not be pins, so II is not certain. Only I.'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((any(r>>0&1 and not r>>1&1 for r in o)) for o in M), all((all(r>>2&1 for r in o if r>>0&1)) for o in M), False))([o for m in product((0,1),repeat=7) for o in [[r for r,b in zip(range(1,8),m) if b]] if (any(r>>0&1 and r>>1&1 for r in o)) and (any(r>>0&1 and not r>>1&1 for r in o)) and (all(r>>2&1 for r in o if r>>1&1)) and all(any(r>>i&1 for r in o) for i in range(3))])'
+- q: |-
+    Statements: Some keys are locks. All locks are doors. No door is a window.
+    Conclusions:
+      I. All keys are doors.
+      II. Some windows are keys.
+  options:
+  - Only conclusion I follows
+  - Only conclusion II follows
+  - Both I and II follow
+  - Neither I nor II follows
+  - Either I or II follows
+  answer: d
+  hint: 'Chain: keys-locks-doors-windows. Which parts of keys are free?'
+  solution: 'Keys outside locks can be outside doors, so I is not certain. Windows may or may not touch the free part of keys, so II is not certain. Different word pairs, so not either-or: neither follows. (Definite facts here: some keys are doors, some keys are not windows.)'
+  verify: '(lambda M: (lambda f1,f2,e: ''c'' if f1 and f2 else ''a'' if f1 else ''b'' if f2 else ''e'' if e else ''d'')(all((all(r>>2&1 for r in o if r>>0&1)) for o in M), all((any(r>>3&1 and r>>0&1 for r in o)) for o in M), False))([o for m in product((0,1),repeat=15) for o in [[r for r,b in zip(range(1,16),m) if b]] if (any(r>>0&1 and r>>1&1 for r in o)) and (all(r>>2&1 for r in o if r>>1&1)) and (not any(r>>2&1 and r>>3&1 for r in o)) and all(any(r>>i&1 for r in o) for i in range(4))])'

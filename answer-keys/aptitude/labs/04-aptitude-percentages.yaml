@@ -1,0 +1,69 @@
+lab_id: aptitude-percentages-lab
+title: Percentages practice set
+time_limit_minutes: 15
+intro: Percent of, percent change, change of base, successive change, growth, price and consumption, elections and exams. 12 questions, about 15 minutes.
+questions:
+  - q: "What is 35% of 240?"
+    answer: "84"
+    hint: "10% is 24. Build 35% from 30% and 5%."
+    solution: "30% = 72, 5% = 12, total 84."
+    verify: "Fraction(35, 100) * 240"
+  - q: "A phone's price goes from Rs 800 to Rs 920. What is the percent increase?"
+    options: ["12%", "13%", "14%", "15%"]
+    answer: d
+    hint: "Change divided by the OLD price."
+    solution: "120 / 800 = 0.15 = 15%."
+    verify: "Fraction(920 - 800, 800) * 100"
+  - q: "Ravi's salary is 25% more than Anu's. By what percent is Anu's salary less than Ravi's?"
+    answer: "20"
+    hint: "Let Anu's salary be 100. Then the base for 'less than Ravi's' is Ravi's salary."
+    solution: "Anu 100, Ravi 125. Difference 25 on base 125 = 20%."
+    verify: "(lambda a: (a * Fraction(125, 100) - a) / (a * Fraction(125, 100)) * 100)(Fraction(400))"
+  - q: "A price rises 20% and then falls 10%. What is the net percent change? (Answer as a number; it is an increase.)"
+    answer: "8"
+    hint: "Multiply the two multipliers."
+    solution: "1.2 x 0.9 = 1.08, an 8% rise. Formula: 20 - 10 - 2 = 8."
+    verify: "(1000 * Fraction(12, 10) * Fraction(9, 10) - 1000) / 1000 * 100"
+  - q: "A town has 50,000 people and grows 10% a year. What is its population after 2 years?"
+    answer: "60500"
+    hint: "The second year's growth is on the new population."
+    solution: "50000 -> 55000 -> 60500."
+    verify: "(lambda p: p + p // 10)(50000 + 50000 // 10)"
+  - q: "A bike bought for Rs 80,000 loses 20% of its value every year. What is it worth after 3 years (in rupees)?"
+    answer: "40960"
+    hint: "Multiply by 0.8 once for every year."
+    solution: "80000 x 0.8^3 = 80000 x 0.512 = 40960."
+    verify: "(lambda v: v - v / 5)((lambda v: v - v / 5)((lambda v: v - v / 5)(Fraction(80000))))"
+  - q: "The price of rice rises 25%. By what percent must a family cut the rice it buys so that its spending on rice stays the same?"
+    options: ["20%", "25%", "15%", "22.5%"]
+    answer: a
+    hint: "Spend = price x quantity. Quantity must be divided by 1.25."
+    solution: "1/1.25 = 0.8, a 20% cut. Formula 25/125 = 20%."
+    verify: "next(c for c in range(0, 101) if Fraction(125, 100) * Fraction(100 - c, 100) == 1)"
+  - q: "In an election between two candidates, the winner gets 58% of the valid votes and wins by 4,800 votes. How many valid votes were cast?"
+    answer: "30000"
+    hint: "The gap between the two shares, in percent, is the margin."
+    solution: "58 - 42 = 16% = 4800. 1% = 300, 100% = 30000."
+    verify: "next(v for v in range(100, 100000, 100) if v * 58 // 100 - v * 42 // 100 == 4800)"
+  - q: "In an election, 10% of the votes polled are invalid. Between the two candidates, the winner gets 55% of the valid votes and wins by 1,800 votes. How many votes were polled in total?"
+    answer: "20000"
+    hint: "Find the valid votes first, then remember they are only 90% of the votes polled."
+    solution: "Gap 55 - 45 = 10% of valid = 1800, so valid = 18000. Polled = 18000 / 0.9 = 20000."
+    verify: "next(t for t in range(100, 100000, 100) if (lambda v: v * 55 / 100 - v * 45 / 100)(t * 90 / 100) == 1800)"
+  - q: "To pass an exam you need 40% of the maximum marks. Priya scores 178 marks and fails by 22 marks. What are the maximum marks?"
+    options: ["450", "500", "550", "600"]
+    answer: b
+    hint: "Pass mark = Priya's marks + the shortfall."
+    solution: "Pass mark = 200 = 40% of max, so max = 500."
+    verify: "next(m for m in range(1, 2000) if m * 40 == (178 + 22) * 100)"
+  - q: "Meena's salary is raised by 20% and later cut by 20%. What is the net percent change in the salary? (A minus sign means a fall.)"
+    options: ["0%", "-2%", "-4%", "+4%"]
+    answer: c
+    hint: "1.2 x 0.8."
+    solution: "1.2 x 0.8 = 0.96, a 4% fall. Formula: 20 - 20 - 4 = -4."
+    verify: "(Fraction(12, 10) * Fraction(8, 10) - 1) * 100"
+  - q: "In a class, 65% of the students passed English, 55% passed Maths and 20% failed both. If 420 students passed both subjects, how many students are there in the class?"
+    answer: "1050"
+    hint: "Find the percent who failed at least one subject, using failed English + failed Maths - failed both."
+    solution: "Failed English 35%, failed Maths 45%, failed both 20%. Failed at least one = 35 + 45 - 20 = 60%. Passed both = 40% = 420, so total = 1050."
+    verify: "next(n for n in range(1, 5000) if n * (65 + 55 - (100 - 20)) == 420 * 100)"

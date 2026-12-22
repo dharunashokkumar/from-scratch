@@ -1,0 +1,40 @@
+"steps":
+- |
+  out=$(python3 /lab/run_load.py --limiter naive)
+  echo "$out"
+  n=$(echo "$out" | sed -n 's/^allowed=//p')
+  printf 'naive_allowed=%s\nover_admitted=%s\n' "$n" "$((n - 100))" > /lab/answers/limiter.env
+  cat /lab/answers/limiter.env
+- |
+  cat > /lab/atomic_limiter.py <<'PY'
+  def allow(conn, key, win, limit):
+      conn.execute("INSERT OR IGNORE INTO counters (key, win, count) VALUES (?, ?, 0)", (key, win))
+      cur = conn.execute("UPDATE counters SET count = count + 1 WHERE key = ? AND win = ? AND count < ?",
+                         (key, win, limit))
+      conn.commit()
+      return cur.rowcount == 1
+  PY
+- |
+  cat >> /lab/policy.py <<'PY'
+
+
+  def policy_for(path):
+      if path.startswith("/auth/"):
+          return "closed"
+      if path.startswith("/orders"):
+          return "local"
+      return "open"
+
+
+  def guarded_allow(shared_allow, policy, local_allow):
+      try:
+          return shared_allow()
+      except StoreDown:
+          if policy == "open":
+              return True
+          if policy == "closed":
+              return False
+          return local_allow()
+  PY
+- |
+  printf 'redis_commands_per_sec=120000\nshards=3\nmemory_mb=100\n' > /lab/answers/redis.env

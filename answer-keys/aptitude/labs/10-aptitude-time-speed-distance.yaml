@@ -1,0 +1,69 @@
+lab_id: aptitude-time-speed-distance-lab
+title: Time, speed and distance practice set
+time_limit_minutes: 16
+intro: Twelve questions on speed units, trains, boats, races, meeting and chasing, easy first. Fix the units before you calculate.
+questions:
+  - q: "Convert 72 km/h into metres per second."
+    answer: "20"
+    hint: "Multiply km/h by 5/18."
+    solution: "72 x 5/18 = 20 m/s."
+    verify: "Fraction(72*1000, 3600)"
+  - q: "A car covers 225 km in 4 hours 30 minutes. What is its speed in km/h?"
+    answer: "50"
+    hint: "Write 30 minutes as a fraction of an hour."
+    solution: "4.5 hours. 225 / 4.5 = 50 km/h."
+    verify: "Fraction(225, 4) / (1 + Fraction(30,60)/4)"
+  - q: "A train 150 m long runs at 54 km/h. In how many seconds does it pass a signal pole?"
+    answer: "10"
+    hint: "Convert the speed to m/s. The distance is only the train's length."
+    solution: "54 km/h = 15 m/s. 150 / 15 = 10 s."
+    verify: "next(t for t in range(1,200) if t*Fraction(54*1000,3600) >= 150)"
+  - q: "A train 200 m long runs at 72 km/h. In how many seconds does it cross a 300 m long platform?"
+    answer: "25"
+    hint: "The tail must also leave the platform."
+    solution: "72 km/h = 20 m/s. Distance 200 + 300 = 500 m. 500 / 20 = 25 s."
+    verify: "next(t for t in range(1,200) if t*Fraction(72*1000,3600) >= 200 + 300)"
+  - q: "Two trains 120 m and 180 m long run on parallel tracks in opposite directions at 50 km/h and 40 km/h. In how many seconds do they cross each other completely?"
+    answer: "12"
+    hint: "Opposite directions: add the speeds. Distance: add the lengths."
+    solution: "Relative speed 90 km/h = 25 m/s. Distance 300 m. 300 / 25 = 12 s."
+    verify: "Fraction(120 + 180) / (Fraction(50*1000,3600) + Fraction(40*1000,3600))"
+  - q: "The same two trains (120 m at 50 km/h and 180 m at 40 km/h) now run in the same direction. How long does the faster train take to pass the slower one completely?"
+    options: ["30 seconds", "108 seconds", "120 seconds", "96 seconds"]
+    answer: b
+    hint: "Same direction: subtract the speeds."
+    solution: "Relative speed 10 km/h = 25/9 m/s. 300 / (25/9) = 108 s."
+    verify: "Fraction(300) / (Fraction(50*1000,3600) - Fraction(40*1000,3600))"
+  - q: "A boat goes 30 km downstream in 2 hours and comes back the same 30 km upstream in 3 hours. What is the speed of the stream in km/h?"
+    answer: "2.5"
+    hint: "Find the downstream and upstream speeds first. The stream is half their difference."
+    solution: "Downstream 15 km/h, upstream 10 km/h. Stream = (15 - 10) / 2 = 2.5 km/h. Boat = 12.5 km/h."
+    verify: "next(Fraction(s,10) for b in range(1,300) for s in range(1,300) if Fraction(b+s,10)*2 == 30 and Fraction(b-s,10)*3 == 30)"
+  - q: "Ravi drives 60 km at 30 km/h and then 90 km at 45 km/h. What is Ravi's average speed for the whole trip?"
+    options: ["37.5 km/h", "36 km/h", "38 km/h", "40 km/h"]
+    answer: a
+    hint: "Total distance over total time."
+    solution: "Times: 2 h and 2 h. 150 km in 4 h = 37.5 km/h. (Equal times, so here the simple average of 30 and 45 also works.)"
+    verify: "Fraction(60 + 90) / (Fraction(60,30) + Fraction(90,45))"
+  - q: "In a 500 m race A beats B by 50 m. In a 500 m race B beats C by 25 m. By how many metres would A beat C in a 500 m race?"
+    options: ["75 m", "77.5 m", "72.5 m", "70 m"]
+    answer: c
+    hint: "When A finishes, where is B? When B is there, where is C?"
+    solution: "When A runs 500, B runs 450. C runs 475/500 of B's distance: 450 x 0.95 = 427.5. A beats C by 72.5 m. 75 m is the added-margins trap."
+    verify: "500 - 450*Fraction(475,500)"
+  - q: "Walking at 4 km/h, Priya reaches college 10 minutes late. Walking at 5 km/h, Priya reaches 5 minutes early. How far is the college in km?"
+    answer: "5"
+    hint: "One late and one early: the two times differ by 10 + 5 minutes."
+    solution: "d/4 - d/5 = 15/60, so d/20 = 1/4 and d = 5 km. Check: 75 min and 60 min."
+    verify: "next(Fraction(k,10) for k in range(1,1000) if (Fraction(k,10)/4 - Fraction(k,10)/5)*60 == 15)"
+  - q: "A thief leaves a town at 8 am on a bike at 40 km/h. The police leave the same town at 9 am on the same road at 60 km/h. How many km from the town do the police catch the thief?"
+    answer: "120"
+    hint: "Find the thief's lead at 9 am, then close it at the difference of speeds."
+    solution: "Lead at 9 am = 40 km. Closing speed 20 km/h, so 2 h, at 11 am. Distance = 60 x 2 = 120 km."
+    verify: "next(60*Fraction(m,60) for m in range(1,1000) if 60*Fraction(m,60) >= 40*(1 + Fraction(m,60)))"
+  - q: "Towns P and Q are 255 km apart. Anu leaves P at 9 am towards Q at 45 km/h. Kumar leaves Q at 10 am towards P at 60 km/h. How many hours after Anu starts do they meet?"
+    options: ["2.5 hours", "3.5 hours", "4 hours", "3 hours"]
+    answer: d
+    hint: "Move Anu forward to 10 am first, then both close the gap together."
+    solution: "By 10 am Anu has covered 45 km; gap 210 km. Closing speed 105 km/h, so 2 more hours. Meet at 12 noon, 3 hours after Anu starts."
+    verify: "next(Fraction(m,60) for m in range(1,1000) if 45*Fraction(m,60) + 60*max(0, Fraction(m,60) - 1) >= 255)"

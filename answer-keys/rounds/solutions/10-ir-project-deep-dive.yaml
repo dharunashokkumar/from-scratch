@@ -1,0 +1,91 @@
+steps:
+  - |
+    cat > /lab/answers/project.md <<'MD'
+    ## One-liner
+    linkdrop gives college clubs short links and QR codes for their posters, so a
+    student who scans one lands on the right event form; 14 clubs use it.
+
+    ## Architecture
+    A phone opens ld.example/fest26. The request goes to Cloudflare, then through the
+    Cloudflare Tunnel into my home network, so no port is open at home. It reaches one
+    Go binary in a Proxmox LXC container. The Go service looks the code up in its
+    in-memory LRU cache first; on a miss it reads the links table in Postgres, fills the
+    cache, and answers 302 with the long URL. Admins create codes with POST /api/links.
+
+    ## My part
+    I wrote the Go handlers, the Postgres schema and the LRU cache, and I set up the
+    tunnel and the container. Anu wrote the HTML admin form. An AI assistant drafted the
+    short-code generator; it seeded math/rand with a fixed value, so after a restart it
+    repeated old codes and inserts failed. I rewrote it with crypto/rand and a retry on a
+    duplicate key.
+
+    ## A decision
+    I considered Redis for the cache, but chose an in-process LRU instead: there is one
+    instance with 512 MB of RAM, and one less service to run and monitor. The cost: the
+    cache is empty after every restart, and a second instance would not share it.
+    MD
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    redirects_per_day=800
+    not_found_pct=3.8
+    p95_ms=45
+    ENV
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    db_down_pct=85
+    peak_rpm_10x=16
+    ENV
+  - |
+    cat >> /lab/answers/project.md <<'MD'
+
+    ## Numbers
+    About 800 redirects a day: 2,400 successful 302s in three days of access logs, with
+    health checks, 404s, favicon and admin calls removed. 3.8% of /r/ requests are 404s
+    (mistyped codes). p95 is 45 ms end to end, from 20 redirects timed on a phone on
+    campus Wi-Fi (nearest rank); the slowest was 120 ms.
+
+    ## Failure
+    If Postgres is down, cached codes still redirect: in the last three days 85% of
+    redirects came from the cache, so roughly 85% would still work, assuming the same hit
+    rate. New links and uncached codes fail. In October the disk filled with logs, Postgres
+    stopped, and new links failed for 3 hours; I heard about it from a club coordinator,
+    because nothing alerted me.
+
+    ## What I would change
+    First, log rotation and a disk-usage alert, because that is what took it down. Second,
+    make /healthz check Postgres too, so the monitor sees a database failure instead of a
+    happy Go process. Third, nightly backups of the links table to another machine. Only
+    then new features like per-club click stats.
+    MD
+  - |
+    cat > /lab/answers/my-project.md <<'MD'
+    ## One-liner
+    An attendance tracker for my class: it reads the college portal export every evening
+    and messages each of 62 students if they are close to the 75% limit.
+
+    ## Architecture
+    A cron job on my home server runs a Go program at 8 pm. It downloads the CSV export,
+    parses it, stores one row per student per day in SQLite, computes each student's
+    percentage, and sends a Telegram message through the bot API to anyone under 78%.
+
+    ## My part
+    I wrote the parser, the SQLite schema and the alert rule. I set up the cron job and
+    the bot. A friend tested it with his own account. An AI assistant wrote the first
+    version of the CSV parser, and I fixed it to skip the two header lines it missed.
+
+    ## A decision
+    I chose SQLite over Postgres and over plain CSV files: one writer, one small file to
+    back up, and queries by student and date are easy.
+
+    ## Numbers
+    62 students, about 1,900 rows a month, one run takes under 2 seconds; 41 alerts sent
+    in the first month, counted from the bot's log.
+
+    ## Failure
+    If the portal export format changes, the parser fails and nobody gets alerts. I now
+    exit with an error and the cron mail tells me.
+
+    ## What I would change
+    Add a test with a saved export file so a format change is caught at once, and send
+    myself a daily "ran fine" message so silence means a problem.
+    MD

@@ -1,0 +1,65 @@
+steps:
+  - |
+    reveal alert; reveal dashboard; reveal support; reveal errors-by-region; reveal policy
+    cat > /lab/answers/incident.env <<'ENV'
+    alert_real=yes
+    impacted_region=in-south
+    error_pct=22.2
+    severity=sev2
+    ENV
+  - |
+    reveal deploys; reveal flags
+    cat >> /lab/answers/incident.env <<'ENV'
+    bad_release=v7.3.1
+    mitigation=rollback
+    rollback_to=v7.3.0
+    ENV
+  - |
+    cat > /lab/answers/incident.md <<'MD'
+    # Checkout 5xx, Saturday 2026-12-19
+
+    ## Confirm
+    20:04 page: 5xx 6.9% overall. Real: the dashboard shows 4,212 errors in 5 minutes
+    and orders/min down from 2,050 to 1,890; support got 37 "payment failed" tickets.
+
+    ## Impact
+    Only in-south: 4,147 of 18,720 requests failed (22.2%) since 19:53; in-west and
+    in-north are near 0.1%. Path: POST /checkout/pay. About 160 orders a minute lost.
+    SEV2 by the policy; I am incident commander.
+
+    ## Mitigate
+    v7.3.1 went to in-south only at 19:52, one minute before the errors. Flags are on in
+    all regions, so they cannot explain one region. Roll back in-south to v7.3.0
+    (pre-approved, about 4 minutes) and cancel the 20:30 auto-promote. Done 20:15;
+    5xx 0.2% by 20:17.
+
+    ## Investigate
+    After the rollback: the log line says v7.3.1 fails PaymentClient init because the
+    config key upi_timeout_ms is missing in in-south. Check how config is shipped per
+    region and why the canary kept running.
+
+    ## Communicate
+    20:06 incident channel: SEV2 declared, I am IC, Anu takes comms. Status page update
+    by 20:15, next at 20:45. Tell support: money deducted is refunded by the gateway.
+
+    ## Follow-ups
+    Blameless postmortem within 5 working days; action items in actions.md.
+    MD
+  - |
+    echo 'first_update_min=10' >> /lab/answers/incident.env
+    cat > /lab/answers/status-update.md <<'MD'
+    **Payments failing for some customers in South India** (20:12 IST)
+
+    Since about 19:53 IST, some customers in Chennai, Bengaluru, Hyderabad, Kochi
+    and nearby cities see an error when they pay for an order. We have found the
+    cause and are rolling back a recent change now. If money was deducted for an
+    order that failed, it will be refunded automatically. Ordering in other regions
+    works normally. Next update by 20:45 IST.
+    MD
+  - |
+    cat > /lab/answers/actions.md <<'MD'
+    # Action items (blameless)
+    - Validate the release's required config keys per region at startup and in CI before any deploy. owner: checkout team, due 2026-12-24, measure: a CI test fails when a key is missing.
+    - Canary auto-rolls back when its 5xx ratio is above 2% for 2 minutes and never auto-promotes while an alert is open. owner: platform team, due 2027-01-08, measure: game-day test.
+    - Per-region 5xx alert (one region above 5%) so a single-region break pages in 2 minutes. owner: SRE team, due 2026-12-24, measure: alert fires in the replay of this incident.
+    MD

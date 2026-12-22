@@ -1,0 +1,13 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_worst AS SELECT query, calls, total_exec_time FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 1"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_plan_read AS SELECT 'HashAggregate'::text AS top_node, 'Hash Join'::text AS join_method, 'customers'::text AS build_table"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "ANALYZE shipments"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "ALTER DATABASE lab SET work_mem = '64MB'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE INDEX orders_customer_id_idx ON orders (customer_id)"
+  - |
+    for i in 1 2 3 4 5; do psql -X -q -c "SELECT count(*) FROM orders WHERE customer_id = $((i * 4711 % 50000))" >/dev/null; done

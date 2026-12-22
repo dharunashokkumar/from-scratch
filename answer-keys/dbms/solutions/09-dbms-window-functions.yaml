@@ -1,0 +1,15 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_salary_rank AS SELECT name, dept, salary, DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) AS rnk FROM employees"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_top2 AS SELECT name, dept, salary FROM (SELECT name, dept, salary, ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC, id) AS rn FROM employees) t WHERE rn <= 2"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_second_highest AS SELECT DISTINCT dept, salary FROM (SELECT dept, salary, DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) AS dr FROM employees) t WHERE dr = 2"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_running AS SELECT day, amount, SUM(amount) OVER (ORDER BY day) AS running_total FROM daily_sales"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_moving_avg AS SELECT day, ROUND(AVG(amount) OVER (ORDER BY day ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 2) AS avg3 FROM daily_sales"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_change AS SELECT day, amount, amount - LAG(amount) OVER (ORDER BY day) AS change FROM daily_sales"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "DELETE FROM signups WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY email ORDER BY id) AS rn FROM signups) t WHERE rn > 1)" -c "ALTER TABLE signups ADD UNIQUE (email)"

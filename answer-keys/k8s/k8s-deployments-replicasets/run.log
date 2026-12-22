@@ -1,0 +1,11 @@
+== 05-k8s-deployments-replicasets (terminal)
+  step1: PASS
+  step2: PASS
+  step3: PASS
+  step4: PASS
+  step5: PASS
+  step6: PASS
+  final-state recheck done
+  RESULT: PASS
+
+1/1 labs pass

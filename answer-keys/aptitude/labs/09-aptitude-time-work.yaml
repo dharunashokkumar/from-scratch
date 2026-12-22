@@ -1,0 +1,69 @@
+lab_id: aptitude-time-work-lab
+title: Time and work practice set
+time_limit_minutes: 15
+intro: Twelve time and work, man-days, wages and pipes questions, easy first. Use the LCM (total units) method.
+questions:
+  - q: "A can finish a job in 10 days and B in 15 days. How many days do they take working together?"
+    answer: "6"
+    hint: "Call the job LCM(10, 15) units and add the daily rates."
+    solution: "30 units. A 3 a day, B 2 a day, together 5. 30 / 5 = 6 days."
+    verify: "next(d for d in range(1,100) if d*(Fraction(1,10) + Fraction(1,15)) >= 1)"
+  - q: "A and B together can finish a job in 12 days. A alone can finish it in 20 days. How many days would B alone take?"
+    answer: "30"
+    hint: "Subtract rates, not days."
+    solution: "60 units. Together 5 a day, A 3 a day, so B 2 a day. B alone 60 / 2 = 30 days."
+    verify: "1 / (Fraction(1,12) - Fraction(1,20))"
+  - q: "A, B and C can finish a job alone in 10, 12 and 15 days. How many days do they take working together?"
+    answer: "4"
+    hint: "LCM of 10, 12 and 15 as the total units."
+    solution: "60 units. Rates 6, 5, 4: together 15 a day. 60 / 15 = 4 days."
+    verify: "next(d for d in range(1,100) if d*(Fraction(1,10) + Fraction(1,12) + Fraction(1,15)) >= 1)"
+  - q: "A is twice as efficient as B. Together they finish a job in 14 days. How many days would A alone take?"
+    options: ["21 days", "28 days", "42 days", "18 days"]
+    answer: a
+    hint: "Give A a rate of 2 and B a rate of 1. How big is the job?"
+    solution: "Together 3 units a day for 14 days = 42 units. A alone: 42 / 2 = 21 days."
+    verify: "next(a for a in range(1,200) if Fraction(1,a) + Fraction(1,2*a) == Fraction(1,14))"
+  - q: "12 men can finish a job in 18 days. How many days would 8 men take to finish the same job?"
+    answer: "27"
+    hint: "Total man-days stays the same."
+    solution: "12 x 18 = 216 man-days. 216 / 8 = 27 days."
+    verify: "next(d for d in range(1,200) if 8*d == 12*18)"
+  - q: "10 men working 8 hours a day build a 40 m wall in 12 days. How many days will 15 men working 6 hours a day take to build a 60 m wall?"
+    answer: "16"
+    hint: "Men x days x hours / work is the same on both sides."
+    solution: "10 x 12 x 8 / 40 = 24. 15 x D x 6 / 60 = 1.5D. 1.5D = 24, D = 16."
+    verify: "next(d for d in range(1,200) if Fraction(15*d*6, 60) == Fraction(10*12*8, 40))"
+  - q: "A can finish a job in 20 days and B in 30 days. They start together, and A leaves after 6 days. B finishes the rest. How many days does the whole job take?"
+    answer: "21"
+    hint: "Count the units done in the 6 days together, then the time B needs for what is left."
+    solution: "60 units. A 3, B 2: 6 days x 5 = 30 units. 30 left / 2 = 15 days. Total 6 + 15 = 21."
+    verify: "(lambda: next(t for t in range(1,200) if 6*(Fraction(1,20) + Fraction(1,30)) + (t - 6)*Fraction(1,30) >= 1))()"
+  - q: "A can do a job in 6 days and B in 12 days. They do it together and are paid Rs 1,800. What is A's share?"
+    options: ["Rs 900", "Rs 1,200", "Rs 600", "Rs 1,350"]
+    answer: b
+    hint: "Pay is shared in the ratio of work done each day."
+    solution: "Rates 2 and 1 (LCM 12). A does 2/3 of the work: 2/3 x 1800 = 1200."
+    verify: "1800 * Fraction(1,6) / (Fraction(1,6) + Fraction(1,12))"
+  - q: "Pipe A fills a tank in 10 hours and pipe B empties it in 15 hours. Both are opened on an empty tank. In how many hours is it full?"
+    answer: "30"
+    hint: "An emptying pipe has a negative rate."
+    solution: "30 units. A +3, B -2, net +1 an hour. 30 hours."
+    verify: "next(h for h in range(1,200) if h*(Fraction(1,10) - Fraction(1,15)) >= 1)"
+  - q: "A pipe can fill a tank in 6 hours. Because of a leak at the bottom it takes 8 hours to fill. In how many hours can the leak alone empty the full tank?"
+    options: ["14 hours", "2 hours", "24 hours", "48 hours"]
+    answer: c
+    hint: "Leak rate = rate without leak minus rate with leak."
+    solution: "24 units. Pipe +4, pipe with leak +3, so leak -1. 24 hours."
+    verify: "1 / (Fraction(1,6) - Fraction(1,8))"
+  - q: "Pipes A and B fill a tank in 12 hours and 15 hours. Pipe C empties it in 20 hours. All three are opened together on an empty tank. In how many hours is it full?"
+    answer: "10"
+    hint: "LCM of 12, 15 and 20; C counts as negative."
+    solution: "60 units. A +5, B +4, C -3: net +6 an hour. 60 / 6 = 10 hours."
+    verify: "next(h for h in range(1,200) if h*(Fraction(1,12) + Fraction(1,15) - Fraction(1,20)) >= 1)"
+  - q: "A can finish a job in 18 days and B in 24 days. They start together. After some days A leaves, and B finishes the rest in 10 days. How many days does the whole job take?"
+    options: ["14 days", "15 days", "18 days", "16 days"]
+    answer: d
+    hint: "B's last 10 days do a known number of units. The rest was done at the together rate."
+    solution: "72 units. A 4, B 3. B alone 10 days = 30 units. 42 units were done together at 7 a day: 6 days. Total 6 + 10 = 16."
+    verify: "next(x for x in range(1,100) if x*(Fraction(1,18) + Fraction(1,24)) + 10*Fraction(1,24) == 1) + 10"

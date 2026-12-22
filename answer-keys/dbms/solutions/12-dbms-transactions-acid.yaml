@@ -1,0 +1,72 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    BEGIN;
+    UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+    UPDATE accounts SET balance = balance + 100 WHERE id = 2;
+    COMMIT;
+    SQL
+  - |
+    psql <<'SQL' 2>&1 | tee /tmp/out.txt
+    BEGIN;
+    UPDATE accounts SET balance = balance - 1000 WHERE id = 2;
+    SELECT * FROM accounts;
+    COMMIT;
+    SQL
+    tail -n1 /tmp/out.txt > /lab/commit_reply.txt
+    cat /lab/commit_reply.txt
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    BEGIN;
+    UPDATE accounts SET balance = balance - 50 WHERE id = 3;
+    UPDATE accounts SET balance = balance + 50 WHERE id = 4;
+    SAVEPOINT before_bonus;
+    UPDATE accounts SET balance = balance + 1000 WHERE id = 4;
+    ROLLBACK TO SAVEPOINT before_bonus;
+    COMMIT;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE OR REPLACE FUNCTION transfer(p_from int, p_to int, p_amount numeric) RETURNS text
+    LANGUAGE plpgsql AS $$
+    BEGIN
+      UPDATE accounts SET balance = balance - p_amount WHERE id = p_from;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'account % does not exist', p_from;
+      END IF;
+      UPDATE accounts SET balance = balance + p_amount WHERE id = p_to;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'account % does not exist', p_to;
+      END IF;
+      RETURN 'ok';
+    END $$;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE OR REPLACE FUNCTION transfer(p_from int, p_to int, p_amount numeric) RETURNS text
+    LANGUAGE plpgsql AS $$
+    BEGIN
+      UPDATE accounts SET balance = balance - p_amount WHERE id = p_from;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'account % does not exist', p_from;
+      END IF;
+      UPDATE accounts SET balance = balance + p_amount WHERE id = p_to;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'account % does not exist', p_to;
+      END IF;
+      INSERT INTO transfers (from_id, to_id, amount) VALUES (p_from, p_to, p_amount);
+      RETURN 'ok';
+    END $$;
+    SQL
+  - |
+    cat > /lab/pay.sh <<'EOF'
+    #!/bin/bash
+    # usage: ./pay.sh FROM_ID TO_ID AMOUNT
+    # One connection, one transaction, stop at the first error.
+    psql -v ON_ERROR_STOP=1 -q --single-transaction <<SQL
+    UPDATE accounts SET balance = balance - $3 WHERE id = $1;
+    INSERT INTO transfers (from_id, to_id, amount) VALUES ($1, $2, $3);
+    UPDATE accounts SET balance = balance + $3 WHERE id = $2;
+    SQL
+    EOF
+    chmod +x /lab/pay.sh

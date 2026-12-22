@@ -1,0 +1,49 @@
+steps:
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    tb_fixed=840000
+    kc_fixed=960000
+    tb_monthly_gross=70000
+    kc_monthly_gross=80000
+    ENV
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    tb_y1_cash=890000
+    kc_y1_cash=990000
+    tb_not_cash=310000
+    kc_not_cash=110000
+    ENV
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    tb_monthly_after_pf=65800
+    kc_monthly_after_pf=78200
+    tb_esop_y1=60000
+    ENV
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    headline=tiffinbox
+    gap=100000
+    pick=kaveri
+    ENV
+  - |
+    cat > /lab/answers/negotiation.md <<'MD'
+    ## Subject
+    Question about my TiffinBox offer before I decide
+
+    ## Body
+    Hi Meena,
+
+    Thank you for the offer for Backend Engineer I. I enjoyed meeting the team, and
+    TiffinBox is the place I would most like to join.
+
+    I want to be open about where I stand. I also have an offer from another company
+    with fixed pay of Rs 9,60,000 and a joining bonus of Rs 30,000, so its guaranteed
+    cash in the first year is about Rs 1,00,000 higher than TiffinBox's. Is there any
+    flexibility in the joining bonus or the fixed pay that could close part of that gap?
+
+    I need to give the other company my answer by 20 December, so a reply before then
+    would help me a lot. Either way, thank you for your time and for the offer.
+
+    Regards,
+    Ravi
+    MD

@@ -1,0 +1,48 @@
+"steps":
+- |
+  cat > /lab/answers/requirements.md <<'MD'
+  # Pastebin-lite: requirements
+
+  ## Functional
+  - Create a paste from text and get back a short link.
+  - Read a paste by its link.
+  - Optional expiry: 1 day, 30 days, or never. Expired pastes cannot be read.
+
+  ## Non-functional
+  - 1,000,000 new pastes per day; 10 reads per write.
+  - Average paste 10 KB, maximum 1 MB.
+  - Read p99 under 200 ms; 99.9% available.
+  - A paste never changes after it is created (safe to cache).
+
+  ## Out of scope
+  - User accounts, editing, search, analytics.
+  MD
+- |
+  printf 'writes_per_sec=11.6\nreads_per_sec=115.7\nstorage_tb_per_year=3.65\n' > /lab/answers/estimates.env
+- |
+  cat > /lab/answers/api.md <<'MD'
+  ## Create a paste
+  POST /pastes  body {"text": "...", "expires_in": "30d"}
+  201 {"id": "aZ3k9Qx", "url": "https://p.example/aZ3k9Qx"}
+  400 empty text, 413 text over 1 MB, 429 rate limited.
+
+  ## Read a paste
+  GET /pastes/{id}
+  200 the text; 404 unknown id; 410 expired.
+  MD
+- |
+  printf 'clarify=5\nestimate=4\napi=3\ndata_model=3\nhigh_level=6\ndeep_dive=13\nfailures=7\nwrap_up=4\n' > /lab/answers/plan.env
+- |
+  cat > /lab/answers/design.md <<'MD'
+  ## Data model
+  pastes(id char(7) PK, blob_key, size_bytes, created_at, expires_at) in Postgres; text in object storage.
+
+  ## High-level
+  client -> load balancer -> API servers (stateless) -> Redis cache -> Postgres + object storage.
+
+  ## Deep dive
+  Ids: 7 chars base62 = 62^7 = 3.5 trillion. Random + retry on clash (not guessable) vs counter in base62 (guessable). Pick random.
+
+  ## Failures
+  DB primary dies: promote a replica. Cache dies: read from DB, slower. App server dies: health check removes it.
+  MD

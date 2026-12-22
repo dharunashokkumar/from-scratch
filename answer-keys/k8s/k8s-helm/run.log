@@ -1,0 +1,5 @@
+== 18-k8s-helm (terminal)
+  RESULT: FAIL
+   - runner: lab env did not get ready: lab-wait: cluster not ready after 180s
+
+0/1 labs pass

@@ -1,0 +1,9 @@
+solution: |
+  # Evidence: pg_stat_statements + EXPLAIN ANALYZE show two Seq Scans and a primary-key walk with rows=7500 estimated vs 300 real.
+  psql -v ON_ERROR_STOP=1 <<'SQL'
+  CREATE INDEX customers_lower_email_idx ON customers (lower(email));
+  CREATE INDEX orders_customer_ordered_idx ON orders (customer_id, ordered_on);
+  ALTER TABLE orders RESET (autovacuum_enabled);
+  ANALYZE orders;
+  ANALYZE customers;
+  SQL

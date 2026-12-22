@@ -1,0 +1,69 @@
+lab_id: aptitude-permutations-combinations-lab
+title: Permutations and combinations practice set
+time_limit_minutes: 16
+intro: Twelve counting questions, easy first. Decide "order matters or not" before you touch a formula.
+questions:
+  - q: "The hostel canteen sells 4 kinds of snacks and 3 kinds of drinks. Ravi buys exactly one snack AND one drink. In how many different ways can Ravi choose?"
+    answer: "12"
+    hint: "Two choices made one after the other (AND): multiply."
+    solution: "Snack: 4 ways. For each snack, drink: 3 ways. 4 x 3 = 12."
+    verify: "len(list(product(range(4), range(3))))"
+  - q: "In how many ways can 5 students stand in a single line for a group photo?"
+    answer: "120"
+    hint: "First place has 5 choices, the next has one fewer, and so on."
+    solution: "5! = 5 x 4 x 3 x 2 x 1 = 120."
+    verify: "len(list(permutations(range(5))))"
+  - q: "How many 3-digit numbers can be formed from the digits 1, 2, 3, 4, 5, 6, 7 if no digit may be repeated?"
+    answer: "210"
+    hint: "Order matters (123 and 321 are different numbers): this is 7P3."
+    solution: "Hundreds place 7 ways, tens 6 ways, units 5 ways: 7 x 6 x 5 = 210."
+    verify: "len(list(permutations(range(1, 8), 3)))"
+  - q: "Kumar must pick 3 friends out of 8 to come along to a cricket match. In how many ways can Kumar pick them?"
+    answer: "56"
+    hint: "A group has no order: Anu-Ravi-Meena is the same group as Meena-Anu-Ravi."
+    solution: "8C3 = (8 x 7 x 6) / (3 x 2 x 1) = 336 / 6 = 56."
+    verify: "len(list(combinations(range(8), 3)))"
+  - q: "How many different arrangements (words, with or without meaning) can be made with all the letters of the word LEVEL?"
+    answer: "30"
+    hint: "5 letters, but L appears twice and E appears twice: divide by the repeats."
+    solution: "5! / (2! x 2!) = 120 / 4 = 30."
+    verify: "len(set(permutations('LEVEL')))"
+  - q: "In how many ways can the letters of the word ORANGE be arranged so that the vowels always come together?"
+    options: ["120", "144", "720", "36"]
+    answer: b
+    hint: "Tie the vowels O, A, E into one bundle. Arrange the bundle with the other letters, then arrange inside the bundle."
+    solution: "Vowels O, A, E become one block. Block + R + N + G = 4 units: 4! = 24. Inside the block: 3! = 6. 24 x 6 = 144."
+    verify: "sum(1 for p in permutations('ORANGE') if max(i for i, c in enumerate(p) if c in 'OAE') - min(i for i, c in enumerate(p) if c in 'OAE') == 2)"
+  - q: "How many diagonals does a polygon with 10 sides (a decagon) have?"
+    options: ["45", "40", "90", "35"]
+    answer: d
+    hint: "Any 2 corners make a line. Some of those lines are sides, not diagonals."
+    solution: "Lines through 2 of 10 corners: 10C2 = 45. Ten of them are sides. 45 - 10 = 35. (Formula n(n-3)/2 = 10 x 7 / 2 = 35.)"
+    verify: "sum(1 for a, b in combinations(range(10), 2) if (b - a) % 10 not in (1, 9))"
+  - q: "In how many ways can 7 friends sit around a round dining table? (Two seatings are the same if one is just a rotation of the other.)"
+    answer: "720"
+    hint: "In a circle there is no first seat. Fix one person, then arrange the rest."
+    solution: "Fix one friend. The other 6 can be arranged in 6! = 720 ways. Formula (n-1)! = 6! = 720."
+    verify: "len({min(p[i:] + p[:i] for i in range(7)) for p in permutations(range(7))})"
+  - q: "A committee of 4 is to be chosen from 5 men and 4 women. In how many ways can it be chosen if it must have at least one woman?"
+    answer: "121"
+    hint: "Count all committees, then take away the ones with no woman at all."
+    solution: "All committees: 9C4 = 126. Committees with no woman (all 4 from the 5 men): 5C4 = 5. 126 - 5 = 121."
+    verify: "sum(1 for c in combinations(range(9), 4) if any(x >= 5 for x in c))"
+  - q: "Priya has 6 identical chocolates to give to 3 children. Every child must get at least one chocolate. In how many ways can Priya give them out?"
+    options: ["20", "15", "10", "6"]
+    answer: c
+    hint: "First give each child 1. Then share the remaining 3 freely: stars and bars."
+    solution: "Give 1 to each child: 3 left. Ways to split 3 identical things among 3 children = (3+2)C2 = 10. (Same as (6-1)C(3-1) = 5C2 = 10.)"
+    verify: "sum(1 for a, b, c in product(range(7), repeat=3) if a + b + c == 6 and min(a, b, c) >= 1)"
+  - q: "4 boys and 3 girls stand in a row. In how many arrangements are no two girls standing next to each other?"
+    options: ["1440", "720", "5040", "144"]
+    answer: a
+    hint: "Stand the boys first. The girls go into the gaps between and around the boys."
+    solution: "Boys: 4! = 24. Boys make 5 gaps (_B_B_B_B_). Choose 3 gaps and arrange the girls in them: 5P3 = 60. 24 x 60 = 1440."
+    verify: "sum(1 for p in permutations(range(7)) if all(not (p[i] >= 4 and p[i + 1] >= 4) for i in range(6)))"
+  - q: "In how many ways can the letters of the word COMPUTER be arranged so that the vowels occupy only the even positions (2nd, 4th, 6th, 8th)?"
+    answer: "2880"
+    hint: "There are 4 even places for 3 vowels. Place the vowels first, then the 5 consonants in the 5 places left."
+    solution: "Vowels O, U, E into 4 even places: 4P3 = 24. Consonants C, M, P, T, R into the remaining 5 places: 5! = 120. 24 x 120 = 2880."
+    verify: "sum(1 for p in permutations('COMPUTER') if all(p[i] not in 'OUE' for i in range(0, 8, 2)))"

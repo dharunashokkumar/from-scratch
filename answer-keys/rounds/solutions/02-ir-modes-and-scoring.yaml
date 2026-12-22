@@ -1,0 +1,79 @@
+steps:
+  - |
+    cat > /lab/answers/modes.env <<'ENV'
+    noai_allowed=ABE
+    aipair_allowed=ABDEF
+    ravi_dims=6
+    anu_dims=11
+    ENV
+  - |
+    cat > /lab/answers/ravi.env <<'ENV'
+    reproduce_first=4
+    navigating_code=3
+    hypothesis_driven=4
+    fix_quality=4
+    verification=4
+    narration=3
+    ravi_first_run=[01:50]
+    ravi_hypothesis=[06:40]
+    ravi_red_herring=[09:15]
+    ENV
+  - |
+    cat > /lab/answers/anu.env <<'ENV'
+    reproduce_first=1
+    navigating_code=2
+    hypothesis_driven=2
+    fix_quality=3
+    verification=3
+    narration=3
+    problem_breakdown=1
+    prompt_quality=3
+    verifying_output=2
+    catching_ai_bugs=2
+    explaining_choices=3
+    anu_unread=[02:10]
+    anu_first_run=[02:40]
+    anu_caught=[09:30]
+    ENV
+  - |
+    cat >> /lab/answers/ravi.env <<'ENV'
+    overall=3.7
+    score=90
+    verdict=pass
+    ENV
+    cat >> /lab/answers/anu.env <<'ENV'
+    overall=2.3
+    score=43
+    verdict=not-yet
+    ENV
+  - |
+    cat > /lab/answers/caps.env <<'ENV'
+    evidence=2
+    safe_mitigation=1
+    evidence_cap_line=[03:40]
+    mitigation_cap_line=[09:05]
+    precap_overall=3.2
+    overall=2.7
+    score=57
+    verdict=borderline
+    ENV
+  - |
+    cat > /lab/answers/debrief.md <<'MD'
+    # Debrief: Anu, TiffinBox bug squash, AI-pair (Kumar)
+    ## Decision
+    No hire for this round. Overall 2.3 -> score 43 -> not yet; reproduce first
+    and problem breakdown are at 1, which blocks a pass on its own.
+    ## Evidence
+    - [00:50] pasted the whole task into the AI: "Fix the failing tests in this repo."
+    - [02:10] applied the AI's config diff without opening it.
+    - [02:40] ran the tests for the first time only after the patch, said "Done".
+    - [04:50] after my README question, saw the AI had moved the boundary.
+    - [06:10] strong prompt: file, line, spec quote, one change, show the diff.
+    - [09:30] caught the AI's wrong expected value alone and showed the math.
+    - [12:45] explained honestly what the AI got wrong and what she caught herself.
+    ## What would change it
+    Run the suite and read the failure before asking the AI anything, and read
+    the README first. Split the task herself and give the AI one small ask with
+    context, like her prompt at 06:10. Read every diff before keeping it. With
+    those habits, the second half of this round was already at the hire bar.
+    MD

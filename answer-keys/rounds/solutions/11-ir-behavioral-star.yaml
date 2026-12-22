@@ -1,0 +1,107 @@
+steps:
+  - |
+    cat > /lab/answers/star.md <<'MD'
+    ## Situation
+    In March 2026 my college ran a hackathon with teams from twelve other colleges.
+    Registration ran on a Flask app with Postgres on one 2 GB cloud VM, and the
+    participants table held about 52,000 rows from past years and spam signups.
+
+    ## Task
+    I owned the registration backend in a team of five, so when registration slowed down
+    on the first morning, getting it fast again was my job.
+
+    ## Action
+    From 9:05, every page took about 9 seconds. At first the team restarted the server
+    twice, which did not help, and that cost us almost two hours. Around 11 I stopped
+    guessing and measured the query itself: I ran EXPLAIN ANALYZE on the login lookup.
+    It showed a sequential scan on participants taking 8.7 seconds, because the query
+    used lower(email) and there was no index for it. I created an index on lower(email)
+    on a copy of the database first and checked that the plan changed to an index scan.
+    Then I created it on the real database at 11:10, watched page times for ten minutes,
+    and posted in the official group that registration was working again.
+
+    ## Result
+    Page time fell from about 9 seconds to about 300 milliseconds. Registration was slow
+    for roughly two hours, and by the evening 640 teams had registered, more than the
+    year before.
+    MD
+  - |
+    cat > /lab/answers/star.md <<'MD'
+    ## Situation
+    In March 2026 my college ran a hackathon with teams from twelve other colleges.
+    Registration ran on a Flask app with Postgres on one 2 GB cloud VM, and the
+    participants table held about 52,000 rows from past years and spam signups.
+
+    ## Task
+    I owned the registration backend in a team of five, so when registration slowed down
+    on the first morning, getting it fast again was my job.
+
+    ## Action
+    From 9:05, every page took about 9 seconds. At first the team restarted the server
+    twice, which did not help, and that cost almost two hours. Around 11 I stopped
+    guessing and measured the query itself: I ran EXPLAIN ANALYZE on the login lookup.
+    It showed a sequential scan on participants taking 8.7 seconds, because the query
+    used lower(email) and there was no index for it. I created an index on lower(email)
+    on a copy of the database first and checked that the plan changed to an index scan.
+    Then I created it on the real database at 11:10, watched page times for ten minutes,
+    and posted in the official group that registration was working again.
+
+    ## Result
+    Page time fell from about 9 seconds to about 300 milliseconds. Registration was slow
+    for roughly two hours, and by the evening 640 teams had registered, more than the
+    year before. The cause was not one person: the old login query had no index, our
+    launch steps had no query check on real-sized data, and we restarted before we
+    measured.
+
+    ## What I learned
+    Measure before you restart. For the next event I added a rule to our review
+    checklist: every new query is run with EXPLAIN on a copy of the real data, and I
+    added an alert for any page slower than 2 seconds.
+    MD
+  - |
+    cat > /lab/answers/answers.env <<'ENV'
+    a=weak
+    a_reason=R4
+    b=strong
+    b_reason=R5
+    c=weak
+    c_reason=R3
+    d=weak
+    d_reason=R1
+    e=weak
+    e_reason=R2
+    f=strong
+    f_reason=R5
+    ENV
+  - |
+    cat > /lab/answers/stories.md <<'MD'
+    ## Conflict
+    Last semester Anu and I built a placement-prep bot for our class of about 60 students,
+    and I had to decide how we stored practice results. Anu wanted a Google Sheet so the
+    class reps could read it; I wanted SQLite because the sheet API was slow and rate
+    limited. I asked her what she needed most, and it was weekly totals for the reps. I
+    proposed SQLite for the bot plus an export script, which I wrote, that fills a sheet
+    every Sunday. We tried it for two weeks. Bot replies stayed under 1 second and the
+    reps got their sheet every Sunday, and Anu later reused my export script in her own
+    project. I now ask what the other person needs before I argue for a tool.
+
+    ## Failure
+    In my second year I promised our coding club a contest judge for 80 students by a
+    Friday. I owned the judge. I spent the week on a nice web page and left the sandbox
+    for last; on Thursday night I found that one submission could read the other
+    submissions' files. I told the club lead that night, moved the contest by one week,
+    and ran each submission in its own container with no network and a 2-second limit.
+    I also wrote a test that tries to read another submission and must fail. The contest
+    ran a week late, all 80 students took part, and there were no leaks. Since then I build
+    the risky part first and the nice page last, and I tell people about a slip the same
+    day I see it.
+
+    ## Ownership
+    In my second year, our hostel mess app, which about 400 students use to book meals,
+    went down every few days, and nobody owned it: the student who built it had graduated.
+    I asked the warden if I could look at it, and I got read access to the server the next
+    day. I found its log file had filled the 8 GB disk, so I set up log
+    rotation and a daily disk-usage message to my phone. I also wrote a one-page note on
+    how to restart it, for whoever runs it after me. It has not gone down from a full disk
+    in the 5 months since, and the next student who took it over used my note on day one.
+    MD

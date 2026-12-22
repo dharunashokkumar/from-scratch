@@ -1,0 +1,86 @@
+"steps":
+- |
+  python3 - <<'PY'
+  p = "/lab/app.py"; s = open(p).read()
+  old_add = s[s.index("def add_item"):s.index("class Handler")]
+  new = '''def _conn():
+      c = sqlite3.connect(DB_PATH, timeout=5)
+      c.execute("CREATE TABLE IF NOT EXISTS carts (user TEXT PRIMARY KEY, items INTEGER NOT NULL)")
+      return c
+
+
+  def add_item(user, qty):
+      c = _conn()
+      try:
+          with c:
+              c.execute("INSERT INTO carts (user, items) VALUES (?, ?) "
+                        "ON CONFLICT(user) DO UPDATE SET items = items + excluded.items", (user, qty))
+          return c.execute("SELECT items FROM carts WHERE user = ?", (user,)).fetchone()[0]
+      finally:
+          c.close()
+
+
+  def get_count(user):
+      c = _conn()
+      try:
+          row = c.execute("SELECT items FROM carts WHERE user = ?", (user,)).fetchone()
+          return row[0] if row else 0
+      finally:
+          c.close()
+
+
+  '''
+  s = s.replace(old_add, new)
+  open(p, "w").write(s)
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/app.py"; s = open(p).read()
+  old = '''    def do_GET(self):
+          parts = self.path.strip("/").split("/")
+  '''
+  new = '''    def do_GET(self):
+          if self.path == "/healthz":
+              try:
+                  c = _conn()
+                  c.execute("SELECT 1")
+                  c.close()
+                  self._send(200, "ok", "text/plain")
+              except sqlite3.Error:
+                  self._send(503, "database unreachable", "text/plain")
+              return
+          parts = self.path.strip("/").split("/")
+  '''
+  assert old in s
+  open(p, "w").write(s.replace(old, new))
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/autoscale.py"; s = open(p).read()
+  old = s[s.index('    Example: desired_replicas(6, 90, 60, 3, 30) == 9."""'):s.index("class Autoscaler")]
+  new = '''    Example: desired_replicas(6, 90, 60, 3, 30) == 9."""
+      ratio = metric / target
+      d = current if abs(ratio - 1) <= tolerance else math.ceil(current * ratio)
+      return max(min_n, min(max_n, d))
+
+
+  '''
+  open(p, "w").write(s.replace(old, new))
+  PY
+- |
+  python3 - <<'PY'
+  p = "/lab/autoscale.py"; s = open(p).read()
+  old = '''    def observe(self, now, current, metric):
+          raise NotImplementedError'''
+  new = '''    def observe(self, now, current, metric):
+          d = desired_replicas(current, metric, self.target, self.min_n, self.max_n)
+          self.history.append((now, d))
+          self.history = [(t, x) for t, x in self.history if now - t < self.down_window]
+          if d >= current:
+              return d
+          return min(current, max(x for _, x in self.history))'''
+  assert old in s
+  open(p, "w").write(s.replace(old, new))
+  PY
+- |
+  printf 'servers_peak=12\nservers_n_plus_2=14\nservers_zone_safe=18\nmin_servers_night=3\n' > /lab/answers/capacity.env

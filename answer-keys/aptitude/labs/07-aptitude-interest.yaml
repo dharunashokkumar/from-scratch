@@ -1,0 +1,69 @@
+lab_id: aptitude-interest-lab
+title: Simple and compound interest practice set
+time_limit_minutes: 15
+intro: Twelve simple and compound interest questions, easy first. Rates are per annum unless the question says otherwise.
+questions:
+  - q: "Ravi deposits Rs 6,000 at 8% per annum simple interest for 3 years. What is the interest in rupees?"
+    answer: "1440"
+    hint: "Find one year's interest first."
+    solution: "One year: 8% of 6000 = 480. Three years: 1440."
+    verify: "sum(6000*8//100 for _ in range(3))"
+  - q: "A sum amounts to Rs 7,280 in 4 years at 10% per annum simple interest. What is the sum in rupees?"
+    answer: "5200"
+    hint: "In 4 years at 10%, the amount is what percent of the principal?"
+    solution: "Amount = 140% of P. P = 7280 / 1.4 = 5200."
+    verify: "next(p for p in range(1,10000) if p + p*10*4//100 == 7280 and p*10*4 % 100 == 0)"
+  - q: "At what rate percent per annum will a sum double itself in 8 years at simple interest?"
+    answer: "12.5"
+    hint: "Doubling means the interest equals the principal."
+    solution: "Interest = P in 8 years, so R x 8 = 100 and R = 12.5."
+    verify: "next(Fraction(r,10) for r in range(1,1000) if 100*Fraction(r,10)*8/100 == 100)"
+  - q: "What is the compound interest on Rs 5,000 at 10% per annum for 2 years, compounded yearly?"
+    answer: "1050"
+    hint: "Year 2's interest is on the bigger deposit."
+    solution: "Year 1: 500, deposit 5500. Year 2: 550, deposit 6050. CI = 1050."
+    verify: "(lambda a: a*Fraction(11,10)*Fraction(11,10) - a)(5000)"
+  - q: "A sum at simple interest amounts to Rs 6,600 in 2 years and to Rs 7,200 in 4 years. What is the rate percent per annum?"
+    answer: "5"
+    hint: "The extra money between year 2 and year 4 is two years of interest."
+    solution: "2 years of interest = 600, so 300 a year. P = 6600 - 600 = 6000. Rate = 300/6000 = 5%."
+    verify: "next(r for p in range(1,7000) for r in range(1,50) if p*(100+2*r) == 660000 and p*(100+4*r) == 720000)"
+  - q: "Find the amount in rupees on Rs 8,000 at 10% per annum compounded half-yearly for 1 year."
+    answer: "8820"
+    hint: "Half the rate, double the periods."
+    solution: "5% per half-year for 2 half-years: 8000 x 1.05 x 1.05 = 8820."
+    verify: "(8000*105//100)*105//100"
+  - q: "What is the difference between compound interest and simple interest on Rs 12,000 at 5% per annum for 2 years?"
+    options: ["Rs 25", "Rs 30", "Rs 60", "Rs 300"]
+    answer: b
+    hint: "The difference is interest on the first year's interest."
+    solution: "P x (R/100)^2 = 12000 x 0.0025 = 30. Full check: CI = 12000 x 1.1025 - 12000 = 1230, SI = 1200."
+    verify: "(12000*Fraction(105,100)**2 - 12000) - 12000*5*2/100"
+  - q: "The difference between CI and SI on a sum for 2 years at 10% per annum is Rs 45. What is the sum?"
+    options: ["Rs 4,500", "Rs 450", "Rs 9,000", "Rs 4,050"]
+    answer: a
+    hint: "For 2 years the difference is P x (R/100)^2."
+    solution: "45 = P x 0.01, so P = 4500."
+    verify: "next(p for p in range(1,100000) if p*Fraction(121,100) - p - p*Fraction(20,100) == 45)"
+  - q: "What is the difference between CI and SI on Rs 10,000 at 10% per annum for 3 years?"
+    options: ["Rs 300", "Rs 331", "Rs 310", "Rs 321"]
+    answer: c
+    hint: "Either compute both, or use the 3-year shortcut P x (R/100)^2 x (3 + R/100)."
+    solution: "CI = 10000 x 1.331 - 10000 = 3310. SI = 3000. Difference 310. Shortcut: 10000 x 0.01 x 3.1 = 310."
+    verify: "(lambda d: [d.__setitem__(0, d[0]*Fraction(11,10)) for _ in range(3)] and d[0] - 10000 - 3000)([Fraction(10000)])"
+  - q: "What is the effective annual rate of interest when 20% per annum is compounded half-yearly?"
+    options: ["20%", "22%", "20.5%", "21%"]
+    answer: d
+    hint: "Grow Rs 100 through two half-years."
+    solution: "10% per half-year: 100 x 1.1 x 1.1 = 121. Effective rate 21%."
+    verify: "(Fraction(11,10)**2 - 1)*100"
+  - q: "What is the compound interest in rupees on Rs 16,000 at 20% per annum compounded quarterly for 6 months?"
+    answer: "1640"
+    hint: "Rate per quarter is a quarter of 20%. How many quarters in 6 months?"
+    solution: "5% per quarter, 2 quarters: 16000 x 1.05 x 1.05 = 17640. CI = 1640."
+    verify: "(16000 + 16000*5//100) * 5 // 100 + 16000*5//100"
+  - q: "Kumar borrows Rs 4,200 at 10% per annum compound interest and repays it in two equal yearly instalments. What is each instalment in rupees?"
+    answer: "2420"
+    hint: "After year 1 the borrower owes 1.1 times the loan and pays one instalment; the rest grows again for year 2."
+    solution: "4200 = x/1.1 + x/1.21, so 5082 = 2.1x and x = 2420. Check: 4620 - 2420 = 2200; 2200 x 1.1 = 2420, paid, owes 0."
+    verify: "next(x for x in range(1,5000) if (4200*Fraction(11,10) - x)*Fraction(11,10) - x == 0)"

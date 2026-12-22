@@ -1,0 +1,100 @@
+steps:
+- |
+  cat >> /lab/feed.py <<'PY'
+
+
+  def _follow(self, user, author):
+      self.followers.setdefault(author, set()).add(user)
+      self.following.setdefault(user, set()).add(author)
+
+
+  def _post_v1(self, author, post_id, ts):
+      self.by_author.setdefault(author, []).append((ts, post_id))
+      for f in self.followers.get(author, ()):
+          tl = self.timelines.setdefault(f, [])
+          tl.append((ts, post_id))
+          tl.sort(reverse=True)
+          del tl[TIMELINE_CAP:]
+          self.fanout_writes += 1
+
+
+  def _feed_v1(self, user, limit=20):
+      return [pid for ts, pid in sorted(self.timelines.get(user, []), reverse=True)[:limit]]
+
+
+  FeedService.follow = _follow
+  FeedService.post = _post_v1
+  FeedService.feed = _feed_v1
+  PY
+- |
+  cat >> /lab/feed.py <<'PY'
+
+
+  def _is_celebrity(self, author):
+      return len(self.followers.get(author, ())) >= self.threshold
+
+
+  def _post_v2(self, author, post_id, ts):
+      if self.is_celebrity(author):
+          self.by_author.setdefault(author, []).append((ts, post_id))
+          return
+      _post_v1(self, author, post_id, ts)
+
+
+  def _items_v2(self, user):
+      items = list(self.timelines.get(user, []))
+      for a in self.following.get(user, ()):
+          if self.is_celebrity(a):
+              items += self.by_author.get(a, [])
+      return sorted(items, reverse=True)
+
+
+  def _feed_v2(self, user, limit=20):
+      return [pid for ts, pid in _items_v2(self, user)[:limit]]
+
+
+  FeedService.is_celebrity = _is_celebrity
+  FeedService.post = _post_v2
+  FeedService.feed = _feed_v2
+  PY
+- |
+  cat >> /lab/feed.py <<'PY'
+
+
+  def _delete_post(self, post_id):
+      self.deleted.add(post_id)
+
+
+  def _items_v3(self, user):
+      items = set(self.timelines.get(user, []))
+      for a in self.following.get(user, ()):
+          if self.is_celebrity(a):
+              items |= set(self.by_author.get(a, []))
+      return sorted((it for it in items if it[1] not in self.deleted), reverse=True)
+
+
+  def _feed_v3(self, user, limit=20):
+      return [pid for ts, pid in _items_v3(self, user)[:limit]]
+
+
+  FeedService.delete_post = _delete_post
+  FeedService.feed = _feed_v3
+  PY
+- |
+  cat >> /lab/feed.py <<'PY'
+
+
+  def _feed_page(self, user, limit, cursor=None):
+      items = _items_v3(self, user)
+      if cursor is not None:
+          cursor = tuple(cursor)
+          items = [it for it in items if it < cursor]
+      page = items[:limit]
+      nxt = page[-1] if len(items) > limit else None
+      return [pid for ts, pid in page], nxt
+
+
+  FeedService.feed_page = _feed_page
+  PY
+- |
+  printf 'push_writes_per_sec=100990000\nhybrid_writes_per_sec=990000\ncelebrity_pull_reads_per_sec=500000\ntimeline_cache_gb=400\n' > /lab/answers/feed.env

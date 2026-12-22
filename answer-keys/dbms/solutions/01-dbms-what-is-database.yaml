@@ -1,0 +1,13 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE school"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE TABLE students (id int PRIMARY KEY, name text NOT NULL, city text, marks int)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "INSERT INTO students VALUES (1,'Ravi','Chennai',85),(2,'Anu','Madurai',92),(3,'Kumar','Chennai',78),(4,'Priya','Coimbatore',88),(5,'Meena','Madurai',67)"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_toppers AS SELECT name, marks FROM students WHERE marks >= 85"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_madurai AS SELECT name, marks FROM students WHERE city = 'Madurai'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE TABLE answers (question text PRIMARY KEY, answer text NOT NULL)" -c "INSERT INTO answers VALUES ('pk_index','students_pkey'),('marks_type','integer'),('schema','public')"

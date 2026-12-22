@@ -1,0 +1,106 @@
+=== sample: first fit on the textbook holes
+memory 2300
+hole 200 100
+hole 400 500
+hole 1000 200
+hole 1300 300
+hole 1700 600
+alloc A 212 first
+alloc B 417 first
+alloc C 112 first
+alloc D 426 first
+print
+=== best fit on the textbook holes
+memory 2300
+hole 200 100
+hole 400 500
+hole 1000 200
+hole 1300 300
+hole 1700 600
+alloc A 212 best
+alloc B 417 best
+alloc C 112 best
+alloc D 426 best
+print
+=== worst fit on the textbook holes
+memory 2300
+hole 200 100
+hole 400 500
+hole 1000 200
+hole 1300 300
+hole 1700 600
+alloc A 212 worst
+alloc B 417 worst
+alloc C 112 worst
+alloc D 426 worst
+print
+=== free merges with the left, the right and both sides
+memory 1000
+hole 0 1000
+alloc A 100 first
+alloc B 200 first
+alloc C 300 first
+free A
+free C
+print
+free B
+print
+=== exact fit makes the hole disappear
+memory 600
+hole 100 150
+hole 400 100
+alloc P 150 first
+alloc Q 100 best
+print
+=== ties: best and worst pick the lowest address
+memory 1200
+hole 100 200
+hole 400 300
+hole 800 200
+hole 1100 100
+alloc X 150 best
+alloc Y 250 worst
+alloc Z 120 worst
+alloc W 60 best
+print
+=== no hole big enough although enough memory is free
+memory 1000
+hole 0 1000
+alloc A 300 first
+alloc B 100 first
+alloc C 300 first
+alloc D 100 first
+free A
+free C
+alloc E 500 best
+free Z
+free A
+print
+=== freed block between used regions does not merge
+memory 500
+hole 100 300
+alloc A 100 first
+alloc B 100 first
+alloc C 100 first
+free A
+free C
+print
+alloc D 100 worst
+print
+=== zero holes: everything is used
+memory 400
+alloc A 1 first
+print
+=== first fit reuses the earliest hole after frees
+memory 1000
+hole 0 1000
+alloc A 200 first
+alloc B 200 first
+alloc C 200 first
+alloc D 200 first
+free B
+free D
+alloc E 150 first
+alloc F 150 best
+alloc G 300 worst
+print

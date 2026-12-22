@@ -1,0 +1,65 @@
+steps:
+- |
+  cat > /lab/stats.py <<'PY'
+  """Small stats helpers for reading latency data."""
+  import math
+
+
+  def mean(values):
+      return sum(values) / len(values)
+
+
+  def percentile(values, p):
+      if not values or not 0 <= p <= 100:
+          raise ValueError("need values and 0 <= p <= 100")
+      s = sorted(values)
+      rank = max(1, math.ceil(p * len(s) / 100))
+      return s[rank - 1]
+  PY
+- |
+  cat > /lab/analyze.py <<'PY'
+  """Read /lab/access.log (one JSON object per line) and answer questions about /api/orders.
+  Run: python3 analyze.py
+
+  Each line looks like:
+    {"ts": 1766318400012, "path": "/api/orders", "status": 201, "latency_ms": 84, "trace_id": "..."}
+  """
+  import json
+
+  from stats import mean, percentile
+
+  rows = [json.loads(line) for line in open("/lab/access.log")]
+  print("lines:", len(rows))
+
+  o = [r for r in rows if r["path"] == "/api/orders"]
+  lat = [r["latency_ms"] for r in o]
+  errors = sum(1 for r in o if 500 <= r["status"] <= 599)
+  for p in (50, 95, 99):
+      print("p%d_ms=%d" % (p, percentile(lat, p)))
+  print("mean_ms=%d" % round(mean(lat)))
+  print("error_rate_pct=%.2f" % (100 * errors / len(o)))
+  PY
+  python3 /lab/analyze.py | grep '=' > /lab/answers/orders.env
+  cat /lab/answers/orders.env
+- |
+  cat > /tmp/trace.py <<'PY'
+  import collections, json
+  spans = [json.loads(l) for l in open("/lab/spans.log")]
+  by = collections.defaultdict(list)
+  for s in spans:
+      by[s["trace_id"]].append(s)
+  root = max((s for s in spans if s["parent_id"] is None), key=lambda s: s["duration_ms"])
+  mine = by[root["trace_id"]]
+  kids = collections.defaultdict(int)
+  for s in mine:
+      if s["parent_id"]:
+          kids[s["parent_id"]] += s["duration_ms"]
+  best = max(mine, key=lambda s: s["duration_ms"] - kids[s["span_id"]])
+  print("slowest_trace_id=" + root["trace_id"])
+  print("culprit_service=" + best["service"])
+  print("culprit_self_ms=%d" % (best["duration_ms"] - kids[best["span_id"]]))
+  PY
+  python3 /tmp/trace.py > /lab/answers/trace.env
+  cat /lab/answers/trace.env
+- |
+  printf 'max_good_rps=1200\ninstances_for_ipl=5\n' > /lab/answers/capacity.env

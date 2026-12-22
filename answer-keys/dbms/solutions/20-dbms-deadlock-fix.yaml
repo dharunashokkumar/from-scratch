@@ -1,0 +1,16 @@
+solution: |
+  # Evidence: run-transfers.sh shows "deadlock detected"; the server log shows the 1->2 / 2->1 cycle.
+  # Fix: take both row locks up front, always in ascending id order.
+  psql -v ON_ERROR_STOP=1 <<'SQL'
+  CREATE OR REPLACE FUNCTION transfer(from_id int, to_id int, amount numeric) RETURNS void
+  LANGUAGE plpgsql AS $fn$
+  BEGIN
+    -- 0. lock BOTH rows first, always in the same order (smaller id first)
+    PERFORM 1 FROM accounts WHERE id IN (from_id, to_id) ORDER BY id FOR UPDATE;
+    UPDATE accounts SET balance = balance - amount WHERE id = from_id;
+    PERFORM pg_sleep(0.5);
+    UPDATE accounts SET balance = balance + amount WHERE id = to_id;
+    INSERT INTO transfer_log (from_id, to_id, amount) VALUES (from_id, to_id, amount);
+  END
+  $fn$;
+  SQL

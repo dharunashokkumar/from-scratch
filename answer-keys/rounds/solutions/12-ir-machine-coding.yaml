@@ -1,0 +1,705 @@
+steps:
+- |
+  cat > /lab/paylater.py <<'EOF_LAB'
+  """TiffinBox PayLater: in-memory ledger. The rules are in /lab/SPEC.md."""
+  import math
+
+
+  class PayLaterError(Exception):
+      """Base class of every rule error."""
+
+
+  class UnknownCustomer(PayLaterError):
+      pass
+
+
+  class DuplicateId(PayLaterError):
+      pass
+
+
+  class LimitExceeded(PayLaterError):
+      pass
+
+
+  class InvalidAmount(PayLaterError):
+      pass
+
+
+  TERM_DAYS = 15
+
+
+  def _int(x, lo, hi=None):
+      return x  # validation comes in step 2
+
+
+  class Due:
+      """One order's debt: order_id, amount, remaining, due_day."""
+
+      def __init__(self, order_id, amount, due_day, seq):
+          self.order_id, self.amount, self.remaining, self.due_day, self.seq = order_id, amount, amount, due_day, seq
+          self.fee = 0
+
+      def is_overdue(self, day):
+          return self.remaining > 0 and self.due_day < day
+
+      def pay(self, amount):
+          paid = min(amount, self.remaining)
+          self.remaining -= paid
+          return amount - paid
+
+      def late_fee(self):
+          return max(10, math.ceil(self.amount * 2 / 100))
+
+      def charge_fee(self, day):
+          if self.fee or not self.is_overdue(day):
+              return 0
+          self.fee = self.late_fee()
+          self.remaining += self.fee
+          return self.fee
+
+
+  class Account:
+      """One customer: credit limit and their dues."""
+
+      def __init__(self, customer_id, credit_limit):
+          self.customer_id, self.credit_limit = customer_id, credit_limit
+          self._dues = []
+
+      def open_dues(self):
+          return sorted((d for d in self._dues if d.remaining > 0), key=lambda d: (d.due_day, d.seq))
+
+      def outstanding(self):
+          return sum(d.remaining for d in self._dues)
+
+      def available(self):
+          return self.credit_limit - self.outstanding()
+
+      def add_due(self, due):
+          if due.amount > self.available():
+              raise LimitExceeded("%d > available %d" % (due.amount, self.available()))
+          self._dues.append(due)
+
+      def repay(self, amount):
+          for d in self.open_dues():
+              amount = d.pay(amount)
+              if amount == 0:
+                  break
+
+      def overdue(self, day):
+          return sum(d.remaining for d in self._dues if d.is_overdue(day))
+
+      def charge_fees(self, day):
+          return sum(d.charge_fee(day) for d in self._dues)
+
+      def fees(self):
+          return sum(d.fee for d in self._dues)
+
+
+  class PayLater:
+      """The service: finds accounts, owns the rules that need all customers."""
+
+      def __init__(self):
+          self.accounts = {}
+          self.order_ids = set()
+          self.seq = 0
+
+      def _acct(self, cid):
+          return self.accounts[cid]
+
+      def add_customer(self, customer_id, credit_limit):
+          _int(credit_limit, 1, 100000)
+          self.accounts[customer_id] = Account(customer_id, credit_limit)
+
+      def buy(self, customer_id, order_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          self.seq += 1
+          acct.add_due(Due(order_id, amount, day + TERM_DAYS, self.seq))
+          self.order_ids.add(order_id)
+
+      def repay(self, customer_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          acct.repay(amount)
+
+      def outstanding(self, customer_id):
+          return self._acct(customer_id).outstanding()
+
+      def dues(self, customer_id):
+          return [(d.order_id, d.remaining, d.due_day) for d in self._acct(customer_id).open_dues()]
+
+      def report(self, day):
+          raise NotImplementedError
+
+
+  class CommandRunner:
+      """Text in, text out: the demo driver (see SPEC.md)."""
+
+      def __init__(self, service=None):
+          self.service = service if service is not None else PayLater()
+
+      def run(self, lines):
+          raise NotImplementedError
+
+
+  def run(lines):
+      return CommandRunner().run(lines)
+  EOF_LAB
+- |
+  cat > /lab/paylater.py <<'EOF_LAB'
+  """TiffinBox PayLater: in-memory ledger. The rules are in /lab/SPEC.md."""
+  import math
+
+
+  class PayLaterError(Exception):
+      """Base class of every rule error."""
+
+
+  class UnknownCustomer(PayLaterError):
+      pass
+
+
+  class DuplicateId(PayLaterError):
+      pass
+
+
+  class LimitExceeded(PayLaterError):
+      pass
+
+
+  class InvalidAmount(PayLaterError):
+      pass
+
+
+  TERM_DAYS = 15
+
+
+  def _int(x, lo, hi=None):
+      if type(x) is not int or x < lo or (hi is not None and x > hi):
+          raise InvalidAmount(repr(x))
+      return x
+
+
+  class Due:
+      """One order's debt: order_id, amount, remaining, due_day."""
+
+      def __init__(self, order_id, amount, due_day, seq):
+          self.order_id, self.amount, self.remaining, self.due_day, self.seq = order_id, amount, amount, due_day, seq
+          self.fee = 0
+
+      def is_overdue(self, day):
+          return self.remaining > 0 and self.due_day < day
+
+      def pay(self, amount):
+          paid = min(amount, self.remaining)
+          self.remaining -= paid
+          return amount - paid
+
+      def late_fee(self):
+          return max(10, math.ceil(self.amount * 2 / 100))
+
+      def charge_fee(self, day):
+          if self.fee or not self.is_overdue(day):
+              return 0
+          self.fee = self.late_fee()
+          self.remaining += self.fee
+          return self.fee
+
+
+  class Account:
+      """One customer: credit limit and their dues."""
+
+      def __init__(self, customer_id, credit_limit):
+          self.customer_id, self.credit_limit = customer_id, credit_limit
+          self._dues = []
+
+      def open_dues(self):
+          return sorted((d for d in self._dues if d.remaining > 0), key=lambda d: (d.due_day, d.seq))
+
+      def outstanding(self):
+          return sum(d.remaining for d in self._dues)
+
+      def available(self):
+          return self.credit_limit - self.outstanding()
+
+      def add_due(self, due):
+          if due.amount > self.available():
+              raise LimitExceeded("%d > available %d" % (due.amount, self.available()))
+          self._dues.append(due)
+
+      def repay(self, amount):
+          if amount > self.outstanding():
+              raise InvalidAmount("overpay")
+          for d in self.open_dues():
+              amount = d.pay(amount)
+              if amount == 0:
+                  break
+
+      def overdue(self, day):
+          return sum(d.remaining for d in self._dues if d.is_overdue(day))
+
+      def charge_fees(self, day):
+          return sum(d.charge_fee(day) for d in self._dues)
+
+      def fees(self):
+          return sum(d.fee for d in self._dues)
+
+
+  class PayLater:
+      """The service: finds accounts, owns the rules that need all customers."""
+
+      def __init__(self):
+          self.accounts = {}
+          self.order_ids = set()
+          self.seq = 0
+
+      def _acct(self, cid):
+          if cid not in self.accounts:
+              raise UnknownCustomer(str(cid))
+          return self.accounts[cid]
+
+      def add_customer(self, customer_id, credit_limit):
+          _int(credit_limit, 1, 100000)
+          if customer_id in self.accounts:
+              raise DuplicateId(str(customer_id))
+          self.accounts[customer_id] = Account(customer_id, credit_limit)
+
+      def buy(self, customer_id, order_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          if order_id in self.order_ids:
+              raise DuplicateId(str(order_id))
+          self.seq += 1
+          acct.add_due(Due(order_id, amount, day + TERM_DAYS, self.seq))
+          self.order_ids.add(order_id)
+
+      def repay(self, customer_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          acct.repay(amount)
+
+      def outstanding(self, customer_id):
+          return self._acct(customer_id).outstanding()
+
+      def dues(self, customer_id):
+          return [(d.order_id, d.remaining, d.due_day) for d in self._acct(customer_id).open_dues()]
+
+      def report(self, day):
+          raise NotImplementedError
+
+
+  class CommandRunner:
+      """Text in, text out: the demo driver (see SPEC.md)."""
+
+      def __init__(self, service=None):
+          self.service = service if service is not None else PayLater()
+
+      def run(self, lines):
+          raise NotImplementedError
+
+
+  def run(lines):
+      return CommandRunner().run(lines)
+  EOF_LAB
+- |
+  cat > /lab/paylater.py <<'EOF_LAB'
+  """TiffinBox PayLater: in-memory ledger. The rules are in /lab/SPEC.md."""
+  import math
+
+
+  class PayLaterError(Exception):
+      """Base class of every rule error."""
+
+
+  class UnknownCustomer(PayLaterError):
+      pass
+
+
+  class DuplicateId(PayLaterError):
+      pass
+
+
+  class LimitExceeded(PayLaterError):
+      pass
+
+
+  class InvalidAmount(PayLaterError):
+      pass
+
+
+  TERM_DAYS = 15
+
+
+  def _int(x, lo, hi=None):
+      if type(x) is not int or x < lo or (hi is not None and x > hi):
+          raise InvalidAmount(repr(x))
+      return x
+
+
+  class Due:
+      """One order's debt: order_id, amount, remaining, due_day."""
+
+      def __init__(self, order_id, amount, due_day, seq):
+          self.order_id, self.amount, self.remaining, self.due_day, self.seq = order_id, amount, amount, due_day, seq
+          self.fee = 0
+
+      def is_overdue(self, day):
+          return self.remaining > 0 and self.due_day < day
+
+      def pay(self, amount):
+          paid = min(amount, self.remaining)
+          self.remaining -= paid
+          return amount - paid
+
+      def late_fee(self):
+          return max(10, math.ceil(self.amount * 2 / 100))
+
+      def charge_fee(self, day):
+          if self.fee or not self.is_overdue(day):
+              return 0
+          self.fee = self.late_fee()
+          self.remaining += self.fee
+          return self.fee
+
+
+  class Account:
+      """One customer: credit limit and their dues."""
+
+      def __init__(self, customer_id, credit_limit):
+          self.customer_id, self.credit_limit = customer_id, credit_limit
+          self._dues = []
+
+      def open_dues(self):
+          return sorted((d for d in self._dues if d.remaining > 0), key=lambda d: (d.due_day, d.seq))
+
+      def outstanding(self):
+          return sum(d.remaining for d in self._dues)
+
+      def available(self):
+          return self.credit_limit - self.outstanding()
+
+      def add_due(self, due):
+          if due.amount > self.available():
+              raise LimitExceeded("%d > available %d" % (due.amount, self.available()))
+          self._dues.append(due)
+
+      def repay(self, amount):
+          if amount > self.outstanding():
+              raise InvalidAmount("overpay")
+          for d in self.open_dues():
+              amount = d.pay(amount)
+              if amount == 0:
+                  break
+
+      def overdue(self, day):
+          return sum(d.remaining for d in self._dues if d.is_overdue(day))
+
+      def charge_fees(self, day):
+          return sum(d.charge_fee(day) for d in self._dues)
+
+      def fees(self):
+          return sum(d.fee for d in self._dues)
+
+
+  class PayLater:
+      """The service: finds accounts, owns the rules that need all customers."""
+
+      def __init__(self):
+          self.accounts = {}
+          self.order_ids = set()
+          self.seq = 0
+
+      def _acct(self, cid):
+          if cid not in self.accounts:
+              raise UnknownCustomer(str(cid))
+          return self.accounts[cid]
+
+      def add_customer(self, customer_id, credit_limit):
+          _int(credit_limit, 1, 100000)
+          if customer_id in self.accounts:
+              raise DuplicateId(str(customer_id))
+          self.accounts[customer_id] = Account(customer_id, credit_limit)
+
+      def buy(self, customer_id, order_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          if order_id in self.order_ids:
+              raise DuplicateId(str(order_id))
+          self.seq += 1
+          acct.add_due(Due(order_id, amount, day + TERM_DAYS, self.seq))
+          self.order_ids.add(order_id)
+
+      def repay(self, customer_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          acct.repay(amount)
+
+      def outstanding(self, customer_id):
+          return self._acct(customer_id).outstanding()
+
+      def dues(self, customer_id):
+          return [(d.order_id, d.remaining, d.due_day) for d in self._acct(customer_id).open_dues()]
+
+      def report(self, day):
+          _int(day, 0)
+          return ["%s limit=%d outstanding=%d overdue=%d" % (a.customer_id, a.credit_limit, a.outstanding(), a.overdue(day))
+                  for _, a in sorted(self.accounts.items())]
+
+
+  class CommandRunner:
+      """Text in, text out: the demo driver (see SPEC.md)."""
+
+      SHAPES = {"ADD": "si", "BUY": "ssii", "REPAY": "sii", "OUTSTANDING": "s", "REPORT": "i"}
+
+      def __init__(self, service=None):
+          self.service = service if service is not None else PayLater()
+
+      def run(self, lines):
+          out = []
+          for line in lines:
+              words = line.split()
+              if not words or words[0].startswith("#"):
+                  continue
+              cmd, args = words[0], words[1:]
+              shape = self.SHAPES.get(cmd)
+              try:
+                  if shape is None or len(args) != len(shape):
+                      raise ValueError
+                  vals = [int(a) if k == "i" else a for k, a in zip(shape, args)]
+              except ValueError:
+                  out.append("ERROR BadCommand")
+                  continue
+              s = self.service
+              try:
+                  if cmd == "ADD":
+                      s.add_customer(*vals); out.append("OK")
+                  elif cmd == "BUY":
+                      s.buy(*vals); out.append("OK")
+                  elif cmd == "REPAY":
+                      s.repay(*vals); out.append("OK")
+                  elif cmd == "OUTSTANDING":
+                      out.append(str(s.outstanding(*vals)))
+                  else:
+                      out.extend(s.report(*vals))
+              except PayLaterError as e:
+                  out.append("ERROR " + type(e).__name__)
+          return out
+
+
+  def run(lines):
+      return CommandRunner().run(lines)
+  EOF_LAB
+- |
+  cat > /lab/answers/review.env <<'EOF_LAB'
+  limit_check=Account
+  fifo_repay=Account
+  unique_order_id=PayLater
+  parse_numbers=CommandRunner
+  overdue_check=Due
+  overpay_error=InvalidAmount
+  EOF_LAB
+- |
+  cat > /lab/paylater.py <<'EOF_LAB'
+  """TiffinBox PayLater: in-memory ledger. The rules are in /lab/SPEC.md."""
+  import math
+
+
+  class PayLaterError(Exception):
+      """Base class of every rule error."""
+
+
+  class UnknownCustomer(PayLaterError):
+      pass
+
+
+  class DuplicateId(PayLaterError):
+      pass
+
+
+  class LimitExceeded(PayLaterError):
+      pass
+
+
+  class InvalidAmount(PayLaterError):
+      pass
+
+
+  TERM_DAYS = 15
+
+
+  def _int(x, lo, hi=None):
+      if type(x) is not int or x < lo or (hi is not None and x > hi):
+          raise InvalidAmount(repr(x))
+      return x
+
+
+  class Due:
+      """One order's debt: order_id, amount, remaining, due_day."""
+
+      def __init__(self, order_id, amount, due_day, seq):
+          self.order_id, self.amount, self.remaining, self.due_day, self.seq = order_id, amount, amount, due_day, seq
+          self.fee = 0
+
+      def is_overdue(self, day):
+          return self.remaining > 0 and self.due_day < day
+
+      def pay(self, amount):
+          paid = min(amount, self.remaining)
+          self.remaining -= paid
+          return amount - paid
+
+      def late_fee(self):
+          return max(10, math.ceil(self.amount * 2 / 100))
+
+      def charge_fee(self, day):
+          if self.fee or not self.is_overdue(day):
+              return 0
+          self.fee = self.late_fee()
+          self.remaining += self.fee
+          return self.fee
+
+
+  class Account:
+      """One customer: credit limit and their dues."""
+
+      def __init__(self, customer_id, credit_limit):
+          self.customer_id, self.credit_limit = customer_id, credit_limit
+          self._dues = []
+
+      def open_dues(self):
+          return sorted((d for d in self._dues if d.remaining > 0), key=lambda d: (d.due_day, d.seq))
+
+      def outstanding(self):
+          return sum(d.remaining for d in self._dues)
+
+      def available(self):
+          return self.credit_limit - self.outstanding()
+
+      def add_due(self, due):
+          if due.amount > self.available():
+              raise LimitExceeded("%d > available %d" % (due.amount, self.available()))
+          self._dues.append(due)
+
+      def repay(self, amount):
+          if amount > self.outstanding():
+              raise InvalidAmount("overpay")
+          for d in self.open_dues():
+              amount = d.pay(amount)
+              if amount == 0:
+                  break
+
+      def overdue(self, day):
+          return sum(d.remaining for d in self._dues if d.is_overdue(day))
+
+      def charge_fees(self, day):
+          return sum(d.charge_fee(day) for d in self._dues)
+
+      def fees(self):
+          return sum(d.fee for d in self._dues)
+
+
+  class PayLater:
+      """The service: finds accounts, owns the rules that need all customers."""
+
+      def __init__(self):
+          self.accounts = {}
+          self.order_ids = set()
+          self.seq = 0
+
+      def _acct(self, cid):
+          if cid not in self.accounts:
+              raise UnknownCustomer(str(cid))
+          return self.accounts[cid]
+
+      def add_customer(self, customer_id, credit_limit):
+          _int(credit_limit, 1, 100000)
+          if customer_id in self.accounts:
+              raise DuplicateId(str(customer_id))
+          self.accounts[customer_id] = Account(customer_id, credit_limit)
+
+      def buy(self, customer_id, order_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          if order_id in self.order_ids:
+              raise DuplicateId(str(order_id))
+          self.seq += 1
+          acct.add_due(Due(order_id, amount, day + TERM_DAYS, self.seq))
+          self.order_ids.add(order_id)
+
+      def repay(self, customer_id, amount, day):
+          acct = self._acct(customer_id)
+          _int(amount, 1)
+          _int(day, 0)
+          acct.repay(amount)
+
+      def outstanding(self, customer_id):
+          return self._acct(customer_id).outstanding()
+
+      def dues(self, customer_id):
+          return [(d.order_id, d.remaining, d.due_day) for d in self._acct(customer_id).open_dues()]
+
+      def report(self, day):
+          _int(day, 0)
+          return ["%s limit=%d outstanding=%d overdue=%d" % (a.customer_id, a.credit_limit, a.outstanding(), a.overdue(day))
+                  for _, a in sorted(self.accounts.items())]
+
+      def apply_late_fees(self, day):
+          _int(day, 0)
+          return sum(a.charge_fees(day) for a in self.accounts.values())
+
+      def fees(self, customer_id):
+          return self._acct(customer_id).fees()
+
+
+  class CommandRunner:
+      """Text in, text out: the demo driver (see SPEC.md)."""
+
+      SHAPES = {"ADD": "si", "BUY": "ssii", "REPAY": "sii", "OUTSTANDING": "s", "REPORT": "i", "FEES": "i"}
+
+      def __init__(self, service=None):
+          self.service = service if service is not None else PayLater()
+
+      def run(self, lines):
+          out = []
+          for line in lines:
+              words = line.split()
+              if not words or words[0].startswith("#"):
+                  continue
+              cmd, args = words[0], words[1:]
+              shape = self.SHAPES.get(cmd)
+              try:
+                  if shape is None or len(args) != len(shape):
+                      raise ValueError
+                  vals = [int(a) if k == "i" else a for k, a in zip(shape, args)]
+              except ValueError:
+                  out.append("ERROR BadCommand")
+                  continue
+              s = self.service
+              try:
+                  if cmd == "ADD":
+                      s.add_customer(*vals); out.append("OK")
+                  elif cmd == "BUY":
+                      s.buy(*vals); out.append("OK")
+                  elif cmd == "REPAY":
+                      s.repay(*vals); out.append("OK")
+                  elif cmd == "OUTSTANDING":
+                      out.append(str(s.outstanding(*vals)))
+                  elif cmd == "REPORT":
+                      out.extend(s.report(*vals))
+                  else:
+                      out.append(str(s.apply_late_fees(*vals)))
+              except PayLaterError as e:
+                  out.append("ERROR " + type(e).__name__)
+          return out
+
+
+  def run(lines):
+      return CommandRunner().run(lines)
+  EOF_LAB

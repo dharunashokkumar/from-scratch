@@ -1,0 +1,198 @@
+# Spec for the practice set (holds the real answers; build with tools/build_lab.py).
+lab_id: aptitude-data-interpretation-lab
+title: Data interpretation practice set
+time_limit_minutes: 16
+intro: '12 questions on three data sets: a table, a pie chart and a line graph (charts are shown as plain tables). Numbers only, no units or % signs; option questions take the letter.'
+questions:
+- q: |-
+    Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    By what percent did Brand P's sales increase from 2021 to 2022?
+  answer: '25'
+  hint: Percent change = change / OLD value x 100.
+  solution: (300 - 240) / 240 x 100 = 60 / 240 x 100 = 25.
+  verify: Fraction([240,300,360,330,420][1]-[240,300,360,330,420][0],[240,300,360,330,420][0])*100
+- q: |-
+    Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    By what percent did Brand Q's sales increase from 2021 to 2022?
+  answer: '37.5'
+  hint: Divide by the 2021 value, not the 2022 value.
+  solution: (220 - 160) / 160 x 100 = 60 / 160 x 100 = 37.5.
+  verify: Fraction([160,220,270,364,336][1]-[160,220,270,364,336][0],[160,220,270,364,336][0])*100
+- q: |-
+    Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    What is the ratio of Brand P's total sales to Brand Q's total sales over the five years?
+  options:
+  - '10 : 9'
+  - '11 : 9'
+  - '9 : 11'
+  - '4 : 3'
+  answer: b
+  hint: Add each column, then cancel the common factor.
+  solution: 'P total = 240+300+360+330+420 = 1650. Q total = 160+220+270+364+336 = 1350. 1650 : 1350 = 11 : 9 (divide by 150).'
+  verify: '''abcd''[[''10:9'',''11:9'',''9:11'',''4:3''].index(''%d:%d'' % (sum([240,300,360,330,420])//gcd(sum([240,300,360,330,420]),sum([160,220,270,364,336])), sum([160,220,270,364,336])//gcd(sum([240,300,360,330,420]),sum([160,220,270,364,336]))))]'
+- q: |-
+    Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    Brand Q's sales in 2025 are what percent of Brand P's sales in 2025?
+  answer: '80'
+  hint: '''A is what percent of B'' = A / B x 100.'
+  solution: 336 / 420 x 100 = 80.
+  verify: Fraction([160,220,270,364,336][4],[240,300,360,330,420][4])*100
+- q: |-
+    Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    What is the average number of Brand Q laptops sold per year over the five years?
+  answer: '270'
+  hint: Total of the Q column divided by 5.
+  solution: 1350 / 5 = 270.
+  verify: Fraction(sum([160,220,270,364,336]),len([160,220,270,364,336]))
+- q: |-
+    Laptop sales of a shop (units sold per year)
+
+      Year     Brand P   Brand Q
+      2021       240       160
+      2022       300       220
+      2023       360       270
+      2024       330       364
+      2025       420       336
+
+    In which year was Brand P's lead over Brand Q (P minus Q) the largest?
+  options:
+  - '2021'
+  - '2022'
+  - '2023'
+  - '2025'
+  answer: c
+  hint: Write P - Q for every year, keeping the sign.
+  solution: 'P - Q: 2021: 80, 2022: 80, 2023: 90, 2024: -34, 2025: 84. Largest is 2023.'
+  verify: 'max(range(5), key=lambda i: [240,300,360,330,420][i]-[160,220,270,364,336][i]) + 2021'
+- q: |-
+    Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    How much money (in rupees) does the family spend on Food?
+  answer: '14400'
+  hint: '30% of 48,000: find 10% first.'
+  solution: 10% of 48,000 = 4,800, so 30% = 14,400.
+  verify: 48000*30//100
+- q: |-
+    Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    If this data is drawn as a pie chart, what is the central angle (in degrees) of the Rent slice?
+  options:
+  - '90'
+  - '108'
+  - '54'
+  - '72'
+  answer: a
+  hint: A full circle is 360 degrees = 100%.
+  solution: 25% of 360 = 90 degrees.
+  verify: Fraction(25,100)*360
+- q: |-
+    Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    By how many rupees does the spending on Food exceed the spending on Education?
+  answer: '7200'
+  hint: Subtract the percentages first, then convert once.
+  solution: 30% - 15% = 15%. 15% of 48,000 = 7,200.
+  verify: 48000*30//100 - 48000*15//100
+- q: |-
+    Monthly spending of Meena's family. Total = Rs 48,000 (a pie chart shown as a table)
+
+      Head          Share of total
+      Rent              25%
+      Food              30%
+      Education         15%
+      Transport         10%
+      Savings           20%
+
+    Next month the family's total rises by 10% and Savings stay at 20% of the total. How many rupees will they save next month?
+  answer: '10560'
+  hint: New total first, then 20% of it.
+  solution: New total = 48,000 x 1.1 = 52,800. Savings = 20% of 52,800 = 10,560.
+  verify: Fraction(48000)*Fraction(11,10)*Fraction(20,100)
+- q: |-
+    Output of a factory, January to June (tonnes; a line graph shown as a table)
+
+      Month    Jan   Feb   Mar   Apr   May   Jun
+      Output   120   150   135   180   162   213
+
+    In which month was the percent increase over the previous month the largest?
+  options:
+  - February
+  - March
+  - June
+  - April
+  answer: d
+  hint: Compute change / previous month for each rise; falls are negative.
+  solution: 'Feb: 30/120 = 25%. Mar: -15/150 = -10%. Apr: 45/135 = 33.3%. May: -18/180 = -10%. Jun: 51/162 = 31.5%. Largest: April.'
+  verify: '''abcd''[[''Feb'',''Mar'',''Jun'',''Apr''].index([''Jan'',''Feb'',''Mar'',''Apr'',''May'',''Jun''][max(range(1,6), key=lambda i: Fraction([120,150,135,180,162,213][i]-[120,150,135,180,162,213][i-1],[120,150,135,180,162,213][i-1]))])]'
+- q: |-
+    Output of a factory, January to June (tonnes; a line graph shown as a table)
+
+      Month    Jan   Feb   Mar   Apr   May   Jun
+      Output   120   150   135   180   162   213
+
+    What is the average monthly output (in tonnes) from January to June?
+  answer: '160'
+  hint: Add the six values, divide by 6.
+  solution: 120+150+135+180+162+213 = 960. 960 / 6 = 160.
+  verify: Fraction(sum([120,150,135,180,162,213]),6)

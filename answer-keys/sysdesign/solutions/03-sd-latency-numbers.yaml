@@ -1,0 +1,91 @@
+"steps":
+- |
+  cd /lab && python3 bench.py | tee /lab/answers/bench.txt
+- |
+  cat > /lab/budget.py <<'PY'
+  import math
+
+  def serial(latencies_ms):
+      return sum(latencies_ms)
+
+  def parallel(latencies_ms):
+      return max(latencies_ms, default=0)
+
+  def tail_prob(p_slow, n):
+      raise NotImplementedError
+
+  def percentile(values, pct):
+      raise NotImplementedError
+
+  def total(plan):
+      raise NotImplementedError
+  PY
+- |
+  cat > /lab/budget.py <<'PY'
+  import math
+
+  def serial(latencies_ms):
+      return sum(latencies_ms)
+
+  def parallel(latencies_ms):
+      return max(latencies_ms, default=0)
+
+  def tail_prob(p_slow, n):
+      return 1 - (1 - p_slow) ** n
+
+  def percentile(values, pct):
+      s = sorted(values)
+      k = max(1, math.ceil(pct / 100 * len(s)))
+      return s[k - 1]
+
+  def total(plan):
+      raise NotImplementedError
+  PY
+- |
+  cat > /lab/budget.py <<'PY'
+  import math
+
+  def serial(latencies_ms):
+      return sum(latencies_ms)
+
+  def parallel(latencies_ms):
+      return max(latencies_ms, default=0)
+
+  def tail_prob(p_slow, n):
+      return 1 - (1 - p_slow) ** n
+
+  def percentile(values, pct):
+      s = sorted(values)
+      k = max(1, math.ceil(pct / 100 * len(s)))
+      return s[k - 1]
+
+  def total(plan):
+      if isinstance(plan, (int, float)):
+          return plan
+      kind, parts = plan
+      times = [total(p) for p in parts]
+      if kind == "serial":
+          return serial(times)
+      if kind == "parallel":
+          return parallel(times)
+      raise ValueError("unknown kind: %r" % (kind,))
+  PY
+- |
+  cd /lab && python3 -c "
+  import budget as b
+  g = ('serial', [1, ('parallel', [15, 25, 10]), 120, 8, ('parallel', [2, 3])])
+  s = b.total(g)
+  print('checkout_ms=%g' % s)
+  print('all_serial_ms=%g' % b.serial([1, 15, 25, 10, 120, 8, 2, 3]))
+  print('first_request_ms=%g' % (3 * 25 + s))
+  print('warm_request_ms=%g' % (25 + s))
+  " > /lab/answers/checkout.env
+  cat /lab/answers/checkout.env
+- |
+  cd /lab && python3 -c "
+  import budget as b
+  print('coupon_slow_prob=%.3f' % b.tail_prob(0.01, 20))
+  print('fanout100_slow_prob=%.3f' % b.tail_prob(0.01, 100))
+  print('per_shard_target_pct=%.2f' % (100 * (1 - 0.99 ** (1 / 20))))
+  " >> /lab/answers/checkout.env
+  cat /lab/answers/checkout.env

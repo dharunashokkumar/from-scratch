@@ -1,0 +1,79 @@
+steps:
+  - |
+    sed -i 's/^BEGIN;$/BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;/' /lab/report.sh
+    cat /lab/report.sh
+  - |
+    # session A runs in the background, session B updates in the middle
+    psql -X > /tmp/a.out 2>&1 <<'SQL' &
+    BEGIN ISOLATION LEVEL REPEATABLE READ;
+    SELECT balance FROM accounts WHERE id = 3;
+    SELECT pg_sleep(2);
+    UPDATE accounts SET balance = balance - 10 WHERE id = 3;
+    \echo CODE=:LAST_ERROR_SQLSTATE
+    ROLLBACK;
+    SQL
+    sleep 1
+    psql -v ON_ERROR_STOP=1 -c "UPDATE accounts SET balance = balance + 10 WHERE id = 3"
+    wait
+    cat /tmp/a.out
+    grep '^CODE=' /tmp/a.out | cut -d= -f2 > /lab/sqlstate.txt
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE OR REPLACE FUNCTION withdraw(p_id int, p_amount numeric) RETURNS numeric
+    LANGUAGE plpgsql AS $$
+    DECLARE
+      v_balance numeric;
+    BEGIN
+      SELECT balance INTO v_balance FROM accounts WHERE id = p_id FOR UPDATE;
+      IF v_balance < p_amount THEN
+        RAISE EXCEPTION 'insufficient funds: balance %, asked %', v_balance, p_amount;
+      END IF;
+      PERFORM pg_sleep(1);
+      UPDATE accounts SET balance = v_balance - p_amount WHERE id = p_id;
+      RETURN v_balance - p_amount;
+    END $$;
+    SQL
+  - |
+    psql -v ON_ERROR_STOP=1 <<'SQL'
+    CREATE OR REPLACE FUNCTION go_off_call(p_name text) RETURNS text
+    LANGUAGE plpgsql AS $$
+    DECLARE
+      v_shift text;
+      v_count int;
+    BEGIN
+      SELECT shift INTO v_shift FROM doctors WHERE name = p_name;
+      PERFORM 1 FROM doctors WHERE shift = v_shift FOR UPDATE;
+      SELECT count(*) INTO v_count FROM doctors WHERE shift = v_shift AND on_call;
+      IF v_count < 2 THEN
+        RAISE EXCEPTION 'cannot go off call: you are the last doctor on the % shift', v_shift;
+      END IF;
+      PERFORM pg_sleep(1);
+      UPDATE doctors SET on_call = false WHERE name = p_name;
+      RETURN p_name || ' is off call';
+    END $$;
+    SQL
+  - |
+    cat > /lab/bonus.sh <<'EOF'
+    #!/bin/bash
+    # Adds a bonus of 10 to Kumar (id 3) inside a REPEATABLE READ transaction.
+    # Retries the whole transaction on a serialization failure (SQLSTATE 40001).
+    for attempt in 1 2 3 4 5; do
+      out=$(psql -qtAX -v ON_ERROR_STOP=1 2>&1 <<'SQL'
+    BEGIN ISOLATION LEVEL REPEATABLE READ;
+    SELECT balance FROM accounts WHERE id = 3;
+    SELECT pg_sleep(1);
+    UPDATE accounts SET balance = balance + 10 WHERE id = 3;
+    COMMIT;
+    SQL
+      ) && exit 0
+      if echo "$out" | grep -q 'could not serialize'; then
+        echo "attempt $attempt: serialization failure, retrying" >&2
+        sleep 0.3
+      else
+        echo "$out" >&2
+        exit 1
+      fi
+    done
+    exit 1
+    EOF
+    chmod +x /lab/bonus.sh

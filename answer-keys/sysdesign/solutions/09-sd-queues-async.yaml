@@ -1,0 +1,139 @@
+steps:
+- |
+  cat > /lab/mq.py <<'PY'
+  class Queue:
+      def __init__(self, visibility_timeout=30, max_receives=3):
+          self.visibility_timeout = visibility_timeout
+          self.max_receives = max_receives
+          self.messages = {}
+          self.dead = []
+          self._next = 1
+
+      def send(self, body):
+          mid = "m%d" % self._next
+          self._next += 1
+          self.messages[mid] = {"body": body, "visible_at": 0, "receives": 0}
+          return mid
+
+      def ack(self, msg_id):
+          self.messages.pop(msg_id, None)
+
+      def depth(self):
+          return len(self.messages)
+
+      def receive(self, now):
+          for mid, m in self.messages.items():
+              if m["visible_at"] <= now:
+                  m["visible_at"] = float("inf")
+                  return (mid, m["body"])
+          return None
+  PY
+- |
+  cat > /lab/mq.py <<'PY'
+  class Queue:
+      def __init__(self, visibility_timeout=30, max_receives=3):
+          self.visibility_timeout = visibility_timeout
+          self.max_receives = max_receives
+          self.messages = {}
+          self.dead = []
+          self._next = 1
+
+      def send(self, body):
+          mid = "m%d" % self._next
+          self._next += 1
+          self.messages[mid] = {"body": body, "visible_at": 0, "receives": 0}
+          return mid
+
+      def ack(self, msg_id):
+          self.messages.pop(msg_id, None)
+
+      def depth(self):
+          return len(self.messages)
+
+      def receive(self, now):
+          for mid, m in self.messages.items():
+              if m["visible_at"] <= now:
+                  m["visible_at"] = now + self.visibility_timeout
+                  m["receives"] += 1
+                  return (mid, m["body"])
+          return None
+  PY
+- |
+  cat > /lab/mq.py <<'PY'
+  class Queue:
+      def __init__(self, visibility_timeout=30, max_receives=3):
+          self.visibility_timeout = visibility_timeout
+          self.max_receives = max_receives
+          self.messages = {}
+          self.dead = []
+          self._next = 1
+
+      def send(self, body):
+          mid = "m%d" % self._next
+          self._next += 1
+          self.messages[mid] = {"body": body, "visible_at": 0, "receives": 0}
+          return mid
+
+      def ack(self, msg_id):
+          self.messages.pop(msg_id, None)
+
+      def depth(self):
+          return len(self.messages)
+
+      def receive(self, now):
+          for mid, m in list(self.messages.items()):
+              if m["visible_at"] > now:
+                  continue
+              if m["receives"] >= self.max_receives:
+                  self.dead.append(m["body"])
+                  del self.messages[mid]
+                  continue
+              m["visible_at"] = now + self.visibility_timeout
+              m["receives"] += 1
+              return (mid, m["body"])
+          return None
+  PY
+- |
+  cat > /lab/consumer.py <<'PY'
+  import sqlite3
+
+
+  class ReceiptConsumer:
+      def __init__(self, db_path, send_receipt):
+          self.send_receipt = send_receipt
+          self.db = sqlite3.connect(db_path)
+          self.db.execute("CREATE TABLE IF NOT EXISTS processed (key TEXT PRIMARY KEY)")
+          self.db.commit()
+
+      def handle(self, msg_id, body):
+          key = msg_id
+          if self.db.execute("SELECT 1 FROM processed WHERE key = ?", (key,)).fetchone():
+              return "duplicate"
+          self.send_receipt(body["order_id"], body["amount"])
+          self.db.execute("INSERT INTO processed (key) VALUES (?)", (key,))
+          self.db.commit()
+          return "done"
+  PY
+- |
+  cat > /lab/consumer.py <<'PY'
+  import sqlite3
+
+
+  class ReceiptConsumer:
+      def __init__(self, db_path, send_receipt):
+          self.send_receipt = send_receipt
+          self.db = sqlite3.connect(db_path)
+          self.db.execute("CREATE TABLE IF NOT EXISTS processed (key TEXT PRIMARY KEY)")
+          self.db.commit()
+
+      def handle(self, msg_id, body):
+          key = "order:" + body["order_id"]
+          if self.db.execute("SELECT 1 FROM processed WHERE key = ?", (key,)).fetchone():
+              return "duplicate"
+          self.send_receipt(body["order_id"], body["amount"])
+          self.db.execute("INSERT INTO processed (key) VALUES (?)", (key,))
+          self.db.commit()
+          return "done"
+  PY
+- |
+  printf 'workers_needed=60\nworkers_at_70=86\nipl_peak_workers=300\ndrain_seconds=500\n' > /lab/answers/workers.env

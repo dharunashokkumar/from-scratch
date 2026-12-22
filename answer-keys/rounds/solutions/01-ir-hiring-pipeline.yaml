@@ -1,0 +1,99 @@
+steps:
+  - |
+    cat > /lab/answers/pipeline-tiffinbox.md <<'MD'
+    # TiffinBox SRE intern pipeline
+    ## 1. Resume screen
+    who: a person on the team (no AI) | length: - | mode: -
+    ## 2. Recruiter screen
+    who: Meena (HR) | length: 20 min | mode: No-AI
+    ## 3. Scripting
+    who: an SRE | length: 45 min | mode: No-AI, any language, a log file
+    ## 4. Break-fix
+    who: an SRE | length: 60 min | mode: No-AI, broken Linux box
+    ## 5. Behavioral
+    who: Kumar | length: 45 min | mode: No-AI, two stories
+    ## 6. Offer
+    within a week of the behavioral round; no BGV for interns, ID + college letter on day 1
+    MD
+  - |
+    cat > /lab/answers/pipeline-kaveri.md <<'MD'
+    # Kaveri Cloud DevOps engineer pipeline
+    ## 1. Resume screen
+    who: software (CV + GitHub) | length: - | mode: -
+    ## 2. AI interview
+    who: AI interviewer, a person reviews the recording | length: 30 min | mode: No-AI for me
+    ## 3. Rapid-fire
+    who: an engineer, tool depth (K8s, Terraform state, CI) | length: 30 min | mode: No-AI
+    ## 4. Break-fix
+    who: an engineer, broken CI runner | length: 60 min | mode: No-AI
+    ## 5. NALSD
+    who: an engineer, artifact cache for 300 engineers | length: 60 min | mode: No-AI
+    ## 6. Hiring manager
+    who: Priya | length: 45 min | mode: No-AI
+    ## 7. HR round
+    who: Meena | length: 45 min | mode: -
+    ## 8. Offer
+    offer letter after the HR round
+    ## 9. Background verification
+    after I accept: degree, ID, past employment
+    MD
+  - |
+    cat > /lab/answers/pipeline-campuscart.md <<'MD'
+    # CampusCart backend SDE campus drive
+    ## 1. Resume screen
+    CGPA >= 7.0, no backlogs, shortlist by the placement cell + CampusCart (no AI), after 1 Aug 2027
+    ## 2. Online assessment
+    7 Aug 2027 | 90 min, 2 coding problems, proctored | No-AI
+    ## 3. DSA live
+    20 Aug 2027 | 45 min | No-AI
+    ## 4. Machine coding
+    20 Aug 2027 | 90 min | AI-pair (editor assistant allowed, explain every part)
+    ## 5. Project deep-dive
+    20 Aug 2027 | 30 min | No-AI
+    ## 6. HR round
+    20 Aug 2027 evening | 20 min
+    ## 7. Offer
+    3 Sep 2027 | offer list + letters by email
+    ## 8. Background verification
+    after I accept; joining after graduation
+    MD
+  - |
+    cat > /lab/answers/answers.env <<'ENV'
+    breakfix_posts=TK
+    ai_interview_posts=K
+    aipair_posts=C
+    human_cv_posts=TC
+    kaveri_hours=4.5
+    campuscart_days=27
+    ENV
+  - |
+    cat > /lab/answers/prep-plan.md <<'MD'
+    ## Target
+    TiffinBox SRE intern. I want SRE work, and its rounds are scripting,
+    break-fix and behavioral, which match what I already do on my home
+    server: I write Python tools for logs and I fix broken services. The
+    order API with a noon peak is a real reliability problem I want to learn on.
+
+    ## Weeks
+    Week 1: the scripting round lesson and its lab; every day one log-parsing
+    task in Python with a 45-minute timer; first mock on Saturday.
+    Week 2: the break-fix round lesson, the Linux troubleshooting lesson and
+    two break-fix labs I have not done; narrate out loud while I fix; first
+    break-fix mock on Saturday.
+    Week 3: write four STAR stories, one about something I broke (the logo API
+    outage in March), time each to under three minutes; behavioral mock.
+    Week 4: repeat the mock of my weakest round from weeks 1-3, read the HR and
+    offer lesson, and keep 30 minutes a day of rapid-fire questions on Linux
+    and networking for the recruiter screen.
+
+    ## Mocks
+    /mock-interview scripting no-ai
+    /mock-interview break-fix no-ai
+    /mock-interview behavioral no-ai
+    /mock-interview rapid-fire no-ai
+
+    ## Risks
+    The break-fix round is the one I have practised least: I run two extra
+    labs in week 2 and repeat the mock in week 4. My CV says "3,000 requests a
+    day": I will check the real number in my logs so I can defend it.
+    MD

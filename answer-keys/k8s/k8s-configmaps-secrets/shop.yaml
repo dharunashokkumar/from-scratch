@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shop
+  template:
+    metadata:
+      labels:
+        app: shop
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.27-alpine
+        env:
+        - name: THEME
+          valueFrom:
+            configMapKeyRef:
+              name: shop-config
+              key: THEME
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shop-db
+              key: DB_PASSWORD
+        envFrom:
+        - secretRef:
+            name: shop-db
+          prefix: SECRET_
+        volumeMounts:
+        - name: config
+          mountPath: /etc/shop
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: shop-config

@@ -1,0 +1,87 @@
+steps:
+  - |
+    cat > /lab/answers/review.env <<'ENV'
+    line_34=correctness
+    line_26=security
+    line_50=ops
+    verdict=request-changes
+    ENV
+  - |
+    cat > /lab/answers/review.md <<'MD'
+    # Review of PR #418 (refund report)
+
+    Thanks Arjun, the structure is clean: small functions, good docstrings, and the
+    JSON output is easy to consume. I ran it on a test DB and traced each function.
+    Three things should be fixed before merge; the rest are optional.
+
+    ## Blocking
+    - line 34 (correctness): `range(1, len(rows))` skips the first refund. With one
+      refund of 500 paise the total is 0, so every partner with a single refund is
+      under-reported. Fix: `for row in rows:`. Test: one row -> 500.
+    - line 26 (security): the SQL text is built with an f-string, so restaurant_id
+      goes into the query. `R7' OR '1'='1` returns every restaurant's refunds, and a
+      real name like `Annapoorna's` crashes it. Fix: use ? placeholders and pass the
+      values as parameters: `conn.execute(sql, (restaurant_id, day))`. Test: an
+      injection string returns no rows.
+    - line 50 (ops): `while True` retries forever and `urlopen` has no timeout. The
+      rates service restarts 01:00-01:20, exactly when nightly.sh runs this 4,000
+      times, so the job can hang all night. Fix: `timeout=5` and at most 3 attempts
+      with backoff, then raise. Could you also log which restaurant failed?
+
+    ## Non-blocking
+    - nit (optional): line 7 `import os` is unused.
+    - nit (optional): line 66 `l` is easy to misread as 1; `by_status` reads better.
+    MD
+  - |
+    python3 - <<'PY'
+    p = "/lab/refunds_report.py"
+    t = open(p).read()
+    t = t.replace('''    sql = ("SELECT id, order_id, amount_paise, status FROM refunds "
+               f"WHERE restaurant_id = '{restaurant_id}' AND day = '{day}' "
+               "ORDER BY id")
+        return conn.execute(sql).fetchall()''', '''    sql = ("SELECT id, order_id, amount_paise, status FROM refunds "
+               "WHERE restaurant_id = ? AND day = ? ORDER BY id")
+        return conn.execute(sql, (restaurant_id, day)).fetchall()''')
+    t = t.replace('''    for i in range(1, len(rows)):
+            if rows[i]["status"] == "done":
+                total += rows[i]["amount_paise"]''', '''    for row in rows:
+            if row["status"] == "done":
+                total += row["amount_paise"]''')
+    open(p, "w").write(t)
+    PY
+  - |
+    python3 - <<'PY'
+    p = "/lab/refunds_report.py"
+    t = open(p).read()
+    old = t[t.index("    while True:\n"):t.index("def paise_to_rupees")]
+    new = '''    for attempt in range(3):
+            try:
+                with urllib.request.urlopen(f"{url}?restaurant={restaurant_id}", timeout=5) as resp:
+                    return json.load(resp)["rate_percent"]
+            except urllib.error.URLError:
+                time.sleep(2 ** attempt)
+        raise RuntimeError("rates service unavailable for restaurant %s" % restaurant_id)
+
+
+    '''
+    t = t.replace(old, new)
+    open(p, "w").write(t)
+    PY
+  - |
+    cat > /lab/tests/test_review.py <<'PY'
+    import sqlite3
+    import refunds_report as rr
+
+
+    def _db():
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE refunds (id INTEGER PRIMARY KEY, order_id TEXT, restaurant_id TEXT, day TEXT, amount_paise INTEGER, status TEXT)")
+        conn.execute("INSERT INTO refunds VALUES (1, 'o1', 'R7', '2026-12-20', 12000, 'done')")
+        conn.execute("INSERT INTO refunds VALUES (2, 'o2', 'R9', '2026-12-20', 5000, 'done')")
+        return conn
+
+
+    def test_injection_or_true_returns_nothing():
+        assert list(rr.refunds_for(_db(), "R7' OR '1'='1", "2026-12-20")) == []
+    PY

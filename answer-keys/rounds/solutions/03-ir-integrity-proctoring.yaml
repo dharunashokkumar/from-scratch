@@ -1,0 +1,77 @@
+steps:
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    s1=ok
+    s2=not_ok
+    s3=ok
+    s4=ask
+    s5=not_ok
+    s6=ask
+    ENV
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    s7=ok
+    s8=ask
+    s9=not_ok
+    s10=ok
+    s11=not_ok
+    s12=ask
+    ENV
+  - |
+    cat >> /lab/answers/answers.env <<'ENV'
+    tab_switches=4
+    away_seconds=28
+    flags=11
+    tech_failure=E09
+    paste=E11
+    ENV
+  - |
+    cat > /lab/answers/checklist.md <<'MD'
+    ## Day before
+    - Open the CoderPad test link and the video link once; check they load
+    - Test camera, mic and speakers; charge the laptop and keep the charger plugged in
+    - Keep a phone hotspot ready as a backup internet line
+    - Reply to Meena if anything in the invite is unclear
+
+    ## Room and camera
+    - Door closed, family told the time of the round
+    - Phone switched off and kept in another room
+    - Desk clear: laptop, one blank notebook, one pen, water; second monitor unplugged
+    - Light in front of me, not behind, so my face is visible
+
+    ## ID and documents
+    - Aadhaar card (government photo ID) on the desk, ready to show
+    - The invite email open in the mail app, closed before the round starts
+    - My CV printout only if Meena says it is allowed
+
+    ## During the round
+    - Share the whole screen when asked; only the editor and the call open
+    - Say "I'm looking at my paper" every time I look down
+    - Ask before using anything that is not on the allowed list
+    - Think aloud; if stuck, say where and ask "can I take a minute?"
+
+    ## If something fails
+    - Rejoin the same link within 2 minutes and say what happened and where I was
+    - If I cannot rejoin in 5 minutes, email Meena with the time and the problem
+    - After the round, send a short factual email about any drop or flag
+    MD
+  - |
+    cat > /lab/answers/email.md <<'MD'
+    ## Subject
+    Question about tools allowed in Round 2 (live coding)
+
+    ## Body
+    Hi Meena,
+
+    Thank you for the invite to the next rounds at CampusCart. I have one question
+    about Round 2, the live coding round with Kumar on CoderPad. The invite says I
+    may use the tools I normally use. Does that include an AI assistant? If yes, is
+    it only the assistant built into CoderPad, or any tool? And may I check language
+    documentation such as cppreference for syntax, or should I write pseudo-code
+    instead?
+
+    I want to make sure I follow the rules exactly. Thank you for your help.
+
+    Regards,
+    Ravi
+    MD

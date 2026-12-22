@@ -1,0 +1,99 @@
+"steps":
+- |
+  cat > /lab/cache.py <<'PY'
+  import time
+  from collections import OrderedDict
+
+  class LRUCache:
+      def __init__(self, capacity, clock=time.monotonic):
+          self.capacity, self.clock, self.data = capacity, clock, OrderedDict()
+      def get(self, key):
+          if key not in self.data:
+              return None
+          self.data.move_to_end(key)
+          return self.data[key][0]
+      def put(self, key, value, ttl=None):
+          self.data[key] = (value, None)
+          self.data.move_to_end(key)
+          while len(self.data) > self.capacity:
+              self.data.popitem(last=False)
+      def delete(self, key):
+          raise NotImplementedError
+      def __len__(self):
+          return len(self.data)
+  PY
+- |
+  cat > /lab/cache.py <<'PY'
+  import time
+  from collections import OrderedDict
+
+  class LRUCache:
+      def __init__(self, capacity, clock=time.monotonic):
+          self.capacity, self.clock, self.data = capacity, clock, OrderedDict()
+      def get(self, key):
+          if key not in self.data:
+              return None
+          value, expires = self.data[key]
+          if expires is not None and self.clock() >= expires:
+              del self.data[key]
+              return None
+          self.data.move_to_end(key)
+          return value
+      def put(self, key, value, ttl=None):
+          self.data[key] = (value, None if ttl is None else self.clock() + ttl)
+          self.data.move_to_end(key)
+          while len(self.data) > self.capacity:
+              self.data.popitem(last=False)
+      def delete(self, key):
+          raise NotImplementedError
+      def __len__(self):
+          return len(self.data)
+  PY
+- |
+  cat > /lab/cache.py <<'PY'
+  import time
+  from collections import OrderedDict
+
+  class LRUCache:
+      def __init__(self, capacity, clock=time.monotonic):
+          self.capacity, self.clock, self.data = capacity, clock, OrderedDict()
+      def get(self, key):
+          if key not in self.data:
+              return None
+          value, expires = self.data[key]
+          if expires is not None and self.clock() >= expires:
+              del self.data[key]
+              return None
+          self.data.move_to_end(key)
+          return value
+      def put(self, key, value, ttl=None):
+          self.data[key] = (value, None if ttl is None else self.clock() + ttl)
+          self.data.move_to_end(key)
+          while len(self.data) > self.capacity:
+              self.data.popitem(last=False)
+      def delete(self, key):
+          self.data.pop(key, None)
+      def __len__(self):
+          return len(self.data)
+  PY
+  cat > /lab/menu.py <<'PY'
+  TTL = 300
+
+  def get_menu(cache, db, rid):
+      key = "menu:%d" % rid
+      m = cache.get(key)
+      if m is None:
+          m = db.load_menu(rid)
+          cache.put(key, m, ttl=TTL)
+      return m
+
+  def update_menu(cache, db, rid, menu):
+      db.save_menu(rid, menu)
+  PY
+- |
+  cat >> /lab/menu.py <<'PY'
+      cache.delete("menu:%d" % rid)
+  PY
+- |
+  python3 simulate.py
+  printf 'hit_ratio_1000=0.669\ncapacity_for_80=5000\nmemory_mb_5000=100\n' > /lab/answers/cache.env

@@ -1,0 +1,79 @@
+"steps":
+- |
+  cat >> /lab/resilience.py <<'PY'
+
+
+  def backoff_delays(base, cap, attempts, rng):
+      return [rng.uniform(0, min(cap, base * 2 ** i)) for i in range(attempts)]
+  PY
+- |
+  cat >> /lab/resilience.py <<'PY'
+
+
+  def retry(fn, attempts, sleep, is_retryable, base=0.1, cap=2.0, rng=None):
+      rng = rng or random
+      for i in range(attempts):
+          try:
+              return fn()
+          except Exception as e:
+              if not is_retryable(e) or i == attempts - 1:
+                  raise
+              sleep(rng.uniform(0, min(cap, base * 2 ** i)))
+  PY
+- |
+  cat >> /lab/resilience.py <<'PY'
+
+
+  class CircuitBreaker:
+      def __init__(self, failure_threshold, reset_timeout, clock=time.monotonic):
+          self.failure_threshold, self.reset_timeout, self.clock = failure_threshold, reset_timeout, clock
+          self._state, self.failures, self.opened_at = "closed", 0, None
+
+      @property
+      def state(self):
+          return self._state
+
+      def call(self, fn):
+          if self._state == "open":
+              raise CircuitOpenError("ratings breaker is open")
+          try:
+              result = fn()
+          except Exception:
+              self.failures += 1
+              if self.failures >= self.failure_threshold:
+                  self._state, self.opened_at = "open", self.clock()
+              raise
+          self.failures = 0
+          return result
+  PY
+- |
+  cat >> /lab/resilience.py <<'PY'
+
+
+  class CircuitBreaker:
+      def __init__(self, failure_threshold, reset_timeout, clock=time.monotonic):
+          self.failure_threshold, self.reset_timeout, self.clock = failure_threshold, reset_timeout, clock
+          self._state, self.failures, self.opened_at = "closed", 0, None
+
+      @property
+      def state(self):
+          if self._state == "open" and self.clock() - self.opened_at >= self.reset_timeout:
+              return "half_open"
+          return self._state
+
+      def call(self, fn):
+          s = self.state
+          if s == "open":
+              raise CircuitOpenError("ratings breaker is open")
+          try:
+              result = fn()
+          except Exception:
+              self.failures += 1
+              if s == "half_open" or self.failures >= self.failure_threshold:
+                  self._state, self.opened_at = "open", self.clock()
+              raise
+          self._state, self.failures = "closed", 0
+          return result
+  PY
+- |
+  printf 'budget_minutes=21.6\nbudget_left_minutes=18.2\nseries_percent=99.70\nparallel_percent=99.9975\nworst_case_attempts=27\n' > /lab/answers/reliability.env

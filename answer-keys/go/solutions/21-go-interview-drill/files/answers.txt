@@ -1,0 +1,36 @@
+# Predict the EXACT output of each program in predict/ WITHOUT running it.
+# Write it under its header, one output line per line. Lines starting with #
+# are ignored. Give yourself 2 minutes per program, like in a real round.
+# Only when every section is filled, check yourself: go run ./predict/p1
+== p1
+[0 0] [0 0 8] [0 0 8]
+5 3 3
+0 0 4 4
+== p2
+hi there!
+closure n = 20
+n = 10
+bye c
+bye b
+bye a
+== p3
+[Ravi Anu Kumar]
+9
+115
+== p4
+9 0
+false true
+true
+*main.Sq <nil>
+== p5
+10 7
+7
+2 4
+5
+0 false
+== p6
+1 2
+Ravi
+left: Anu
+"" false
+sum 5

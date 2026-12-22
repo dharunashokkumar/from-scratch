@@ -1,0 +1,15 @@
+steps:
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_cheap AS SELECT name, price, round(price * 1.18, 2) AS with_tax FROM products WHERE price < 100"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_over_30 AS SELECT name, category, price FROM products WHERE (category = 'stationery' OR category = 'school') AND price > 30"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_not_chennai AS SELECT name, city FROM customers WHERE city IS DISTINCT FROM 'Chennai'"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_book_search AS SELECT name, price FROM products WHERE name ILIKE '%book%' AND price BETWEEN 20 AND 200"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_top3 AS SELECT name, price FROM products ORDER BY price DESC LIMIT 3"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_bands AS SELECT name, CASE WHEN price < 50 THEN 'cheap' WHEN price < 300 THEN 'medium' ELSE 'premium' END AS band FROM products"
+  - |
+    psql -v ON_ERROR_STOP=1 -c "CREATE OR REPLACE VIEW q_cities AS SELECT DISTINCT city FROM customers ORDER BY city NULLS FIRST"

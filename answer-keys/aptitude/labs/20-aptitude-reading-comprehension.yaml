@@ -1,0 +1,290 @@
+# Spec for the practice set (holds the real answers; build with tools/build_lab.py).
+lab_id: aptitude-reading-comprehension-lab
+title: Reading comprehension practice set
+time_limit_minutes: 15
+intro: Three short passages with four questions each (the passage is repeated above each of its questions). Read the passage once with notes, then answer with the option letter.
+questions:
+- q: |-
+    Passage 1
+    On the flat roofs of many Indian cities, a quiet change is taking place. Families who once used the
+    roof only to dry clothes now grow tomatoes, spinach and chillies in old paint buckets and grow bags.
+    Supporters of rooftop farming point to fresh vegetables a few steps from the kitchen, cooler rooms
+    below a green roof, and a use for kitchen waste, which can be turned into compost. Critics are less
+    enthusiastic. They note that a roof must be strong enough to carry wet soil, that water is scarce in
+    many neighbourhoods during summer, and that a small rooftop plot rarely feeds a family for long. Both
+    sides, however, agree on one point: the benefit depends heavily on how the garden is planned. A light
+    soil mix, drip watering and crops suited to the local season turn a roof into a modest but steady
+    source of food; a careless setup can leak, crack or simply dry out within weeks. For most city
+    families, then, rooftop farming is best seen not as a replacement for the market but as a useful
+    supplement to it.
+
+    Which option best states the main idea of Passage 1?
+  options:
+  - Rooftop farming can replace the vegetable market for city families.
+  - Critics have shown that rooftop farming is unsafe.
+  - Rooftop farming has real benefits and real limits, and careful planning decides how useful it is.
+  - Most Indian roofs are too weak to carry a garden.
+  answer: c
+  hint: The main idea covers the whole passage, both sides and the ending.
+  solution: 'The passage gives supporters'' points, critics'' points and the agreed point that planning decides the benefit. (a) contradicts the last sentence; (b) is too extreme; (d) is one critic''s caution, too narrow and too strong. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''c'''
+- q: |-
+    Passage 1
+    On the flat roofs of many Indian cities, a quiet change is taking place. Families who once used the
+    roof only to dry clothes now grow tomatoes, spinach and chillies in old paint buckets and grow bags.
+    Supporters of rooftop farming point to fresh vegetables a few steps from the kitchen, cooler rooms
+    below a green roof, and a use for kitchen waste, which can be turned into compost. Critics are less
+    enthusiastic. They note that a roof must be strong enough to carry wet soil, that water is scarce in
+    many neighbourhoods during summer, and that a small rooftop plot rarely feeds a family for long. Both
+    sides, however, agree on one point: the benefit depends heavily on how the garden is planned. A light
+    soil mix, drip watering and crops suited to the local season turn a roof into a modest but steady
+    source of food; a careless setup can leak, crack or simply dry out within weeks. For most city
+    families, then, rooftop farming is best seen not as a replacement for the market but as a useful
+    supplement to it.
+
+    Which of these is NOT mentioned in Passage 1 as a benefit of rooftop farming?
+  options:
+  - Fresh vegetables close to the kitchen
+  - Cooler rooms below a green roof
+  - A use for kitchen waste
+  - A higher selling price for the house
+  answer: d
+  hint: Find the sentence that lists the supporters' points and tick off each option.
+  solution: 'The supporters'' sentence lists fresh vegetables, cooler rooms and a use for kitchen waste (compost). A higher house price is never mentioned. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''d'''
+- q: |-
+    Passage 1
+    On the flat roofs of many Indian cities, a quiet change is taking place. Families who once used the
+    roof only to dry clothes now grow tomatoes, spinach and chillies in old paint buckets and grow bags.
+    Supporters of rooftop farming point to fresh vegetables a few steps from the kitchen, cooler rooms
+    below a green roof, and a use for kitchen waste, which can be turned into compost. Critics are less
+    enthusiastic. They note that a roof must be strong enough to carry wet soil, that water is scarce in
+    many neighbourhoods during summer, and that a small rooftop plot rarely feeds a family for long. Both
+    sides, however, agree on one point: the benefit depends heavily on how the garden is planned. A light
+    soil mix, drip watering and crops suited to the local season turn a roof into a modest but steady
+    source of food; a careless setup can leak, crack or simply dry out within weeks. For most city
+    families, then, rooftop farming is best seen not as a replacement for the market but as a useful
+    supplement to it.
+
+    In the last sentence of Passage 1, the word 'supplement' most nearly means:
+  options:
+  - something that adds to what you already have
+  - a complete replacement
+  - a kind of plant fertiliser
+  - a payment from the government
+  answer: a
+  hint: 'Read the contrast: ''not as a replacement ... but as a useful ___''.'
+  solution: 'The sentence contrasts ''replacement'' with ''supplement'', so supplement means an addition to the market, not a substitute. (b) is the opposite; (c) and (d) are other meanings or unrelated. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''a'''
+- q: |-
+    Passage 1
+    On the flat roofs of many Indian cities, a quiet change is taking place. Families who once used the
+    roof only to dry clothes now grow tomatoes, spinach and chillies in old paint buckets and grow bags.
+    Supporters of rooftop farming point to fresh vegetables a few steps from the kitchen, cooler rooms
+    below a green roof, and a use for kitchen waste, which can be turned into compost. Critics are less
+    enthusiastic. They note that a roof must be strong enough to carry wet soil, that water is scarce in
+    many neighbourhoods during summer, and that a small rooftop plot rarely feeds a family for long. Both
+    sides, however, agree on one point: the benefit depends heavily on how the garden is planned. A light
+    soil mix, drip watering and crops suited to the local season turn a roof into a modest but steady
+    source of food; a careless setup can leak, crack or simply dry out within weeks. For most city
+    families, then, rooftop farming is best seen not as a replacement for the market but as a useful
+    supplement to it.
+
+    Based on Passage 1, what would the author most likely advise a family that is starting a rooftop garden?
+  options:
+  - Grow as many different crops as possible in the first month.
+  - Check that the roof can carry wet soil and plan the watering before planting.
+  - Stop buying vegetables from the market.
+  - Use the heaviest garden soil available.
+  answer: b
+  hint: 'Use the ''planning'' sentences: what does a good setup include?'
+  solution: 'The author says the benefit depends on planning (light soil mix, drip watering, suitable crops) and critics warn about roof strength and water. (c) goes against the ending; (d) goes against ''light soil mix''; (a) is never suggested. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''b'''
+- q: |-
+    Passage 2
+    Before railways, every town set its clocks by the sun. When the sun stood highest in the sky, it was
+    noon, so a town a few hundred kilometres to the west kept a time several minutes behind its eastern
+    neighbour. For travellers on horseback this hardly mattered; a journey took days, and nobody noticed
+    a few minutes. Railways changed that. A train could pass through several towns in an afternoon, and
+    a timetable that used each town's own clock was confusing at best and dangerous at worst, because two
+    trains on a single line had to know exactly when the other would pass. Railway companies therefore
+    began to run all their trains on one standard time, usually the time of a major city on the network.
+    At first many towns resisted, and some station clocks showed two minute hands, one for local time and
+    one for railway time. Over the following decades, however, the convenience of a single time won, and
+    governments made standard time official. Today's time zones are, in a sense, a legacy of the
+    timetable.
+
+    Which is the best title for Passage 2?
+  options:
+  - How Trains Made Journeys Faster
+  - Clocks With Two Hands
+  - The Sun and the Seasons
+  - How Railways Led to Standard Time
+  answer: d
+  hint: A title must cover the whole passage, beginning to end.
+  solution: 'The passage moves from local sun time, through railway timetables, to official standard time and time zones. (a) misses the topic of time; (b) is one detail; (c) is off topic. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''d'''
+- q: |-
+    Passage 2
+    Before railways, every town set its clocks by the sun. When the sun stood highest in the sky, it was
+    noon, so a town a few hundred kilometres to the west kept a time several minutes behind its eastern
+    neighbour. For travellers on horseback this hardly mattered; a journey took days, and nobody noticed
+    a few minutes. Railways changed that. A train could pass through several towns in an afternoon, and
+    a timetable that used each town's own clock was confusing at best and dangerous at worst, because two
+    trains on a single line had to know exactly when the other would pass. Railway companies therefore
+    began to run all their trains on one standard time, usually the time of a major city on the network.
+    At first many towns resisted, and some station clocks showed two minute hands, one for local time and
+    one for railway time. Over the following decades, however, the convenience of a single time won, and
+    governments made standard time official. Today's time zones are, in a sense, a legacy of the
+    timetable.
+
+    According to Passage 2, why was using each town's own clock dangerous for railways?
+  options:
+  - Two trains on one line had to know exactly when the other would pass.
+  - Passengers missed their trains.
+  - Station clocks were often broken.
+  - Towns in the east were always late.
+  answer: a
+  hint: Look for the word 'dangerous' and the reason that follows 'because'.
+  solution: 'The passage says the timetable was dangerous ''because two trains on a single line had to know exactly when the other would pass''. The other options are not stated. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''a'''
+- q: |-
+    Passage 2
+    Before railways, every town set its clocks by the sun. When the sun stood highest in the sky, it was
+    noon, so a town a few hundred kilometres to the west kept a time several minutes behind its eastern
+    neighbour. For travellers on horseback this hardly mattered; a journey took days, and nobody noticed
+    a few minutes. Railways changed that. A train could pass through several towns in an afternoon, and
+    a timetable that used each town's own clock was confusing at best and dangerous at worst, because two
+    trains on a single line had to know exactly when the other would pass. Railway companies therefore
+    began to run all their trains on one standard time, usually the time of a major city on the network.
+    At first many towns resisted, and some station clocks showed two minute hands, one for local time and
+    one for railway time. Over the following decades, however, the convenience of a single time won, and
+    governments made standard time official. Today's time zones are, in a sense, a legacy of the
+    timetable.
+
+    What can be inferred about the station clocks that showed two minute hands?
+  options:
+  - They were required by law in every town.
+  - They were used long before railways existed.
+  - They were a temporary compromise while local time and railway time were both in use.
+  - They showed the time of two different countries.
+  answer: c
+  hint: When did they appear, and what happened to local time later?
+  solution: 'They appeared ''at first'', while towns resisted, and later a single time won. So they were a stage of transition. (a) is not stated (the law that came later made standard time official, not two-hand clocks); (b) and (d) have no support. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''c'''
+- q: |-
+    Passage 2
+    Before railways, every town set its clocks by the sun. When the sun stood highest in the sky, it was
+    noon, so a town a few hundred kilometres to the west kept a time several minutes behind its eastern
+    neighbour. For travellers on horseback this hardly mattered; a journey took days, and nobody noticed
+    a few minutes. Railways changed that. A train could pass through several towns in an afternoon, and
+    a timetable that used each town's own clock was confusing at best and dangerous at worst, because two
+    trains on a single line had to know exactly when the other would pass. Railway companies therefore
+    began to run all their trains on one standard time, usually the time of a major city on the network.
+    At first many towns resisted, and some station clocks showed two minute hands, one for local time and
+    one for railway time. Over the following decades, however, the convenience of a single time won, and
+    governments made standard time official. Today's time zones are, in a sense, a legacy of the
+    timetable.
+
+    The tone of Passage 2 is best described as:
+  options:
+  - angry and critical
+  - informative and neutral
+  - humorous and mocking
+  - sad and nostalgic
+  answer: b
+  hint: Does the author praise, blame, joke or simply explain?
+  solution: 'The author explains causes and effects without blaming or joking; even ''confusing at best and dangerous at worst'' is a factual judgement. Informative and neutral. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''b'''
+- q: |-
+    Passage 3
+    Every year, millions of farmers in India wait for one number: the monsoon forecast. Forecasters build
+    it from many pieces of evidence. They watch the temperature of the sea surface in the Pacific and
+    Indian Oceans, the pattern of winds high above the equator and snow cover in distant mountain ranges,
+    and they feed these readings into computer models that imitate how the atmosphere behaves. The result
+    is not a promise but a probability. A forecast of "normal" rainfall means that normal rain is the most
+    likely outcome, not that it is certain, and the forecast for the whole season says little about
+    whether a particular district will get rain in a particular week. Short-range forecasts, made a few
+    days ahead, are far more precise, because the models have less time in which small errors can grow.
+    Farmers who understand this difference use the seasonal forecast to choose crops and the weekly
+    forecast to decide when to sow.
+
+    What is the main purpose of Passage 3?
+  options:
+  - To explain what monsoon forecasts are based on and how they should be read and used
+  - To criticise forecasters for wrong forecasts
+  - To argue that farmers should ignore seasonal forecasts
+  - To compare Indian forecasts with those of other countries
+  answer: a
+  hint: Purpose = why the author wrote it. Check the first and last sentences.
+  solution: 'The passage describes the evidence and models, explains that a forecast is a probability, contrasts seasonal and short-range forecasts and ends with how farmers use each. No criticism or comparison appears. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''a'''
+- q: |-
+    Passage 3
+    Every year, millions of farmers in India wait for one number: the monsoon forecast. Forecasters build
+    it from many pieces of evidence. They watch the temperature of the sea surface in the Pacific and
+    Indian Oceans, the pattern of winds high above the equator and snow cover in distant mountain ranges,
+    and they feed these readings into computer models that imitate how the atmosphere behaves. The result
+    is not a promise but a probability. A forecast of "normal" rainfall means that normal rain is the most
+    likely outcome, not that it is certain, and the forecast for the whole season says little about
+    whether a particular district will get rain in a particular week. Short-range forecasts, made a few
+    days ahead, are far more precise, because the models have less time in which small errors can grow.
+    Farmers who understand this difference use the seasonal forecast to choose crops and the weekly
+    forecast to decide when to sow.
+
+    According to Passage 3, why are short-range forecasts more precise than seasonal ones?
+  options:
+  - They use more satellites.
+  - Farmers report the rain directly.
+  - They cover only one district.
+  - The models have less time in which small errors can grow.
+  answer: d
+  hint: Find 'more precise' and read the 'because' clause.
+  solution: 'The passage says short-range forecasts are more precise ''because the models have less time in which small errors can grow''. The others are not stated. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''d'''
+- q: |-
+    Passage 3
+    Every year, millions of farmers in India wait for one number: the monsoon forecast. Forecasters build
+    it from many pieces of evidence. They watch the temperature of the sea surface in the Pacific and
+    Indian Oceans, the pattern of winds high above the equator and snow cover in distant mountain ranges,
+    and they feed these readings into computer models that imitate how the atmosphere behaves. The result
+    is not a promise but a probability. A forecast of "normal" rainfall means that normal rain is the most
+    likely outcome, not that it is certain, and the forecast for the whole season says little about
+    whether a particular district will get rain in a particular week. Short-range forecasts, made a few
+    days ahead, are far more precise, because the models have less time in which small errors can grow.
+    Farmers who understand this difference use the seasonal forecast to choose crops and the weekly
+    forecast to decide when to sow.
+
+    In Passage 3, the word 'imitate' most nearly means:
+  options:
+  - make fun of
+  - copy the behaviour of
+  - measure exactly
+  - improve upon
+  answer: b
+  hint: Computer models do what with the atmosphere?
+  solution: 'Models ''imitate how the atmosphere behaves'', i.e. they copy (simulate) its behaviour. ''Make fun of'' is another meaning of imitate that does not fit here. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''b'''
+- q: |-
+    Passage 3
+    Every year, millions of farmers in India wait for one number: the monsoon forecast. Forecasters build
+    it from many pieces of evidence. They watch the temperature of the sea surface in the Pacific and
+    Indian Oceans, the pattern of winds high above the equator and snow cover in distant mountain ranges,
+    and they feed these readings into computer models that imitate how the atmosphere behaves. The result
+    is not a promise but a probability. A forecast of "normal" rainfall means that normal rain is the most
+    likely outcome, not that it is certain, and the forecast for the whole season says little about
+    whether a particular district will get rain in a particular week. Short-range forecasts, made a few
+    days ahead, are far more precise, because the models have less time in which small errors can grow.
+    Farmers who understand this difference use the seasonal forecast to choose crops and the weekly
+    forecast to decide when to sow.
+
+    According to Passage 3, a seasonal forecast of 'normal' rainfall means that:
+  options:
+  - every district will receive normal rain
+  - it will rain at least once every week
+  - normal rainfall is the most likely result for the season
+  - the forecast cannot be trusted at all
+  answer: c
+  hint: Find the sentence that defines 'normal' in the passage.
+  solution: 'The passage says ''normal'' means normal rain is the most likely outcome, not certain, and says nothing for a particular district or week. (a) and (b) are ruled out directly; (d) is extreme. Solved twice: once by finding the supporting line, once by ruling out each wrong option.'
+  verify: '''c'''
