@@ -27,16 +27,7 @@ long long rob(const vector<long long>& a) {
 
 Brute force: `f(x) = 1 + min f(x - c)` over all coins, which is exponential because the same x is reached through many paths (4 then 1, or 1 then 4). Add a memo on x and every amount is solved once. Bottom-up: `dp[0] = 0`, fill x = 1..amount, `dp[x] = min(dp[x], dp[x - c] + 1)` for every coin c <= x. Use `amount + 1` as infinity so `+ 1` cannot overflow. Time O(amount * coins), space O(amount).
 
-```cpp
-int minCoins(int amount, const vector<int>& coins) {
-    vector<int> dp(amount + 1, amount + 1);
-    dp[0] = 0;
-    for (int x = 1; x <= amount; x++)
-        for (int c : coins)
-            if (c <= x) dp[x] = min(dp[x], dp[x - c] + 1);
-    return dp[amount] > amount ? -1 : dp[amount];
-}
-```
+In the interview, write the code you wrote for `minCoins` in the lab, and say the state sentence before the first line. Then dry-run {1, 3, 4} with amount 6 on the board: `dp = [0,1,2,1,1,2,2]`, answer 2.
 
 **Follow-ups:**
 - When does greedy work? (Canonical coin systems such as 1, 2, 5, 10. Give a set where it fails: {1, 3, 4}, amount 6.)
