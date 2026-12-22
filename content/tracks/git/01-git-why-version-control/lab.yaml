@@ -1,0 +1,48 @@
+id: git-why-version-control-lab
+title: Walk around the terminal
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/tea-shop /lab/messy /lab/where.txt /lab/files.txt /lab/right-copy.txt /lab/git-version.txt
+  mkdir -p /lab/messy
+  printf 'Sales report\nTotal: 4100\n' > /lab/messy/report.txt
+  printf 'Sales report\nTotal: 4300\n' > /lab/messy/report_v2.txt
+  printf 'Sales report\nTotal: 4250\nApproved by Anu\n' > /lab/messy/report_v2_new.txt
+  printf 'Sales report\nTotal: 4350\n' > /lab/messy/report_final_REAL.txt
+steps:
+  - prompt: "Make a folder called tea-shop inside /lab. Walk into it and save the output of pwd into /lab/where.txt."
+    hint: "mkdir makes the folder, cd walks in. An arrow sends output into a file: pwd > /lab/where.txt"
+    check: |
+      test -d /lab/tea-shop && test "$(cat /lab/where.txt 2>/dev/null)" = "/lab/tea-shop"
+    solution: |
+      cd /lab
+      mkdir tea-shop
+      cd tea-shop
+      pwd > /lab/where.txt
+  - prompt: "In /lab/tea-shop create menu.txt with one line: tea 10. Then add a second line, coffee 20, without losing the first."
+    hint: "One arrow (>) starts the file fresh. Two arrows (>>) add at the end. Look with cat menu.txt."
+    check: |
+      test "$(cat /lab/tea-shop/menu.txt 2>/dev/null)" = "$(printf 'tea 10\ncoffee 20')"
+    solution: |
+      cd /lab/tea-shop
+      echo "tea 10" > menu.txt
+      echo "coffee 20" >> menu.txt
+  - prompt: "The folder /lab/messy has four copies of one report. List its files and save that list into /lab/files.txt."
+    hint: "ls can take a folder name: ls /lab/messy. Send the output into a file with an arrow."
+    check: |
+      test -s /lab/files.txt && test "$(grep -c '^report' /lab/files.txt)" = 4
+    solution: "ls /lab/messy > /lab/files.txt"
+  - prompt: "One of the four copies says who approved it. Read them with cat, then save only the NAME of the approved file into /lab/right-copy.txt. (With Git you would just read the commit message.)"
+    hint: "cat /lab/messy/report.txt, then the next one. Look for the word Approved. Then echo the-file-name > /lab/right-copy.txt"
+    check: |
+      n=$(tr -d '[:space:]' < /lab/right-copy.txt 2>/dev/null)
+      test "${n##*/}" = "report_v2_new.txt"
+    solution: |
+      cat /lab/messy/report.txt /lab/messy/report_v2.txt /lab/messy/report_v2_new.txt
+      echo "report_v2_new.txt" > /lab/right-copy.txt
+  - prompt: "Git is already installed in this lab. Ask it for its version with git --version and save the answer into /lab/git-version.txt."
+    hint: "Same arrow as before: command > file"
+    check: |
+      grep -q '^git version [0-9]' /lab/git-version.txt 2>/dev/null
+    solution: "git --version > /lab/git-version.txt"

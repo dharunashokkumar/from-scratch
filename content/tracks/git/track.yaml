@@ -1,0 +1,23 @@
+id: git
+title: Git and GitHub
+summary: >-
+  From "what is a terminal?" to working in a team with branches, pull requests
+  and calm rescues. Small lessons, real commands with their real output, and
+  labs in a throwaway Ubuntu container. No GitHub account is needed for any
+  lab. Ends with an interview drill.
+order:
+  - git-why-version-control
+  - git-first-commit
+  - git-three-areas
+  - git-history-diff
+  - git-undo
+  - git-branches
+  - git-merge
+  - git-conflicts
+  - git-remotes-github
+  - git-pull-requests
+  - git-rebase-vs-merge
+  - git-stash-tags-ignore
+  - git-rescue-reflog
+  - git-interview-drill
+prerequisites: []

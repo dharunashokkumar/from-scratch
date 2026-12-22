@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Which sentence about Git and GitHub is right?"
+    options:
+      - "They are two names for the same thing"
+      - "GitHub is the program, Git is its website"
+      - "Git is a program on your computer, GitHub is a website that stores Git projects"
+      - "Git works only when GitHub is online"
+    answer: 2
+    explain: "Git saves versions on your own machine. GitHub hosts a shared copy and adds reviews and issues."
+  - type: mcq
+    q: "What does one commit store?"
+    options:
+      - "The state of your files, who saved it, when, and a message"
+      - "Only the name of the file you changed"
+      - "Every key you pressed"
+      - "A list of websites you opened"
+    answer: 0
+    explain: "A commit is a snapshot of the project plus author, date and message."
+  - type: short
+    q: "Which command prints the folder your terminal is standing in?"
+    answer: "pwd"
+    explain: "pwd means print working directory. It is the first thing to type when you feel lost."
+  - type: mcq
+    q: "menu.txt has two lines. You run: echo \"cake 35\" > menu.txt. What is in the file now?"
+    options:
+      - "Three lines"
+      - "The two old lines"
+      - "Nothing, the command fails"
+      - "Only cake 35"
+    answer: 3
+    explain: "One arrow starts the file fresh, so the old lines are erased. Two arrows (>>) would add a line."
+  - type: mcq
+    q: "Git is called a distributed system. What does that mean?"
+    options:
+      - "It runs only on many servers at once"
+      - "Every clone holds the full history, so you can commit without a server"
+      - "Each person gets only their own files"
+      - "It splits one file over many disks"
+    answer: 1
+    explain: "A clone is a complete repository. Central systems such as Subversion keep the history on one server."
+  - type: order
+    q: "You start in your home folder. Put the steps in order to create a project folder with one file in it."
+    options:
+      - "cd tea-shop"
+      - "cat menu.txt to check it"
+      - "mkdir tea-shop"
+      - "echo \"tea 10\" > menu.txt"
+    answer: [2, 0, 3, 1]
+    explain: "Make the folder, walk into it, write the file, then read it back."

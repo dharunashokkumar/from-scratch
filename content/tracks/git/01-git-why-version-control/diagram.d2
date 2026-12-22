@@ -1,0 +1,28 @@
+direction: right
+
+folder: "Your folder\nmenu.txt" {
+  style.fill: "#e7f5ff"
+}
+
+repo: "Repository: the album of commits" {
+  direction: right
+  c1: "f8a8b41\nRavi: Add menu with tea" {style.fill: "#d8f3dc"}
+  c2: "9ae3645\nRavi: Add coffee" {style.fill: "#d8f3dc"}
+  c3: "4b45146\nRavi: Add samosa" {style.fill: "#d8f3dc"}
+  c2 -> c1: "came after"
+  c3 -> c2: "came after"
+}
+
+hub: "GitHub\na website that stores\na shared copy" {
+  shape: cloud
+  style.fill: "#fff3bf"
+}
+
+anu: "Anu's clone\nall 3 commits too" {
+  style.fill: "#d8f3dc"
+}
+
+folder -> repo: "commit = save a version"
+repo -> folder: "get an old version back" {style.stroke-dash: 3}
+repo -> hub: "push"
+hub -> anu: "clone"

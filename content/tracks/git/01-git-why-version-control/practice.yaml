@@ -1,0 +1,52 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each Git word to its place in the photo album."
+    pairs:
+      - ["commit", "one photo"]
+      - ["message", "the line under the photo"]
+      - ["repository", "the whole album"]
+      - ["clone", "a full second album"]
+    explain: "A commit is one saved moment, and the repository holds all of them in order."
+  - after: see
+    type: truefalse
+    q: "Git can bring back work that you never committed."
+    answer: false
+    explain: "Git only knows the photos you took. Work that was never committed is not in the album."
+  - after: "What version control means"
+    type: mcq
+    q: "Which file is a bad fit for Git?"
+    options: ["A C++ program", "A 3 GB video", "Your study notes in text", "A small settings file"]
+    answer: 1
+    explain: "Git keeps every version of a big video, so the project becomes huge. It is made for text."
+  - after: "Git is not GitHub"
+    type: truefalse
+    q: "You need a GitHub account before you can save your first commit."
+    answer: false
+    explain: "Git is a program on your own machine. Commits need no account and no internet."
+  - after: "Open a terminal and look around"
+    type: output
+    q: "Ravi just made an empty folder and walked into it. What does the last command print?"
+    code: "$ mkdir photos\n$ cd photos\n$ ls"
+    options: ["photos", "error: folder is empty", "(nothing at all)"]
+    answer: 2
+    explain: "ls lists what is inside. An empty folder gives no lines, and silence means all fine."
+  - after: "Make a folder and walk into it"
+    type: fill
+    q: "You are in /home/ravi/tea-shop. To go back up to /home/ravi you type cd ___"
+    options: ["..", "up", "ravi"]
+    answer: 0
+    explain: "Two dots always mean the folder above the one you are in."
+  - after: "Write into a file and read it"
+    type: output
+    q: "What does the last command print?"
+    code: "$ echo \"tea 10\" > a.txt\n$ echo \"juice 30\" >> a.txt\n$ cat a.txt"
+    options: ["juice 30", "tea 10, then juice 30", "tea 10", "a.txt"]
+    answer: 1
+    explain: "The second command has two arrows, so it adds a line and keeps the first one."
+  - after: "Every copy holds the full history"
+    type: mcq
+    q: "Ravi's laptop dies. Anu cloned the project yesterday. What does Anu have?"
+    options: ["Only the newest files, without history", "Nothing until the laptop is repaired", "All commits up to yesterday, with messages"]
+    answer: 2
+    explain: "A clone copies the complete history. Only what Ravi committed after her clone is missing."
