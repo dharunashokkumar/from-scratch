@@ -210,7 +210,7 @@ type meData struct {
 	Badges      []game.Badge
 	Units       int
 	Parts       int
-	Skills      []store.SkillState
+	Skills      []store.Skill
 	Results     []resultRow
 	Jobs        []store.Job
 	AgentOnline bool
