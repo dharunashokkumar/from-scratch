@@ -1,0 +1,10 @@
+direction: up
+user: "checkout(Payment& p, amount)\nknows only the promise"
+i: "Payment (interface)\npay(amount) = 0\nno data, no objects" {style.stroke-dash: 4}
+c: "Cash\npay(): notes and coins"
+u: "Upi\npay(): phone"
+k: "Card (added next year)\npay(): with a fee"
+c -> i: "keeps the promise"
+u -> i: "keeps the promise"
+k -> i: "keeps the promise"
+user -> i: "uses"

@@ -1,0 +1,100 @@
+questions:
+  - type: mcq
+    q: |
+      What does this print?
+      class A {
+      public:
+          void f() { cout << "A"; }
+          virtual void g() { cout << "A"; }
+          virtual ~A() {}
+      };
+      class B : public A {
+      public:
+          void f() { cout << "B"; }
+          void g() override { cout << "B"; }
+      };
+      int main() {
+          B b;
+          A* p = &b;
+          p->f();
+          p->g();
+      }
+    options: ["AA", "AB", "BB", "BA"]
+    answer: 1
+    explain: "f is not virtual, so the pointer type decides. g is virtual, so the object decides."
+  - type: mcq
+    q: "Where is the vtable and where is the vptr?"
+    options:
+      - "One vtable per class, one vptr in each object"
+      - "One vtable in each object, one vptr per class"
+      - "Both are in each object"
+      - "Both exist once per program"
+    answer: 0
+    explain: "All objects of one class share the table. Each object only carries the pointer to it."
+  - type: mcq
+    q: "A base class has virtual functions but a non-virtual destructor. You delete a derived object through a base pointer. What is this?"
+    options:
+      - "Fine, both destructors run"
+      - "A compile error"
+      - "Undefined behaviour, usually the derived part is not cleaned"
+      - "Only the derived destructor runs"
+    answer: 2
+    explain: "The call is bound to the base destructor. The standard gives no promise at all."
+  - type: short
+    q: |
+      What does this print?
+      class A {
+      public:
+          virtual ~A() { cout << "A"; }
+      };
+      class B : public A {
+      public:
+          ~B() override { cout << "B"; }
+      };
+      int main() {
+          A* p = new B;
+          delete p;
+      }
+    answer: "BA"
+    explain: "The virtual destructor starts with the real class B, and then the base part goes."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class A {
+      public:
+          virtual void f(int) {}
+          virtual ~A() {}
+      };
+      class B : public A {
+      public:
+          void f(double) override {}
+      };
+      int main() {
+          B b;
+          cout << "ok";
+      }
+    options:
+      - "It prints ok"
+      - "It prints nothing"
+      - "It crashes when it runs"
+      - "It does not compile: f(double) overrides nothing"
+    answer: 3
+    explain: "The parameter types differ. override asks the compiler to report exactly this slip."
+  - type: mcq
+    q: "Which three things are needed for run-time polymorphism in C++?"
+    options:
+      - "Templates, inheritance, new"
+      - "Inheritance, a virtual function, a call through a pointer or reference"
+      - "Friend, static, virtual"
+      - "Overloading, inheritance, a virtual constructor"
+    answer: 1
+    explain: "Without the pointer or reference the exact type is known, and there is nothing to choose."
+  - type: mcq
+    q: "Which statement about Java is right?"
+    options:
+      - "Methods must be marked virtual"
+      - "Java has no run-time polymorphism"
+      - "Only static methods can be overridden"
+      - "Ordinary methods are virtual by default, final stops overriding"
+    answer: 3
+    explain: "Java has no word virtual, because it is the normal case there."

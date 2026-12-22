@@ -1,0 +1,82 @@
+questions:
+  - type: mcq
+    q: "When does the compiler create the real code of a function template?"
+    options:
+      - "When the program starts"
+      - "When the template is used with a certain type"
+      - "When you write the word template"
+      - "Never, templates run directly"
+    answer: 1
+    explain: "This is instantiation: one real function for each type that is used."
+  - type: short
+    q: |
+      What does this print?
+      template <typename T>
+      class Box {
+          T v;
+      public:
+          Box(T x) : v(x) {}
+          T twice() const { return v + v; }
+      };
+      int main() {
+          Box<int> a(4);
+          Box<string> b("ab");
+          cout << a.twice() << b.twice();
+      }
+    answer: "8abab"
+    explain: "+ adds the ints and joins the strings. Each Box uses the + of its own type."
+  - type: mcq
+    q: |
+      What does this print?
+      class R {
+      public:
+          ~R() { cout << "D"; }
+      };
+      void f() {
+          R r;
+          throw runtime_error("x");
+      }
+      int main() {
+          try {
+              f();
+              cout << "A";
+          } catch (const exception&) {
+              cout << "C";
+          }
+          cout << "E";
+      }
+    options: ["CDE", "DACE", "DCE", "DC"]
+    answer: 2
+    explain: "r is destroyed while leaving f, then the catch runs, then the program goes on."
+  - type: mcq
+    q: "Why should you catch exceptions by const reference?"
+    options:
+      - "It is the only way that compiles"
+      - "It avoids a copy and slicing"
+      - "It makes the exception private"
+      - "The destructor would not run otherwise"
+    answer: 1
+    explain: "Catching a derived error as a base class by value would cut off its own part."
+  - type: mcq
+    q: "What happens when an exception is thrown and no catch fits anywhere?"
+    options:
+      - "The program is ended with terminate"
+      - "The exception is ignored"
+      - "main() starts again"
+      - "The compiler reports an error"
+    answer: 0
+    explain: "Nobody feels responsible, so the program stops, usually with a message and a crash."
+  - type: mcq
+    q: "Where do you usually put the bodies of a class template?"
+    options:
+      - "In a .cpp file of their own"
+      - "In main()"
+      - "In a text file"
+      - "In the header file"
+    answer: 3
+    explain: "The compiler needs the full recipe at each place where it fills in a type."
+  - type: mcq
+    q: "What does Java offer that C++ replaces by destructors?"
+    options: ["try", "finally", "throw", "extends"]
+    answer: 1
+    explain: "Cleaning up in finally is done in C++ by objects whose destructors always run."

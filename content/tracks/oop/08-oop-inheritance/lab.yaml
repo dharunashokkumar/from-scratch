@@ -1,0 +1,58 @@
+id: oop-inheritance-lab
+title: College fee office
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Write HostelStudent: a child of Student with a rent per month and a number of months. Its constructor passes name and fee to Student."
+    hint: "class HostelStudent : public Student, and Student(n, f) in the initializer list."
+  - prompt: "Give HostelStudent its own total(): the total of the base plus rent * months."
+    hint: "Call Student::total(). Without Student:: it would call itself."
+  - prompt: "Write ScholarStudent: a child with a scholarship in percent. Its total() is the base total minus that percent, rounded down after the subtraction."
+    hint: "base * (100 - percent) / 100 keeps the whole calculation in one step."
+  - prompt: "Complete owes(): the total minus what was paid, but never below 0. paid is protected in Student."
+    hint: "Each child calls the shared helper rest(total)."
+io: |
+  Input: q, then q lines, one student each:
+    day N F P           name, fee, amount already paid
+    hostel N F P R M    the same, then rent per month and months
+    scholar N F P S     the same, then scholarship in percent
+  Output, one line each: "<name>: total <total>, owes <rest>"
+tests:
+  - name: sample
+    input: |
+      3
+      day Ravi 50000 20000
+      hostel Anu 50000 10000 3000 10
+      scholar Meena 50000 0 25
+    expected: |
+      Ravi: total 50000, owes 30000
+      Anu: total 80000, owes 70000
+      Meena: total 37500, owes 37500
+  - name: paid too much
+    input: |
+      3
+      day Ravi 1000 1500
+      hostel Anu 1000 5000 100 5
+      scholar Meena 1000 600 50
+    expected: |
+      Ravi: total 1000, owes 0
+      Anu: total 1500, owes 0
+      Meena: total 500, owes 0
+  - name: zero months and full scholarship
+    input: |
+      2
+      hostel Kumar 40000 0 3000 0
+      scholar Sara 40000 0 100
+    expected: |
+      Kumar: total 40000, owes 40000
+      Sara: total 0, owes 0
+  - name: rounding
+    input: |
+      2
+      scholar Sara 999 0 10
+      scholar Tom 101 1 33
+    expected: |
+      Sara: total 899, owes 899
+      Tom: total 67, owes 66
