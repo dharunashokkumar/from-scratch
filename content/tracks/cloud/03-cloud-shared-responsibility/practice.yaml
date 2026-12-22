@@ -1,0 +1,66 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each part of the flat to the cloud."
+    pairs:
+      - ["building walls and lifts", "AWS hardware and data centres"]
+      - ["locking your own door", "your access settings"]
+      - ["key copy dropped in the market", "a leaked access key"]
+      - ["cupboard left open on the corridor", "a public bucket"]
+    explain: "AWS keeps the building safe. Who gets into your flat is your decision and your job."
+  - after: "see"
+    type: truefalse
+    q: "If Ravi uses a fully serviced flat, the owner also decides who gets a key."
+    answer: false
+    explain: "However much the provider does, who may enter and what is kept inside always stays with the customer."
+  - after: "The line in one sentence"
+    type: fill
+    q: "AWS handles security OF the cloud. You handle security ___ the cloud."
+    options: ["UNDER", "OUTSIDE", "IN"]
+    answer: 2
+    explain: "OF means buildings, hardware and AWS software. IN means your data, access rules, code and settings."
+  - after: "The line moves with the service"
+    type: mcq
+    q: "On RDS, which job is still yours?"
+    options: ["Database users and passwords", "Patching the Postgres engine", "Patching the operating system"]
+    answer: 0
+    explain: "AWS patches the OS and the engine. You still own the users, the network rules and the data."
+  - after: "The four customer mistakes behind most breaches"
+    type: mcq
+    q: "Which mistake lets every IP on the internet try to log in to your server?"
+    options: ["HTTPS open to 0.0.0.0/0", "SSH open to 0.0.0.0/0", "An encrypted bucket"]
+    answer: 1
+    explain: "0.0.0.0/0 means anyone. SSH is a login door, so it should be open only to a trusted address."
+  - after: "Finding a public bucket, walked through"
+    type: output
+    q: "What does the second line of this ACL tell you?"
+    code: |-
+      None   FULL_CONTROL
+      http://acs.amazonaws.com/groups/global/AllUsers   READ
+    options: ["Every user in your company can read it", "Only the owner can read it", "Anyone on the internet can list the bucket"]
+    answer: 2
+    explain: "AllUsers really means everyone, with no login. The first line, None, is just the owner."
+  - after: "Finding SSH open to the world"
+    type: mcq
+    q: "Port 443 and port 22 are both open to everyone on a public web API. Which is the problem?"
+    options: ["Both are fine for a public API", "Port 22", "Port 443"]
+    answer: 1
+    explain: "443 is the public website, so it must be open. 22 is SSH, the admin door, and strangers should not reach it."
+  - after: "A leaked access key: the order matters"
+    type: order
+    q: "A key leaked. Put the first steps in order."
+    options: ["Read CloudTrail to see what it did", "Set the key to Inactive", "Delete the key", "Check that nothing important broke"]
+    answer: [1, 3, 2, 0]
+    explain: "Inactive stops the thief at once and can be undone if you picked the wrong key. Deleting cannot be undone."
+  - after: "Too much permission: shrink it, then prove it"
+    type: mcq
+    q: "A CI user only uploads backups, but its policy allows everything. What is the right fix?"
+    options: ["Allow only upload to that one bucket", "Allow everything except delete", "Keep it, CI is trusted"]
+    answer: 0
+    explain: "If this key leaks, the thief gets only what the policy allows. Give the job one action, not the whole account."
+  - after: "Tools AWS gives you for your half"
+    type: mcq
+    q: "You want to know who called which API last night. Which tool answers?"
+    options: ["GuardDuty", "CloudTrail", "Trusted Advisor"]
+    answer: 1
+    explain: "CloudTrail is the record of calls: who, what, when and from where. The others look for risks."

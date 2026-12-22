@@ -1,0 +1,67 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each database word to the bank."
+    pairs:
+      - ["Multi-AZ standby", "a shadow clerk who copies every line"]
+      - ["read replica", "a photocopy desk, a little behind"]
+      - ["endpoint", "the counter window number"]
+      - ["automated backup", "a nightly photo and a diary of changes"]
+    explain: "The shadow takes over if the branch floods. The photocopy desk only answers questions."
+  - after: "see"
+    type: truefalse
+    q: "If someone drops a table by mistake, the Multi-AZ standby still has it."
+    answer: false
+    explain: "The standby copies everything at the same instant, mistakes too. Only a backup brings the table back."
+  - after: "Self-managed vs managed: who does what"
+    type: mcq
+    q: "You use RDS and a query is very slow. Who adds the missing index?"
+    options: ["Nobody, RDS has no indexes", "You", "AWS, in the maintenance window"]
+    answer: 1
+    explain: "AWS runs the server and the software. Your tables, indexes and queries are still your job."
+  - after: "The building blocks you create before the database"
+    type: mcq
+    q: "Who should be allowed to reach port 5432 of the shop's database?"
+    options: ["Only the web tier's security group", "Every server in the company", "0.0.0.0/0, it has a password"]
+    answer: 0
+    explain: "The database never needs a visitor from the internet. A password alone is one guess away from trouble."
+  - after: "Worked example: create Ravi's database"
+    type: mcq
+    q: "You must change a Postgres setting on RDS. What do you do?"
+    options: ["Edit default.postgres16", "Edit postgresql.conf over SSH", "Create and attach your own parameter group"]
+    answer: 2
+    explain: "RDS gives you no login to the server, and the default group is read-only."
+  - after: "Multi-AZ vs read replicas (the classic interview question)"
+    type: mcq
+    q: "A sales report slows down the shop's database. What helps?"
+    options: ["A read replica for the report", "A longer backup window", "Reading from the Multi-AZ standby"]
+    answer: 0
+    explain: "A replica answers reads at its own address. The standby cannot be read at all."
+  - after: "Backups, PITR and snapshots"
+    type: order
+    q: "A bad script broke the orders table at 14:05. Put the recovery in order."
+    options: ["Check the data in the new one", "Restore to that time into a new database", "Find a time just before the mistake", "Point the app to the new database"]
+    answer: [2, 1, 0, 3]
+    explain: "Restore always makes a new database. The old one stays untouched, so you can still look at it."
+  - after: "Aurora in one paragraph"
+    type: fill
+    q: "Aurora copies every write 6 ways across ___ Availability Zones."
+    options: ["6", "3", "1"]
+    answer: 1
+    explain: "Six copies over three zones means one whole zone can fail and the data is still there."
+  - after: "DynamoDB basics"
+    type: output
+    q: "What does this query return?"
+    code: |-
+      table carts, partition key user_id, sort key item_id
+
+      query: user_id = 'ravi'
+    options: ["Every cart that has an item", "Only Ravi's newest cart line", "All of Ravi's cart lines, sorted by item_id"]
+    answer: 2
+    explain: "The partition key finds Ravi's group of items, and the sort key keeps them in order."
+  - after: "When to choose which"
+    type: mcq
+    q: "Orders and payments need joins and reports. Which database do you pick?"
+    options: ["DynamoDB", "RDS Postgres", "S3"]
+    answer: 1
+    explain: "Tables that belong together need SQL. DynamoDB is for simple lookups by a known key."

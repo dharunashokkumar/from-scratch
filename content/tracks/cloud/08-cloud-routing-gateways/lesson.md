@@ -313,7 +313,7 @@ $ aws ec2 associate-route-table --route-table-id $PRT --subnet-id $PRIV_A
 $ aws ec2 associate-route-table --route-table-id $PRT --subnet-id $PRIV_B
 ```
 
-Things interviewers ask about NAT gateways:
+### 5. What interviewers ask about NAT gateways
 
 1. **One per AZ for high availability.** A NAT gateway lives in one AZ. If
    `ap-south-1a` fails, private servers in `1b` that route through the NAT in
@@ -330,14 +330,14 @@ Things interviewers ask about NAT gateways:
 4. A **NAT instance** (an EC2 doing NAT) is the old, cheaper, do-it-yourself
    version: you patch it, scale it and disable its source/dest check yourself.
 
-### 5. IPv6 and the egress-only internet gateway
+### 6. IPv6 and the egress-only internet gateway
 
-IPv6 addresses in AWS are all public, so NAT does not apply. To give IPv6
+IPv6 addresses in a VPC are normally public ones, so NAT is not used. To give IPv6
 servers "outbound only", you create an **egress-only internet gateway** and
 route `::/0 -> eigw-...` in the private table. It is the IPv6 twin of the NAT
 idea, and it has no hourly charge.
 
-### 6. VPC endpoints: reach AWS services without the internet
+### 7. VPC endpoints: reach AWS services without the internet
 
 Calls to S3 normally go to S3's public IPs, so from a private subnet they take
 the NAT path and pay the NAT's per-GB fee. A **gateway endpoint** (S3 and
@@ -377,7 +377,7 @@ other kind, **interface endpoints** (PrivateLink), put a private network card
 with a private IP into your subnet for almost any AWS service (ECR, Secrets
 Manager, STS...). They are not free: an hourly fee per AZ plus per GB.
 
-### 7. Longest prefix match, worked
+### 8. Longest prefix match, worked
 
 `shop-private-rt` = `10.0.0.0/16 -> local`, `0.0.0.0/0 -> nat`,
 `pl-S3 -> vpce`. For a server in `private-a`:
@@ -390,7 +390,7 @@ Manager, STS...). They are not free: an hourly fee per AZ plus per GB.
 | 52.219.66.10 (an S3 address) | S3 prefix list, /0 nat | vpce | the S3 range is longer than /0 |
 | 10.1.0.5 (notes-vpc) | /0 nat | nat, then dropped | NAT does not route private ranges; you need peering |
 
-### 8. Connecting VPCs: peering vs Transit Gateway
+### 9. Connecting VPCs: peering vs Transit Gateway
 
 1. **VPC peering** (`pcx-`): a private link between two VPCs (same or other
    account or region). Both sides add routes (`10.1.0.0/16 -> pcx-...` in
@@ -404,7 +404,7 @@ Manager, STS...). They are not free: an hourly fee per AZ plus per GB.
 
 Rule of thumb: two or three VPCs, peering; a growing company, Transit Gateway.
 
-### 9. Same ideas in other clouds
+### 10. Same ideas in other clouds
 
 | Idea | AWS | Azure | GCP |
 |---|---|---|---|
@@ -414,7 +414,7 @@ Rule of thumb: two or three VPCs, peering; a growing company, Transit Gateway.
 | private path to storage | gateway / interface endpoint | service endpoint / private endpoint | Private Google Access / Private Service Connect |
 | VPC to VPC | peering, Transit Gateway | VNet peering, Virtual WAN | VPC Network Peering, Network Connectivity Center |
 
-### 10. Honest notes about the lab
+### 11. Honest notes about the lab
 
 The fake AWS stores route tables, gateways, NAT gateways and endpoints with
 the same structure as real AWS, and it adds the endpoint's prefix-list route

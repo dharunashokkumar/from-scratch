@@ -32,7 +32,7 @@ keeps a **notebook of answers**, and next to each one he writes "valid for 5
 minutes" (TTL). If the answer is in his notebook and still valid, he tells you
 at once. If not, he phones the **national enquiry office** (root), which only
 says "for anything ending in .in, call the .in office". The **.in office**
-(the TLD) says "for example.in, the official address book is kept by these
+(the TLD) says "for shop.example.in, the official address book is kept by these
 four people" (the NS records, which Ravi set at his **registrar**, the office
 where he bought the name). Those four people work at **Route 53**, holding
 **Ravi's own address book** (the hosted zone). They read the line for
@@ -42,7 +42,7 @@ expiry time and tells you.
 - resolver = the society watchman (asks around for you, caches answers)
 - cache + TTL = his notebook with "valid for N seconds" next to each answer
 - root servers = national enquiry office (knows who runs .in, .com ...)
-- TLD servers = the .in office (knows which name servers hold example.in)
+- TLD servers = the .in office (knows which name servers hold shop.example.in)
 - registrar = the office where Ravi bought the name; holds the NS pointer (Cloudflare, GoDaddy, Route 53 Domains)
 - DNS host / authoritative server = whoever keeps the official address book (here Route 53)
 - hosted zone = Ravi's address book for shop.example.in (all its records)
@@ -87,7 +87,7 @@ time / event                                   state after it
 10:00:00 phone: "www.shop.example.in A?"       question sent to the resolver; resolver cache: empty
          resolver -> root server               root: "I don't know; .in is served by these servers"
                                                (resolver caches the .in NS for 2 days)
-         resolver -> .in TLD server            .in: "example.in? ask ns-2048.awsdns-64.com ... (4 NS)"
+         resolver -> .in TLD server            .in: "shop.example.in? ask ns-2048.awsdns-64.com ... (4 NS)"
                                                (these came from the NS Ravi set at his registrar)
          resolver -> Route 53 ns-2048...       Route 53 reads hosted zone shop.example.in:
                                                "www.shop.example.in A 203.0.113.10, TTL 300"
