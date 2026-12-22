@@ -11,8 +11,8 @@ import (
 )
 
 // csp allows only same-origin resources plus inline styles (and data: images
-// for rendered diagrams). No inline scripts.
-const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+// and fonts, which D2 embeds in rendered diagrams). No inline scripts.
+const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 // middleware: recovery -> security headers -> request log.
 func middleware(next http.Handler, log *slog.Logger) http.Handler {
