@@ -14,7 +14,7 @@ exercises:
     q: "What should you store in an int?"
     options: ["The price of a pen, 12.50", "The number of days in a month", "A ten-digit phone number", "Your name"]
     answer: 1
-    explain: "Days are counted in whole numbers and stay small. 12.50 has decimals, and ten digits do not fit in an int."
+    explain: "Days are counted in whole numbers and stay small. 12.50 has decimals, and a phone number belongs in a string: most do not fit in an int, and a zero at the front would be lost."
   - after: "double, for numbers with a decimal part"
     type: output
     q: "What is left after the value goes into an int box?"
@@ -60,4 +60,4 @@ exercises:
     type: truefalse
     q: "When a sum does not fit in an int, the program stops with an error message."
     answer: false
-    explain: "Nothing warns you. The program goes on with a wrong value, often a negative one. That is why overflow is dangerous."
+    explain: "Normally nothing warns you. C++ gives no promise about the result (undefined behaviour). Often you see a wrong, negative value. That is why overflow is dangerous."

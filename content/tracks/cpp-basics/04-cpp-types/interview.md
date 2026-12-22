@@ -45,7 +45,7 @@ Output:
 98
 ```
 
-A `char` is stored as a number, and `'a'` is 97. When a `char` takes part in a sum, C++ first turns it into an `int`. So `c + 1` is the `int` 98, and `cout` shows a number. To see the letter, put the result back into a `char`:
+A `char` is stored as a number, and on today's computers `'a'` is 97 (the ASCII table). When a `char` takes part in a sum, C++ first turns it into an `int`. So `c + 1` is the `int` 98, and `cout` shows a number. To see the letter, put the result back into a `char`:
 
 ```cpp
 char c = 'a';
@@ -61,7 +61,7 @@ b
 
 **Follow-ups:**
 - How do you turn the symbol `'7'` into the number 7? (`'7' - '0'`, because the digits follow one another in the table.)
-- What is the distance between `'a'` and `'A'`? (32.)
+- What is the distance between `'a'` and `'A'`? (32 in the ASCII table.)
 
 ### Q: An AI assistant chose these types for a payment screen. Review them.
 **Mode:** ai-pair
@@ -83,7 +83,7 @@ Output:
 It compiles, but every line has a problem:
 
 1. `amount` loses the paise. Real payment systems often store whole paise in a `long long`, 49999, because a `double` cannot hold every decimal value exactly.
-2. A ten-digit phone number does not fit in an `int`, and a zero at the front would be lost. A `string` is right.
+2. A phone number is not a number to calculate with. A zero or a + at the front would be lost, and most ten-digit numbers do not fit in an `int`. A `string` is right.
 3. `customer` can hold only one letter. A name needs a `string`.
 4. `"false"` in quotes is text, and C++ turns it into `true`. It must be `false` without quotes.
 

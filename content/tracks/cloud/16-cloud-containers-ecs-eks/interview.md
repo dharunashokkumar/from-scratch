@@ -75,7 +75,7 @@ I decide on workload shape and team, not fashion:
   operators, portability across clouds or on-prem, existing K8s skills. It
   brings more to run (upgrades every few months, add-ons, node management) and
   a control plane fee.
-- **App Runner** for one simple HTTP service with no platform team.
+- **ECS Express Mode** for one simple HTTP service with no platform team. (It was App Runner, which AWS closed to new customers in April 2026.)
 It is fine to mix: the shop API on ECS, image thumbnails on Lambda.
 
 **Follow-ups:**

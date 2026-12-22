@@ -19,7 +19,7 @@ exercises:
     explain: "24 x 24 = 576. The square table read backwards gives you square roots at once."
   - after: "The fraction to percent table"
     type: mcq
-    q: "What is 16.67% of 300?"
+    q: "What is about 16.67% (that is 1/6) of 300?"
     options: ["50", "48", "30", "60"]
     answer: 0
     explain: "16.67% is 1/6, and 300 / 6 = 50. The fraction turns the question into one division."

@@ -69,6 +69,16 @@ tests:
       4 6 * 7
     expected: |
       42
+  - name: "task 4: add"
+    input: |
+      4 8 + 5
+    expected: |
+      13
+  - name: "task 4: divide"
+    input: |
+      4 12 / 4
+    expected: |
+      3
   - name: "task 4: divide by zero"
     input: |
       4 5 / 0

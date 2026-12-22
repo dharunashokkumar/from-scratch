@@ -18,7 +18,7 @@ exercises:
     q: "Why does Ravi take a big /16 for the VPC though he has only four subnets?"
     options: ["Unused addresses are free, running out hurts", "A /16 makes the network faster", "AWS refuses anything smaller"]
     answer: 0
-    explain: "The main range cannot be changed later. Spare numbers cost nothing, but running out means a rebuild."
+    explain: "The main range cannot be changed later. Spare numbers cost nothing. If you run out, you must add a second range or plan the network again."
   - after: "Subnets and Availability Zones"
     type: mcq
     q: "Ravi wants the app tier to survive one zone failing. What does he build?"
@@ -52,9 +52,9 @@ exercises:
   - after: "The default VPC"
     type: mcq
     q: "Why is the default VPC a bad home for a production database?"
-    options: ["It cannot hold a database", "It costs more than your own VPC", "All its subnets are public"]
+    options: ["It cannot hold a database", "It costs more than your own VPC", "The subnets it comes with are all public"]
     answer: 2
-    explain: "It is made for quick tests. Every subnet in it hands out public addresses and faces the internet."
+    explain: "It is made for quick tests. Every subnet it comes with hands out public addresses and faces the internet."
   - after: "Same idea in other clouds"
     type: truefalse
     q: "In GCP you must create one subnet per zone, just like in AWS."

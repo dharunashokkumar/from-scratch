@@ -15,7 +15,7 @@ exercises:
     type: truefalse
     q: "A program with a warning cannot be started."
     answer: false
-    explain: "Only errors stop the build. But read the warning, because it often points at a real bug."
+    explain: "Normally only errors stop the build. But read the warning, because it often points at a real bug."
   - after: "A test case has a right answer"
     type: mcq
     q: "Your program finds the larger of two numbers. Which input is an edge case?"
@@ -42,8 +42,8 @@ exercises:
     explain: "Up to the middle all was fine, so you only need to search below it."
   - after: "Crashes: find the last line that ran"
     type: fill
-    q: "The options -fsanitize=address,undefined make the program ___ at the first bad action."
-    options: ["continue", "ask you", "stop and show the line"]
+    q: "The options -fsanitize=address,undefined make the program ___ when a bad action happens."
+    options: ["stay silent", "ask you", "report the line"]
     answer: 2
     explain: "The sanitizer adds checks to your program, so silent mistakes become visible."
   - after: "The list to check first"

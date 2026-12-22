@@ -30,7 +30,7 @@ Both move to a new line. `endl` also **flushes** the output, which means that it
 
 **Follow-ups:**
 - When is a flush useful? (When you want the text to appear before a long calculation or a possible crash.)
-- Does the output look different? (No, only the speed can differ.)
+- Does the output look different? (No, if the program ends normally. If it crashes, text that was not flushed can be lost.)
 
 ### Q: Why does main return int and not void?
 **Mode:** no-ai
@@ -59,7 +59,7 @@ int main() {
 I compile it and read the first error, not the whole list. There are three mistakes:
 
 1. No semicolon after `"1. Tea\n"`.
-2. Single quotes around `2. Coffee\n`. Text needs double quotes. Single quotes are only for one character.
+2. Single quotes around `2. Coffee\n`. Text needs double quotes. Single quotes are only for one character. The compiler may give only a warning here and print a strange number, so this one is easy to miss.
 3. No semicolon after `return 0`.
 
 I fix one, compile again, and go on until it builds. Then I run it and check that the menu really shows two lines, because "it compiles" is not the same as "it is right".

@@ -10,7 +10,7 @@ questions:
     answer: "30"
     explain: "1 + 4 + 9 + 16 is 30."
   - type: mcq
-    q: "Which loop runs exactly n times?"
+    q: "n is 1 or more. Which loop runs exactly n times?"
     options: ["for (int i = 0; i < n; i++)", "for (int i = 0; i <= n; i++)", "for (int i = 1; i < n; i++)", "for (int i = 1; i <= n + 1; i++)"]
     answer: 0
     explain: "From 0 to n - 1 there are n values. The others are one off."

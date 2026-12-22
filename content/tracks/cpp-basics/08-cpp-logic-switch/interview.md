@@ -30,7 +30,7 @@ It is useful for protection: `if (n != 0 && total / n > 5)` never divides by zer
 The danger of `switch` is a missing `break`: the program then falls through into the next case. Sometimes that is wanted, for example when two cases share the same code.
 
 **Follow-ups:**
-- Where may `default` stand? (Anywhere, but the end is normal. It runs only when no case fits.)
+- Where may `default` stand? (Anywhere, but the end is normal. The switch jumps to it when no case fits. A case above it without `break` can also fall into it.)
 - How do you mark a fall through that you really want? (With `[[fallthrough]];`, so that the compiler does not warn.)
 
 ### Q: An assistant wrote this check for a weekend. It says "weekend" every day. Why?

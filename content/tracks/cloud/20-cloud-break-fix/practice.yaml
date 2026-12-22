@@ -1,7 +1,7 @@
 exercises:
   - after: "see"
     type: match
-    q: "Match each network piece to the housing society."
+    q: "Match each piece that can block a request to the housing society."
     pairs:
       - ["security group", "the shop's doorman with a memory"]
       - ["network ACL", "the lane guard with a printed list"]

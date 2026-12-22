@@ -238,7 +238,7 @@ g++ main.cpp -o main      compile main.cpp, name the result "main"
 `-o` means "output name". If the first command prints nothing, that is good news: no errors.
 
 ## Do it
-Lab: **Print a visiting card**. Five small tasks: one line, two lines, a tab table, quotes inside text, and a small box of stars.
+Lab: **Print a visiting card**. Six small tasks: one line, two lines, a tab table, quotes inside text, a small box of stars, and a sum that the computer adds for you.
 Edit `main.cpp`, then run the tests with the lab's Run button, or by hand:
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main`
 

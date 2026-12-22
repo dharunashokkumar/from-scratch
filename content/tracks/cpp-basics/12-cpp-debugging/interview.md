@@ -13,7 +13,7 @@ I do not change lines at random. That can hide the bug or add a new one.
 
 **Follow-ups:**
 - What if it fails only on the server? (I compare the environment: the input, the compiler options, the sizes. Variables without a start value are a typical reason.)
-- What is a debugger? (A tool, for example `gdb`, that stops the program at a line and shows all variables.)
+- What is a debugger? (A tool, for example `gdb`, that stops the program at a line and lets you look at the variables there.)
 
 ### Q: What is the difference between a compile error, a runtime error and a logic error?
 **Mode:** no-ai
@@ -21,7 +21,7 @@ I do not change lines at random. That can hide the bug or add a new one.
 A compile error breaks a rule of the language, so no program is built. A runtime error happens while the program runs, for example a division by zero, and it stops the program. A logic error gives no message at all: the program runs, but the answer is wrong. Logic errors are the hardest, because you must notice them yourself with tests.
 
 **Follow-ups:**
-- Which kind is an overflow of an `int`? (A silent one. It is undefined behaviour, and you normally see only a wrong number.)
+- Which kind is an overflow of an `int`? (A silent one. It is undefined behaviour, so no result is promised. Usually you see only a wrong number.)
 
 ### Q: Find the error in this program.
 **Mode:** no-ai
@@ -50,4 +50,4 @@ After that I check the reason myself with a dry run on the failing input. I run 
 If I cannot explain the fix in my own words, I am not finished. In an interview, and at work, I must be able to defend every line.
 
 **Follow-ups:**
-- What may you not paste? (Company code, customer data and passwords, unless the company allows that tool.)
+- What may you not paste? (Passwords, keys and tokens: never. Company code and customer data: only if the company allows that tool for it.)

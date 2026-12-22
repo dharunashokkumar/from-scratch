@@ -44,7 +44,7 @@ Passing a `string` by value copies all its letters. That takes time and memory. 
 ### Q: Can a function return a reference? What can go wrong?
 **Mode:** no-ai
 
-Yes, for example `int& first(vector<int>& v) { return v[0]; }` gives back the real element, so `first(v) = 9;` changes the vector. The danger is returning a reference to a local variable. That variable is destroyed when the function ends, so the reference refers to nothing. Using it is undefined behaviour, which means that anything may happen.
+Yes, for example `int& first(vector<int>& v) { return v[0]; }` gives back the real element, so `first(v) = 9;` changes the vector. The vector must not be empty. The danger is returning a reference to a local variable. That variable is destroyed when the function ends, so the reference refers to nothing. Using it is undefined behaviour, which means that anything may happen.
 
 **Follow-ups:**
 - Is it safe to return a local variable by value? (Yes. The caller gets its own value.)
@@ -63,7 +63,7 @@ int main() {
 }
 ```
 
-First question the report. With the input `4 7` this program prints `4 0`, not `0 0`. `a` is a reference, so `x` is filled. `b` is a copy, so the 7 is lost. If you truly see `0 0`, the input was empty or was not a number.
+First question the report. With the input `4 7` this program prints `4 0`, not `0 0`. `a` is a reference, so `x` is filled. `b` is a copy, so the 7 is lost. You see `0 0` only if the first number typed is 0, or if the input is empty or not a number.
 
 Fix: `void readTwo(int& a, int& b)`.
 

@@ -38,7 +38,7 @@ exercises:
       - ["bells ring together again", "LCM"]
       - ["largest square tile", "HCF"]
       - ["largest divisor, same remainder", "HCF of the differences"]
-      - ["smallest number, remainder r each time", "LCM + r"]
+      - ["smallest number above the divisors, remainder r each time", "LCM + r"]
     explain: "\"Together again\" needs a shared multiple. \"Largest\" needs a shared divisor."
   - after: "Remainders"
     type: mcq
@@ -51,7 +51,7 @@ exercises:
     q: "The remainders of 2^1, 2^2, 2^3 divided by 7 are 2, 4, 1, and then repeat. What is the remainder of 2^20?"
     options: ["1", "4", "2", "6"]
     answer: 1
-    explain: "The cycle has length 3, and 20 = 3 x 6 + 2. Place 2 in the cycle is 4."
+    explain: "The cycle has length 3, and 20 = 3 x 6 + 2. The remainder 2 means the second number of the cycle, and that is 4."
   - after: "Unit digit (last digit) of a power"
     type: mcq
     q: "The last digits of powers of 3 go 3, 9, 7, 1 and repeat. What is the last digit of 3^20?"

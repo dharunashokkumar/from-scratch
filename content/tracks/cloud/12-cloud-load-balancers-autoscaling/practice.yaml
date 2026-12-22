@@ -61,7 +61,7 @@ exercises:
     explain: "2 x 90 / 50 = 3.6, rounded up to 4. That is still within the maximum."
   - after: "Watch a replacement"
     type: truefalse
-    q: "You terminate a server in the group and lower the desired number too. The group still replaces it."
+    q: "You first lower the desired number by one (the minimum allows it), and one server is removed. The group then replaces it."
     answer: false
     explain: "The group only fills up to the desired number. Lower that number and nothing is missing."
   - after: "High availability, put together"
