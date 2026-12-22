@@ -1,0 +1,67 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each way of renting to its picture in the mall."
+    pairs:
+      - ["IaaS", "an empty unit you fit out yourself"]
+      - ["PaaS", "a ready kiosk, you bring only stock"]
+      - ["SaaS", "a meal someone else cooked"]
+    explain: "Each step down the list, the provider does more and you do less."
+  - after: "The one-sentence definition"
+    type: mcq
+    q: "Which part of the definition explains why scripts can build whole systems in minutes?"
+    options: ["You ask through an API", "Someone else owns the building", "You rent small pieces"]
+    answer: 0
+    explain: "An API is a way for programs to ask for things, so a script can order servers without a human or a purchase order."
+  - after: "On-premises vs cloud, and CapEx vs OpEx"
+    type: truefalse
+    q: "Paying a monthly bill for the servers you used is CapEx."
+    answer: false
+    explain: "That is OpEx, like rent. CapEx is buying the asset up front, like a server you keep for five years."
+  - after: "IaaS, PaaS, SaaS and serverless"
+    type: fill
+    q: "Quick test for the model: who installs the ___ security update?"
+    options: ["payment app", "web browser", "operating system"]
+    answer: 2
+    explain: "If you patch the OS it is IaaS. If the provider does it while you still bring code, it is PaaS or serverless."
+  - after: "Elasticity and pay-as-you-go, with numbers"
+    type: mcq
+    q: "Ravi forgets to delete eight extra servers after Diwali. What happens?"
+    options: ["They are free while no customer visits", "They keep billing him every hour", "AWS deletes them after a week"]
+    answer: 1
+    explain: "Pay-as-you-go charges for as long as the thing exists, busy or not. Deleting it stops the meter."
+  - after: "The three big providers and their names"
+    type: match
+    q: "Match each AWS service to what it gives you."
+    pairs:
+      - ["EC2", "a virtual machine"]
+      - ["S3", "object storage"]
+      - ["Lambda", "functions"]
+      - ["RDS", "a managed database"]
+    explain: "The ideas are the same in Azure and GCP; only the names change."
+  - after: "Four ways to talk to a cloud"
+    type: mcq
+    q: "Ravi must build the same set-up ten times. Which way of talking to AWS fits best?"
+    options: ["Terraform files that describe it", "Writing the steps in a notebook", "Clicking in the console"]
+    answer: 0
+    explain: "All ways end in the same API calls. Files can be run again and again; clicks cannot."
+  - after: "What an account is"
+    type: mcq
+    q: "Dev and prod are in two separate AWS accounts. What can dev touch in prod by default?"
+    options: ["Only the storage buckets", "Nothing", "Everything, same company"]
+    answer: 1
+    explain: "An account is a security wall. One account cannot touch another until someone allows it."
+  - after: "Your first CLI session, walked through"
+    type: output
+    q: "What does this command print?"
+    code: |-
+      $ aws sts get-caller-identity --query Account --output text
+    options: ["{\"Account\": \"123456789012\"}", "arn:aws:sts::123456789012:user/moto", "123456789012"]
+    answer: 2
+    explain: "--query picks only the Account field, and text output prints the plain value without quotes or braces."
+  - after: "Your first bucket, and your first error"
+    type: mcq
+    q: "`aws s3 mb` fails with BucketAlreadyOwnedByYou. What does it tell you?"
+    options: ["You already created that bucket", "The region is down", "Your access key is wrong"]
+    answer: 0
+    explain: "The error code in brackets is the real answer. Here the bucket exists and it is yours, so nothing is broken."
