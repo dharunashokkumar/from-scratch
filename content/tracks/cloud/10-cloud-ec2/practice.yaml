@@ -51,7 +51,7 @@ exercises:
     explain: "Most \"fetch this URL\" bugs can only send a plain GET, so they cannot get the token or the role's keys."
   - after: "Terminate and what happens to disks"
     type: mcq
-    q: "You attached an extra volume and then terminate the server. What happens to that volume?"
+    q: "You attached an extra volume with the normal settings and then terminate the server. What happens to that volume?"
     options: ["It becomes the root disk of another server", "It is deleted with the server", "It stays and keeps billing"]
     answer: 2
     explain: "Only the root disk is deleted by default. Forgotten extra disks are a common money leak."

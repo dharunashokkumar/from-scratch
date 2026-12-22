@@ -19,7 +19,7 @@ steps:
     hint: "Keep four borders: top, bottom, left and right. Walk along one side, then move that border inwards. Check the borders before the way back."
 io: |
   Input: commands, one per line. A list is its size and then its numbers.
-    armstrong N, binary N, compress WORD, common LIST LIST, best LIST, spiral ROWS COLS NUMBERS
+    armstrong N, binary N, compress WORD, common LIST LIST, best LIST, spiral ROWS COLS NUMBERS (ROWS and COLS are 1 or more)
   Output: one line per command. An empty list is shown as (empty).
 tests:
   - name: "armstrong"

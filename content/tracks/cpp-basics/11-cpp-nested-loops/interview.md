@@ -9,6 +9,7 @@ I make a table before I write code. For each row `r` I count the spaces at the f
 |---|---|---|
 | 1 | 3 | 1 |
 | 2 | 2 | 3 |
+| 3 | 1 | 5 |
 | 4 | 0 | 7 |
 
 The rules are `n - r` and `2 * r - 1`. The code is then always the same: an outer loop for the rows, one inner loop for the spaces, one for the signs, and one new line.

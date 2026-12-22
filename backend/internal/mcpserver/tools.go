@@ -25,7 +25,7 @@ const (
 	maxProposal     = 200 * 1024
 	maxReason       = 4000
 	maxTarget       = 300
-	reviewPath      = "/review"
+	reviewPath      = "/review-queue"
 	snippetRadius   = 80
 	didYouMeanCount = 5
 )

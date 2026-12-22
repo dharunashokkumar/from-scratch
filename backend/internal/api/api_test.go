@@ -382,15 +382,9 @@ func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestTokens(t *testing.T) {
 	f := setup(t)
-	// bearer create
-	res, b := f.do(req{method: "POST", path: "/api/tokens", body: `{"name":"ci"}`, hdr: f.bearer()})
-	var tj TokenJSON
-	_ = json.Unmarshal(b, &tj)
-	if res.StatusCode != 201 || !strings.HasPrefix(tj.Token, "fst_") || tj.Name != "ci" {
-		t.Fatalf("create: %d %s", res.StatusCode, b)
-	}
-	if res, _ := f.do(req{method: "POST", path: "/api/tokens", body: `{"name":" "}`, hdr: f.bearer()}); res.StatusCode != 400 {
-		t.Fatalf("empty name: %d", res.StatusCode)
+	// A key cannot make another key.
+	if res, b := f.do(req{method: "POST", path: "/api/tokens", body: `{"name":"ci"}`, hdr: f.bearer()}); res.StatusCode != 403 || strings.Contains(string(b), "fst_") {
+		t.Fatalf("bearer create: %d %s", res.StatusCode, b)
 	}
 
 	// cookie create needs CSRF
@@ -407,14 +401,20 @@ func TestTokens(t *testing.T) {
 		t.Fatal("no csrf token")
 	}
 	withCSRF := map[string]string{"Cookie": cookie["Cookie"], "X-CSRF-Token": csrf}
-	if res, b := f.do(req{method: "POST", path: "/api/tokens", body: `{"name":"web"}`, hdr: withCSRF}); res.StatusCode != 201 {
+	res, b := f.do(req{method: "POST", path: "/api/tokens", body: `{"name":"ci"}`, hdr: withCSRF})
+	var tj TokenJSON
+	_ = json.Unmarshal(b, &tj)
+	if res.StatusCode != 201 || !strings.HasPrefix(tj.Token, "fst_") || tj.Name != "ci" {
 		t.Fatalf("cookie with csrf: %d %s", res.StatusCode, b)
+	}
+	if res, _ := f.do(req{method: "POST", path: "/api/tokens", body: `{"name":" "}`, hdr: withCSRF}); res.StatusCode != 400 {
+		t.Fatalf("empty name: %d", res.StatusCode)
 	}
 
 	res, b = f.do(req{method: "GET", path: "/api/tokens", hdr: f.bearer()})
 	var list struct{ Tokens []TokenJSON }
 	_ = json.Unmarshal(b, &list)
-	if res.StatusCode != 200 || len(list.Tokens) != 3 || strings.Contains(string(b), "fst_") || strings.Contains(string(b), "hash") {
+	if res.StatusCode != 200 || len(list.Tokens) != 2 || strings.Contains(string(b), "fst_") || strings.Contains(string(b), "hash") {
 		t.Fatalf("list: %d %s", res.StatusCode, b)
 	}
 

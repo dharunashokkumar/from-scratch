@@ -10,7 +10,7 @@ exercises:
     explain: "The bell starts the work, the badge decides which rooms the cook may open."
   - after: "What \"serverless\" really means here"
     type: mcq
-    q: "What do you pay for a Lambda function that nobody calls for a week?"
+    q: "What do you pay for a normal Lambda function (no provisioned concurrency) that nobody calls for a week?"
     options: ["Nothing for running it", "The same as a small server", "One hour a day"]
     answer: 0
     explain: "You pay per request and per millisecond of running. No calls means no run time."
@@ -31,9 +31,9 @@ exercises:
   - after: "Deploying: zip, role, function"
     type: order
     q: "Put the steps to deploy a function in order."
-    options: ["Update its settings when needed", "Create the function with zip and role", "Zip the code", "Create the execution role"]
-    answer: [2, 3, 1, 0]
-    explain: "The function needs both the code and a role, so these come first."
+    options: ["Create the function with zip and role", "Call it with a test event", "Zip the code and create the role"]
+    answer: [2, 0, 1]
+    explain: "The function needs both the code and a role, so these come first. Then you can call it."
   - after: "Triggers: who may ring the bell"
     type: mcq
     q: "The function writes results into the folder that triggers it. What goes wrong?"

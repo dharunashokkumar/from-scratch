@@ -16,7 +16,7 @@ steps:
   - prompt: "Task 5: read n and print the first n Fibonacci numbers with a space after each. They start with 0 1, and each next number is the sum of the two before it."
     hint: "Keep two boxes for the last two numbers. Move them one place in every round. Big values need long long."
 io: |
-  Input: the task number (1 to 5), then n.
+  Input: the task number (1 to 5), then n (1 or more).
   Output: as the task says.
 tests:
   - name: "task 1: table of 7"

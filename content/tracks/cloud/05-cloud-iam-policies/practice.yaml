@@ -7,10 +7,10 @@ exercises:
     explain: "Deny is checked before Allow, so a red line always wins. No match at all also means no."
   - after: "The shape of a policy document"
     type: mcq
-    q: "In a policy, what does `\"Version\": \"2012-10-17\"` tell you?"
-    options: ["The day the policy expires", "Which policy language is used", "The day the policy was written"]
+    q: "You put today's date in the Version line of a policy. What happens?"
+    options: ["AWS deletes the policy tomorrow", "AWS refuses it, only fixed values are allowed", "Nothing, it is only a comment"]
     answer: 1
-    explain: "It is a fixed value, not your own date. The older version does not understand variables like ${aws:username}."
+    explain: "Version names the policy language, so write 2012-10-17. It is not your own date. The older version does not understand variables like ${aws:username}."
   - after: "ARNs: the full address of everything"
     type: mcq
     q: "Which ARN means \"every object in the bucket\", not the bucket itself?"

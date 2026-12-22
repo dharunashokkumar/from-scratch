@@ -61,6 +61,6 @@ exercises:
   - after: "Adopting existing things: import"
     type: mcq
     q: "A bucket was made by hand. How does Terraform start managing it without deleting it?"
-    options: ["With an import block", "It finds the bucket by itself", "By running destroy first"]
+    options: ["Write its resource block and an import block", "It finds the bucket by itself", "By running destroy first"]
     answer: 0
-    explain: "Import writes the existing bucket into the state. Nothing in AWS changes."
+    explain: "The resource block describes the bucket, and import writes the existing one into the state. Nothing in AWS changes."

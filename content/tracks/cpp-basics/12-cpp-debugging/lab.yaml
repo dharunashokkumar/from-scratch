@@ -16,7 +16,7 @@ steps:
   - prompt: "Task 5 should print the largest of n numbers. It fails for some lists."
     hint: "Test a list with only negative numbers. What is the start value?"
 io: |
-  Input: the task number (1 to 5), then the values for that task. For task 5: n, then n numbers.
+  Input: the task number (1 to 5), then the values for that task. For task 5: n (1 or more), then n numbers.
   Output: the right result on one line, and no debug prints.
 tests:
   - name: "task 1: 1 to 3"
@@ -54,6 +54,11 @@ tests:
       3 21
     expected: |
       out of range
+  - name: "task 3: exactly 10"
+    input: |
+      3 10
+    expected: |
+      in range
   - name: "task 3: exactly 20"
     input: |
       3 20

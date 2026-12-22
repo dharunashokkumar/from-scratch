@@ -23,9 +23,11 @@ exercises:
     type: output
     q: "Who may assume the role with this trust policy?"
     code: |-
-      {"Effect": "Allow",
-       "Principal": {"Service": "ec2.amazonaws.com"},
-       "Action": "sts:AssumeRole"}
+      {"Version": "2012-10-17",
+       "Statement": [{
+         "Effect": "Allow",
+         "Principal": {"Service": "ec2.amazonaws.com"},
+         "Action": "sts:AssumeRole"}]}
     options: ["Lambda functions", "EC2 servers", "Every user in the account"]
     answer: 1
     explain: "Principal names who may wear the role. Here it is only the EC2 service, so Lambda would be refused."
@@ -56,7 +58,7 @@ exercises:
   - after: "Permissions boundaries: a ceiling, not a grant"
     type: mcq
     q: "The role allows ec2:*, the boundary allows only ec2:Describe*. What can the role do?"
-    options: ["Only look at servers", "Nothing at all", "Everything in EC2"]
+    options: ["Only look at EC2 things, change nothing", "Nothing at all", "Everything in EC2"]
     answer: 0
     explain: "A boundary is a ceiling. Only what both the policy and the boundary allow will work."
   - after: "Why apps must never hold long-lived keys"

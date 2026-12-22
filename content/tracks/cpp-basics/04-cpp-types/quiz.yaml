@@ -33,7 +33,7 @@ questions:
     q: "Two large positive numbers are added in an int, and the result is negative. What happened?"
     options: ["The computer is damaged", "The numbers were text", "Overflow: the sum did not fit in the box", "The + sign was wrong"]
     answer: 2
-    explain: "The true sum is above the limit of an int, so the stored value is wrong. Use long long."
+    explain: "The true sum is above the limit of an int, so C++ promises no result at all (undefined behaviour). A negative number is the usual sign. Use long long."
   - type: mcq
     q: "Which line makes a correct string?"
     options: ["string city = 'Delhi';", "string city = \"Delhi\";", "string city = Delhi;", "char city = \"Delhi\";"]

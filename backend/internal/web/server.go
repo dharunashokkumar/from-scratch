@@ -171,6 +171,9 @@ const (
 // navOf maps a path to its main menu entry.
 func navOf(p string) string {
 	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
+	if first == "lessons" && strings.HasSuffix(p, "/interview") {
+		return "interview"
+	}
 	switch first {
 	case "", "lessons":
 		return "learn"

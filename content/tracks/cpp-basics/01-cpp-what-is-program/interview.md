@@ -27,9 +27,9 @@ A careful answer adds that many languages mix both. Java is compiled to bytecode
 ### Q: What is the difference between a compile-time error and a run-time error?
 **Mode:** no-ai
 
-A compile-time error is found by the compiler while it translates, for example a missing semicolon. No executable is made, so nothing runs. A run-time error happens while the program is running, for example when it divides a whole number by zero, and the program may crash.
+A compile-time error is found by the compiler while it translates, for example a missing semicolon. No new executable is made. (If an older one is still in the folder, it is the old program: do not test with it.) A run-time error happens while the program is running, for example when it opens a file that is not there, or divides a whole number by zero. The program may crash.
 
-There is a third kind, the logical error: the program runs to the end, but the answer is wrong. No tool reports it. You find it by comparing the output with the expected result.
+There is a third kind, the logical error: the program runs to the end, but the answer is wrong. The compiler does not report it. You find it by comparing the output with the expected result.
 
 **Follow-ups:**
 - Which of the three is the easiest to fix, and why? (Compile-time: the message gives the line number.)
@@ -44,7 +44,7 @@ cout << "Pour in cup\n";
 cout << "Add tea leaves\n";
 ```
 
-No. "It compiles" only says that the grammar is right. I still run it and compare the output with the steps I expected. Here the last two lines are in the wrong order: the leaves must go in before pouring. No compiler reports that.
+No. "It compiles" only says that the compiler found no broken rule. It does not know what I wanted. I still run it and compare the output with the steps I expected. Here the last two lines are in the wrong order: the leaves must go in before pouring. No compiler reports that. (The three lines are only the part inside `main`.)
 
 What I would do: write the expected output first, run the program, compare line by line, then either swap the two lines myself or tell the assistant exactly what is wrong: "Add tea leaves must come before Pour in cup".
 

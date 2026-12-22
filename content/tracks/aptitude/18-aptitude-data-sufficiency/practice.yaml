@@ -7,7 +7,8 @@ exercises:
       - ["(b)", "only statement II is enough alone"]
       - ["(c)", "each statement is enough alone"]
       - ["(d)", "you need both together"]
-    explain: "The options are the five possible results of the tests. The last one, (e), means not even both together are enough."
+      - ["(e)", "not even both together are enough"]
+    explain: "The options are the five possible results of the tests. Learn them once and you save time on every question."
   - after: "What a DS question looks like"
     type: truefalse
     q: "In a data sufficiency question you must write down the value of x."

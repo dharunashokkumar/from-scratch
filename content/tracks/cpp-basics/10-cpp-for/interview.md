@@ -47,7 +47,7 @@ for (int i = 1; i <= n; i++) {
 cout << sum << "\n";
 ```
 
-The loop is right, but the type is not. The result is 5000050000, and that does not fit in an `int`. The output is a wrong number, without any error message.
+The loop is right, but the type is not. The result is 5000050000, and that does not fit in an `int`. That is undefined behaviour: usually you see a wrong number without any error message, but C++ promises nothing.
 
 Fix: `long long sum = 0;`. There is also a formula: `n * (n + 1) / 2`, and there the multiplication must be done in `long long` too.
 

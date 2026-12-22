@@ -496,7 +496,7 @@ func TestProposeChange(t *testing.T) {
 	res := call(t, cs, "propose_change", map[string]any{
 		"kind": "quiz", "target": "linux-permissions", "diff_or_content": "--- a/quiz.yaml\n+++ b/quiz.yaml\n", "reason": "learner kept confusing 644 and 755",
 	}, &out)
-	if out.ID == 0 || out.Status != "open" || out.ReviewURL != "/review" || !strings.Contains(resultText(res), "/review") {
+	if out.ID == 0 || out.Status != "open" || out.ReviewURL != "/review-queue" || !strings.Contains(resultText(res), "/review-queue") {
 		t.Fatalf("propose: %+v", out)
 	}
 	ps, err := e.st.ListProposals(ctx, store.ProposalOpen, 10)

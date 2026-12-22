@@ -353,22 +353,22 @@ func (a *API) labResult(w http.ResponseWriter, r *http.Request) {
 	if l == nil {
 		return
 	}
+	if l.Lab == nil {
+		writeErr(w, http.StatusBadRequest, "invalid_request", "this lesson has no lab")
+		return
+	}
 	var req protocol.LabResultRequest
 	if err := decode(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_request", "body must be a JSON lab result")
 		return
 	}
-	if l.Lab != nil && req.LabID != "" && req.LabID != l.Lab.ID {
+	if req.LabID != "" && req.LabID != l.Lab.ID {
 		writeErr(w, http.StatusBadRequest, "invalid_request", "lab_id does not match this lesson's lab")
 		return
 	}
 	if req.StepsTotal < 0 || req.StepsPassed < 0 || req.StepsPassed > req.StepsTotal && req.StepsTotal > 0 {
 		writeErr(w, http.StatusBadRequest, "invalid_request", "bad step counts")
 		return
-	}
-	labID := req.LabID
-	if labID == "" && l.Lab != nil {
-		labID = l.Lab.ID
 	}
 	out := req.Output
 	if len(out) > MaxLabOutput {
@@ -379,16 +379,18 @@ func (a *API) labResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	res := &store.LabResult{LabID: labID, Passed: req.Passed, StepsPassed: req.StepsPassed, StepsTotal: req.StepsTotal, Output: out}
+	res := &store.LabResult{LabID: l.Lab.ID, Passed: req.Passed, StepsPassed: req.StepsPassed, StepsTotal: req.StepsTotal, Output: out}
+	// The credit is paid once however often it is asked for, so it goes first: after an error the
+	// CLI sends the result again and nothing is lost or paid twice.
+	if res.Passed {
+		if err := a.d.Game.LabPassed(r.Context(), u.ID, l.ID); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+	}
 	if err := a.d.Learn.LabResult(r.Context(), u.ID, l, res); err != nil {
 		a.internal(w, r, err)
 		return
-	}
-	if res.Passed {
-		// The result is stored; an error here would make the CLI send it twice.
-		if err := a.d.Game.LabPassed(r.Context(), u.ID, l.ID); err != nil {
-			a.log.Error("lab XP", "user", u.ID, "lesson", l.ID, "err", err)
-		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -440,6 +442,11 @@ func tokenJSON(t *store.APIToken) TokenJSON {
 }
 
 func (a *API) createToken(w http.ResponseWriter, r *http.Request) {
+	// A key must not be able to make another key: ending it would then not end the access.
+	if auth.IsBearer(r) {
+		writeErr(w, http.StatusForbidden, "forbidden", "make access keys on the website, signed in with your browser")
+		return
+	}
 	var req struct {
 		Name string `json:"name"`
 	}
