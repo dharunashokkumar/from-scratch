@@ -295,21 +295,21 @@ func TestValidateAndRunValidate(t *testing.T) {
 		t.Errorf("fixture errors")
 	}
 	var buf bytes.Buffer
-	if code := RunValidate(fixture, "/nonexistent/d2", &buf); code != 0 {
+	if code := RunValidate(fixture, Options{D2Path: "/nonexistent/d2"}, &buf); code != 0 {
 		t.Fatalf("exit %d: %s", code, buf.String())
 	}
 	if !strings.Contains(buf.String(), "2 tracks, 3 lessons, 0 errors, 4 warnings") {
 		t.Errorf("summary: %s", buf.String())
 	}
 	buf.Reset()
-	if code := RunValidate(filepath.Join(fixture, "broken"), "/nonexistent/d2", &buf); code != 1 {
+	if code := RunValidate(filepath.Join(fixture, "broken"), Options{D2Path: "/nonexistent/d2"}, &buf); code != 1 {
 		t.Fatalf("broken exit %d", code)
 	}
 	if !strings.Contains(buf.String(), "tracks/bad/04-bad-lab/lab.yaml: error: ") {
 		t.Errorf("line format: %s", buf.String())
 	}
 	buf.Reset()
-	if code := RunValidate(filepath.Join(t.TempDir(), "nope"), "", &buf); code != 1 {
+	if code := RunValidate(filepath.Join(t.TempDir(), "nope"), Options{}, &buf); code != 1 {
 		t.Errorf("missing root should exit 1")
 	}
 }
