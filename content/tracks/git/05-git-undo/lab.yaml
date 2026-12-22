@@ -1,0 +1,65 @@
+id: git-undo-lab
+title: Four mistakes in the clinic folder
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/clinic /lab/clinic-shared.git
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  git init -q --bare /lab/clinic-shared.git
+  mkdir -p /lab/clinic && cd /lab/clinic && git init -q
+  printf 'visit 300\nx-ray 800\n' > fees.txt
+  printf 'Mon to Sat 9 to 18\n' > timings.txt
+  git add . && git commit -qm "Add fees and timings"
+  printf 'visit 3000\nx-ray 8000\n' > fees.txt
+  git commit -qam "Change the fees"
+  git remote add origin /lab/clinic-shared.git
+  git push -q -u origin main
+  printf 'Dr Iyer\nDr Khan\n' > doctors.txt
+  git add doctors.txt && git commit -qm "Add dotcor list"
+  printf 'asdfgh\n' > timings.txt
+  printf 'Dr Iyer\nDr Khan\nDr Nobody\n' > doctors.txt
+  git add doctors.txt
+steps:
+  - prompt: "In /lab/clinic somebody typed nonsense into timings.txt. It is not staged. Bring back the committed version of that file."
+    hint: "git status prints the command in brackets, next to: to discard changes in working directory."
+    check: |
+      cd /lab/clinic && test "$(cat timings.txt)" = "Mon to Sat 9 to 18" && git diff --quiet HEAD -- timings.txt
+    solution: |
+      cd /lab/clinic
+      git restore timings.txt
+  - prompt: "doctors.txt has a staged change with a doctor who does not exist. Take the change out of the staging area AND out of the file."
+    hint: "Two small steps: first the undo for staged changes, then the undo from step 1. Look at git status in between."
+    check: |
+      cd /lab/clinic && test "$(cat doctors.txt)" = "$(printf 'Dr Iyer\nDr Khan')" && git diff --quiet HEAD -- doctors.txt
+    solution: |
+      cd /lab/clinic
+      git restore --staged doctors.txt
+      git restore doctors.txt
+  - prompt: "The last commit has a typo in its message: Add dotcor list. It is not pushed. Change the message to: Add doctor list"
+    hint: "One command replaces the last commit. Give the new message with -m."
+    check: |
+      cd /lab/clinic && ! git log --format=%s | grep -q dotcor && h=$(git log --format=%H --grep='^Add doctor list$' | tail -1) && test -n "$h" && test "$(git show --format= --name-only "$h")" = doctors.txt
+    solution: |
+      cd /lab/clinic
+      git commit --amend -m "Add doctor list"
+  - prompt: "The commit \"Change the fees\" made everything ten times too expensive, and it is already on the shared copy. Cancel it in the way that is safe for teammates."
+    hint: "It is not the newest commit, so you need its hash from git log --oneline. The safe undo adds a commit. If an editor opens: Ctrl+X in nano saves the message."
+    check: |
+      cd /lab/clinic && git merge-base --is-ancestor origin/main HEAD && test "$(git show HEAD:fees.txt)" = "$(printf 'visit 300\nx-ray 800')" && test "$(cat fees.txt)" = "$(printf 'visit 300\nx-ray 800')" && test "$(git log --format=%s | grep -c 'Change the fees')" -ge 2
+    solution: |
+      cd /lab/clinic
+      git revert --no-edit HEAD~1
+  - prompt: "Practise the soft way back. Create plan.txt with any text and commit it with the message Add plan. Then take this commit back, so that plan.txt is still in the folder but no longer in the history."
+    hint: "Use reset with HEAD~1. Which of the three strengths keeps your file? If unsure, do not use the one that erases."
+    check: |
+      cd /lab/clinic && test -s plan.txt && git reflog | grep -q 'commit: Add plan' && ! git log --format=%s | grep -qx 'Add plan' && ! git cat-file -e HEAD:plan.txt 2>/dev/null
+    solution: |
+      cd /lab/clinic
+      echo "Buy a new printer" > plan.txt
+      git add plan.txt
+      git commit -m "Add plan"
+      git reset HEAD~1

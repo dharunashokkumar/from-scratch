@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What is a Git branch?"
+    options:
+      - "A second copy of all files in another folder"
+      - "A movable label that points to one commit"
+      - "A list of files that changed"
+      - "A folder on GitHub"
+    answer: 1
+    explain: "A branch holds the hash of its newest commit. The older commits are found through the parents."
+  - type: mcq
+    q: "You are on feat/juice and make a commit. What happens to main?"
+    options:
+      - "It moves to the new commit as well"
+      - "It is deleted"
+      - "It gets a copy of the change"
+      - "It stays where it was"
+    answer: 3
+    explain: "Only the branch you are on moves. The others stay until you merge."
+  - type: short
+    q: "Which command creates a branch called fix/typo and moves you onto it? (Use the newer command, not checkout.)"
+    answer: "git switch -c fix/typo"
+    explain: "-c means create. The older form is git checkout -b fix/typo."
+  - type: mcq
+    q: "You commit a new line on feat/juice, then switch to main. The line is not in the file any more. Why?"
+    options:
+      - "Git changed your files to match main; the line is safe on feat/juice"
+      - "Switching deletes new lines for good"
+      - "You forgot to push"
+      - "The file is hidden"
+    answer: 0
+    explain: "Your folder shows the branch you are on. Switch back and the line is there again."
+  - type: mcq
+    q: "git branch -d feat/juice answers: not fully merged. What does it mean?"
+    options:
+      - "The branch name is wrong"
+      - "You need a GitHub account"
+      - "The branch has commits that would lose their label"
+      - "The branch is empty"
+    answer: 2
+    explain: "-d protects work that has not been merged. -D would delete the label anyway."
+  - type: mcq
+    q: "What does HEAD normally point to?"
+    options:
+      - "The first commit of the project"
+      - "The biggest file"
+      - "The server"
+      - "The branch you are on"
+    answer: 3
+    explain: "HEAD names your current branch, and the branch names the commit."

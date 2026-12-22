@@ -1,0 +1,20 @@
+direction: right
+
+q1: "Edited,\nnot staged" {style.fill: "#e7f5ff"}
+q2: "Staged" {style.fill: "#fff3bf"}
+q3: "Committed,\nnot pushed" {style.fill: "#d8f3dc"}
+q4: "Pushed,\nothers have it" {style.fill: "#ffe3e3"}
+
+q1 -> q2: "git add"
+q2 -> q3: "git commit"
+q3 -> q4: "git push"
+
+u1: "git restore file\n(the edit is erased)"
+u2: "git restore --staged file"
+u3: "git commit --amend\nor git reset"
+u4: "git revert\n(a new commit)"
+
+q1 -> u1: "undo" {style.stroke-dash: 3}
+q2 -> u2: "undo" {style.stroke-dash: 3}
+q3 -> u3: "undo" {style.stroke-dash: 3}
+q4 -> u4: "undo" {style.stroke-dash: 3}

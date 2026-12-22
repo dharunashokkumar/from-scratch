@@ -1,0 +1,49 @@
+questions:
+  - type: mcq
+    q: "You pushed a bad commit to main, and three teammates already have it. What is the safe undo?"
+    options:
+      - "git reset --hard HEAD~1, then a forced push"
+      - "git commit --amend"
+      - "git revert with the hash of the commit"
+      - "Delete the .git folder and start again"
+    answer: 2
+    explain: "Revert adds a new commit that cancels the old one, so everybody's history still fits."
+  - type: mcq
+    q: "Which command can erase work that Git has no copy of?"
+    options:
+      - "git restore --staged menu.txt"
+      - "git restore menu.txt"
+      - "git revert HEAD"
+      - "git log"
+    answer: 1
+    explain: "It overwrites the file in your folder. Edits you never added or committed are not stored anywhere in Git."
+  - type: short
+    q: "Your last commit is not pushed and has a typo in the message. Which option of git commit replaces it?"
+    answer: "--amend"
+    explain: "git commit --amend -m \"New message\" makes a new commit in place of the last one."
+  - type: mcq
+    q: "After git reset --soft HEAD~1, where is the change from that commit?"
+    options:
+      - "Gone from everywhere"
+      - "Only in the folder, not staged"
+      - "In a new branch"
+      - "In the folder and still staged"
+    answer: 3
+    explain: "Soft moves only the branch. The staging area and your folder stay as they were."
+  - type: mcq
+    q: "Why does the hash change when you amend a commit?"
+    options:
+      - "Amend makes a new commit, and a different commit has a different hash"
+      - "Git gives a random number each time"
+      - "The branch was renamed"
+      - "The hash changes only after a push"
+    answer: 0
+    explain: "The hash is computed from the content of the commit. New message or files mean a new commit."
+  - type: order
+    q: "A staged change must disappear from the staging area and from the file. Put the steps in a safe order."
+    options:
+      - "git restore menu.txt"
+      - "git status, to see where the change is"
+      - "git restore --staged menu.txt"
+    answer: [1, 2, 0]
+    explain: "Look first, then unstage, then discard the edit. In the other order the staged version stays."

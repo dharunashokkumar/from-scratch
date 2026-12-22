@@ -1,0 +1,68 @@
+id: git-branches-lab
+title: Give a blog a dark theme on the side
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/blog /lab/graph.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/blog && cd /lab/blog && git init -q
+  printf 'theme light\nfont 16\n' > theme.txt
+  git add . && git commit -qm "Add theme settings"
+  git branch old/draft
+  printf 'Hello world\n' > post1.txt
+  git add . && git commit -qm "Add first post"
+  git switch -q -c fix/tyop-in-titel
+  printf 'Hello, world\n' > post1.txt
+  git commit -qam "Fix the title of the first post"
+  git switch -q main
+steps:
+  - prompt: "In /lab/blog, start a new branch called feat/dark-theme from main and go to it."
+    hint: "One command can create the branch and switch to it. Check with git branch: the star marks where you are."
+    check: |
+      cd /lab/blog && git show-ref --verify --quiet refs/heads/feat/dark-theme && git merge-base --is-ancestor "$(git log --format=%H --grep='^Add first post$' feat/dark-theme | tail -1)" feat/dark-theme
+    solution: |
+      cd /lab/blog
+      git switch -c feat/dark-theme
+  - prompt: "On feat/dark-theme, change the line theme light to theme dark in theme.txt and commit it. main must keep the light theme."
+    hint: "Edit with nano theme.txt. Look at git status: does it say On branch feat/dark-theme? Then commit."
+    check: |
+      cd /lab/blog && git show feat/dark-theme:theme.txt | grep -qx 'theme dark' && git show feat/dark-theme:theme.txt | grep -qx 'font 16' && git show main:theme.txt | grep -qx 'theme light'
+    solution: |
+      cd /lab/blog
+      sed -i 's/theme light/theme dark/' theme.txt
+      git commit -am "Use a dark theme"
+  - prompt: "Go back to main. Add a file about.txt with one line of text there and commit it. It must not be on feat/dark-theme."
+    hint: "Switch first, then create the file. A new file needs git add."
+    check: |
+      cd /lab/blog && git cat-file -e main:about.txt 2>/dev/null && ! git cat-file -e feat/dark-theme:about.txt 2>/dev/null && ! git merge-base --is-ancestor feat/dark-theme main
+    solution: |
+      cd /lab/blog
+      git switch main
+      echo "A blog about tea" > about.txt
+      git add about.txt
+      git commit -m "Add about page"
+  - prompt: "The branch fix/tyop-in-titel has a typo in its name. Rename it to fix/typo-in-title."
+    hint: "git branch has an option -m for a new name: first the old name, then the new one."
+    check: |
+      cd /lab/blog && ! git show-ref --verify --quiet refs/heads/fix/tyop-in-titel && test "$(git log -1 --format=%s fix/typo-in-title -- 2>/dev/null)" = "Fix the title of the first post"
+    solution: |
+      cd /lab/blog
+      git branch -m fix/tyop-in-titel fix/typo-in-title
+  - prompt: "Delete the branch old/draft. All its commits are in main already. Keep the other branches."
+    hint: "Use the careful form of delete. It refuses if work would be left without a label."
+    check: |
+      cd /lab/blog && ! git show-ref --verify --quiet refs/heads/old/draft && git show-ref --verify --quiet refs/heads/feat/dark-theme && git show-ref --verify --quiet refs/heads/main && test "$(git for-each-ref refs/heads | wc -l)" -ge 3
+    solution: |
+      cd /lab/blog
+      git branch -d old/draft
+  - prompt: "Save the drawn history of ALL branches, one line per commit, into /lab/graph.txt."
+    hint: "git log with three options: one line, all branches, draw the graph."
+    check: |
+      cd /lab/blog && for b in main feat/dark-theme fix/typo-in-title; do grep -q "$(git rev-parse --short $b)" /lab/graph.txt 2>/dev/null || exit 1; done; grep -q '^[|*]' /lab/graph.txt && grep -q '|' /lab/graph.txt
+    solution: |
+      cd /lab/blog
+      git log --oneline --all --graph > /lab/graph.txt

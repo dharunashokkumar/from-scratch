@@ -1,0 +1,65 @@
+id: git-merge-lab
+title: Three branches, three merges
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/recipe /lab/merge.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/recipe && cd /lab/recipe && git init -q
+  printf 'rice 2 cups\nwater 4 cups\n' > pulao.txt
+  git add . && git commit -qm "Add pulao recipe"
+  git switch -q -c feat/garnish
+  printf 'fried onion\ncoriander\n' > garnish.txt
+  git add . && git commit -qm "Add garnish"
+  git switch -q -c feat/notes main
+  printf 'Wash the rice\n' > notes.txt; git add . && git commit -qm "wip"
+  printf 'Soak it for 20 minutes\n' >> notes.txt; git commit -qam "wip 2"
+  printf 'Do not stir\n' >> notes.txt; git commit -qam "wip 3 final"
+  git switch -q -c feat/spices main
+  printf 'rice 2 cups\nwater 4 cups\ncloves 4\n' > pulao.txt
+  git commit -qam "Add spices"
+  git switch -q main
+steps:
+  - prompt: "In /lab/recipe, merge feat/spices into main. main has not moved, so this should be a fast-forward without a merge commit."
+    hint: "Stand on the branch that receives. git log --oneline --graph --all shows the situation before you start."
+    check: |
+      cd /lab/recipe && git log --first-parent --format=%s main | grep -qx 'Add spices'
+    solution: |
+      cd /lab/recipe
+      git switch main
+      git merge feat/spices
+  - prompt: "Now merge feat/garnish into main. Both sides have moved, so Git makes a merge commit."
+    hint: "The same command with another branch name. If an editor opens, keep the message: Ctrl+X in nano."
+    check: |
+      cd /lab/recipe && g=$(git log --format=%H --grep='^Add garnish$' main | tail -1) && test -n "$g" && git rev-list --min-parents=2 --parents main | grep -q " $g" && git show main:pulao.txt | grep -qx 'cloves 4' && git cat-file -e main:garnish.txt
+    solution: |
+      cd /lab/recipe
+      git merge --no-edit feat/garnish
+  - prompt: "Write the hash (short or long) of the merge commit into /lab/merge.txt."
+    hint: "It is the commit with two parents. git log --oneline --graph shows it where two lines meet."
+    check: |
+      h=$(tr -d '[:space:]' < /lab/merge.txt 2>/dev/null); test "${#h}" -ge 4 || exit 1
+      cd /lab/recipe && test "$(git rev-parse --verify -q "$h^{commit}")" = "$(git rev-list --min-parents=2 main | tail -1)"
+    solution: |
+      cd /lab/recipe
+      git rev-parse --short HEAD > /lab/merge.txt
+  - prompt: "feat/notes has three messy wip commits. Bring its work into main as ONE commit with the message: Add cooking notes"
+    hint: "There is a merge option that stages everything and stops. After it you must commit yourself."
+    check: |
+      cd /lab/recipe && h=$(git log --format=%H --grep='^Add cooking notes$' main | tail -1) && test -n "$h" && test "$(git rev-list --parents -n 1 "$h" | wc -w)" = 2 && test "$(git show main:notes.txt | wc -l)" = 3 && ! git log --format=%s main | grep -q '^wip'
+    solution: |
+      cd /lab/recipe
+      git merge --squash feat/notes
+      git commit -m "Add cooking notes"
+  - prompt: "Delete the three feature branches. Only main may stay."
+    hint: "Two of them go with the careful delete. For the squashed one Git tells you which option to use. Do you know why?"
+    check: |
+      cd /lab/recipe && test "$(git for-each-ref --format='%(refname:short)' refs/heads)" = main && git cat-file -e main:notes.txt && git cat-file -e main:garnish.txt
+    solution: |
+      cd /lab/recipe
+      git branch -d feat/spices feat/garnish
+      git branch -D feat/notes

@@ -1,0 +1,18 @@
+direction: right
+
+c1: "70ce5e1\nAdd menu" {style.fill: "#d8f3dc"}
+c2: "fdc5b60\nAdd samosa" {style.fill: "#d8f3dc"}
+c3: "e00e35b\nAdd hours" {style.fill: "#d8f3dc"}
+c4: "ae4270e\nAdd juice" {style.fill: "#e7f5ff"}
+
+c2 -> c1: "parent"
+c3 -> c2: "parent"
+c4 -> c2: "parent"
+
+main: "main\n(a label)" {shape: page; style.fill: "#fff3bf"}
+juice: "feat/juice\n(a label)" {shape: page; style.fill: "#fff3bf"}
+head: "HEAD\nyou are here" {shape: oval; style.fill: "#ffe3e3"}
+
+main -> c3: "points to"
+juice -> c4: "points to"
+head -> main
