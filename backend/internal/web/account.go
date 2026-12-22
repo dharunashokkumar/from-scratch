@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/oauth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
@@ -198,7 +199,8 @@ func (s *Server) passwordPost(w http.ResponseWriter, r *http.Request) {
 
 type tokensData struct {
 	Tokens  []store.APIToken
-	Created string // raw token, shown once
+	Apps    []oauth.App // connected apps; disconnect with POST /settings/apps/{ID}/disconnect
+	Created string      // raw token, shown once
 	Name    string
 	Error   string
 	BaseURL string
@@ -210,7 +212,11 @@ func (s *Server) tokensData(r *http.Request) (*tokensData, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tokensData{Tokens: ts, BaseURL: s.d.BaseURL}, nil
+	apps, err := s.connectedApps(r)
+	if err != nil {
+		return nil, err
+	}
+	return &tokensData{Tokens: ts, Apps: apps, BaseURL: s.d.BaseURL}, nil
 }
 
 func (s *Server) tokensPage(w http.ResponseWriter, r *http.Request) {

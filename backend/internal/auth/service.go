@@ -48,6 +48,10 @@ type Options struct {
 	Secret       []byte // HMAC key for CSRF tokens; nil = random per process
 	TrustProxy   bool   // client IP from CF-Connecting-IP / X-Forwarded-For
 
+	// MCPChallenge is the WWW-Authenticate header of a 401 from /mcp; it
+	// points MCP clients at the OAuth server. "" = the plain Bearer challenge.
+	MCPChallenge string
+
 	// AllowOwnerSignup lets the first web sign-up become the owner when
 	// Registration is open. Without it an open platform only gets an owner from
 	// `fromscratch-server create-user --owner`, never from a stranger who
@@ -144,6 +148,9 @@ func HashToken(raw string) string {
 	h := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(h[:])
 }
+
+// RandToken returns 256 random bits as URL-safe text.
+func RandToken() string { return randToken() }
 
 func randToken() string {
 	b := make([]byte, 32)

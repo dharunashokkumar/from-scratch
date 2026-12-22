@@ -139,9 +139,11 @@ func (s *Service) LoadUser(next http.Handler) http.Handler {
 	})
 }
 
-func isAPIPath(p string) bool {
-	return strings.HasPrefix(p, "/api/") || p == "/mcp" || strings.HasPrefix(p, "/mcp/")
+func isMCPPath(p string) bool {
+	return p == protocol.PathMCP || strings.HasPrefix(p, protocol.PathMCP+"/")
 }
+
+func isAPIPath(p string) bool { return strings.HasPrefix(p, "/api/") || isMCPPath(p) }
 
 func writeJSONError(w http.ResponseWriter, status int, code, desc string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -152,7 +154,11 @@ func writeJSONError(w http.ResponseWriter, status int, code, desc string) {
 
 func (s *Service) unauthorized(w http.ResponseWriter, r *http.Request) {
 	if isAPIPath(r.URL.Path) || IsBearer(r) || r.Header.Get("Authorization") != "" {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="from-scratch"`)
+		challenge := `Bearer realm="from-scratch"`
+		if isMCPPath(r.URL.Path) && s.opt.MCPChallenge != "" {
+			challenge = s.opt.MCPChallenge
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusUnauthorized)

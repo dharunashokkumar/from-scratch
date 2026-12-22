@@ -10,6 +10,7 @@ import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/jobs"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/oauth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
@@ -22,6 +23,8 @@ type Deps struct {
 	BaseURL string // e.g. https://prep.dharun.dev (no trailing slash)
 	DevMode bool   // reload templates from disk on each request
 	UIDir   string // with DevMode: path to ui/ on disk
+
+	OAuth *oauth.Service // connected apps and the consent page; nil = off
 }
 
 // func New(d Deps) (*Server, error)

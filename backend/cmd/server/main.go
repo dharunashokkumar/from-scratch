@@ -31,6 +31,7 @@ import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/jobs"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/mcpserver"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/oauth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store/pg"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/web"
 	"github.com/dharunashokkumar/from-scratch/backend/protocol"
@@ -257,7 +258,9 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		TrustProxy:   cfg.TrustProxy,
 
 		AllowOwnerSignup: cfg.OwnerSignup,
+		MCPChallenge:     oauth.Challenge(cfg.BaseURL),
 	})
+	oauthSvc := oauth.New(st, oauth.Options{BaseURL: cfg.BaseURL, ClientIP: authSvc.ClientIP, Log: log})
 	if hasOwner, err := st.HasOwner(ctx); err != nil {
 		return fail(err)
 	} else if !hasOwner && cfg.Registration == config.RegistrationOpen {
@@ -268,6 +271,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		}
 	}
 	go hourly(ctx, log, "purge expired logins", authSvc.PurgeExpired)
+	go hourly(ctx, log, "purge expired OAuth rows", oauthSvc.Purge)
 	learnSvc := learn.New(st)
 	hub := jobs.NewHub(st, log)
 	if err := hub.Start(ctx); err != nil {
@@ -280,14 +284,16 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		BaseURL: cfg.BaseURL, Version: version,
 	}).Routes(mux)
 	ws, err := web.New(web.Deps{
-		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc,
+		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc, OAuth: oauthSvc,
 		BaseURL: cfg.BaseURL, DevMode: cfg.Dev, UIDir: cfg.UIDir,
 	})
 	if err != nil {
 		return fail(fmt.Errorf("web: %w", err))
 	}
 	ws.Routes(mux)
-	mcp := authSvc.LoadUser(authSvc.RequireUser(mcpserver.Handler(mcpserver.Deps{Store: st, Lib: holder.Get, Learn: learnSvc})))
+	oauthSvc.Routes(mux)
+	tools := mcpserver.Handler(mcpserver.Deps{Store: st, Lib: holder.Get, Learn: learnSvc, Challenge: oauth.Challenge(cfg.BaseURL)})
+	mcp := oauthSvc.Protect(tools, authSvc.LoadUser(authSvc.RequireUser(tools)))
 	mux.Handle(protocol.PathMCP, mcp)
 	mux.Handle(protocol.PathMCP+"/", mcp)
 

@@ -18,6 +18,8 @@ type Deps struct {
 	Store store.Store
 	Lib   func() *content.Library
 	Learn *learn.Service
+
+	Challenge string // WWW-Authenticate of a 401; "" = plain Bearer
 }
 
 // func Handler(d Deps) http.Handler

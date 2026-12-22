@@ -72,6 +72,12 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("GET /settings/password", userOnly, s.passwordPage)
 	h("POST /settings/password", userOnly, s.passwordPost)
 
+	h("POST /settings/apps/{id}/disconnect", userOnly, s.appDisconnect)
+
+	// Public: the handlers check the request first, then ask for a sign-in.
+	h("GET /oauth/authorize", public, s.oauthConsentPage)
+	h("POST /oauth/authorize", public, s.oauthConsentPost)
+
 	h("GET /device", userOnly, s.devicePage)
 	h("POST /device", userOnly, s.devicePost)
 
