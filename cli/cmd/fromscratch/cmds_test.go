@@ -47,14 +47,17 @@ func TestStateCommand(t *testing.T) {
 			}
 			return
 		}
-		json.NewEncoder(w).Encode(protocol.State{
+		json.NewEncoder(w).Encode(struct {
+			protocol.State
+			Streak int `json:"streak"` // the CLI does not know this field
+		}{Streak: 4, State: protocol.State{
 			Now: protocol.StateNow{Track: "linux", Lesson: "linux-permissions\x1b[2J"},
 			Skills: map[string]protocol.StateSkill{
 				"chmod": {Level: 2, Updated: "2026-12-21", EvidenceCount: 3},
 				"ls":    {Level: 1, Updated: "2026-12-20", EvidenceCount: 1},
 			},
 			PendingProposals: 1,
-		})
+		}})
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -67,6 +70,9 @@ func TestStateCommand(t *testing.T) {
 	var s protocol.State
 	if err := json.Unmarshal([]byte(out), &s); err != nil || s.Skills["chmod"].EvidenceCount != 3 || s.PendingProposals != 1 {
 		t.Fatalf("json %v %s", err, out)
+	}
+	if !strings.Contains(out, `"streak": 4`) {
+		t.Fatalf("--json dropped a field of the server: %s", out)
 	}
 
 	code, out, _ = runCLI("state")

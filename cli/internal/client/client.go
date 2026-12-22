@@ -188,6 +188,20 @@ func (c *Client) State(ctx context.Context) (*protocol.State, error) {
 	return &s, nil
 }
 
+// StateJSON is the snapshot as the server sent it, indented. The server knows
+// more fields (streak, next part, due reviews) than protocol.State.
+func (c *Client) StateJSON(ctx context.Context) ([]byte, error) {
+	b, err := c.Raw(ctx, http.MethodGet, protocol.PathState, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, bytes.TrimSpace(b), "", "  "); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", protocol.PathState, err)
+	}
+	return out.Bytes(), nil
+}
+
 func proposalPath(tmpl string, id int64) string {
 	return strings.ReplaceAll(tmpl, "{id}", strconv.FormatInt(id, 10))
 }

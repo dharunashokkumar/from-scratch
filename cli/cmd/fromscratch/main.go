@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -472,20 +471,23 @@ func (a *app) stateCmd(ctx context.Context, args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(ctx, StateTimeout)
 	defer cancel()
-	s, err := c.State(ctx)
-	if err != nil {
+	fail := func(err error) int {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("server did not answer within %s", StateTimeout)
 		}
 		return a.fail(err)
 	}
 	if *asJSON {
-		b, err := json.MarshalIndent(s, "", "  ")
+		b, err := c.StateJSON(ctx)
 		if err != nil {
-			return a.fail(err)
+			return fail(err)
 		}
 		fmt.Fprintf(a.stdout, "%s\n", b)
 		return 0
+	}
+	s, err := c.State(ctx)
+	if err != nil {
+		return fail(err)
 	}
 	now := "no lesson in progress"
 	if s.Now.Lesson != "" {
