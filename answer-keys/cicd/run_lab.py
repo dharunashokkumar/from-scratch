@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Usage: python3 run_lab.py [NN ...]
+"""Usage: python3 run_lab.py [NN ...] [--no-attempts | --attempts-of=STEP]
+(the two options split a slow lab: first without attempts, then the attempts of one step alone)
 Runs every CI/CD lab without Docker: /lab becomes a throwaway folder, HOME is private, apt-get is a stub.
 For each step the check must FAIL before the solution and PASS after it; at the end all checks run again.
 attempts/NN.yaml holds other ways to do a step: right ones must pass its check, shortcuts must not. Each one runs on a
@@ -12,7 +13,9 @@ BASE = "/tmp/cicd-track/labs"
 
 
 def main():
-    bad = 0
+    bad, quick = 0, "--no-attempts" in sys.argv
+    only = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--attempts-of=")), 0)
+    sys.argv = [a for a in sys.argv if not a.startswith("--")]
     for d in sorted(glob.glob(os.path.join(TRACK, "[0-9][0-9]-*", ""))):
         name = os.path.basename(d.rstrip("/"))
         if sys.argv[1:] and name[:2] not in sys.argv[1:]:
@@ -39,10 +42,12 @@ def main():
             if rc: fails.append(f"setup rc={rc}: {out}")
         steps = lab.get("steps") or []
         extra = os.path.join(HERE, "attempts", name[:2] + ".yaml")
-        tries = yaml.safe_load(open(extra, encoding="utf-8")) if os.path.exists(extra) else []
+        tries = yaml.safe_load(open(extra, encoding="utf-8")) if os.path.exists(extra) and not quick else []
         goal = lab.get("check")
         if goal and run(goal)[0] == 0: fails.append("goal check passes before the learner acts")
         for i, s in enumerate(steps, 1):
+            if only and i != only:
+                run(s["solution"]); continue
             if run(s["check"])[0] == 0: fails.append(f"step {i}: check passes before the solution")
             for a in [a for a in tries if a["step"] == i]:
                 for p in ("lab", "home"): shutil.copytree(f"{root}/{p}", f"{root}/{p}.keep", symlinks=True)
@@ -62,7 +67,11 @@ def main():
             rc, out2 = run(goal)
             if rc: fails.append(f"goal check fails after the solution: {out2} | {out}")
         for i, s in enumerate(steps, 1):
-            if run(s["check"])[0]: fails.append(f"step {i}: check fails at the end")
+            if not only and run(s["check"])[0]: fails.append(f"step {i}: check fails at the end")
+        for pid in filter(str.isdigit, os.listdir("/proc")):  # stop the servers that this lab has started
+            try:
+                if f"{root}/" in open(f"/proc/{pid}/cmdline").read(): os.kill(int(pid), 15)
+            except OSError: pass
         print(f"{'FAIL' if fails else 'PASS'} {name} ({lab['kind']}, {len(steps)} steps, {len(tries)} attempts{', goal' if goal else ''})")
         for f in fails: print("   ", f)
         bad += bool(fails)

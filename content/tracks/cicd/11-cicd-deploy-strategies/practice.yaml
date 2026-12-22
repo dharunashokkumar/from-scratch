@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each strategy to the bridge."
+    pairs:
+      - ["recreate", "close the bridge and build a new one"]
+      - ["rolling", "renew one lane after the other"]
+      - ["blue-green", "a second bridge, then turn the signs"]
+      - ["canary", "5 of 100 cars use the new bridge first"]
+    explain: "Only the first one stops the traffic. The others pay with machines or with work."
+  - after: "Recreate: stop the old, start the new"
+    type: mcq
+    q: "What is a real advantage of recreate?"
+    options: ["Users never notice it", "Old and new never run at the same time", "It needs a load balancer"]
+    answer: 1
+    explain: "So nothing has to fit together. The price is a break."
+  - after: "Rolling: one server after the other"
+    type: truefalse
+    q: "During a rolling deploy all users get the same version at each moment."
+    answer: false
+    explain: "Some servers are new and some are old. Both must understand the same data."
+  - after: "Blue-green: two complete sets"
+    type: output
+    q: "What does the last command print?"
+    code: "$ cat live/page.txt\nshop 1.0\n$ echo \"shop 2.0\" > green/page.txt\n$ cat live/page.txt"
+    options: ["shop 2.0", "An error, green is not live", "shop 1.0"]
+    answer: 2
+    explain: "live still points to blue. The users see 2.0 only after the switch."
+  - after: "Canary: a few users first"
+    type: order
+    q: "Put a canary deploy in order."
+    options: ["Compare the errors of old and new", "Decide which numbers count as bad", "Raise the share to 25 percent", "Send 5 percent to the new version"]
+    answer: [1, 3, 0, 2]
+    explain: "The rule comes first. Later, under pressure, people find excuses for bad numbers."
+  - after: "Feature flags: installed is not released"
+    type: fill
+    q: "With a flag that is off, the new code is deployed but not yet ___."
+    options: ["released", "tested", "compiled"]
+    answer: 0
+    explain: "Release means that users can see it. The flag decides when that happens."
+  - after: "How to choose"
+    type: mcq
+    q: "Old and new version cannot work with the same data. What do you do about a rolling deploy?"
+    options: ["Do it faster than usual", "Do it at night, then it is safe", "Solve the data problem first, or use recreate"]
+    answer: 2
+    explain: "In a rolling deploy both versions run together for some time, at night as well."

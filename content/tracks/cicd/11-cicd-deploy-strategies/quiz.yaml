@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What is the price of a blue-green deploy?"
+    options:
+      - "A downtime of some minutes"
+      - "The users must log in twice"
+      - "A second complete set of servers, at least during the deploy"
+      - "It works only with one user"
+    answer: 2
+    explain: "In return you can test the new side in peace and switch back within seconds."
+  - type: mcq
+    q: "During a rolling deploy the first new server fails its health check. What should happen?"
+    options:
+      - "The deploy goes on, two of three are enough"
+      - "The deploy stops, and the old servers go on serving"
+      - "All servers are switched off"
+      - "The health check is repeated until it is green, without a limit"
+    answer: 1
+    explain: "The check is the brake. The mistake stays on one server that gets no users."
+  - type: short
+    q: "What is the name of the program that spreads requests over several servers? Two words."
+    answer: "load balancer"
+    explain: "It also takes a server out during a rolling deploy."
+  - type: mcq
+    q: "A shop has 40 visitors a day. Why is a canary with 5 percent of little use?"
+    options:
+      - "Two visitors a day prove nothing about the error rate"
+      - "A canary needs exactly two sets of servers"
+      - "Small shops may not use a load balancer"
+      - "5 percent is too much for a small shop"
+    answer: 0
+    explain: "The canary lives from numbers. Without enough traffic you wait long and still know nothing."
+  - type: mcq
+    q: "Which sentence about feature flags is right?"
+    options:
+      - "A flag replaces all tests"
+      - "A flag needs a second server"
+      - "Flags should stay in the code for ever"
+      - "The code can be deployed today and shown to users later"
+    answer: 3
+    explain: "Deploy and release become two decisions. When everybody has the feature, the flag is removed."
+  - type: order
+    q: "Put the steps for one server in a rolling deploy in order."
+    options:
+      - "Put it back behind the load balancer"
+      - "Install the new version"
+      - "Take it out of the load balancer"
+      - "Check its health"
+    answer: [2, 1, 3, 0]
+    explain: "No user is on the server while it changes, and it returns only when it is healthy."

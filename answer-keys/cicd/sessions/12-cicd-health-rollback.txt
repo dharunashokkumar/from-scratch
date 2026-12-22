@@ -1,0 +1,81 @@
+# 1. The health check
+%file ~/app/server.py
+import os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class App(BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = os.path.exists("prices.db")
+        self.send_response(200 if ok else 503); self.end_headers()
+        self.wfile.write(b"ok\n" if ok else b"no database\n")
+    def log_message(self, *a): pass
+HTTPServer(("127.0.0.1", int(sys.argv[1])), App).serve_forever()
+%end
+%cd ~/app; touch prices.db; bg python3 ~/app/server.py 8096; sleep 1
+curl -s -w '%{http_code}\n' http://127.0.0.1:8096/health
+mv prices.db away.db
+curl -s -w '%{http_code}\n' http://127.0.0.1:8096/health
+curl -sf http://127.0.0.1:8096/health; echo $?
+%mv away.db prices.db
+# 2. The smoke test
+# 3. Wait, but not for ever
+%file ~/app/wait.sh
+#!/bin/bash
+url=$1
+for i in 1 2 3 4 5; do
+  if curl -sf --max-time 2 "$url" > /dev/null; then
+    echo "healthy after try $i"
+    exit 0
+  fi
+  sleep 1
+done
+echo "not healthy after 5 tries"
+exit 1
+%end
+cat wait.sh
+bash wait.sh http://127.0.0.1:8096/health
+bash wait.sh http://127.0.0.1:8097/health
+echo $?
+# 4. The automatic rollback
+%mkdir -p ~/srv/releases/1.0 ~/srv/releases/1.1; cd ~/srv; ln -s releases/1.0 current
+%file ~/srv/deploy.sh
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+old=$(readlink current)
+ln -sfn "releases/$1" current
+./restart.sh
+if ./check.sh; then
+  echo "version $1 is live"
+else
+  ln -sfn "$old" current
+  ./restart.sh
+  echo "rolled back to $old" >&2
+  exit 1
+fi
+%end
+%printf '#!/bin/bash\n' > restart.sh; printf '#!/bin/bash\necho "health: 503"; exit 1\n' > check.sh; chmod +x *.sh
+cat deploy.sh
+./deploy.sh 1.1
+echo $?
+readlink current
+# 5. Why the database is different
+%mkdir ~/db; cd ~/db
+%file ~/db/sql
+#!/usr/bin/env python3
+import sqlite3, sys
+db = sqlite3.connect("shop.db")
+try:
+    for row in db.execute(sys.argv[1]): print(" | ".join(map(str, row)))
+    db.commit()
+except sqlite3.Error as e: sys.exit(f"ERROR: {e}")
+%end
+%chmod +x sql; PATH=$PATH:$HOME/db; sql "create table customers (id integer primary key, name text)"; sql "insert into customers (name) values ('Ravi Kumar'), ('Anu Das')"
+sql "select name from customers"
+sql "alter table customers rename column name to full_name"
+sql "select name from customers"
+# 6. Expand, then contract
+%rm -f shop.db; sql "create table customers (id integer primary key, name text)"; sql "insert into customers (name) values ('Ravi Kumar'), ('Anu Das')"
+sql "alter table customers add column full_name text"
+sql "update customers set full_name = name"
+sql "select name from customers where id = 1"
+sql "select full_name from customers where id = 1"

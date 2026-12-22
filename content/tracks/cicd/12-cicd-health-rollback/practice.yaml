@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the theatre."
+    pairs:
+      - ["health check", "are you awake, do you have your voice?"]
+      - ["smoke test", "two key scenes before the doors open"]
+      - ["rollback", "the old actor takes over again"]
+      - ["expand", "put the new chair beside the old one"]
+    explain: "The old actor can only come back if his chair is still on the stage."
+  - after: "The health check"
+    type: output
+    q: "The app answers with the status 503. What does this print after the empty answer?"
+    code: "$ curl -sf http://127.0.0.1:8096/health; echo $?"
+    options: ["0", "A number that is not 0", "ok"]
+    answer: 1
+    explain: "-f makes curl fail for codes from 400 on, so a script notices it."
+  - after: "The smoke test"
+    type: mcq
+    q: "Which action is a good smoke test in production?"
+    options: ["Run all 2000 tests again", "Order 500 teas with a real card", "Open the start page and compare one price"]
+    answer: 2
+    explain: "Short, reading only, and it shows whether settings and connections are right here."
+  - after: "Wait, but not for ever"
+    type: truefalse
+    q: "sleep 30 before one single check is as good as asking each second with a limit."
+    answer: false
+    explain: "Asking repeatedly goes on as soon as the app is ready, and it also covers a slow start."
+  - after: "The automatic rollback"
+    type: order
+    q: "Put the lines of the deploy script in order."
+    options: ["Point the link to the new version and restart", "On red, point the link back and restart", "Remember where the link points now", "Run the checks"]
+    answer: [2, 0, 3, 1]
+    explain: "If you remember the target after the switch, you remember the new version."
+  - after: "Why the database is different"
+    type: mcq
+    q: "Why not simply restore this morning's backup after a bad change?"
+    options: ["Backups cannot be restored", "All orders since the morning would be lost", "The old code does not need data"]
+    answer: 1
+    explain: "Data grows all the time. A backup is the last way out, not the normal way back."
+  - after: "Expand, then contract"
+    type: fill
+    q: "The old column is removed only when no running ___ uses it any more."
+    options: ["version", "backup", "test"]
+    answer: 0
+    explain: "Until then both columns exist, and a rollback is possible."

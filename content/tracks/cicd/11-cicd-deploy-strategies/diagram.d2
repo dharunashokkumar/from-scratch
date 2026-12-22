@@ -1,0 +1,29 @@
+direction: down
+
+rolling: "Rolling" {
+  style.fill: "#e7f5ff"
+  direction: right
+  a: "server 1\nnew" {style.fill: "#d8f3dc"}
+  b: "server 2\nis replaced" {style.fill: "#fff3bf"}
+  c: "server 3\nold"
+  a -> b -> c: "one after the other"
+}
+bg: "Blue-green" {
+  style.fill: "#e7f5ff"
+  direction: right
+  sw: "switch" {shape: diamond}
+  blue: "blue: old"
+  green: "green: new" {style.fill: "#d8f3dc"}
+  sw -> green: "all users"
+  sw -> blue: "way back" {style.stroke-dash: 3}
+}
+canary: "Canary" {
+  style.fill: "#e7f5ff"
+  direction: right
+  lb: "load balancer" {shape: diamond}
+  old: "old"
+  new: "new" {style.fill: "#d8f3dc"}
+  lb -> old: "95 percent"
+  lb -> new: "5 percent,\nlook at the errors"
+}
+rolling -> bg -> canary: {style.opacity: 0}
