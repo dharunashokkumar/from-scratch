@@ -16,6 +16,7 @@ type Library struct {
 	Root    string             // absolute path of the content/ dir
 	Tracks  []*Track           // sorted by Track.ID for stable output
 	Lessons map[string]*Lesson // by lesson id
+	Paths   []*Path            // content/paths.yaml, in file order
 }
 
 // Track is content/tracks/<track>/track.yaml plus its lessons.
@@ -55,6 +56,7 @@ type Lesson struct {
 	Lab       *Lab         `yaml:"-"` // nil if no lab.yaml
 	Quiz      *Quiz        `yaml:"-"` // nil if no quiz.yaml
 	Interview []InterviewQ `yaml:"-"`
+	Parts     []Part       `yaml:"-"` // bite-size view, see parts.go
 }
 
 // Diagram is a diagram*.d2 (or *.mmd) file next to lesson.md.
