@@ -10,7 +10,7 @@ interview_modes: [no-ai, ai-pair]
 ---
 
 ## Why it matters
-Every software team uses Git, from a two-person startup to Google-size
+Almost every software team uses Git, from a two-person startup to very large
 companies. It answers the questions that hurt most: who changed this, when,
 why, and how do we get the old version back? You type Git commands in a
 terminal, so this lesson also gives you the five commands you need to feel at
@@ -152,7 +152,10 @@ The path `/home/ravi/tea-shop` reads like an address: inside `home`, inside
 `ravi`, there is `tea-shop`.
 
 If a name is wrong, the terminal tells you and nothing is harmed. Names are
-exact on Linux: `Tea-Shop` and `tea-shop` are two different folders. When you
+exact on Linux: `Tea-Shop` and `tea-shop` are two different folders. Two keys
+save you typing. Tab completes a name after its first letters: type `cd te`,
+press Tab, and the terminal fills in the rest. The up arrow brings back the
+command you typed before, so you can fix one letter and try again. When you
 are lost, type `pwd`, then `ls`. That pair gets you out of almost every
 confusion.
 

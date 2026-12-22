@@ -6,7 +6,7 @@
 set +e
 f=$(realpath "$1"); base=${TMPB:-/tmp/git-track}; id=$(basename "$f" .txt)
 rm -rf "$base/$id"; mkdir -p "$base/$id/home/ravi"; export HOME="$base/$id/home/ravi"; ROOT="$base/$id"
-export GIT_CONFIG_NOSYSTEM=1 LC_ALL=C.UTF-8 TZ=Asia/Kolkata GIT_PAGER=cat PAGER=cat GIT_EDITOR=true
+export GIT_DISCOVERY_ACROSS_FILESYSTEM=1 GIT_CONFIG_NOSYSTEM=1 LC_ALL=C.UTF-8 TZ=Asia/Kolkata GIT_PAGER=cat PAGER=cat GIT_EDITOR=true
 unset GIT_AUTHOR_NAME GIT_DIR
 T=1796099400
 base_cfg(){ git config --global user.name "Ravi Kumar"; git config --global user.email ravi@example.com; git config --global init.defaultBranch main; git config --global core.autocrlf false; git config --global core.fileMode false; git config --global advice.defaultBranchName false; }
