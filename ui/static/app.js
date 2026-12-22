@@ -55,6 +55,19 @@
     notice(e.detail.target, 'Network error. Check your connection and try again.');
   });
 
+  // When a stream breaks for good the extension opens a new one, and the
+  // server sends the text again from where the page started: go back to that.
+  var streams = new WeakMap();
+  document.addEventListener('htmx:sseOpen', function (e) {
+    var pre = e.target.querySelector('pre[sse-swap]');
+    if (!pre) return;
+    var s = streams.get(e.target);
+    if (!s) streams.set(e.target, { source: e.detail.source, text: pre.textContent });
+    else if (s.source !== e.detail.source) {
+      s.source = e.detail.source;
+      pre.textContent = s.text;
+    }
+  });
   document.addEventListener('htmx:sseMessage', function (e) {
     if (e.target.tagName === 'PRE') e.target.scrollTop = e.target.scrollHeight;
   });

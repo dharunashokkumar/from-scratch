@@ -2,7 +2,7 @@
 {{- $d := .D}}
 <header class="page-head">
   <h1>Interview practice</h1>
-  <p class="lede">{{$d.Count}} {{plural $d.Count "question" "questions"}} from the library, grouped by track. Some interview rounds allow no AI at all and some expect you to work with one, so each question can be practised both ways.</p>
+  <p class="lede">{{$d.Count}} {{plural $d.Count "question" "questions"}} from the library, grouped by track. Some interview rounds allow no AI at all and some expect you to work with one, so each question can be practised both ways. A tag marks a question written for the other kind of round.</p>
   <nav class="segmented" aria-label="Practice mode">
     <a href="/interview?mode=no-ai"{{if eq $d.Mode "no-ai"}} aria-current="page"{{end}}>No-AI</a>
     <a href="/interview?mode=ai-pair"{{if eq $d.Mode "ai-pair"}} aria-current="page"{{end}}>AI-pair</a>
@@ -15,7 +15,7 @@
     {{- range .Items}}
     <li>
       <a href="/lessons/{{.L.ID}}/interview?mode={{$d.Mode}}">{{.L.Title}}</a>
-      <ul>{{range .Questions}}<li>{{.Question}}{{if not .Fallback}} <span class="tag">{{modeLabel .Mode}}</span>{{end}}</li>{{end}}</ul>
+      <ul>{{range .Questions}}<li>{{.Question}}{{if and (not .Fallback) (ne .Mode $d.Mode)}} <span class="tag">{{modeLabel .Mode}}</span>{{end}}</li>{{end}}</ul>
     </li>
     {{- end}}
   </ul>
