@@ -1,27 +1,23 @@
-direction: right
-title: "From your text to a running program" {shape: text; near: top-center}
+direction: down
+title: "From your text to a running program" {shape: text; near: top-center; style.font-size: 22}
 
-you: "You\nwrite the steps" {
-  shape: person
-}
-src: "Source code\nmain.cpp\n(text you can read)" {
+src: "Source code: main.cpp\ntext that you type and can read" {
   style.fill: "#e8f4ff"
 }
 comp: "Compiler\nchecks and translates" {
   shape: hexagon
   style.fill: "#fff3e0"
 }
-exe: "Executable\n(machine code)" {
+exe: "Executable\nmachine code for the computer" {
   style.fill: "#e8ffe8"
 }
 screen: "Screen\nBoil water\nAdd tea\nPour in cup" {
   style.fill: "#f4f4f4"
 }
 
-you -> src: "1. type"
-src -> comp: "2. compile"
-comp -> exe: "3. no mistakes"
-exe -> screen: "4. run"
-comp -> src: "mistake found: fix the text" {
+src -> comp: "compile"
+comp -> exe: "no mistakes"
+exe -> screen: "run"
+comp -> src: "mistake: fix the text" {
   style.stroke-dash: 4
 }

@@ -14,7 +14,7 @@ Every app on your phone is a program that a person typed, line by line. Placemen
 
 ## Picture
 ![diagram](diagram.d2)
-Read it from left to right. You write text. The compiler checks it and translates it. The computer runs the result, and you see the output. If the compiler finds a mistake, you go back to the text and fix it.
+Read it from top to bottom. You write text. The compiler checks it and translates it. The computer runs the result, and you see the output. If the compiler finds a mistake, you go back to the text and fix it.
 
 ## 💡 Understand it simply
 

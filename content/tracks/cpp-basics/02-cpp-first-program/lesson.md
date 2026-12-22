@@ -14,7 +14,7 @@ Every C++ program you will ever write has the same frame around it. Once you kno
 
 ## Picture
 ![diagram](diagram.d2)
-The frame is on the left, with one arrow from each part to its job. Only the coloured part in the middle changes from program to program.
+The program is on the left, and the job of each line is beside it. Only the green line in the middle changes from program to program.
 
 ## 💡 Understand it simply
 

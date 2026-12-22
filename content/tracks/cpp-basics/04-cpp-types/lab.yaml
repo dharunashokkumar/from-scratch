@@ -1,0 +1,56 @@
+id: cpp-types-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Pick the right box
+steps:
+  - prompt: "Task 1: the price loses its decimal part. Change the type of price."
+    hint: "Which type holds numbers with a decimal part?"
+  - prompt: "Task 2: a ten-digit number does not fit. Change the type of phone to a bigger whole-number type."
+    hint: "It is a type with two words."
+  - prompt: "Task 3: only the first letter of the name is shown. Change the type of name, and change its start value to match."
+    hint: "Text needs double quotes. An empty text is two double quotes with nothing between them."
+  - prompt: "Task 4: the two numbers are positive, but their sum is negative or wrong. Change the types of both numbers and of the sum."
+    hint: "The sum can pass 2.1 billion. All three boxes must be big enough."
+  - prompt: "Task 5: the program shows the code of the letter. Change the type of shown, so that the letter itself appears."
+    hint: "The same number is shown as a letter when it sits in a box for one symbol."
+io: |
+  Input: the task number (1 to 5), then the values for that task. The file already reads them.
+  Output: the value, undamaged.
+tests:
+  - name: "task 1: a price with decimals"
+    input: |
+      1 49.75
+    expected: |
+      49.75
+  - name: "task 1: less than one rupee"
+    input: |
+      1 0.5
+    expected: |
+      0.5
+  - name: "task 2: ten digits"
+    input: |
+      2 9876543210
+    expected: |
+      9876543210
+  - name: "task 3: a whole name"
+    input: |
+      3 Ravi
+    expected: |
+      Ravi
+  - name: "task 4: a sum above the int limit"
+    input: |
+      4 2000000000 1500000000
+    expected: |
+      3500000000
+  - name: "task 4: a small sum still works"
+    input: |
+      4 20 22
+    expected: |
+      42
+  - name: "task 5: a letter, not its code"
+    input: |
+      5 B
+    expected: |
+      B
