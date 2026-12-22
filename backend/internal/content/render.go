@@ -203,41 +203,37 @@ func splitSections(body string) []mdSection {
 	return out
 }
 
-// renderLesson fills l.HTML and l.Sections. Unknown ## sections are folded
+// sectionSources maps section keys to markdown. Unknown ## sections are folded
 // into the preceding canonical section (heading kept).
+func sectionSources(body string) map[string]string {
+	out := map[string]string{}
+	last := "intro"
+	for _, s := range splitSections(body) {
+		key, text := s.Key, s.Body
+		if key == "" {
+			key, text = last, "## "+s.Heading+"\n"+s.Body
+		}
+		out[key] += text + "\n"
+		last = key
+	}
+	return out
+}
+
+// renderLesson fills l.HTML, l.Sections and l.Parts.
 func renderLesson(l *Lesson) {
+	if l.source == nil {
+		l.source = sectionSources(l.Body)
+	}
 	dm := make(map[string]*Diagram, len(l.Diagrams))
 	for i := range l.Diagrams {
 		dm[l.Diagrams[i].File] = &l.Diagrams[i]
 	}
 	l.HTML = renderMD(l.Body, dm)
 	l.Sections = map[string]template.HTML{}
-	parts := map[string]*strings.Builder{}
-	var order []string
-	last := ""
-	for _, s := range splitSections(l.Body) {
-		key := s.Key
-		text := s.Body
-		if key == "" { // unknown heading: keep it with the previous section
-			key = last
-			if key == "" {
-				key = "intro"
-			}
-			text = "## " + s.Heading + "\n" + s.Body
-		}
-		b := parts[key]
-		if b == nil {
-			b = &strings.Builder{}
-			parts[key] = b
-			order = append(order, key)
-		}
-		b.WriteString(text)
-		b.WriteString("\n")
-		last = key
+	for k, src := range l.source {
+		l.Sections[k] = renderMD(src, dm)
 	}
-	for _, k := range order {
-		l.Sections[k] = renderMD(parts[k].String(), dm)
-	}
+	buildParts(l, l.practice)
 }
 
 // ---------------------------------------------------------------- d2
