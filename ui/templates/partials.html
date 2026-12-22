@@ -157,4 +157,6 @@
 
 {{define "copy-text"}}<span class="copy-row"><code>{{.}}</code><button type="button" class="copy small" data-copy="{{.}}">Copy</button></span>{{end}}
 
+{{define "copy-block"}}<div class="cmd-block"><button type="button" class="copy small" data-copy="{{.}}">Copy</button><pre tabindex="0">{{.}}</pre></div>{{end}}
+
 {{define "copy-cmd"}}<div class="cmd-row"><code class="cmd">{{.}}</code><button type="button" class="copy small" data-copy="{{.}}">Copy</button></div>{{end}}
