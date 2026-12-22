@@ -32,6 +32,7 @@ type Store struct {
 	sessions  map[string]*store.Session
 	tokens    map[int64]*store.APIToken
 	devices   map[string]*store.DeviceCode
+	oauth     oauthState // oauth.go
 	progress  map[progressKey]*store.Progress
 	skills    map[progressKey]*store.Skill
 	quizzes   []*store.QuizAttempt
@@ -41,6 +42,7 @@ type Store struct {
 	proposals map[int64]*store.Proposal
 	jobs      map[int64]*store.Job
 	changelog []*store.ChangelogEntry
+	game      gameData
 }
 
 type progressKey struct {
@@ -61,6 +63,7 @@ func New() *Store {
 		skills:    map[progressKey]*store.Skill{},
 		proposals: map[int64]*store.Proposal{},
 		jobs:      map[int64]*store.Job{},
+		game:      newGameData(),
 	}
 }
 

@@ -1,0 +1,69 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each SQL part to what the shop owner does."
+    pairs:
+      - ["WHERE", "bins slips before sorting"]
+      - ["GROUP BY", "sorts slips into trays"]
+      - ["SUM", "adds up one tray"]
+      - ["HAVING", "bins whole trays"]
+    explain: "WHERE works on single slips, before any tray exists. HAVING works on trays that are already counted."
+  - after: "Aggregate functions on the whole table"
+    type: output
+    q: "The table has 3 rows with the cities Salem, NULL and Salem. What comes back?"
+    code: "SELECT COUNT(*), COUNT(city) FROM people;"
+    options: ["3 | 3", "3 | 2", "3 | 1", "2 | 2"]
+    answer: 1
+    explain: "COUNT(*) counts rows. COUNT(city) skips the NULL, but it does count Salem twice."
+  - after: "NULLs inside SUM and AVG"
+    type: output
+    q: "The discounts are 10, NULL and 20. What comes back?"
+    code: "SELECT SUM(discount) FROM orders;"
+    options: ["NULL", "0", "An error", "30"]
+    answer: 3
+    explain: "SUM skips NULL values and adds the rest. This is different from 10 + NULL, which gives NULL."
+  - after: "GROUP BY: one result row per group"
+    type: output
+    q: "customer_id holds 1, 1, 2, NULL and NULL. How many rows come back?"
+    code: "SELECT customer_id, COUNT(*)\nFROM orders\nGROUP BY customer_id;"
+    options: ["3", "5", "2", "4"]
+    answer: 0
+    explain: "One group for 1, one for 2, and one group shared by all the NULLs."
+  - after: "\"must appear in the GROUP BY clause\""
+    type: mcq
+    q: "The query ends with GROUP BY city. Which SELECT list works?"
+    options: ["name, COUNT(*)", "city, name", "city, COUNT(*)"]
+    answer: 2
+    explain: "A city can hold many names, so name does not fit on one row. The city and a count do."
+  - after: "WHERE versus HAVING"
+    type: fill
+    q: "To keep only customers whose SUM(total) is above 500, put the test in ___."
+    options: ["WHERE", "HAVING", "ORDER BY"]
+    answer: 1
+    explain: "The sum exists only after grouping. HAVING runs then, WHERE runs too early."
+  - after: "Counting zero: LEFT JOIN plus COUNT(column)"
+    type: fill
+    q: "After customers c LEFT JOIN orders o, a city with no orders shows 0 if you COUNT(___)."
+    options: ["*", "c.id", "c.city", "o.id"]
+    answer: 3
+    explain: "o.id is NULL when there is no order, and COUNT skips NULL. The other choices count the customer's own row."
+  - after: "FILTER and CASE: several counts in one pass"
+    type: output
+    q: "The totals are 5, 15 and 25. What comes back?"
+    code: "SELECT COUNT(*) AS every_row,\n       COUNT(*) FILTER (WHERE total > 10) AS big\nFROM orders;"
+    options: ["3 | 2", "2 | 2", "3 | 3", "3 | 40"]
+    answer: 0
+    explain: "FILTER changes only the aggregate it is attached to. The first COUNT still sees all three rows."
+  - after: "Rounding and numeric"
+    type: output
+    q: "Both numbers are integers. What comes back?"
+    code: "SELECT 9 / 2;"
+    options: ["4.5", "5", "4", "An error"]
+    answer: 2
+    explain: "Integer divided by integer gives an integer, and the rest is cut off. Write 9 / 2.0 to get 4.5."
+  - after: "Fan-out: totals that double after a join"
+    type: mcq
+    q: "You joined orders to order_items. Which one still counts each order once?"
+    options: ["COUNT(*)", "COUNT(DISTINCT o.id)", "COUNT(o.id)", "SUM(o.total)"]
+    answer: 1
+    explain: "The join repeats an order once per item. DISTINCT counts each order id a single time."

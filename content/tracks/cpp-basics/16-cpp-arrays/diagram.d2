@@ -1,0 +1,25 @@
+direction: down
+title: "int marks[5]" {shape: text; near: top-center; style.font-size: 22}
+classes: {
+  box: {style: {fill: "#e8f4ff"; font-size: 24}}
+  idx: {style: {fill: "#ffffff"; stroke-dash: 3}}
+}
+row: "" {
+  grid-rows: 2
+  grid-columns: 5
+  grid-gap: 6
+  style.fill: transparent
+  style.stroke: transparent
+  v0: "62" {class: box}
+  v1: "85" {class: box}
+  v2: "47" {class: box}
+  v3: "91" {class: box}
+  v4: "70" {class: box}
+  i0: "marks[0]" {class: idx}
+  i1: "marks[1]" {class: idx}
+  i2: "marks[2]" {class: idx}
+  i3: "marks[3]" {class: idx}
+  i4: "marks[4]" {class: idx}
+}
+bad: "marks[5] does not exist" {style.fill: "#ffe8e8"}
+row -> bad: "one step too far"

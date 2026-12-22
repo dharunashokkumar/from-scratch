@@ -111,7 +111,7 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 		lines, isDiff := diffLines(p.Content)
 		d.Proposals = append(d.Proposals, proposalView{P: p, Author: name, Lines: lines, IsDiff: isDiff})
 	}
-	s.render(w, r, http.StatusOK, "review", s.newView(r, "Review queue", d))
+	s.render(w, r, http.StatusOK, "review_queue", s.newView(r, "Review queue", d))
 }
 
 func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +160,7 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 	if err := s.d.Store.AddChangelog(r.Context(), &store.ChangelogEntry{UserID: &uid, Kind: "proposal", Summary: summary, Ref: fmt.Sprintf("proposal:%d", id), CreatedAt: s.now()}); err != nil {
 		s.log.Warn("changelog", "err", err)
 	}
-	back := "/review"
+	back := "/review-queue"
 	if f := r.PostFormValue("filter"); f != "" && f != "open" {
 		for _, x := range reviewFilters {
 			if x == f {

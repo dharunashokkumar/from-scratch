@@ -259,11 +259,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 Try it as a mock round: 90 minutes, plan first, no AI.
 
 ## Check yourself
-Take the 6-question quiz in quiz.yaml. Aim for 5/6 before moving on.
+Take the 6-question quiz. Aim for 5/6 before moving on.
 
 ## Interview angle
 - Spend the first minutes on questions: capacity 0? update of an existing key? are timestamps sorted? Write the answers as comments.
 - Say why both structures are needed: the map alone has no order, the list alone has O(n) lookup.
 - Draw the list with dummy nodes before coding the pointer moves.
-- Expect a live extension: TTL, thread safety, LFU, or a distributed limiter (see interview.md).
+- Expect a live extension: TTL, thread safety, LFU, or a distributed limiter.
 - AI-pair: assistants often forget the map erase on eviction. Test eviction, then `get` the evicted key.

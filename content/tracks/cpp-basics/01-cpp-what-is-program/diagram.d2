@@ -1,0 +1,23 @@
+direction: down
+title: "From your text to a running program" {shape: text; near: top-center; style.font-size: 22}
+
+src: "Source code: main.cpp\ntext that you type and can read" {
+  style.fill: "#e8f4ff"
+}
+comp: "Compiler\nchecks and translates" {
+  shape: hexagon
+  style.fill: "#fff3e0"
+}
+exe: "Executable\nmachine code for the computer" {
+  style.fill: "#e8ffe8"
+}
+screen: "Screen\nBoil water\nAdd tea\nPour in cup" {
+  style.fill: "#f4f4f4"
+}
+
+src -> comp: "compile"
+comp -> exe: "no mistakes"
+exe -> screen: "run"
+comp -> src: "mistake: fix the text" {
+  style.stroke-dash: 4
+}

@@ -1,0 +1,48 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      int a = 5, b = 10;
+      if (a > 7 || b > 7) { cout << "yes"; }
+      else { cout << "no"; }
+    answer: "yes"
+    explain: "a > 7 is false, but b > 7 is true. For || one true side is enough."
+  - type: mcq
+    q: "Marks are valid from 0 to 100. Which condition finds marks that are NOT valid?"
+    options: ["marks < 0 && marks > 100", "marks < 0 || marks > 100", "marks != 0 && marks != 100", "0 > marks > 100"]
+    answer: 1
+    explain: "No number is below 0 and above 100 at once, so && would never be true."
+  - type: short
+    q: |
+      What does this print?
+      int day = 2;
+      switch (day) {
+          case 1: cout << "Mon"; break;
+          case 2: cout << "Tue"; break;
+          case 3: cout << "Wed"; break;
+      }
+    answer: "Tue"
+    explain: "The program jumps to case 2, shows Tue, and break leaves the switch."
+  - type: mcq
+    q: "Which of these can you use inside switch ( )?"
+    options: ["A string", "A double", "The question x > 5 with a case for each range", "A char"]
+    answer: 3
+    explain: "switch works with whole numbers and char, because each case is one exact value."
+  - type: mcq
+    q: "Which year is a leap year?"
+    options: ["2000", "1900", "2023", "2200"]
+    answer: 0
+    explain: "2000 can be divided by 400. The other two full hundreds cannot, and 2023 cannot be divided by 4."
+  - type: short
+    q: |
+      What does this print?
+      bool open = true;
+      if (!open) { cout << "closed"; }
+      else { cout << "welcome"; }
+    answer: "welcome"
+    explain: "!open turns true into false, so the else block runs."
+  - type: mcq
+    q: "Why does people > 0 && cake / people >= 2 not crash when people is 0?"
+    options: ["cake / 0 gives 0", "The compiler removes the division", "The left side is false, so the right side is never calculated", "&& calculates the right side first"]
+    answer: 2
+    explain: "This is called short circuit. A false on the left already decides the answer."

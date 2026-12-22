@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each safety flag to its rule for the worker."
+    pairs:
+      - ["USER 10001", "own badge, no master key"]
+      - ["--read-only", "shelves glued shut"]
+      - ["--tmpfs /tmp", "one scratch desk, wiped at the end"]
+      - ["--cap-drop ALL", "every special permit taken away"]
+    explain: "Each flag removes something the app does not need. Then a bug in the app can do far less harm."
+  - after: see
+    type: truefalse
+    q: "Whoever can pull an image can read the values in its ENV lines."
+    answer: true
+    explain: "They are printed on the box's label. `docker history` and `docker image inspect` show them in plain text."
+  - after: "Run as a non-root user"
+    type: output
+    q: "The Dockerfile has no USER line. What does `id` print in the container?"
+    code: "$ docker exec shop-root id"
+    options: ["uid=10001(app)", "uid=0(root)", "uid=65534(nobody)"]
+    answer: 1
+    explain: "Root is the default. You must choose another user yourself with a USER line."
+  - after: "Minimal base images"
+    type: mcq
+    q: "What do you give up with a `scratch` image?"
+    options: ["The app can no longer open a port", "The image gets slower to pull", "You cannot open a shell inside to debug"]
+    answer: 2
+    explain: "scratch holds only your binary. That leaves an attacker without tools, but you as well."
+  - after: "Secrets never go into layers"
+    type: order
+    q: "How does a \"deleted\" key still leak? Put it in order."
+    options: ["RUN rm hides the file with a whiteout", "Someone unpacks the image and reads the key", "COPY puts the key in a layer", "The image is pushed"]
+    answer: [2, 0, 3, 1]
+    explain: "The COPY layer never changes after it is made. Everyone who gets the image gets that layer too."
+  - after: "BuildKit secret mounts: secrets for build steps"
+    type: fill
+    q: "A build secret is given to one line with `RUN --mount=type=___`."
+    options: ["bind", "secret", "cache"]
+    answer: 1
+    explain: "The file is there only while that one RUN line works. It is never written into a layer."
+  - after: "BuildKit secret mounts: secrets for build steps"
+    type: mcq
+    q: "A password was pushed inside an image. What is the most important step?"
+    options: ["Change the password", "Delete the tag", "Add a RUN rm line"]
+    answer: 0
+    explain: "Copies of the image may already exist, so the old password must stop working. Deleting the tag cannot undo that."
+  - after: "Lock the container down at run time"
+    type: output
+    q: "Why does the first command fail and the second work?"
+    code: |
+      $ docker exec shop-locked touch /app/hack.txt
+      touch: /app/hack.txt: Read-only file system
+      $ docker exec shop-locked touch /tmp/ok.txt
+    options: ["/tmp belongs to root", "/tmp is a separate writable tmpfs", "touch works only once"]
+    answer: 1
+    explain: "--read-only locks the whole filesystem. --tmpfs /tmp then adds one small place in memory where writing is allowed."
+  - after: "Image scanning (Trivy, Docker Scout)"
+    type: mcq
+    q: "A scanner finds a CRITICAL hole with a fixed version. What is the usual fix?"
+    options: ["Rebuild on a newer base image", "Patch the running container", "Hide the package list"]
+    answer: 0
+    explain: "Newer base images already hold the repaired packages. A hand-made patch is lost with the next container."
+  - after: "The hardening checklist"
+    type: truefalse
+    q: "Using `--privileged` belongs on the hardening checklist."
+    answer: false
+    explain: "It does the opposite and gives the container nearly all powers of the host. Drop powers, do not add them."

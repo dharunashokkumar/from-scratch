@@ -1,0 +1,70 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each network piece to the housing society."
+    pairs:
+      - ["security group", "the shop's doorman with a memory"]
+      - ["network ACL", "the lane guard with a printed list"]
+      - ["route to the gateway", "the signboard to the main road"]
+      - ["bucket policy", "the rules board on the storeroom door"]
+    explain: "Each one can stop you by itself, so you check them one by one along the path."
+  - after: "Before you touch anything: scope and suspects"
+    type: mcq
+    q: "The browser spins and then times out. What does that suggest?"
+    options: ["The app refused the connection", "Packets are dropped on the way", "The password is wrong"]
+    answer: 1
+    explain: "Dropped packets give silence. \"Connection refused\" would mean the packet arrived but nobody listened."
+  - after: "Steps 1-3: name, state, address"
+    type: order
+    q: "Put the first checks in the order a customer travels."
+    options: ["Is the server running?", "Does the subnet route to the internet?", "Does the name point to the server?", "Does it have a public address?"]
+    answer: [2, 0, 3, 1]
+    explain: "Walk the path of the request. If you jump around, you miss the second fault."
+  - after: "Step 4: the route table decides if a subnet is public"
+    type: output
+    q: "Can web-1 in this subnet answer the internet?"
+    code: |-
+      route table of the subnet:
+      10.0.0.0/16   local
+    options: ["No, there is no route out", "Yes, local covers everything", "Yes, if it has a public IP"]
+    answer: 0
+    explain: "Only traffic inside the VPC has a way. The line 0.0.0.0/0 to the internet gateway is missing."
+  - after: "Step 5: the network ACL, both directions"
+    type: output
+    q: "A reply goes out to port 51514. Which outbound rule decides?"
+    code: |-
+      90   DENY   1024-65535
+      100  ALLOW  443
+      110  ALLOW  1024-65535
+    options: ["Rule 100, it gets out", "Rule 110, it gets out", "Rule 90, it is dropped"]
+    answer: 2
+    explain: "The lowest matching number wins and reading stops. Rule 110 is right, but nobody reaches it."
+  - after: "Step 6: the security group"
+    type: mcq
+    q: "Port 443 is allowed only from 10.0.0.0/16. Who can open the site?"
+    options: ["Only machines inside the VPC", "Everyone on the internet", "Only the office"]
+    answer: 0
+    explain: "10.0.0.0/16 is the inside of the network. A public site needs 443 from 0.0.0.0/0."
+  - after: "Step 7: inside the instance (the part the fake AWS cannot show)"
+    type: mcq
+    q: "The app listens on 127.0.0.1:443. What do visitors get?"
+    options: ["The site, as usual", "The site, but slower", "No answer from outside"]
+    answer: 2
+    explain: "127.0.0.1 means \"only this machine\". It must listen on 0.0.0.0 to be reached from outside."
+  - after: "Access Denied, step 1: who is the caller?"
+    type: truefalse
+    q: "You can read the file with your own keys, so the app can read it too."
+    answer: false
+    explain: "The app is a different caller with its own role. Your test says nothing about its rights."
+  - after: "Steps 2-3: identity policy and bucket policy, with policy-eval"
+    type: mcq
+    q: "You fixed a Deny. Now the answer is IMPLICIT_DENY. What does that mean?"
+    options: ["Your fix was wrong, undo it", "A second fault: nothing allows it", "The tool is broken"]
+    answer: 1
+    explain: "The Deny is gone, but no rule says yes yet. The error text looks the same, the cause is new."
+  - after: "Write the incident note"
+    type: fill
+    q: "In an incident note, \"Prevention\" should change the ___, not blame a person."
+    options: ["customer", "password", "system"]
+    answer: 2
+    explain: "People will make mistakes again. A review step or an automatic check stops the next one."

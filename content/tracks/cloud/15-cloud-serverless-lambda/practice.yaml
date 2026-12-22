@@ -1,0 +1,69 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each Lambda word to the kitchen."
+    pairs:
+      - ["event", "the bell with a note on it"]
+      - ["cold start", "a cook arriving and lighting the stove"]
+      - ["execution role", "the cook's ID badge"]
+      - ["concurrency", "how many cooks work at once"]
+    explain: "The bell starts the work, the badge decides which rooms the cook may open."
+  - after: "What \"serverless\" really means here"
+    type: mcq
+    q: "What do you pay for a Lambda function that nobody calls for a week?"
+    options: ["Nothing for running it", "The same as a small server", "One hour a day"]
+    answer: 0
+    explain: "You pay per request and per millisecond of running. No calls means no run time."
+  - after: "The handler: the contract with Lambda"
+    type: output
+    q: "What does Lambda need to find with this setting?"
+    code: |-
+      --handler handler.lambda_handler
+    options: ["File lambda_handler.py, function handler", "Folder handler, file lambda_handler.py", "File handler.py, function lambda_handler"]
+    answer: 2
+    explain: "Before the dot is the file, after the dot is the function. A wrong name gives an import error."
+  - after: "Test locally first (and why the lab does it this way)"
+    type: mcq
+    q: "Why test the handler on your own machine first?"
+    options: ["It makes cold starts faster", "You find mistakes before deploying", "Lambda cannot run tested code"]
+    answer: 1
+    explain: "The handler is a normal function. Give it a sample event and check the answer in a second."
+  - after: "Deploying: zip, role, function"
+    type: order
+    q: "Put the steps to deploy a function in order."
+    options: ["Update its settings when needed", "Create the function with zip and role", "Zip the code", "Create the execution role"]
+    answer: [2, 3, 1, 0]
+    explain: "The function needs both the code and a role, so these come first."
+  - after: "Triggers: who may ring the bell"
+    type: mcq
+    q: "The function writes results into the folder that triggers it. What goes wrong?"
+    options: ["Only the first file is processed", "The result is deleted", "It triggers itself again and again"]
+    answer: 2
+    explain: "Each write is a new event. Write to another prefix or bucket, or you pay for an endless loop."
+  - after: "Versions and aliases"
+    type: mcq
+    q: "Version 2 has a bug. Triggers point at the alias `live`. How do you go back?"
+    options: ["Point live to version 1", "Edit version 2 in place", "Delete the function"]
+    answer: 0
+    explain: "Versions are frozen and never change. Moving the label is the whole rollback."
+  - after: "Cold starts, concurrency, limits"
+    type: output
+    q: "How many copies of the function run at once?"
+    code: |-
+      requests per second:  500
+      each takes:           0.2 s
+    options: ["500", "100", "2500"]
+    answer: 1
+    explain: "Requests per second times duration: 500 x 0.2 = 100 copies at the same moment."
+  - after: "Pricing, worked example"
+    type: fill
+    q: "Memory of 512 MB for 2 seconds costs ___ GB-second."
+    options: ["1", "1024", "4"]
+    answer: 0
+    explain: "512 MB is 0.5 GB, and 0.5 x 2 seconds = 1. Lambda bills memory multiplied by time."
+  - after: "When NOT to use Lambda"
+    type: mcq
+    q: "Which job is a bad fit for Lambda?"
+    options: ["A short report every night", "Encoding a video for 40 minutes", "Resizing a photo after upload"]
+    answer: 1
+    explain: "One call may run at most 15 minutes. Longer work belongs in a container task."

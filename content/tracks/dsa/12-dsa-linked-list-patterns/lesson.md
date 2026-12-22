@@ -141,15 +141,19 @@ Without the dummy in merge, round 1 has no `tail` to attach to, so you need a sp
 
 ## Learn
 
-**Step 1: the problem.** A singly linked list only has `next` arrows. You cannot go backwards, you cannot jump to index i, and you do not know the length until you walk it. Yet interviewers ask: reverse it, find the middle, find a loop, remove the n-th node from the end, merge two sorted lists.
+### 1. The problem
+A singly linked list only has `next` arrows. You cannot go backwards, you cannot jump to index i, and you do not know the length until you walk it. Yet interviewers ask: reverse it, find the middle, find a loop, remove the n-th node from the end, merge two sorted lists.
 
-**Step 2: the naive way.** Copy every value (or node pointer) into a `std::vector`, solve the easy array problem, then rebuild. It works, but it costs O(n) extra memory, and the interviewer will say "now do it in O(1) extra space". For a cycle, the naive way is a hash set of visited addresses: also O(n) memory.
+### 2. The naive way
+Copy every value (or node pointer) into a `std::vector`, solve the easy array problem, then rebuild. It works, but it costs O(n) extra memory, and the interviewer will say "now do it in O(1) extra space". For a cycle, the naive way is a hash set of visited addresses: also O(n) memory.
 
-**Step 3: the better idea.** Use a few extra pointers that walk the list at the same time: `prev` / `curr` / `nxt` for reversing, `slow` / `fast` for distances, and a `dummy` node so the head is never a special case. Each pattern below is O(n) time and O(1) extra space.
+### 3. The better idea
+Use a few extra pointers that walk the list at the same time: `prev` / `curr` / `nxt` for reversing, `slow` / `fast` for distances, and a `dummy` node so the head is never a special case. Each pattern below is O(n) time and O(1) extra space.
 
 Words: **in place** means we reuse the existing nodes and only change `next` fields. **Dummy (sentinel) node**: a fake node placed before the real head, so "the node before the head" exists.
 
-**Pattern 1: reverse (iterative).** Turn every `next` arrow around; return the new head.
+### 1. Reverse (iterative)
+Turn every `next` arrow around; return the new head.
 1. `prev = nullptr` (the reversed part is empty), `curr = head`.
 2. Save the rest: `nxt = curr->next`.
 3. Flip: `curr->next = prev`.
@@ -182,7 +186,8 @@ Node* reverseRec(Node* head) {
 ```
 Cost: O(n) time, but O(n) call stack space. A list of a million nodes can overflow the stack, so prefer the loop.
 
-**Pattern 2: middle with slow and fast.** `slow` moves 1 node per step, `fast` moves 2. When fast falls off the end, slow has walked half as far.
+### 2. Middle with slow and fast
+`slow` moves 1 node per step, `fast` moves 2. When fast falls off the end, slow has walked half as far.
 1. Both start at head.
 2. While `fast != nullptr && fast->next != nullptr`: `slow = slow->next; fast = fast->next->next;`.
 3. Return slow.
@@ -199,7 +204,7 @@ Node* middle(Node* head) {
 ```
 Cost: O(n) time, O(1) space. Odd length 5 gives node 3; even length 4 gives node 3 (the second middle), as Trace 2 shows. The check `fast != nullptr` must come first: `&&` stops early, so `fast->next` is never read through a null pointer.
 
-**Pattern 3: cycle check (Floyd's tortoise and hare).**
+### 3. Cycle check (Floyd's tortoise and hare)
 1. Same walk as the middle, but after each move check `slow == fast` (compare ADDRESSES, not values).
 2. If fast reaches `nullptr`, there is no loop: return false.
 3. If they ever point at the same node, there is a loop: return true.
@@ -219,7 +224,8 @@ bool hasCycle(Node* head) {
 ```
 Cost: O(n) time, O(1) space.
 
-**Pattern 4: where does the cycle start?** Let `mu` be the steps from head to the loop start and `L` the loop length. When they meet, fast has walked twice as far as slow, and the extra distance is a whole number of laps. Working that out shows: from the meeting point, walking `mu` more steps lands exactly on the loop start. So:
+### 4. Where does the cycle start?
+Let `mu` be the steps from head to the loop start and `L` the loop length. When they meet, fast has walked twice as far as slow, and the extra distance is a whole number of laps. Working that out shows: from the meeting point, walking `mu` more steps lands exactly on the loop start. So:
 1. Run phase 1 until `slow == fast` (if fast hits `nullptr`, return -1).
 2. Put `p` at head. Move `p` and `slow` 1 step each until they are equal.
 3. That node is the loop start. The lab wants its index, so count the steps of `p`.
@@ -239,7 +245,7 @@ int cycleStart(Node* head) {
 ```
 Cost: O(n) time, O(1) space. Trace 3 meets at index 4, then finds index 1.
 
-**Pattern 5: remove the n-th node from the end, one pass.**
+### 5. Remove the n-th node from the end, one pass
 1. Put a dummy before head. Start `fast` and `slow` at the dummy.
 2. Move `fast` n steps. Now there is a gap of n nodes.
 3. Move both until `fast->next == nullptr`. Now `slow` is just before the target.
@@ -258,7 +264,8 @@ Node* removeNthFromEnd(Node* head, int n) {
 ```
 Dry run on `1 2 3 4 5`, n = 2: fast moves to 2; then both move 3 times (fast 3, 4, 5; slow 1, 2, 3); fast->next is null, stop. slow is 3, so node 4 is removed: `1 2 3 5`. With n = 5 (the head), fast ends on 5 at once, slow stays on the dummy, and the dummy makes it normal. Cost: O(n), O(1).
 
-**Pattern 6: merge two sorted lists.** Relink nodes, no new nodes.
+### 6. Merge two sorted lists
+Relink nodes, no new nodes.
 1. A dummy node and `tail = &dummy`.
 2. While both lists have nodes, attach the smaller front node (take `a` on ties), advance that list, advance `tail`.
 3. Attach whatever is left: `tail->next = a ? a : b`.
@@ -277,16 +284,17 @@ Node* mergeSorted(Node* a, Node* b) {
 ```
 Cost: O(n + m) time, O(1) extra space. `<=` keeps equal values from `a` first, which makes the merge **stable** (equal items keep their original order). Dry run: Trace 4.
 
-**Pattern 7: palindrome list** (combines the others). Find the middle, reverse the second half, compare the halves node by node, then reverse it back so the caller's list is unchanged. O(n) time, O(1) space.
+### 7. Palindrome list
+(combines the others). Find the middle, reverse the second half, compare the halves node by node, then reverse it back so the caller's list is unchanged. O(n) time, O(1) space.
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty list (`head == nullptr`): reverse returns nullptr, middle returns nullptr ("empty"), hasCycle false, cycleStart -1.
 - One node: reverse returns it, middle is it. A one-node self loop (`pos = 0`): fast moves 2 and lands on the same node, so the cycle is found, start index 0.
 - Duplicates: cycle checks compare addresses, so two nodes holding 7 are never confused. Merge with ties takes `a` first.
 - Negative values: no special case (the sample has -4).
 - remove_nth with n equal to the length removes the head; the dummy handles it.
 
-**Common mistakes**
+### Common mistakes
 - Flipping `curr->next` before saving it: the rest of the list is lost.
 - Writing `while (fast->next)` without checking `fast` first: crash on even length.
 - Comparing values instead of addresses in a cycle check.
@@ -294,7 +302,7 @@ Cost: O(n + m) time, O(1) extra space. `<=` keeps equal values from `a` first, w
 - Returning `head` instead of `prev` after reversing (that is now the LAST node).
 - Freeing a list that still has a cycle: the free loop comes back to deleted nodes. Break the loop first (the lab's `main()` does this).
 
-**Cheat sheet**
+### Cheat sheet
 ```
 reverse       prev=null; curr=head; loop { nxt=curr->next; curr->next=prev; prev=curr; curr=nxt }
               return prev                                  O(n) time, O(1) space
@@ -311,11 +319,11 @@ Lab: **Linked list patterns**. Implement-it-yourself drill: write `reverse`, `mi
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 8-question quiz in quiz.yaml. Aim for 7/8 before moving on.
+Take the 8-question quiz. Aim for 7/8 before moving on.
 
 ## Interview angle
 - "Reverse a linked list" is one of the most asked warm-ups in campus OAs and phone screens. Be able to write it in under 2 minutes with no bugs.
 - Interviewers want O(1) extra space for cycle and middle. Say why fast and slow must meet, not just that they do.
 - Talk through n = 0, n = 1, even length, and "remove the head" before you code.
 - AI-pair: assistants often get the loop condition of fast and slow wrong, or forget the dummy. Trace a 1-node and a 2-node list by hand.
-- Follow-ups combine patterns: palindrome list, reorder list, reverse in groups of k. See interview.md.
+- Follow-ups combine patterns: palindrome list, reorder list, reverse in groups of k.

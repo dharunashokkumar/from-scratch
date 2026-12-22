@@ -1,0 +1,46 @@
+questions:
+  - type: mcq
+    q: "How many boxes does int a[4][5] have?"
+    options: ["9", "45", "20", "5"]
+    answer: 2
+    explain: "4 rows with 5 boxes each make 20."
+  - type: short
+    q: |
+      What does this print?
+      int a[2][3] = {{1, 2, 3}, {4, 5, 6}};
+      cout << a[0][2] + a[1][1];
+    answer: "8"
+    explain: "Row 0, column 2 is 3. Row 1, column 1 is 5."
+  - type: short
+    q: |
+      What does this print?
+      int a[3][3] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
+      for (int i = 0; i < 3; i++) {
+          cout << a[i][1] << " ";
+      }
+    answer: "2 5 8"
+    explain: "The column stays 1 and the row moves, so this is the middle column."
+  - type: mcq
+    q: "Which boxes belong to the main diagonal?"
+    options: ["Those with r == c", "Those with r + c == n", "Those with r < c", "Those with c == 0"]
+    answer: 0
+    explain: "From the top left to the bottom right, the row and the column grow together."
+  - type: mcq
+    q: "A has 2 rows and 3 columns. When can you calculate A times B?"
+    options: ["When B has 2 rows", "When B has 3 rows", "When B has 3 columns", "Always"]
+    answer: 1
+    explain: "A row of A meets a column of B, so the columns of A must match the rows of B."
+  - type: short
+    q: |
+      What does this print?
+      vector<vector<int>> g = {{1, 2}, {3, 4}, {5, 6}};
+      int sum = 0;
+      for (const vector<int>& row : g) { sum += row[0]; }
+      cout << sum;
+    answer: "9"
+    explain: "Only the first value of each row is added: 1 + 3 + 5."
+  - type: mcq
+    q: "You transpose a square table in place and swap a[r][c] with a[c][r] for all r and c. What do you get?"
+    options: ["The transposed table", "A table of zeros", "A crash", "The same table as before"]
+    answer: 3
+    explain: "Each pair is swapped twice. Let c start at r + 1."

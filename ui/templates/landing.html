@@ -1,37 +1,61 @@
-{{define "content"}}
-<div class="intro-grid">
-  <section aria-labelledby="intro-h">
-    <h1 id="intro-h">Backend, Linux and DevOps, learned from zero.</h1>
-    <p class="lede">A library of {{.D.Lessons}} {{plural .D.Lessons "lesson" "lessons"}} for people preparing for backend, DevOps and cloud interviews. Every lesson starts with a diagram and a plain-English explanation, then you do the thing in a real terminal and get quizzed on it. Your own Claude Code, on your computer, answers questions about the lesson you are reading.</p>
-    <p class="actions"><a class="btn primary" href="/register">Create account</a> <a href="/login">Sign in</a></p>
-  </section>
+{{define "scripts"}}
+<script src="{{asset "player.js"}}" defer></script>
+{{- end}}
+{{define "content"}}{{$d := .D}}
+<section class="hero" aria-labelledby="hero-h">
+  <div class="hero-text">
+    <h1 id="hero-h">Start from zero. Walk into the placement interview ready.</h1>
+    <p class="lede">Programming, computer science and DevOps in short parts: read a little, answer a question, go on. You need no background and nothing to install.</p>
+    <p class="hero-go"><a class="btn primary big" href="/try">Try the first part</a>{{if $d.Minutes}}<span>{{$d.Minutes}} minutes, no account</span>{{end}}</p>
+    <p>Or <a href="/register">create a free account</a> to keep your progress.</p>
+  </div>
+  <div class="hero-side">
+    {{- with $d.Sample}}
+    <form class="sample" method="post" action="/try/exercise" data-player data-mode="sample" data-kind="sample" data-check="/try/exercise" data-done="" data-key="">
+      <input type="hidden" name="back" value="/">
+      <section class="pcard k-exercise" data-card data-kind="exercise" data-ex="{{.ID}}" data-type="{{.Type}}" data-n="{{.N}}" tabindex="-1" aria-label="A question from the first lesson">
+        {{template "exercise" .}}
+        <button class="nojs" type="submit" name="check" value="{{.N}}">Check this answer</button>
+      </section>
+      <div class="p-sheet" data-sheet role="status" aria-live="polite"></div>
+      <button type="button" class="primary big" data-next hidden>Check</button>
+    </form>
+    {{- else}}
+    {{template "mascot" "hello"}}
+    {{- end}}
+  </div>
+</section>
 
-  <section aria-labelledby="anatomy-h">
-    <p class="anatomy-h" id="anatomy-h">What every lesson contains, in this order</p>
-    <dl class="anatomy">
-      <div><dt>Picture</dt><dd>A diagram of the idea, before any text.</dd></div>
-      <div><dt>Understand it simply</dt><dd>An everyday analogy for each moving part, then a step-by-step trace of what the system does.</dd></div>
-      <div><dt>Learn</dt><dd>The real terms and commands, in short plain sentences.</dd></div>
-      <div><dt>Do it</dt><dd>A lab in your terminal. <code>fromscratch lab</code> checks each step.</dd></div>
-      <div><dt>Check yourself</dt><dd>A short quiz. Passing moves the skill on your skills map.</dd></div>
-      <div><dt>Interview angle</dt><dd>Questions as they are asked, practised with no AI or with an AI interviewer.</dd></div>
-    </dl>
-  </section>
-</div>
+<section class="sec" aria-labelledby="how-h">
+  <h2 id="how-h">How one lesson goes</h2>
+  <ol class="how">
+    <li><span class="how-ic hue-0">{{template "icon" "see"}}</span><h3>See the picture</h3><p>One everyday comparison and one diagram, so you know what the thing is.</p></li>
+    <li><span class="how-ic hue-1">{{template "icon" "learn"}}</span><h3>Learn it in cards</h3><p>One idea per card. Questions in between show whether it went in.</p></li>
+    <li><span class="how-ic hue-2">{{template "icon" "do"}}</span><h3>Do it for real</h3><p>Run code or commands yourself. Each step is checked for you.</p></li>
+    <li><span class="how-ic hue-3">{{template "icon" "interview"}}</span><h3>Say it in an interview</h3><p>The questions companies ask about it, with a good answer to compare.</p></li>
+  </ol>
+</section>
 
-<section id="tracks" class="sec" aria-labelledby="tracks-h">
-  <div class="sec-h"><h2 id="tracks-h">Tracks</h2></div>
-  {{- if .D.Tracks}}
-  <ul class="library">
-    {{- range .D.Tracks}}
+<section class="sec" aria-labelledby="goal-h">
+  <h2 id="goal-h">Pick where you want to end up</h2>
+  <p>{{$d.Lessons}} lessons, cut into {{$d.Parts}} parts. A goal puts them in the right order for you.</p>
+  <ul class="goals">
+    {{- range $d.Paths}}
     <li>
-      <h3><a href="/tracks/{{.Track.ID}}">{{.Track.Title}}</a> <span class="count">{{.Total}} {{plural .Total "lesson" "lessons"}}</span></h3>
-      {{- with .Track.Summary}}<p>{{.}}</p>{{end}}
+      <h3><a href="/tracks?path={{.ID}}">{{.Title}}</a></h3>
+      <p>{{.Summary}}</p>
+      <p class="goal-tracks">{{range $i, $s := .Sections}}{{range $j, $t := $s.Tracks}}{{if or $i $j}}, {{end}}{{$t.Title}}{{end}}{{end}}</p>
     </li>
     {{- end}}
   </ul>
-  {{- else}}
-  <p class="empty">The library is empty right now.</p>
-  {{- end}}
 </section>
+
+<section class="sec tutor-note" aria-labelledby="ai-h">
+  <div>
+    <h2 id="ai-h">Bring your own AI tutor</h2>
+    <p>Connect Claude and it knows which part you are on, what you got wrong and what is due. It can explain, quiz you, run a mock interview, write down the result here and leave you a note for tomorrow. The site works fully without it.</p>
+  </div>
+  {{template "mascot" "hello"}}
+</section>
+<p class="end-go last"><a class="btn primary big" href="/register">Create a free account</a></p>
 {{end}}

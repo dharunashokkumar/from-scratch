@@ -2,7 +2,7 @@
 <header class="page-head">
   <p class="crumbs"><a href="/lessons/{{.D.Form.L.ID}}">{{.D.Form.L.Title}}</a> · quiz</p>
   <h1>Quiz</h1>
-  <p class="lede">Score 80% or more to mark these skills as "can explain": {{join .D.Form.L.Skills ", "}}.</p>
+  <p class="lede">Score {{passMark}}% or more to mark these skills as "can explain": {{join .D.Form.L.Skills ", "}}.</p>
 </header>
 {{template "quiz-form" .D.Form}}
 <div id="quiz-result" aria-live="polite">{{with .D.Result}}{{template "quiz-result" .}}{{end}}</div>

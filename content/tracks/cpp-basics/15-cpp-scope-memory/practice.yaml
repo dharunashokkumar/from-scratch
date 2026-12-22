@@ -1,0 +1,75 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the desk picture."
+    pairs: [["stack frame", "one rough sheet"], ["call stack", "the pile of sheets"], ["global variable", "the notice board on the wall"], ["static local", "a diary kept in the drawer"]]
+    explain: "Sheets are thrown away when a call ends. The notice board and the diary stay until the program ends."
+  - after: "A variable lives inside its braces"
+    type: mcq
+    q: "A variable is created inside an if block. Where can you use it?"
+    options: ["Everywhere in main", "In every function", "Only until that block's closing brace"]
+    answer: 2
+    explain: "Its scope is the block it was created in. After the closing brace it is gone."
+  - after: "An inner name can hide an outer one"
+    type: output
+    q: "What does this print?"
+    code: |
+      int a = 1;
+      {
+          int a = 2;
+          a = a + 5;
+      }
+      cout << a;
+    options: ["1", "7", "2", "6"]
+    answer: 0
+    explain: "The inner a is a different box. It becomes 7 and then disappears. The outer a is still 1."
+  - after: "The call stack: a pile of sheets"
+    type: order
+    q: "main calls lunch, and lunch calls tea. In which order do they END?"
+    options: ["main", "tea", "lunch"]
+    answer: [1, 2, 0]
+    explain: "Last in, first out: the function on top of the pile finishes first."
+  - after: "Global variables: the notice board"
+    type: truefalse
+    q: "Every function below a global variable can change it, so a wrong value can be hard to track down."
+    answer: true
+    explain: "That is why we prefer parameters and keep globals for constants."
+  - after: "static: a local that remembers"
+    type: output
+    q: "What does this print?"
+    code: |
+      #include <iostream>
+      using namespace std;
+
+      void hit() {
+          static int n = 0;
+          n++;
+          cout << n;
+      }
+
+      int main() {
+          hit();
+          hit();
+          hit();
+      }
+    options: ["111", "123", "012", "333"]
+    answer: 1
+    explain: "n is set to 0 only in the first call. After that it keeps its value between calls."
+  - after: "A function can call itself"
+    type: fill
+    q: "The part of a recursive function that stops the self-calls is the ___ case."
+    options: ["last", "base", "static"]
+    answer: 1
+    explain: "Without a base case the function would call itself without end."
+  - after: "Recursion that gives back an answer"
+    type: mcq
+    q: "What does factorial(3) wait for?"
+    options: ["The answer of factorial(4)", "The answer of factorial(2)", "Nothing, it knows the answer"]
+    answer: 1
+    explain: "factorial(3) is 3 * factorial(2), so it must wait for the smaller answer first."
+  - after: "When the pile gets too high"
+    type: mcq
+    q: "Your recursive function crashes with Segmentation fault. What do you check first?"
+    options: ["That there is a base case and each call gets closer to it", "That the program has enough cout lines", "That main is at the top of the file"]
+    answer: 0
+    explain: "Endless self-calls fill the stack. A reachable base case prevents that."

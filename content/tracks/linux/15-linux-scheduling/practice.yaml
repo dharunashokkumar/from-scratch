@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the school to Linux scheduling."
+    pairs: [["caretaker who checks the clock", "cron"], ["line on the timetable", "crontab line"], ["alarm clock", "systemd timer"], ["machine that does one job", "systemd service"]]
+    explain: "cron compares the clock every minute. A timer rings at its time and starts a service."
+  - after: "cron: the minute-by-minute checker"
+    type: mcq
+    q: "A job did not run. What do you look for first in the cron log?"
+    options: ["A CMD line for that job", "The word crontab", "The size of the log", "The kernel version"]
+    answer: 0
+    explain: "cron writes one CMD line for each job it starts. No line means it never started the job."
+  - after: "The five time fields"
+    type: order
+    q: "Put the five crontab fields in order."
+    options: ["day of month", "minute", "day of week", "hour", "month"]
+    answer: [1, 3, 0, 4, 2]
+    explain: "The minute comes first, then the hour. Beginners often swap those two."
+  - after: "The five time fields"
+    type: output
+    q: "When does this job run?"
+    code: "0 9 1 * * /lab/report.sh"
+    options: ["Every day at 09:01", "Every Monday at 09:00", "On 9 January", "09:00 on the 1st of each month"]
+    answer: 3
+    explain: "Minute 0, hour 9, day of month 1. The last two stars mean any month and any weekday."
+  - after: "Where cron jobs live"
+    type: mcq
+    q: "What does a line in /etc/cron.d need that your own crontab does not?"
+    options: ["A year", "A user name after the time fields", "The word cron", "A file name ending in .job"]
+    answer: 1
+    explain: "Those files belong to the system, so each line must say who runs the job."
+  - after: "cron's environment: why \"it works by hand\""
+    type: truefalse
+    q: "A cron job reads your .bashrc before it runs."
+    answer: false
+    explain: "cron does not start your login shell, so PATH lines from .bashrc are missing. Use full paths."
+  - after: "systemd timers: the same job, the systemd way"
+    type: fill
+    q: "A service that runs once and finishes uses Type=___."
+    options: ["simple", "daily", "oneshot", "timer"]
+    answer: 2
+    explain: "oneshot tells systemd that the program is supposed to end, so stopping is not a crash."
+  - after: "Calendar expressions and other timer settings"
+    type: match
+    q: "Match each OnCalendar value to its time."
+    pairs: [["daily", "every day at 00:00"], ["*-*-* 02:30:00", "every day at 02:30"], ["*:0/15", "every 15 minutes"], ["Mon..Fri 09:00", "09:00 on weekdays"]]
+    explain: "If you are not sure, systemd-analyze calendar prints the next time for you."
+  - after: "cron or timer?"
+    type: truefalse
+    q: "A failed systemd timer job shows up in systemctl --failed, but a failed cron job stays quiet."
+    answer: true
+    explain: "systemd keeps the exit code and the output in the journal. cron keeps nothing unless you redirect it."
+  - after: "Recipe: \"it works by hand but not on schedule\""
+    type: mcq
+    q: "Which test is closest to how a timer runs your job?"
+    options: ["bash /lab/backup.sh", "source /lab/backup.sh", "cat /lab/backup.sh", "systemctl start backup.service"]
+    answer: 3
+    explain: "It uses the same user, folder and environment as the scheduled run. Your own shell has extra settings."

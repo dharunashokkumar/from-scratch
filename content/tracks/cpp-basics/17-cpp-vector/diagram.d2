@@ -1,0 +1,26 @@
+direction: down
+title: "A train that grows at the end" {shape: text; near: top-center; style.font-size: 22}
+one: "vector<int> v = {30, 10}        size() is 2" {
+  style.fill: "#e8f4ff"
+  grid-columns: 2
+  grid-gap: 10
+  a: "v[0]\n30" {style.fill: "#ffffff"}
+  b: "v[1]\n10" {style.fill: "#ffffff"}
+}
+two: "after push_back(20)        size() is 3" {
+  style.fill: "#e8ffe8"
+  grid-columns: 3
+  grid-gap: 10
+  a: "v[0]\n30" {style.fill: "#ffffff"}
+  b: "v[1]\n10" {style.fill: "#ffffff"}
+  c: "v[2]\n20" {style.fill: "#fff3e0"}
+}
+three: "after pop_back()        size() is 2" {
+  style.fill: "#e8f4ff"
+  grid-columns: 2
+  grid-gap: 10
+  a: "v[0]\n30" {style.fill: "#ffffff"}
+  b: "v[1]\n10" {style.fill: "#ffffff"}
+}
+one -> two: "push_back(20)"
+two -> three: "pop_back()"

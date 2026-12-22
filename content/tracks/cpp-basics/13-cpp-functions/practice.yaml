@@ -1,0 +1,78 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its place in the juice shop."
+    pairs: [["function", "the juice maker"], ["argument", "the 2 you write on the slip"], ["return value", "the glass handed to you"], ["void", "the cleaner who hands nothing back"]]
+    explain: "You send a value in, the function works, and a value may come back. void means nothing comes back."
+  - after: "The problem: the same lines again and again"
+    type: mcq
+    q: "Why is copying the same loop into 5 places a bad idea?"
+    options: ["The compiler refuses repeated lines", "To change it you must fix all 5 places", "Loops may only be used once"]
+    answer: 1
+    explain: "Copies are allowed, but every change must be made 5 times. It is easy to miss one, and then you have a bug."
+  - after: "Your first function"
+    type: truefalse
+    q: "Writing void line() { ... } above main already draws the line on the screen."
+    answer: false
+    explain: "That is only the definition. The code runs when you call it with line();"
+  - after: "Parameters: blanks that you fill in"
+    type: output
+    q: "What does this print?"
+    code: |
+      #include <iostream>
+      using namespace std;
+
+      void show(int a, int b) {
+          cout << b << " " << a;
+      }
+
+      int main() {
+          show(1, 2);
+      }
+    options: ["1 2", "2 1", "b a", "2 2"]
+    answer: 1
+    explain: "Arguments match by position: a gets 1 and b gets 2. The function prints b first."
+  - after: "return: hand the answer back"
+    type: fill
+    q: "To send an answer back to the caller, write ___ a + b;"
+    options: ["cout", "void", "return"]
+    answer: 2
+    explain: "return hands the value to the place where the function was called."
+  - after: "return also stops the function"
+    type: output
+    q: "What does this print?"
+    code: |
+      #include <iostream>
+      using namespace std;
+
+      int test() {
+          cout << "A";
+          return 1;
+          cout << "B";
+      }
+
+      int main() {
+          test();
+          cout << "C";
+      }
+    options: ["AC", "ABC", "A1C", "C"]
+    answer: 0
+    explain: "return leaves the function at once, so B is never printed. The 1 comes back but nobody prints it."
+  - after: "Printing is not returning"
+    type: mcq
+    q: "A test says: return the total. What must your function end with?"
+    options: ["cout << total;", "cin >> total;", "return total;", "void total;"]
+    answer: 2
+    explain: "The test checks the value that comes back. Text on the screen does not count as the returned value."
+  - after: "Order in the file"
+    type: mcq
+    q: "Which line is a prototype?"
+    options: ["int cube(int n);", "cube(3);", "int cube(int n) { return n; }"]
+    answer: 0
+    explain: "A prototype is only the first line of the function with a semicolon at the end. It has no body."
+  - after: "Small functions build bigger ones"
+    type: order
+    q: "main calls countEven(1, 2), which calls isEven. Put the events in order."
+    options: ["countEven returns 1 to main", "countEven starts", "isEven(1) returns false", "isEven(2) returns true"]
+    answer: [1, 2, 3, 0]
+    explain: "countEven starts, asks isEven about each number, counts one yes, and then gives its own answer back."

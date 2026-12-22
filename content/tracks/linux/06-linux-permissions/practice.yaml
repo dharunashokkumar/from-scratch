@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: order
+    q: "The guard checks who you are. Put his questions in order."
+    options: ["Otherwise, use the OTHER list", "Is your name on the door?", "Are you on the team sign?"]
+    answer: [1, 2, 0]
+    explain: "He asks about the owner first, then the group, and stops at the first yes."
+  - after: see
+    type: match
+    q: "Match each letter to its number."
+    pairs: [["r", "4"], ["w", "2"], ["x", "1"], ["-", "0"]]
+    explain: "Each letter has its own number, so one digit can say exactly which letters are on."
+  - after: "Reading the ten characters of `ls -l`"
+    type: output
+    q: "What may members of the group devs do with this file?"
+    code: "-rw-r----- 1 alice devs 120 Dec 21 10:00 notes.txt"
+    options: ["Read and write", "Nothing", "Read, write and run", "Only read"]
+    answer: 3
+    explain: "Skip the first character, then read in threes: rw- is the owner, r-- is the group, --- is everyone else."
+  - after: "What r, w and x mean (files vs directories)"
+    type: mcq
+    q: "Which permission do you need to delete a file?"
+    options: ["w on the file", "w on its directory", "x on the file", "r on the file"]
+    answer: 1
+    explain: "Deleting removes a name from the directory, so the directory must be writable, not the file."
+  - after: "Turning letters into numbers (octal)"
+    type: output
+    q: "Which mode did somebody set on this private key?"
+    code: "-rw------- 1 sam sam 411 Dec 21 10:00 id_ed25519"
+    options: ["600", "644", "700", "400"]
+    answer: 0
+    explain: "rw- is 4 + 2 = 6 for the owner, and --- is 0 for group and other."
+  - after: "How Linux decides, in order"
+    type: truefalse
+    q: "It is a good test to open the file as root and see if it works."
+    answer: false
+    explain: "Root skips most permission checks, so it works for root even when the real user is blocked."
+  - after: "Changing permissions and ownership"
+    type: match
+    q: "Match each command to what it changes."
+    pairs: [["chmod u+x run.sh", "owner may run it"], ["chmod go-w run.sh", "group and other cannot write"], ["chown alice:devs run.sh", "new owner and group"], ["chgrp devs run.sh", "only the group"]]
+    explain: "chmod changes what people may do. chown and chgrp change who the file belongs to."
+  - after: "umask: the default for new files"
+    type: fill
+    q: "With umask 077, a new file gets mode ___."
+    options: ["077", "644", "600", "777"]
+    answer: 2
+    explain: "New files start from 666. The mask 077 removes everything for group and other, so 600 is left."
+  - after: "Three special bits"
+    type: match
+    q: "Match each special bit to its effect."
+    pairs: [["setuid", "program runs as its owner"], ["setgid on a directory", "new files get the directory's group"], ["sticky bit", "delete only your own files"]]
+    explain: "passwd uses setuid, shared team folders use setgid, and /tmp uses the sticky bit."
+  - after: "A debugging recipe for \"Permission denied\""
+    type: mcq
+    q: "A web server gets Permission denied. What do you find out first?"
+    options: ["Whether 777 fixes it", "Which user the server runs as", "Whether the disk is full", "How big the file is"]
+    answer: 1
+    explain: "Permissions depend on who is asking. Then walk the path and make the smallest fix, never 777."

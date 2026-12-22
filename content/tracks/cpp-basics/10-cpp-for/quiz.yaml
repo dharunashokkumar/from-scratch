@@ -1,0 +1,50 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      int sum = 0;
+      for (int i = 1; i <= 4; i++) {
+          sum += i * i;
+      }
+      cout << sum;
+    answer: "30"
+    explain: "1 + 4 + 9 + 16 is 30."
+  - type: mcq
+    q: "Which loop runs exactly n times?"
+    options: ["for (int i = 0; i < n; i++)", "for (int i = 0; i <= n; i++)", "for (int i = 1; i < n; i++)", "for (int i = 1; i <= n + 1; i++)"]
+    answer: 0
+    explain: "From 0 to n - 1 there are n values. The others are one off."
+  - type: short
+    q: |
+      What does this print?
+      for (int i = 1; i <= 10; i++) {
+          if (i * i > 20) { break; }
+          cout << i << " ";
+      }
+    answer: "1 2 3 4"
+    explain: "4 * 4 is 16, which is fine. 5 * 5 is 25, so break ends the loop."
+  - type: mcq
+    q: "In FizzBuzz, why must you check \"divisible by 3 and by 5\" first?"
+    options: ["Because 15 is smaller than 3", "Because else if works from the bottom to the top", "The order does not matter", "Otherwise 15 stops at the first yes and shows only Fizz"]
+    answer: 3
+    explain: "In a ladder the first yes wins, so the special case has to stand on top."
+  - type: mcq
+    q: "for (int i = 1; i <= 3; i++) { } cout << i; What happens?"
+    options: ["It shows 3", "It shows 4", "It does not compile", "It shows 1"]
+    answer: 2
+    explain: "i was made inside the for, so it does not exist after the closing brace."
+  - type: short
+    q: |
+      What does this print?
+      int count = 0;
+      for (int d = 1; d <= 12; d++) {
+          if (12 % d == 0) { count++; }
+      }
+      cout << count;
+    answer: "6"
+    explain: "The divisors of 12 are 1, 2, 3, 4, 6 and 12."
+  - type: mcq
+    q: "Why is d * d <= n enough for a prime check?"
+    options: ["Because primes are never square numbers", "If n has a divisor above its square root, the partner is below it", "Because d becomes too big for an int", "Because all primes are odd"]
+    answer: 1
+    explain: "Divisors come in pairs, such as 7 and 13 for 91. The smaller one is always found first."

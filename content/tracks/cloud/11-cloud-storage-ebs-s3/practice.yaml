@@ -1,0 +1,65 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each storage word to the picture."
+    pairs:
+      - ["EBS volume", "a locker in one bank branch"]
+      - ["S3 bucket", "a courier warehouse, parcels found by label"]
+      - ["EFS", "a shared almirah many people open"]
+      - ["presigned URL", "a gate pass that expires"]
+    explain: "The locker is private and stays in one branch. The warehouse hands out whole parcels by label."
+  - after: "Block, object, file: pick by how the data is used"
+    type: mcq
+    q: "Where should the shop keep its product photos?"
+    options: ["On an EBS volume", "In S3", "Inside the Postgres database"]
+    answer: 1
+    explain: "Photos are whole files read over the web, which is what object storage does. A disk belongs to one server."
+  - after: "EBS volumes, worked example"
+    type: mcq
+    q: "A 20 GiB EBS volume is almost full. What can you do?"
+    options: ["Nothing, the size is fixed", "Attach a second server to share it", "Grow it while it is in use"]
+    answer: 2
+    explain: "modify-volume grows a live volume, then you grow the filesystem. You can never shrink one."
+  - after: "Snapshots: backups and moving between AZs"
+    type: truefalse
+    q: "Deleting your oldest snapshot breaks the newer ones, because they store only changes."
+    answer: false
+    explain: "AWS keeps every block a newer snapshot still needs. You can safely delete old ones."
+  - after: "S3 buckets and keys"
+    type: output
+    q: "What does PRE mean here?"
+    code: |-
+      $ aws s3 ls s3://shop-assets/
+                                 PRE config/
+    options: ["Some keys start with config/", "A file waiting to be uploaded", "A real folder named config"]
+    answer: 0
+    explain: "S3 has no folders. PRE is a common prefix: the first part of the names of some objects."
+  - after: "Versioning"
+    type: order
+    q: "A file was deleted in a versioned bucket. Bring it back, step by step."
+    options: ["List the versions of the file", "Delete the marker", "The previous version is visible again", "Find the id of the delete marker"]
+    answer: [0, 3, 1, 2]
+    explain: "A delete only puts a marker on top. Take the marker away and the old version shows again."
+  - after: "Lifecycle rules"
+    type: fill
+    q: "A ___ rule moves old logs to a cheaper class and later deletes them."
+    options: ["bucket policy", "lifecycle", "versioning"]
+    answer: 1
+    explain: "S3 runs these rules once a day by itself, so nobody has to remember to clean up."
+  - after: "Block Public Access and bucket policies"
+    type: mcq
+    q: "Customers must see the product photos on the website. What is the safe set-up?"
+    options: ["Private bucket with CloudFront in front", "Make the bucket public", "Give each customer an access key"]
+    answer: 0
+    explain: "CloudFront may read the bucket, and customers read from CloudFront. The bucket itself stays closed."
+  - after: "Presigned URLs"
+    type: mcq
+    q: "Who can open a presigned URL before it expires?"
+    options: ["Only users with an AWS account", "Only the person you sent it to", "Anyone who has the link"]
+    answer: 2
+    explain: "The signature is inside the link and S3 does not ask who you are. Keep the time short."
+  - after: "Costs to keep in mind"
+    type: truefalse
+    q: "A stopped server's EBS disk costs nothing."
+    answer: false
+    explain: "EBS bills for the size you reserved, used or not, even when the server is stopped."

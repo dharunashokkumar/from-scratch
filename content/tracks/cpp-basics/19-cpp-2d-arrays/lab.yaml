@@ -1,0 +1,66 @@
+id: cpp-2d-arrays-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The matrix"
+steps:
+  - prompt: "Complete diagonalSum(a): the sum of both diagonals of a square matrix. The middle box of an odd size counts only once."
+    hint: "One loop. Add both boxes, but skip the second one if it is the same box."
+  - prompt: "Complete addMatrices(a, b): both have the same size. Each box of the result is the sum of the two boxes in the same place."
+    hint: "Start with a copy of a and add b to it, box by box."
+  - prompt: "Complete multiply(a, b): the box [r][c] of the result is row r of a times column c of b, added up."
+    hint: "Three loops: the row r of a, the column c of b, and k, which walks along both."
+  - prompt: "Complete rotateRight(a): give back the square matrix turned by 90 degrees to the right."
+    hint: "Draw a 3 by 3 example. The first row becomes the last column. Where does the box [r][c] go?"
+io: |
+  Input: commands. A matrix is written as rows, columns, and then its numbers.
+    diagonal MATRIX, add MATRIX MATRIX, multiply MATRIX MATRIX, rotate MATRIX
+  Output: a number, or the resulting matrix row by row.
+tests:
+  - name: "diagonal of 3 by 3"
+    input: |
+      diagonal 3 3
+      1 2 3
+      4 5 6
+      7 8 9
+    expected: |
+      25
+  - name: "diagonal of 2 by 2 and of 1 by 1"
+    input: |
+      diagonal 2 2 1 2 3 4
+      diagonal 1 1 7
+    expected: |
+      10
+      7
+  - name: "add"
+    input: |
+      add 2 3 1 2 3 4 5 6 2 3 10 20 30 40 50 60
+    expected: |
+      11 22 33
+      44 55 66
+  - name: "multiply 2 by 2"
+    input: |
+      multiply 2 2 1 2 3 4 2 2 5 6 7 8
+    expected: |
+      19 22
+      43 50
+  - name: "multiply 2 by 3 with 3 by 1"
+    input: |
+      multiply 2 3 1 2 3 4 5 6 3 1 1 0 2
+    expected: |
+      7
+      16
+  - name: "rotate 3 by 3"
+    input: |
+      rotate 3 3 1 2 3 4 5 6 7 8 9
+    expected: |
+      7 4 1
+      8 5 2
+      9 6 3
+  - name: "rotate 2 by 2"
+    input: |
+      rotate 2 2 1 2 3 4
+    expected: |
+      3 1
+      4 2

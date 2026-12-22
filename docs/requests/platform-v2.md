@@ -19,14 +19,14 @@ its name, owl, art, icons, sounds or text.
 
 ## 2. How a lesson becomes parts (computed by the loader, no file edits)
 
-1. `see`: why + picture + "Understand it simply", cut into cards (real-life picture, options table, trace, what-if).
+1. `see`: why + picture + "Understand it simply", cut into cards (real-life picture, options table, trace, what-if). When that is over 700 words, the trace and the what-if become a second part, `see-2`.
 2. `learn-1..n`: the `###` chunks of `## Learn`, outside code fences, grouped to about 350 to 600 words a part. One chunk = one or more cards of at most about 180 words, cut only between blocks (never inside a code block, table or list).
 3. `do`: the lab. Optional: it earns a crown on the unit, it never blocks the path.
 4. `quiz`: quiz.yaml, one question per card.
 5. `interview`: interview.md as flip cards. Optional.
 
 A unit is complete when every `see`, `learn-*` and `quiz` part is done (quiz >= 70).
-Part ids are stable strings: `see`, `learn-1`, `do`, `quiz`, `interview`.
+Part ids are stable strings: `see`, `see-2`, `learn-1`, `do`, `quiz`, `interview`.
 
 ## 3. practice.yaml (new optional file per lesson, required in new tracks)
 

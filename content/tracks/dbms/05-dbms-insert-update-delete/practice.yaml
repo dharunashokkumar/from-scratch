@@ -1,0 +1,69 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each command to what happens to the stock notebook."
+    pairs:
+      - ["INSERT", "write a new line"]
+      - ["UPDATE", "change a box on a line"]
+      - ["COMMIT", "copy the draft in for real"]
+      - ["ROLLBACK", "crumple the draft"]
+      - ["DELETE", "strike out lines"]
+    explain: "Until COMMIT, your changes are only a draft. ROLLBACK throws the draft away and the notebook stays as it was."
+  - after: "The words: DML, row count, commit"
+    type: mcq
+    q: "psql prints DELETE 2. What does the 2 mean?"
+    options: ["Row number 2 was deleted", "Two tables were changed", "Two errors were found", "Two rows were deleted"]
+    answer: 3
+    explain: "The number is the row count. Read it every time: it shows if you changed more rows than you meant."
+  - after: "INSERT one row"
+    type: mcq
+    q: "deleted_at has no default. Your INSERT leaves it out. What is saved there?"
+    options: ["0", "NULL", "The current time", "An empty text"]
+    answer: 1
+    explain: "A column you leave out gets its default. With no default declared, that is NULL."
+  - after: "INSERT many rows, and INSERT ... SELECT"
+    type: output
+    q: "id is the primary key and the table is empty. How many rows are saved?"
+    code: "INSERT INTO products (id, name) VALUES\n  (8, 'Glue'),\n  (9, 'Tape'),\n  (8, 'Clip');"
+    options: ["3", "2", "0", "1"]
+    answer: 2
+    explain: "One statement is all or nothing. The second 8 breaks the key rule, so none of the three rows is saved."
+  - after: "UPDATE with WHERE, and the safe habit"
+    type: mcq
+    q: "After BEGIN, your SELECT showed 3 rows, but psql prints UPDATE 7. What do you type?"
+    options: ["ROLLBACK", "COMMIT", "The same UPDATE again", "DELETE"]
+    answer: 0
+    explain: "Seven is not three, so the WHERE was wrong. ROLLBACK throws the draft away and nothing is lost."
+  - after: "UPDATE ... FROM another table"
+    type: output
+    q: "Pen costs 10 and has no line in price_list. What does it cost after this?"
+    code: "UPDATE products p\nSET    price = pl.new_price\nFROM   price_list pl\nWHERE  pl.product_id = p.id;"
+    options: ["NULL", "0", "10", "The last price in the list"]
+    answer: 2
+    explain: "Only rows that find a partner change. Pen finds none, so its price is left alone."
+  - after: "DELETE, DELETE ... USING, and foreign keys"
+    type: order
+    q: "You must remove a customer and all their data, with no CASCADE. Put the deletes in order."
+    options: ["The orders", "The customer", "The items of the orders"]
+    answer: [2, 0, 1]
+    explain: "Children first, parents last. Otherwise the foreign key refuses, because something still points to the row."
+  - after: "TRUNCATE vs DELETE vs DROP"
+    type: match
+    q: "Match each command to its effect."
+    pairs:
+      - ["DELETE", "removes rows one by one"]
+      - ["TRUNCATE", "empties the table at once"]
+      - ["DROP TABLE", "removes the table itself"]
+    explain: "Only DELETE can have a WHERE. After TRUNCATE the empty table is still there, after DROP it is not."
+  - after: "Upsert: INSERT ... ON CONFLICT"
+    type: output
+    q: "stock already holds product 1 with qty 100. What is its qty after this?"
+    code: "INSERT INTO stock (product_id, qty) VALUES (1, 90)\nON CONFLICT (product_id) DO NOTHING;"
+    options: ["90", "190", "0", "100"]
+    answer: 3
+    explain: "Product 1 already has a line, so the new row is skipped quietly. DO UPDATE would be needed to change it."
+  - after: "Soft delete"
+    type: truefalse
+    q: "After a soft delete, the customer's row is still in the table."
+    answer: true
+    explain: "Only deleted_at is filled in. Queries must skip the row with WHERE deleted_at IS NULL."

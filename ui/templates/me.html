@@ -1,0 +1,43 @@
+{{define "content"}}{{$d := .D}}{{$s := $d.S}}
+<header class="page-head me-head">
+  {{template "mascot" (or (and $s.Streak "cheer") "hello")}}
+  <div><h1>{{with .First}}{{.}}'s progress{{else}}My progress{{end}}</h1>
+  <p>{{$s.XPTotal}} XP in all, best streak {{$s.Best}} {{plural $s.Best "day" "days"}}</p></div>
+  <a class="btn" href="/settings">Settings</a>
+</header>
+<dl class="nums">
+  <div><dt>Day streak</dt><dd>{{$s.Streak}}</dd></div>
+  <div><dt>Parts done</dt><dd>{{$d.Parts}}</dd></div>
+  <div><dt>Units done</dt><dd>{{$d.Units}}</dd></div>
+  <div><dt>To review today</dt><dd>{{if $s.DueReviews}}<a href="/review">{{$s.DueReviews}}</a>{{else}}0{{end}}</dd></div>
+</dl>
+<section class="sec" aria-labelledby="bad-h">
+  <h2 id="bad-h">Badges</h2>
+  <ul class="badges">
+    {{- range $d.Badges}}
+    <li class="{{if .Earned}}got{{end}}"><span class="badge-ic">{{template "icon" "crown"}}</span><span><strong>{{.Title}}</strong><small>{{.How}}{{if .Earned}}. Done{{else if .Need}}. {{.Have}} of {{.Need}}{{end}}</small></span></li>
+    {{- else}}<li class="empty">Finish a part to earn the first one.</li>{{end}}
+  </ul>
+</section>
+<section class="sec" aria-labelledby="sk-h">
+  <h2 id="sk-h">Skills</h2>
+  {{- if $d.Skills}}
+  <p>Four steps: seen it, can explain it (quiz), can do it (lab), ready for an interview (mock).</p>
+  <ul class="skills">{{range $d.Skills}}<li><span>{{.SkillID}}</span>{{template "pips" .Level}}<small>{{levelName .Level}}</small></li>{{end}}</ul>
+  {{- else}}
+  <p class="empty">Open a lesson and its skills appear here. They grow when you pass quizzes and labs. <a href="/">Go to your path</a></p>
+  {{- end}}
+</section>
+<section class="sec" aria-labelledby="res-h">
+  <h2 id="res-h">Latest results</h2>
+  {{- if $d.Results}}
+  <ul class="feed">{{range $d.Results}}<li><span class="badge {{if .Passed}}ok{{else}}no{{end}}">{{if .Passed}}passed{{else}}not yet{{end}}</span> {{if .Lesson}}<a href="/lessons/{{.Lesson.ID}}">{{.Lesson.Title}}</a>{{else}}{{.LessonID}}{{end}} <span class="muted">{{.Kind}}, {{.Summary}}</span> <span class="when">{{timeago .At}}</span></li>{{end}}</ul>
+  {{- else}}<p class="empty">No quiz or lab yet. Every unit ends with a quiz.</p>{{end}}
+</section>
+{{- if $d.Jobs}}
+<section class="sec" aria-labelledby="jobs-h">
+  <h2 id="jobs-h">Questions to your tutor</h2>
+  <ul class="feed">{{range $d.Jobs}}<li><a href="/jobs/{{.ID}}">{{kindLabel .Kind}}</a> {{template "job-status" .}} <span class="when">{{timeago .CreatedAt}}</span></li>{{end}}</ul>
+</section>
+{{- end}}
+{{end}}

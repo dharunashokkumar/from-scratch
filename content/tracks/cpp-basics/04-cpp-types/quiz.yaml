@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "Which type fits the average mark 72.5?"
+    options: ["double", "int", "char", "bool"]
+    answer: 0
+    explain: "72.5 has a decimal part. An int would cut it to 72."
+  - type: short
+    q: |
+      What does this print?
+      int x = 3.99;
+      cout << x;
+    answer: "3"
+    explain: "The decimal part is cut off, not rounded, when a decimal number goes into an int."
+  - type: mcq
+    q: "What is the difference between '5' and 5?"
+    options: ["There is none", "'5' is a symbol, 5 is a number", "'5' is bigger", "5 is text"]
+    answer: 1
+    explain: "'5' is a char. Its code in the ASCII table is 53, so it even has a different value inside."
+  - type: mcq
+    q: "India has more than 1.4 billion people. You add the populations of 5 big countries. Which type is safe for the sum?"
+    options: ["int", "bool", "char", "long long"]
+    answer: 3
+    explain: "The sum can pass 2.1 billion, which is the limit of an int. long long has far more room."
+  - type: short
+    q: |
+      What does this print?
+      string a = "Good";
+      string b = "Day";
+      cout << a + b;
+    answer: "GoodDay"
+    explain: "The + joins the two texts. It does not add a space by itself."
+  - type: mcq
+    q: "Two large positive numbers are added in an int, and the result is negative. What happened?"
+    options: ["The computer is damaged", "The numbers were text", "Overflow: the sum did not fit in the box", "The + sign was wrong"]
+    answer: 2
+    explain: "The true sum is above the limit of an int, so the stored value is wrong. Use long long."
+  - type: mcq
+    q: "Which line makes a correct string?"
+    options: ["string city = 'Delhi';", "string city = \"Delhi\";", "string city = Delhi;", "char city = \"Delhi\";"]
+    answer: 1
+    explain: "Text needs double quotes. Without quotes the compiler looks for a variable called Delhi."

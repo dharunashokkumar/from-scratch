@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the apartment floor to the LAN."
+    pairs: [["flat number", "IP address"], ["name on the ID badge", "MAC address"], ["shouting in the corridor", "ARP request"], ["pencil notebook by the door", "ARP cache"], ["corridor boy", "switch"]]
+    explain: "You know the flat number but need the name. You shout once, then write the answer down."
+  - after: "MAC addresses"
+    type: mcq
+    q: "Which MAC address means: every host on this link?"
+    options: ["00:00:00:00:00:00", "02:00:00:00:00:01", "ff:ff:ff:ff:ff:ff", "01:01:01:01:01:01"]
+    answer: 2
+    explain: "All bits set to 1 is the broadcast address. Every card on the link accepts such a frame."
+  - after: "Reading `ip link` line by line"
+    type: output
+    q: "What is wrong with this interface?"
+    code: "2: eth0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN"
+    options: ["Switched on, but nothing at the other end", "It has no name", "Its MTU is too big", "Nothing, it works"]
+    answer: 0
+    explain: "UP means you switched it on. NO-CARRIER means no signal: check the cable or the port."
+  - after: "Ethernet frames"
+    type: match
+    q: "Match each frame field to its job."
+    pairs: [["destination MAC", "who should take it"], ["EtherType", "what is inside"], ["payload", "usually an IP packet"], ["FCS", "checksum for damage"]]
+    explain: "The destination comes first, so a card can decide quickly if the frame is for it."
+  - after: "How a switch learns"
+    type: mcq
+    q: "From which address does a switch learn who is behind a port?"
+    options: ["The destination MAC", "The destination IP", "An ARP table it asks for", "The source MAC"]
+    answer: 3
+    explain: "The sender's MAC came in on that port, so the sender must be there. The switch writes that down."
+  - after: "ARP: from IP to MAC"
+    type: order
+    q: "A host needs the MAC of its router. Put the steps in order."
+    options: ["The router replies only to that host", "The host sends its frame to the router's MAC", "The host asks everyone: who has 192.168.1.1?", "The host saves the MAC in its cache"]
+    answer: [2, 0, 3, 1]
+    explain: "The question is a broadcast because the host does not know whom to ask. The answer goes straight back."
+  - after: "Reading tcpdump ARP lines field by field"
+    type: output
+    q: "Who sent this message?"
+    code: "Request who-has 192.168.1.1 tell 192.168.1.20"
+    options: ["192.168.1.1", "192.168.1.20", "The switch", "Everyone"]
+    answer: 1
+    explain: "tell names the one who asks. who-has names the address it is looking for."
+  - after: "The neighbour table"
+    type: truefalse
+    q: "A STALE entry in ip neigh is broken and must be deleted."
+    answer: false
+    explain: "STALE only means not confirmed lately. The entry is still used, and then re-checked."
+  - after: "ARP only works inside the subnet"
+    type: truefalse
+    q: "Your ARP cache can contain the MAC address of a web server in another country."
+    answer: false
+    explain: "ARP never passes a router. For far servers you only need the MAC of your gateway."
+  - after: "Gratuitous ARP"
+    type: mcq
+    q: "Why does a backup server announce a virtual IP it has just taken over?"
+    options: ["To ask for a new address", "To test the cable", "To get a DNS name", "So others use its MAC at once"]
+    answer: 3
+    explain: "The others still have the dead server's MAC in their cache. The announcement replaces it right away."

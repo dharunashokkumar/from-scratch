@@ -1,0 +1,75 @@
+id: cpp-nested-loops-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Star shapes"
+steps:
+  - prompt: "Task 1: read n and print a hollow square with n rows. The border is stars, the inside is spaces."
+    hint: "Use the loops of the full square. Print a star if you are in the first or last row, or in the first or last column."
+  - prompt: "Task 2: read n and print a triangle with 1, 2, ... n stars."
+    hint: "Row r has r stars."
+  - prompt: "Task 3: read n and print a pyramid. The last row has no spaces in front."
+    hint: "Row r has n - r spaces and then 2 * r - 1 stars."
+  - prompt: "Task 4: read n and print a triangle in which the numbers run on: 1, then 2 3, then 4 5 6. Print a space after each number. It is called Floyd's triangle."
+    hint: "Make the running number before both loops, so that it does not start again."
+  - prompt: "Task 5: read n and print a diamond. It is the pyramid with n rows, and then the same pyramid upside down without its widest row."
+    hint: "Write a second pair of loops in which the row number goes down from n - 1 to 1."
+io: |
+  Input: the task number (1 to 5), then n (1 or larger).
+  Output: the shape. Do not print anything else.
+tests:
+  - name: "task 1: hollow square of 4"
+    input: |
+      1 4
+    expected: |
+      ****
+      *  *
+      *  *
+      ****
+  - name: "task 1: one star"
+    input: |
+      1 1
+    expected: |
+      *
+  - name: "task 2: triangle of 3"
+    input: |
+      2 3
+    expected: |
+      *
+      **
+      ***
+  - name: "task 3: pyramid of 3"
+    input: |
+      3 3
+    expected: |2
+        *
+       ***
+      *****
+  - name: "task 3: pyramid of 1"
+    input: |
+      3 1
+    expected: |
+      *
+  - name: "task 4: four rows"
+    input: |
+      4 4
+    expected: |
+      1
+      2 3
+      4 5 6
+      7 8 9 10
+  - name: "task 5: diamond of 3"
+    input: |
+      5 3
+    expected: |2
+        *
+       ***
+      *****
+       ***
+        *
+  - name: "task 5: diamond of 1"
+    input: |
+      5 1
+    expected: |
+      *

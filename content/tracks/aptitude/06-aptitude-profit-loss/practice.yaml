@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each price word to Kumar's shop."
+    pairs:
+      - ["cost price (CP)", "what Kumar paid the wholesaler"]
+      - ["marked price (MP)", "the number on the sticker"]
+      - ["selling price (SP)", "what the customer really pays"]
+      - ["discount", "the cut given off the sticker"]
+    explain: "The sticker is only a wish. Profit compares the money that came in (SP) with the money that went out (CP)."
+  - after: "Profit percent and loss percent are always on CP"
+    type: mcq
+    q: "A bag costs Rs 250 and is sold for Rs 300. What is the profit percent?"
+    options: ["16.67%", "50%", "20%", "25%"]
+    answer: 2
+    explain: "The profit is Rs 50, and 50 / 250 = 20%, because profit percent is on the cost price. You get 16.67% if you divide by 300."
+  - after: "Going backwards: finding CP when you know SP"
+    type: mcq
+    q: "A cap is sold for Rs 480 at a profit of 20%. What did it cost?"
+    options: ["Rs 384", "Rs 400", "Rs 460", "Rs 576"]
+    answer: 1
+    explain: "SP is 1.2 x CP, so CP = 480 / 1.2 = Rs 400. Taking 20% off 480 gives 384, which uses the wrong base."
+  - after: "Marked price and discount: discount is on MP"
+    type: fill
+    q: "A discount percent is always measured on the ___ price."
+    options: ["cost", "selling", "marked"]
+    answer: 2
+    explain: "A discount is a cut from the sticker, and the sticker shows the marked price."
+  - after: "Markup, then discount (the most common OA question)"
+    type: mcq
+    q: "Anu marks a shirt 60% above cost and then gives 25% off. What is the profit percent?"
+    options: ["20%", "35%", "45%", "15%"]
+    answer: 0
+    explain: "1.6 x 0.75 = 1.2, so the profit is 20%. 60 - 25 = 35 is wrong, because the 25% is taken from the bigger price."
+  - after: "Successive discounts: never add them"
+    type: truefalse
+    q: "10% off and then another 10% off is the same as 20% off."
+    answer: false
+    explain: "Rs 100 becomes 90, and then 10% of 90 is only 9, so 81 is left. That is 19% off."
+  - after: "Same SP, one at x% profit, one at x% loss"
+    type: mcq
+    q: "Two bags are sold at Rs 990 each, one at 10% profit and one at 10% loss. What happens overall?"
+    options: ["No profit, no loss", "1% gain", "10% loss", "1% loss"]
+    answer: 3
+    explain: "The bags cost 900 and 1,100, which is 2,000 in all, and only 1,980 comes back. The loss falls on the dearer bag."
+  - after: "False weights and dishonest dealers"
+    type: mcq
+    q: "A trader sells at cost price but gives 800 g instead of 1 kg. What is the gain percent?"
+    options: ["20%", "25%", "80%", "12.5%"]
+    answer: 1
+    explain: "The gain is 200 g on the 800 g really given, and 200 / 800 = 25%. Dividing by 1000 gives the wrong 20%."
+  - after: "Buy n, get m free"
+    type: mcq
+    q: "\"Buy 1, get 1 free\" is the same as which discount?"
+    options: ["100%", "25%", "33.33%", "50%"]
+    answer: 3
+    explain: "You pay for 1 and take home 2, so half of what you take is free."
+  - after: "Three more OA-style problems, slow and fast"
+    type: mcq
+    q: "Ravi buys an old phone for Rs 4,000, repairs it for Rs 1,000 and sells it for Rs 6,000. What is the profit percent?"
+    options: ["50%", "20%", "25%", "16.67%"]
+    answer: 1
+    explain: "The true cost is 4,000 + 1,000 = 5,000, and 1,000 / 5,000 = 20%. Leaving out the repair gives the wrong 50%."

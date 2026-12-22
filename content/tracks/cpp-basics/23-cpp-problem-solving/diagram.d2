@@ -1,0 +1,10 @@
+direction: right
+title: "The code is only step 4" {shape: text; near: top-center; style.font-size: 22}
+a: "1. Read\ninput, output,\nlimits" {style.fill: "#e8f4ff"}
+b: "2. Example\nsolve it\nby hand" {style.fill: "#fff3e0"}
+c: "3. Steps\nin plain\nwords" {style.fill: "#fff3e0"}
+d: "4. Code\nline by line\nfrom the steps" {style.fill: "#e8ffe8"}
+e: "5. Test\nthe sample" {style.fill: "#e8f4ff"}
+f: "6. Edge cases\n0, 1, equal,\nlargest" {style.fill: "#e8f4ff"}
+a -> b -> c -> d -> e -> f
+f -> b: "something fails: back to an example"

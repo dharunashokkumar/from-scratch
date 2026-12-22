@@ -1,0 +1,59 @@
+id: cpp-vector-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The order list"
+steps:
+  - prompt: "Complete removeDoubles(a): a is sorted. Give back a new vector in which each value appears only once."
+    hint: "Equal values stand next to each other. Add a value if the result is empty, or if it is different from result.back()."
+  - prompt: "Complete zerosToEnd(a): move all zeros to the end. The other numbers keep their order. Change the vector itself."
+    hint: "Collect all numbers that are not 0 in a new vector, fill up with zeros, and then assign it to a."
+  - prompt: "Complete mergeSorted(a, b): both are sorted. Give back one sorted vector with all values."
+    hint: "Two counters, one for each vector. Always take the smaller front value. At the end one vector still has a rest."
+  - prompt: "Complete findPair(a, target): give back the indexes i and j (i smaller than j) of the first pair with a[i] + a[j] == target. Take the smallest i, then the smallest j. If there is no pair, give back an empty vector."
+    hint: "Two nested loops. The inner one starts at i + 1."
+io: |
+  Input: commands. A list is written as its size and then its numbers.
+    unique LIST, zeros LIST, merge LIST LIST, pair target LIST
+  Output: the resulting list on one line, or (empty).
+tests:
+  - name: "sample"
+    input: |
+      unique 6 1 1 2 3 3 3
+      zeros 5 0 4 0 7 1
+      merge 3 1 4 9 2 2 5
+      pair 9 4 2 7 11 15
+    expected: |
+      1 2 3
+      4 7 1 0 0
+      1 2 4 5 9
+      0 1
+  - name: "unique with one value and with none"
+    input: |
+      unique 4 8 8 8 8
+      unique 0
+    expected: |
+      8
+      (empty)
+  - name: "zeros only, and no zeros"
+    input: |
+      zeros 3 0 0 0
+      zeros 3 5 6 7
+    expected: |
+      0 0 0
+      5 6 7
+  - name: "merge with an empty list and with equal values"
+    input: |
+      merge 0 3 1 2 3
+      merge 2 4 4 1 4
+    expected: |
+      1 2 3
+      4 4 4
+  - name: "pair not found, and not the same element twice"
+    input: |
+      pair 6 3 3 1 2
+      pair 6 3 3 3 5
+    expected: |
+      (empty)
+      0 1

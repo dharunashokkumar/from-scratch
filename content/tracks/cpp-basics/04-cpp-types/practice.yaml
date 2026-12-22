@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Which box fits which value?"
+    pairs:
+      - ["int", "42 students"]
+      - ["double", "a price of 99.50"]
+      - ["char", "the grade A"]
+      - ["string", "the name Madurai"]
+      - ["bool", "paid: yes or no"]
+    explain: "Choose the type by what you store: a count, a decimal number, one symbol, text, or a yes or no."
+  - after: "int, for whole numbers"
+    type: mcq
+    q: "What should you store in an int?"
+    options: ["The price of a pen, 12.50", "The number of days in a month", "A ten-digit phone number", "Your name"]
+    answer: 1
+    explain: "Days are counted in whole numbers and stay small. 12.50 has decimals, and ten digits do not fit in an int."
+  - after: "double, for numbers with a decimal part"
+    type: output
+    q: "What is left after the value goes into an int box?"
+    code: |
+      double d = 7.8;
+      int n = d;
+      cout << n;
+    options: ["7.8", "8", "7"]
+    answer: 2
+    explain: "An int cannot keep the decimal part. It is cut off and not rounded."
+  - after: "char, for exactly one symbol"
+    type: fill
+    q: "The letter A has the number ___ in the ASCII table."
+    options: ["65", "1", "97"]
+    answer: 0
+    explain: "Capital A is 65. The small letter a is a different symbol with the number 97."
+  - after: "string, for text"
+    type: output
+    q: "Careful: these numbers are in quotes. What appears?"
+    code: |
+      string a = "5";
+      string b = "7";
+      cout << a + b;
+    options: ["12", "57", "5 7"]
+    answer: 1
+    explain: "With strings, + joins the texts. The computer does not treat them as numbers."
+  - after: "Single quotes or double quotes?"
+    type: mcq
+    q: "Which line is correct?"
+    options: ["char c = \"x\";", "string s = 'hello';", "char c = 'x';"]
+    answer: 2
+    explain: "One symbol goes in single quotes, text goes in double quotes."
+  - after: "bool, for yes or no"
+    type: output
+    q: "How does cout show a yes or no value?"
+    code: |
+      bool is_open = false;
+      cout << is_open;
+    options: ["0", "false", "no"]
+    answer: 0
+    explain: "By default cout shows false as 0 and true as 1."
+  - after: "When the number is too big"
+    type: truefalse
+    q: "When a sum does not fit in an int, the program stops with an error message."
+    answer: false
+    explain: "Nothing warns you. The program goes on with a wrong value, often a negative one. That is why overflow is dangerous."

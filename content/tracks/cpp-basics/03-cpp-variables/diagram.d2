@@ -1,0 +1,37 @@
+title: "One box, new content" {shape: text; near: top-center; style.font-size: 22}
+
+classes: {
+  code: {style: {fill: "#e8f4ff"; font: mono}}
+  box: {style: {fill: "#e8ffe8"; font-size: 20}}
+  hot: {style: {fill: "#ffe9b8"; font-size: 20}}
+  none: {style: {fill: "#ffffff"; stroke-dash: 3; font-color: "#666666"}}
+  head: {style: {fill: "#ffffff"; stroke: "#ffffff"; font-size: 16}}
+}
+
+t: "" {
+  grid-rows: 5
+  grid-columns: 3
+  grid-gap: 10
+  style.fill: transparent
+  style.stroke: transparent
+
+  h1: "line of code" {class: head}
+  h2: "score" {class: head}
+  h3: "best" {class: head}
+
+  a1: "int score = 10;" {class: code}
+  a2: "10" {class: hot}
+  a3: "no box yet" {class: none}
+
+  b1: "int best = score;" {class: code}
+  b2: "10" {class: box}
+  b3: "10" {class: hot}
+
+  c1: "score = 25;" {class: code}
+  c2: "25" {class: hot}
+  c3: "10" {class: box}
+
+  d1: "score = score + 5;" {class: code}
+  d2: "30" {class: hot}
+  d3: "10" {class: box}
+}

@@ -1,0 +1,53 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      int i = 0;
+      while (i < 6) {
+          i += 2;
+          cout << i << " ";
+      }
+    answer: "2 4 6"
+    explain: "The step comes before the output. When i is 4 the answer is still yes, so 6 is shown too."
+  - type: mcq
+    q: "int i = 1; while (i <= 5) { cout << i; } What happens?"
+    options: ["It shows 12345", "It shows 1", "It shows 1 again and again, without end", "It does not compile"]
+    answer: 2
+    explain: "There is no step, so i stays 1 and the question is always true."
+  - type: short
+    q: |
+      What does this print?
+      int n = 1234;
+      int count = 0;
+      while (n > 0) {
+          n /= 10;
+          count++;
+      }
+      cout << count << " " << n;
+    answer: "4 0"
+    explain: "Each round removes one digit. After four rounds nothing is left, so n is 0."
+  - type: mcq
+    q: "Where must int sum = 0; stand when you add up numbers in a loop?"
+    options: ["Before the loop", "As the first line in the body", "As the last line in the body", "After the loop"]
+    answer: 0
+    explain: "Inside the body the box would be emptied in every round."
+  - type: mcq
+    q: "An online test says \"time limit exceeded\". What do you check first?"
+    options: ["If the output has a spelling mistake", "If the types are too small", "If a header is missing", "If a loop never reaches its end"]
+    answer: 3
+    explain: "The program ran too long. A missing or wrong step is the most common reason."
+  - type: short
+    q: |
+      What does this print?
+      int a = 1;
+      do {
+          a = a * 3;
+      } while (a < 20);
+      cout << a;
+    answer: "27"
+    explain: "3, then 9, then 27. The question a < 20 is false for the first time at 27."
+  - type: mcq
+    q: "Why does a loop with while (n > 0) say that the number 0 has no digits?"
+    options: ["0 is not a number", "The question is false at once, so the body never runs", "% 10 does not work for 0", "The counter starts at 1"]
+    answer: 1
+    explain: "Zero rounds mean zero digits. Treat 0 as a special case, or use do while."

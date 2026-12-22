@@ -1,0 +1,29 @@
+direction: down
+title: "One plan, many filled forms" {shape: text; near: top-center; style.font-size: 22}
+plan: "struct Student (the empty form)" {
+  style.fill: "#ffffff"
+  style.stroke-dash: 3
+  grid-columns: 3
+  grid-gap: 8
+  n: "string name"
+  r: "int roll"
+  m: "int marks"
+}
+a: "Student a" {
+  style.fill: "#e8f4ff"
+  grid-columns: 3
+  grid-gap: 8
+  n: "Ravi" {style.fill: "#ffffff"}
+  r: "7" {style.fill: "#ffffff"}
+  m: "85" {style.fill: "#ffffff"}
+}
+b: "Student b" {
+  style.fill: "#e8ffe8"
+  grid-columns: 3
+  grid-gap: 8
+  n: "Anu" {style.fill: "#ffffff"}
+  r: "8" {style.fill: "#ffffff"}
+  m: "92" {style.fill: "#ffffff"}
+}
+plan -> a: "fill in"
+plan -> b: "fill in"

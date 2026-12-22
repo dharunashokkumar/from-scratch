@@ -1,0 +1,71 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each database word to its place in the school office."
+    pairs:
+      - ["database", "the locked cupboard"]
+      - ["table", "one register"]
+      - ["row", "one line in a register"]
+      - ["DBMS", "the clerk"]
+      - ["SQL", "the language at the counter"]
+    explain: "Only the clerk (the DBMS) touches the registers. Everyone else asks in SQL."
+  - after: "Data, database, DBMS: three different words"
+    type: fill
+    q: "PostgreSQL is a program that guards the data, so it is a ___."
+    options: ["database", "table", "DBMS", "row"]
+    answer: 2
+    explain: "The DBMS is the software. The database is the organised data it looks after."
+  - after: "Why not just a file or a spreadsheet?"
+    type: match
+    q: "Match each problem with a file to the way a DBMS solves it."
+    pairs:
+      - ["two people write at once", "keeps every change"]
+      - ["power cut in the middle", "replays its log"]
+      - ["find one row in millions", "uses an index"]
+      - ["marks typed as words", "refuses the wrong type"]
+    explain: "These four problems are the reason a DBMS exists. A plain file has no answer to any of them."
+  - after: "The relational model: tables, rows, columns"
+    type: truefalse
+    q: "Rows always come back in the order you added them, even without ORDER BY."
+    answer: false
+    explain: "A table has no built-in order. If you need sorted rows, you must ask with ORDER BY."
+  - after: "Client and server"
+    type: mcq
+    q: "You type SQL in psql and rows come back. Which one is the server?"
+    options: ["psql", "PostgreSQL", "The socket", "Your keyboard"]
+    answer: 1
+    explain: "PostgreSQL runs all the time and waits for requests. psql is a client: it only asks and shows the answer."
+  - after: "SQL: the language at the counter"
+    type: match
+    q: "Match each statement to what it does."
+    pairs:
+      - ["CREATE TABLE", "makes a new table"]
+      - ["INSERT", "adds rows"]
+      - ["SELECT", "reads rows"]
+      - ["COMMIT", "controls a transaction"]
+    explain: "SQL has families: some statements change the shape, some change rows, some only read, some control transactions."
+  - after: "The psql survival kit"
+    type: mcq
+    q: "Your prompt shows school=#. What does it tell you?"
+    options: ["A table named school is open", "Your statement is not finished", "You are connected to database school"]
+    answer: 2
+    explain: "The word before = is the database you are in. An unfinished statement would show school-# instead."
+  - after: "Databases, schemas, tables at a glance"
+    type: order
+    q: "Put these in order, from the biggest box to the smallest."
+    options: ["schema", "server", "table", "database"]
+    answer: [1, 3, 0, 2]
+    explain: "One server holds databases, a database holds schemas, and a schema holds tables."
+  - after: "Your first table, walked through"
+    type: output
+    q: "The table holds Ravi 85, Anu 92 and Kumar 78. Which names come back?"
+    code: "SELECT name FROM students\nWHERE marks < 90;"
+    options: ["Ravi and Kumar", "Anu", "Kumar", "Ravi, Anu and Kumar"]
+    answer: 0
+    explain: "85 and 78 are below 90, so both rows pass. Anu's 92 fails the test and is skipped."
+  - after: "Common beginner errors"
+    type: mcq
+    q: "Which one is a correct text value in SQL?"
+    options: ["\"Ravi\"", "Ravi", "'Ravi'"]
+    answer: 2
+    explain: "Text values use single quotes. Double quotes, or no quotes, make PostgreSQL look for a column with that name."

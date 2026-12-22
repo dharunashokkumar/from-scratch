@@ -1,0 +1,15 @@
+direction: right
+title: "Values go in, text comes out" {shape: text; near: top-center; style.font-size: 22}
+you: "You type\nRavi 3" {style.fill: "#e8f4ff"}
+buffer: "Input buffer\n(waiting letters)" {style.fill: "#fff3e0"}
+prog: "Your program" {
+  style.fill: "#ffffff"
+  direction: down
+  n: "name\nRavi" {style.fill: "#e8ffe8"}
+  c: "count\n3" {style.fill: "#e8ffe8"}
+}
+screen: "Screen\nRavi wants 3 pens" {style.fill: "#e8f4ff"}
+you -> buffer: "Enter"
+buffer -> prog.n: "cin >> name"
+buffer -> prog.c: "cin >> count"
+prog -> screen: "cout <<"

@@ -1,0 +1,12 @@
+direction: down
+title: "One question, one road" {shape: text; near: top-center; style.font-size: 22}
+start: "marks = 62" {style.fill: "#e8f4ff"}
+ask: "marks >= 40 ?" {shape: diamond; style.fill: "#fff3e0"}
+yes: "cout << \"Pass\"" {style.fill: "#e8ffe8"}
+no: "cout << \"Fail\"" {style.fill: "#ffe8e8"}
+after: "the code after the if\nalways runs" {style.fill: "#e8f4ff"}
+start -> ask
+ask -> yes: "true"
+ask -> no: "false (else)"
+yes -> after
+no -> after

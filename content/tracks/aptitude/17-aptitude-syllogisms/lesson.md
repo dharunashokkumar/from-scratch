@@ -76,7 +76,7 @@ No   + No   -> nothing definite       any "Some ... not" premise -> usually noth
 🎬 **What you do, step by step.** Statements: *All coders are gamers. Some
 gamers are singers.* Conclusions: *I. Some coders are singers. II. No coder is
 a singer. III. All singers being gamers is a possibility.* We test every
-conclusion by building small hostels with five real students and checking the
+conclusion by building small hostels with a few real students and checking the
 facts in each one.
 
 ```

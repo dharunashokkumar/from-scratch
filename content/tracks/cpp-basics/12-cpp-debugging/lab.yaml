@@ -1,0 +1,86 @@
+id: cpp-debugging-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The repair shop"
+steps:
+  - prompt: "Task 1 should print the sum of the numbers from a to b (both included). It is always too small."
+    hint: "Dry run with a = 1 and b = 3. Which number is missing?"
+  - prompt: "Task 2 should print the average of three whole numbers with two decimals. The decimals are always 00."
+    hint: "Which division happens, and with which types?"
+  - prompt: "Task 3 should print in range if n is from 10 to 20, otherwise out of range. It says the same thing for every number."
+    hint: "Read the condition aloud. Which numbers are larger than 10 or smaller than 20?"
+  - prompt: "Task 4 should print the number of digits of n that are 7. For 7 7 1 as one number (771) it must be 2."
+    hint: "Print n and count in each round. Look for a = that should be something else, and at the place where count starts."
+  - prompt: "Task 5 should print the largest of n numbers. It fails for some lists."
+    hint: "Test a list with only negative numbers. What is the start value?"
+io: |
+  Input: the task number (1 to 5), then the values for that task. For task 5: n, then n numbers.
+  Output: the right result on one line, and no debug prints.
+tests:
+  - name: "task 1: 1 to 3"
+    input: |
+      1 1 3
+    expected: |
+      6
+  - name: "task 1: one single number"
+    input: |
+      1 5 5
+    expected: |
+      5
+  - name: "task 2: decimals"
+    input: |
+      2 1 2 2
+    expected: |
+      1.67
+  - name: "task 2: a whole average"
+    input: |
+      2 4 5 6
+    expected: |
+      5.00
+  - name: "task 3: inside"
+    input: |
+      3 15
+    expected: |
+      in range
+  - name: "task 3: too small"
+    input: |
+      3 9
+    expected: |
+      out of range
+  - name: "task 3: too large"
+    input: |
+      3 21
+    expected: |
+      out of range
+  - name: "task 3: exactly 20"
+    input: |
+      3 20
+    expected: |
+      in range
+  - name: "task 4: two sevens"
+    input: |
+      4 771
+    expected: |
+      2
+  - name: "task 4: no seven"
+    input: |
+      4 1234
+    expected: |
+      0
+  - name: "task 4: a seven at the front"
+    input: |
+      4 7000
+    expected: |
+      1
+  - name: "task 5: a normal list"
+    input: |
+      5 4 3 9 2 5
+    expected: |
+      9
+  - name: "task 5: only negative numbers"
+    input: |
+      5 3 -5 -2 -8
+    expected: |
+      -2

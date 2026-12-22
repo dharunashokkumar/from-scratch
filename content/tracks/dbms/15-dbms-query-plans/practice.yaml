@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its place in the canteen."
+    pairs:
+      - ["EXPLAIN", "read the work plan only"]
+      - ["EXPLAIN ANALYZE", "cook and note the real numbers"]
+      - ["statistics", "the attendance register"]
+      - ["work_mem", "space on the kitchen counter"]
+    explain: "The planner plans from the register. If the register is old, the plan is wrong from the start."
+  - after: "EXPLAIN, EXPLAIN ANALYZE, BUFFERS"
+    type: truefalse
+    q: "EXPLAIN ANALYZE DELETE only shows a plan. The rows stay in the table."
+    answer: false
+    explain: "ANALYZE runs the statement for real, so the rows are deleted. Wrap it in BEGIN and ROLLBACK."
+  - after: "Reading the tree"
+    type: output
+    q: "Which step does its work first?"
+    code: " Limit\n   ->  Sort\n         ->  Seq Scan on orders"
+    options: ["Limit", "Sort", "Seq Scan on orders"]
+    answer: 2
+    explain: "Read from the deepest line up. The scan feeds rows to the Sort, and the Sort feeds the Limit."
+  - after: "What the numbers mean"
+    type: output
+    q: "How many rows did this node return in total?"
+    code: "Index Scan using orders_pkey on orders\n  (actual time=0.002..0.003 rows=3 loops=200)"
+    options: ["600", "3", "200", "203"]
+    answer: 0
+    explain: "The rows are shown for one loop. The node ran 200 times: 3 x 200 = 600."
+  - after: "Estimated versus actual rows"
+    type: mcq
+    q: "A scan and the join above it are both wrong: estimated 10 rows, actual 50,000. Where do you start?"
+    options: ["At the join", "At the scan", "At the top line"]
+    answer: 1
+    explain: "The lowest wrong line is the root cause. The join only inherited the bad number."
+  - after: "Join nodes, and when each is picked"
+    type: match
+    q: "Match each join method to where it fits."
+    pairs:
+      - ["Nested Loop", "few outer rows, index on the inner table"]
+      - ["Hash Join", "two large inputs, no useful order"]
+      - ["Merge Join", "both inputs already sorted on the key"]
+    explain: "No method is always best. The planner picks one from the row counts it expects."
+  - after: "Sort, HashAggregate, Limit"
+    type: fill
+    q: "With an index on created_at, ORDER BY created_at LIMIT 10 reads about ___ index entries."
+    options: ["500,000", "0", "10"]
+    answer: 2
+    explain: "The index is already sorted, so the Limit can stop after the first 10. No big sort is needed."
+  - after: "Statistics and ANALYZE"
+    type: fill
+    q: "You just loaded a lot of rows. Run ___ so the planner sees the new numbers."
+    options: ["ANALYZE", "EXPLAIN", "COMMIT"]
+    answer: 0
+    explain: "ANALYZE samples the table and refreshes the statistics. Until then the planner works with the old picture."
+  - after: "work_mem and sorts that spill to disk"
+    type: mcq
+    q: "work_mem is 64 MB. Ten sessions each run a query with 2 sorts. How much memory may the sorts use?"
+    options: ["64 MB", "128 MB", "640 MB", "1,280 MB"]
+    answer: 3
+    explain: "The limit counts for each sort in each session: 10 x 2 x 64 MB. That is why you raise it with care."
+  - after: "pg_stat_statements: find the worst queries first"
+    type: mcq
+    q: "Query A: 5 calls of 2,000 ms. Query B: 100,000 calls of 2 ms. Which do you fix first?"
+    options: ["A, each call is slower", "B, its total time is bigger", "Either, they cost the same"]
+    answer: 1
+    explain: "A costs 10 seconds in total, B costs 200 seconds. The server feels the total."

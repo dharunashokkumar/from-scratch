@@ -116,6 +116,8 @@ they come without effort. Ten minutes a day for two weeks is enough.
 If you forget one, split the number: 17 x 8 = 10 x 8 + 7 x 8 = 80 + 56 = 136.
 Or go from a round number: 19 x 7 = 20 x 7 - 7 = 140 - 7 = 133.
 
+### 2. Squares and cubes to remember
+
 **Squares 1 to 30:**
 
 ```
@@ -140,7 +142,9 @@ fast: since 43^2 = 1849, the square root of 1850 is just above 43.
  5  125   10  1000   15  3375
 ```
 
-**Fraction to percent table** (the most used table in all of quant):
+### 3. The fraction to percent table
+
+This is the most used table in all of quant:
 
 ```
 1/2  = 50%        1/8  = 12.5%      1/14 = 7.14%      1/20 = 5%
@@ -154,7 +158,7 @@ fast: since 43^2 = 1849, the square root of 1850 is just above 43.
 Multiples follow: 3/8 = 3 x 12.5% = 37.5%; 5/6 = 100% - 16.67% = 83.33%;
 2/7 = 28.57%. When a question says 12.5% of 640, think 1/8 of 640 = 80.
 
-### 2. Multiplying by 5, 25, 125, 9 and 99
+### 4. Multiplying by 5, 25, 125, 9 and 99
 
 The idea: 5 = 10/2, 25 = 100/4, 125 = 1000/8, 9 = 10 - 1, 99 = 100 - 1.
 
@@ -168,7 +172,7 @@ Worked example: 345 x 99.
 2. Subtract 345 once: 34500 - 345 = 34155.
 3. Answer: 34155.
 
-### 3. Multiplying by 11
+### 5. Multiplying by 11
 
 For a two-digit number ab: write a, then a + b, then b.
 
@@ -180,7 +184,7 @@ Worked example: 73 x 11.
 For three digits abc: a, a+b, b+c, c (with carries). 324 x 11 = 3 | 5 | 6 |
 4 = 3564.
 
-### 4. Squaring a number ending in 5
+### 6. Squaring a number ending in 5
 
 For n5 (n is the digits before the 5): multiply n by the next number, then
 write 25.
@@ -190,7 +194,7 @@ Worked example: 65^2.
 2. Write 25 after it: 4225.
 3. Answer: 4225. Same for 115^2: 11 x 12 = 132, so 13225.
 
-### 5. Near-base multiplication
+### 7. Near-base multiplication
 
 When both numbers sit near a round base (10, 100, 1000), use their distance
 from the base.
@@ -215,7 +219,7 @@ Worked example (both above): 112 x 108.
 Slow safe method for comparison: 112 x 108 = 112 x 100 + 112 x 8 = 11200 +
 896 = 12096. Same answer, more writing.
 
-### 6. Numbers around a middle
+### 8. Numbers around a middle
 
 If two numbers are equally far from a round middle, use (m + d)(m - d) = m^2 - d^2.
 
@@ -223,7 +227,7 @@ Worked example: 47 x 53.
 1. Middle 50, distance 3.
 2. 50^2 - 3^2 = 2500 - 9 = 2491. Answer: 2491.
 
-### 7. Approximation: read the options first
+### 9. Approximation: read the options first
 
 If the options are far apart, round every number to something friendly, work
 it out, and pick the nearest option.
@@ -239,7 +243,7 @@ Rules for safe rounding:
 - Do not approximate when options are close (like 798, 799, 800, 801). Then
   use the last digit or an exact method.
 
-### 8. The digit-sum check (casting out nines)
+### 10. The digit-sum check (casting out nines)
 
 The digit sum of a number is its digits added again and again until one digit
 is left (9 counts as 0, so you can drop 9s). It survives +, - and x:
@@ -259,7 +263,7 @@ Worked example: is 4378 x 29 = 126962?
 Limits: the check misses a swap of two digits (126962 vs 129662 have the same
 sum). Use it to catch slips and to remove options, not as proof.
 
-### 9. VBODMAS: the order of operations
+### 11. VBODMAS: the order of operations
 
 ```
 V  vinculum (a bar over numbers)   do what is under the bar first
@@ -283,7 +287,7 @@ Worked example with "of": 1/2 of 40 / 4.
    would also get 5 here, but with "of" in longer expressions the order
    matters: 80 / 1/4 of 8 = 80 / 2 = 40, while 80 / (1/4) x 8 would be 2560.)
 
-### 10. Traps
+### 12. Traps
 
 - **Division before multiplication always?** No. They have equal rank, go left
   to right: 24 / 4 x 2 = 12, not 3.
@@ -296,7 +300,7 @@ Worked example with "of": 1/2 of 40 / 4.
 - **Squares of numbers ending in 5 with two digits in front.** 125^2 uses
   12 x 13 = 156, giving 15625.
 
-### 11. The 60-second method (exam checklist)
+### 13. The 60-second method (exam checklist)
 
 ```
 look at the options     far apart? -> approximate. close? -> exact

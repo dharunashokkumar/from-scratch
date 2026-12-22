@@ -45,7 +45,7 @@ questions:
   q: What does `--cap-drop ALL` do to the container's root user?
   options:
   - Removes all Linux capabilities, so even UID 0 inside cannot do privileged things like change file
-    owners or bind ports below 1024
+    owners or open raw network sockets
   - Makes the container read-only
   - Blocks all network traffic
   - Switches the process to the nobody user

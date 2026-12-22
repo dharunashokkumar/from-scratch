@@ -1,0 +1,79 @@
+id: cpp-functions-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Four small functions
+steps:
+  - prompt: "Complete square(int n): return n multiplied by itself."
+    hint: "One line is enough. Use return, not cout."
+  - prompt: "Complete isEven(int n): return true when n is even, false when it is odd."
+    hint: "An even number leaves remainder 0 when you divide it by 2. The % operator gives the remainder."
+  - prompt: "Complete bigger(int a, int b): return the larger of the two. If they are equal, return either one."
+    hint: "Use an if with a return inside it, and one more return after it."
+  - prompt: "Complete sumTo(int n): return 1 + 2 + 3 + ... + n. For n = 0 return 0."
+    hint: "Start a total at 0, add each number in a for loop, and return the total after the loop ends."
+io: |
+  Input: commands, one per line.
+    square n      prints square(n)
+    even n        prints yes or no
+    bigger a b    prints the larger number
+    sumto n       prints 1 + 2 + ... + n
+  Output: one line per command. main does all the reading and printing.
+tests:
+  - name: sample
+    input: |
+      square 4
+      even 10
+      bigger 3 8
+      sumto 5
+    expected: |
+      16
+      yes
+      8
+      15
+  - name: zero and one
+    input: |
+      square 0
+      even 0
+      sumto 0
+      sumto 1
+    expected: |
+      0
+      yes
+      0
+      1
+  - name: odd numbers
+    input: |
+      even 7
+      even 1
+      even 100
+    expected: |
+      no
+      no
+      yes
+  - name: bigger in both orders
+    input: |
+      bigger 9 2
+      bigger 2 9
+      bigger 5 5
+    expected: |
+      9
+      9
+      5
+  - name: negative numbers
+    input: |
+      square -6
+      bigger -3 -8
+      even -4
+    expected: |
+      36
+      -3
+      yes
+  - name: a longer sum
+    input: |
+      sumto 100
+      sumto 1000
+    expected: |
+      5050
+      500500

@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each part of PostgreSQL to its job in the bank."
+    pairs:
+      - ["postmaster", "the manager at the door"]
+      - ["backend process", "your personal clerk"]
+      - ["pg_hba.conf", "the entry list"]
+      - ["WAL", "the daybook"]
+      - ["PgBouncer", "the token machine"]
+    explain: "The manager serves nobody. Each customer gets a clerk of their own, and the daybook protects every change."
+  - after: "One process per connection"
+    type: match
+    q: "Match each helper process to its work."
+    pairs:
+      - ["checkpointer", "writes changed pages to data files"]
+      - ["walwriter", "flushes the change log to disk"]
+      - ["autovacuum", "removes dead row versions"]
+      - ["logger", "writes the server's log files"]
+    explain: "The helpers do the background work, so the backends can answer queries without waiting."
+  - after: "Config files and how changes apply"
+    type: mcq
+    q: "In pg_hba.conf, line 1 allows you and line 5 rejects you. Both match. What happens?"
+    options: ["You are rejected", "You are allowed", "The server will not start"]
+    answer: 1
+    explain: "The file is read from top to bottom and the first match wins. Line 5 is never looked at."
+  - after: "Roles, users, privileges"
+    type: output
+    q: "Role app may only SELECT from shop.products. What does psql print?"
+    code: "SET ROLE app;\nUPDATE shop.products SET price = 1;"
+    options: ["UPDATE 0", "UPDATE 5", "ERROR: permission denied for table products"]
+    answer: 2
+    explain: "A role can do only what it was granted. UPDATE was not granted here, so nothing changes."
+  - after: "A read-only role and default privileges"
+    type: truefalse
+    q: "GRANT SELECT ON ALL TABLES also covers a table created next month."
+    answer: false
+    explain: "ALL TABLES means the tables that exist now. ALTER DEFAULT PRIVILEGES takes care of later ones."
+  - after: "Schemas and search_path"
+    type: fill
+    q: "You write orders without a schema. PostgreSQL looks in the schemas listed in ___."
+    options: ["search_path", "pg_hba.conf", "shared_buffers"]
+    answer: 0
+    explain: "The default list does not contain shop, so orders is not found there until you add it."
+  - after: "Connections, max_connections and PgBouncer"
+    type: mcq
+    q: "What does PgBouncer share between many clients?"
+    options: ["One big table lock", "One password", "A copy of the data", "A small pool of server connections"]
+    answer: 3
+    explain: "Every real connection is a whole process. Most clients are idle, so a few connections can serve them all."
+  - after: "Finding and ending a stuck session"
+    type: match
+    q: "Match each session state to its meaning."
+    pairs:
+      - ["active", "a query is running"]
+      - ["idle", "connected, nothing open"]
+      - ["idle in transaction", "BEGIN was sent, COMMIT was not"]
+    explain: "Only the last one is dangerous while it sleeps: it still holds its locks."
+  - after: "Sizes and extensions"
+    type: truefalse
+    q: "pg_total_relation_size counts the table together with its indexes."
+    answer: true
+    explain: "It adds the table, its indexes and its extra storage, so you see what the table really costs."

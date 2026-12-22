@@ -179,7 +179,7 @@ func TestListTools(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	want := []string{"get_lesson", "my_history", "my_state", "propose_change", "record_result", "search_lessons"}
+	want := []string{"get_lesson", "leave_message", "my_history", "my_state", "propose_change", "record_result", "search_lessons", "set_goal"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools = %v, want %v", names, want)
 	}

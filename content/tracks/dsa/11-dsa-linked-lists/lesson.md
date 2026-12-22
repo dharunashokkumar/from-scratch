@@ -130,11 +130,13 @@ If push_front(3) were written as `Node* n = new Node{3, nullptr}; head = n; n->n
 
 ## Learn
 
-**Step 1: the problem.** A `std::vector` keeps values side by side in one block. Reading `v[i]` is instant, but adding at the FRONT slides every value one slot right: with 1,000,000 values, one `insert(v.begin(), x)` moves 1,000,000 ints.
+### 1. The problem
+A `std::vector` keeps values side by side in one block. Reading `v[i]` is instant, but adding at the FRONT slides every value one slot right: with 1,000,000 values, one `insert(v.begin(), x)` moves 1,000,000 ints.
 
 "Leave gaps in the array" only delays this: the gaps fill up and you slide again.
 
-**Step 2: the better idea.** Stop keeping values side by side. Put each value in its own small box anywhere in memory, and write inside each box the address of the next box. To add a value at the front you only write two addresses, no matter how long the list is.
+### 2. The better idea
+Stop keeping values side by side. Put each value in its own small box anywhere in memory, and write inside each box the address of the next box. To add a value at the front you only write two addresses, no matter how long the list is.
 
 **Words you need**
 - **pointer**: a variable that holds an address. `Node* p` holds the address of a `Node`.
@@ -153,7 +155,8 @@ Node* tail = nullptr;   // last node; nullptr when empty
 int count = 0;          // number of nodes, kept up to date by every method
 ```
 
-**Step 3: traversal (walking the list).** One line: visit every node from head to the end.
+### 3. Traversal (walking the list)
+One line: visit every node from head to the end.
 1. Start a pointer `c` at `head`.
 2. While `c` is not `nullptr`, use `c->val`, then jump: `c = c->next`.
 3. When `c` becomes `nullptr` you have passed the last node, so the loop stops.
@@ -163,7 +166,8 @@ for (Node* c = head; c != nullptr; c = c->next)
 ```
 Cost: O(n) time, O(1) extra space.
 
-**Step 4: push_front(v).** Put v before the current first node.
+### 4. push_front(v)
+Put v before the current first node.
 1. Make the new node and point it at the old head right away: `new Node{v, head}`.
 2. Move head to the new node.
 3. If the list was empty, the new node is also the tail.
@@ -177,7 +181,8 @@ void push_front(int v) {
 ```
 Cost: O(1), whatever the length.
 
-**Step 5: push_back(v).** Put v after the current last node. The naive way walks from head to the last node every time: O(n). With a `tail` pointer it is O(1):
+### 5. push_back(v)
+Put v after the current last node. The naive way walks from head to the last node every time: O(n). With a `tail` pointer it is O(1):
 1. Make the new node with `next = nullptr` (it will be the last one).
 2. Empty list: head and tail both become the new node.
 3. Otherwise hook it on: `tail->next = n`, then move `tail = n`.
@@ -191,7 +196,8 @@ void push_back(int v) {
 ```
 Cost: O(1) time, O(1) space.
 
-**Step 6: pop_front(out).** Remove the first node and give back its value.
+### 6. pop_front(out)
+Remove the first node and give back its value.
 1. Empty list: return false, change nothing.
 2. Remember the old head in a temporary pointer and copy its value out.
 3. Move head to the second node.
@@ -211,7 +217,8 @@ bool pop_front(int& out) {
 ```
 Cost: O(1).
 
-**Step 7: insert_at(index, v).** Put v so it ends up at position `index` (0-based). Valid indices are 0 to `size()` inclusive.
+### 7. insert_at(index, v)
+Put v so it ends up at position `index` (0-based). Valid indices are 0 to `size()` inclusive.
 1. Index out of range: return false.
 2. `index == 0`: this is push_front. `index == count`: this is push_back (tail must move).
 3. Otherwise walk `index - 1` steps from head to reach the node BEFORE the spot, call it `p`.
@@ -224,7 +231,8 @@ count++;
 ```
 Cost: O(index) to walk, O(1) to link.
 
-**Step 8: remove(v).** Delete the first node holding v (Trace B shows every line).
+### 8. remove(v)
+Delete the first node holding v (Trace B shows every line).
 1. Walk with two pointers: `prev` (the node before) and `curr` (the node being checked).
 2. Stop when `curr->val == v`, or when `curr` is `nullptr` (not found: return false).
 3. Unlink: if `prev` is `nullptr`, curr is the head, so `head = curr->next`. Else `prev->next = curr->next`.
@@ -246,12 +254,13 @@ bool remove(int v) {
 ```
 Cost: O(n) to find, O(1) to unlink. Removing the only node works too: head and tail both become `nullptr`.
 
-**Step 9: find, size, print.**
+### 9. Find, size, print
 - `find(v)`: walk with a counter `i`; return `i` at the first match, `-1` after the loop. O(n).
 - `size()`: return `count`. O(1), because every method updates it.
 - `print()`: values joined by `" -> "` (for example `3 -> 7 -> 9`), or `empty`. Print the arrow only when `c->next != nullptr`. O(n).
 
-**Step 10: clear() and the destructor.** Every `new` needs exactly one `delete`.
+### 10. clear() and the destructor
+Every `new` needs exactly one `delete`.
 ```cpp
 void clear() {
     Node* c = head;
@@ -266,7 +275,7 @@ void clear() {
 ```
 Cost: O(n). The destructor `~SinglyList() { clear(); }` runs it when the list goes away. The lab class forbids copies: two lists sharing nodes would delete them twice (a double free).
 
-**Step 11: doubly linked list and sentinel.**
+### 11. Doubly linked list and sentinel
 - **Doubly linked**: each node also has `prev`. Removing a node x you already hold is O(1), no search: `x->prev->next = x->next; x->next->prev = x->prev; delete x;`. Inserting x between a and b takes 4 writes: `x->prev = a; x->next = b;` first, then `a->next = x; b->prev = x;`. Lesson 14 and the LRU cache use it.
 - **Sentinel (dummy) head**: a fake node before the real first one. "Delete the head" becomes "delete after dummy", so the head special case disappears.
 
@@ -282,14 +291,14 @@ Cost: O(n). The destructor `~SinglyList() { clear(); }` runs it when the list go
 
 Vectors usually win (the CPU cache loves side-by-side memory). Lists win when you hold node pointers and splice often.
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty list: `pop_front` returns false ("error"), `remove` returns false ("not found"), `find` returns -1, `print` prints `empty`, `insert_at(0, v)` works, `insert_at(1, v)` is "error".
 - One node: head and tail are the same node. Removing it must set BOTH to `nullptr`.
 - Duplicates: `remove(v)` and `find(v)` act on the FIRST match only.
 - Negative values: no special case, they are just values.
 - Removing the tail: tail must move back to `prev`, or the next push_back writes into freed memory.
 
-**Common mistakes**
+### Common mistakes
 - Losing the rest of the list: doing `p->next = n` before `n->next = p->next`.
 - Dereferencing `nullptr`: reading `curr->next` or `curr->val` without checking `curr` first.
 - Forgetting the head case in remove (no `prev`), which crashes on `prev->next`.
@@ -298,7 +307,7 @@ Vectors usually win (the CPU cache loves side-by-side memory). Lists win when yo
 - Forgetting `count++` / `count--` in one method, so `size()` lies.
 - Walking with `head` itself instead of a separate pointer: the start of the list is lost.
 
-**Cheat sheet**
+### Cheat sheet
 ```
 struct Node { int val; Node* next; };      head, tail, count
 traverse      for (c = head; c; c = c->next)          O(n)
@@ -318,11 +327,11 @@ Lab: **Singly linked list from scratch**. This is an implement-it-yourself drill
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Expect "implement a linked list" or "delete a node" in campus OAs and phone screens, often on a plain text editor with no compiler help.
 - Interviewers listen for edge cases said out loud: empty list, one node, head, tail.
 - Draw boxes and arrows before coding. Saying "I save next before I delete" is exactly what they want to hear.
 - AI-pair: assistants often forget the tail update or the head case in delete. Test with a one-node list and a delete-the-last-node case.
-- Know why LRU uses a doubly linked list: O(1) unlink of a known node. See interview.md.
+- Know why LRU uses a doubly linked list: O(1) unlink of a known node.

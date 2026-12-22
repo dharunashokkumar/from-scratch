@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each sign or word to its meaning."
+    pairs:
+      - ["&&", "both must be true"]
+      - ["||", "at least one must be true"]
+      - ["!", "turns the answer around"]
+      - ["break", "leave the switch"]
+    explain: "&& is the strict one, || is the easy one, ! flips, and break gets you out of the lift."
+  - after: "&& means both"
+    type: output
+    q: "One side is false. What appears?"
+    code: |
+      int age = 20;
+      bool has_ticket = false;
+      if (age >= 18 && has_ticket) { cout << "in"; }
+      else { cout << "out"; }
+    options: ["in", "out", "in out"]
+    answer: 1
+    explain: "The age is fine, but the ticket is missing. && needs both sides."
+  - after: "|| means at least one"
+    type: mcq
+    q: "You want: x is 3 or 5. Which condition is right?"
+    options: ["x == 3 || 5", "x == (3 || 5)", "x == 3 || x == 5"]
+    answer: 2
+    explain: "Each side must be a full question. The number 5 alone always counts as true."
+  - after: "Is it inside the range?"
+    type: mcq
+    q: "Which condition is true for ages from 13 to 19?"
+    options: ["age >= 13 && age <= 19", "13 <= age <= 19", "age >= 13 || age <= 19"]
+    answer: 0
+    explain: "With || every age would pass, and the maths form compares true or false with 19."
+  - after: "! turns the answer around"
+    type: fill
+    q: "The opposite of a < b is a ___ b."
+    options: [">", "!=", ">="]
+    answer: 2
+    explain: "If a is not smaller than b, it is larger or equal. The equal case belongs to the opposite."
+  - after: "The leap year rule"
+    type: truefalse
+    q: "The year 2100 is a leap year, because it can be divided by 4."
+    answer: false
+    explain: "2100 is a full hundred and cannot be divided by 400, so the exception applies."
+  - after: "It stops as soon as it knows"
+    type: mcq
+    q: "Which condition is safe when n can be 0?"
+    options: ["100 / n > 5 && n != 0", "n != 0 && 100 / n > 5", "Both are the same"]
+    answer: 1
+    explain: "The left side is checked first. If n is 0, the division on the right is skipped."
+  - after: "switch: choose by value"
+    type: output
+    q: "There is no break. What appears?"
+    code: |
+      int n = 1;
+      switch (n) {
+          case 1: cout << "one ";
+          case 2: cout << "two ";
+          default: cout << "other";
+      }
+    options: ["one", "one other", "one two other"]
+    answer: 2
+    explain: "Without break the program falls through into every case below the match."

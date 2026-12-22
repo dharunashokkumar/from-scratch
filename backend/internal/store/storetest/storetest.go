@@ -40,6 +40,14 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"RequeueStale", testRequeueStale},
 		{"Changelog", testChangelog},
 		{"Limits", testLimits},
+		{"Prefs", testPrefs},
+		{"XP", testXP},
+		{"XPConcurrent", testXPConcurrent},
+		{"Parts", testParts},
+		{"Reviews", testReviews},
+		{"Messages", testMessages},
+		{"MessagesConcurrent", testMessagesConcurrent},
+		{"GameUnknownUser", testGameUnknownUser},
 		{"Ping", func(t *testing.T, s store.Store) {
 			if err := s.Ping(context.Background()); err != nil {
 				t.Fatal(err)

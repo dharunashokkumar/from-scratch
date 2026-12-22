@@ -1,0 +1,38 @@
+questions:
+  - type: mcq
+    q: "Which line reads a value into the variable marks?"
+    options: ["cout >> marks;", "cin << marks;", "cin >> marks;", "read marks;"]
+    answer: 2
+    explain: "cin brings values in, and the arrows point to the variable."
+  - type: mcq
+    q: "The input is Anu Kumar 19. The program has string a, b; int n; Which line reads all three values correctly?"
+    options: ["cin >> a >> b >> n;", "cin >> n >> a >> b;", "cin >> a >> n;", "getline(cin, n);"]
+    answer: 0
+    explain: "The pieces are read in the order of the input: a word, a word, a number."
+  - type: short
+    q: |
+      What does this print?
+      cout << fixed << setprecision(2);
+      cout << 12.0 << " " << 0.456;
+    answer: "12.00 0.46"
+    explain: "Both numbers are shown with two digits after the point. 0.456 is rounded to 0.46."
+  - type: mcq
+    q: "A program reads a number with cin >> n; and then uses getline(cin, line); line is always empty. Why?"
+    options: ["getline cannot read letters", "line has the wrong type", "The Enter after the number is still in the buffer", "cin can be used only once"]
+    answer: 2
+    explain: "getline takes everything up to the next Enter, and that Enter comes at once. Use getline(cin >> ws, line)."
+  - type: mcq
+    q: "Which header do you need for setprecision?"
+    options: ["<string>", "<iomanip>", "<decimal>", "<iostream> only"]
+    answer: 1
+    explain: "setprecision lives in iomanip, short for input output manipulation."
+  - type: mcq
+    q: "The input is 4.5 and the code is int n = 0; cin >> n; What is in n?"
+    options: ["5", "4.5", "0", "4"]
+    answer: 3
+    explain: "An int takes the digits up to the point. The rest, .5, stays in the buffer."
+  - type: mcq
+    q: "Your output is \"Sum: 9\" and the expected output is \"9\". What does the checker say?"
+    options: ["Wrong, because the text is different", "Right, because the number is right", "It asks you again", "Half the marks"]
+    answer: 0
+    explain: "The checker compares text. Print only what the task asks for."
