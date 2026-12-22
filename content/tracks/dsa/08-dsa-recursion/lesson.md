@@ -132,16 +132,17 @@ long long fib(int n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
 Draw each call as a node with its calls as children. `fib(5)` calls `fib(4)` and `fib(3)`; `fib(4)` calls `fib(3)` again; `fib(3)` is computed twice, `fib(2)` three times. The tree has about 2^n nodes, so time is **O(2^n)**. The depth is only n, so stack space is **O(n)**. Saving answers you already computed (memoization) makes it O(n); that is in the DP lesson.
 
 ### 5. Halving: fast power
+You write this one in the lab (`power`). Here is the plan, not the code.
+
 Problem: compute a^b mod m with b up to 10^18. A loop that multiplies b times is far too slow. Idea:
 1. If b is even, a^b = (a^(b/2))^2.
 2. If b is odd, a^b = (a^(b/2))^2 * a (b/2 rounds down).
 3. Base case: a^0 = 1, written `1 % m` so that m = 1 gives 0.
 ```cpp
 long long power(long long a, long long b, long long m) {
-    if (b == 0) return 1 % m;
-    long long half = power(a, b / 2, m);       // call ONCE, reuse it
-    long long r = mulmod(half, half, m);        // (__int128)x * y % m
-    return (b % 2) ? mulmod(r, a % m, m) : r;
+    // 1. base case: what is a^0, also when m = 1?
+    // 2. solve the half problem ONCE and keep it in a variable
+    // 3. square it with mulmod; if b is odd, multiply by a (mod m) once more
 }
 ```
 Dry run, 2^10 mod 1000: the calls go down b = 10, 5, 2, 1, 0. Coming back up: b = 0 gives 1; b = 1: 1 * 1 * 2 = 2; b = 2: 2 * 2 = 4; b = 5: 4 * 4 * 2 = 32; b = 10: 32 * 32 = 1024, mod 1000 = 24.
@@ -155,29 +156,37 @@ Every recursion can be written as a loop, using your own stack if needed. A loop
 1. Record or check the current partial answer (`path`).
 2. For each possible next choice: **choose** (push it), **explore** (recurse), **un-choose** (pop it).
 
-All subsets (the trace above):
+A full example on a different problem: every result of n coin flips, H or T.
 ```cpp
-void subsets(const vector<int>& v, int start, vector<int>& path, vector<vector<int>>& out) {
-    out.push_back(path);                       // every call records one subset
-    for (int i = start; i < (int)v.size(); i++) {
-        path.push_back(v[i]);                  // choose
-        subsets(v, i + 1, path, out);          // explore: only later elements
-        path.pop_back();                       // un-choose
+void flips(int n, string& path, vector<string>& out) {
+    if ((int)path.size() == n) { out.push_back(path); return; }   // n flips made: record
+    for (char side : {'H', 'T'}) {
+        path.push_back(side);      // choose
+        flips(n, path, out);       // explore
+        path.pop_back();           // un-choose
     }
+}
+```
+For n = 2 it gives HH, HT, TH, TT. Every backtracking function has this shape. Three questions change: when do I record, which choices are allowed now, and what must I undo?
+
+**All subsets** (the trace above). You write this one in the lab (`subsetsRec`):
+```cpp
+void subsetsRec(const vector<long long>& v, int start, vector<long long>& path,
+                vector<vector<long long>>& out) {
+    // 1. record: every call is one subset, so record path before the loop
+    // 2. for each index from start to the end: choose, explore, un-choose
+    //    think: which start does the next call get, so no element is used twice?
 }
 ```
 `start` makes sure each element is used once and in increasing order, so {2,1} is never made after {1,2}. There are 2^n subsets and copying each costs up to n, so **O(2^n * n) time**; the depth is at most n, so **O(n) extra space** besides the output.
 
-All permutations: the order matters, so at each depth try every element not used yet. A `used[]` array marks which ones are in `path`:
+**All permutations**. You write this one in the lab (`permsRec`). The order matters, so at each depth try every element not used yet. A `used[]` array marks which ones are in `path`:
 ```cpp
-void perms(const vector<int>& v, vector<bool>& used, vector<int>& path, vector<vector<int>>& out) {
-    if (path.size() == v.size()) { out.push_back(path); return; }   // base case
-    for (int i = 0; i < (int)v.size(); i++) {
-        if (used[i]) continue;
-        used[i] = true;  path.push_back(v[i]);     // choose
-        perms(v, used, path, out);                 // explore
-        path.pop_back(); used[i] = false;          // un-choose
-    }
+void permsRec(const vector<long long>& v, vector<bool>& used, vector<long long>& path,
+              vector<vector<long long>>& out) {
+    // 1. record only when path is complete, then return
+    // 2. try every index that is not used yet: choose, explore, un-choose
+    //    think: choosing changes TWO things here, so un-choosing must undo both
 }
 ```
 There are n! permutations: **O(n! * n) time**, O(n) extra space. With sorted input and indices tried in increasing order, they come out in lexicographic (dictionary) order, which is what the lab prints.

@@ -233,63 +233,57 @@ bool e = d.empty();
 ```
 All end operations are O(1) (amortized for pushes). Like `std::stack`, `pop` returns nothing, and `front()` or `pop()` on an empty container is undefined behaviour. `std::deque` stores a list of fixed-size array blocks, so it also gives O(1) `d[i]`.
 
-### 8. Deque on a doubly linked list (the lab)
+### 8. Deque on a doubly linked list
+You write this one in the lab (class `Deque`). Here is the plan, not the code.
+
 A **deque** ("deck", double-ended queue) pushes and pops at both ends in O(1). Each node has `prev` (toward the front) and `next` (toward the back); the deque keeps `head`, `tail` and `count`.
 
 push_back(v), one line: hang a new node after `tail`.
-1. `Node* n = new Node{v, tail, nullptr};` (its prev is the old tail).
-2. Empty deque: `head = n`. Otherwise `tail->next = n`.
-3. `tail = n; count++;`
+1. Make the new node. Its `prev` is the old tail, its `next` is nobody.
+2. If the deque was empty, the new node is also the head. Otherwise the old tail must point forward to it.
+3. The new node is the tail now. Count it.
 
-push_front(v) is the mirror: `new Node{v, nullptr, head}`; empty: `tail = n`, else `head->prev = n`; then `head = n`.
+push_front(v) is the mirror: swap the words head and tail, prev and next.
 
 pop_front(out), one line: unhook the head node and free it.
 1. Empty: return false.
-2. `Node* old = head; out = old->val;`
-3. `head = old->next;`
-4. If `head` is now `nullptr`, the deque is empty: `tail = nullptr`. Otherwise `head->prev = nullptr` (no dangling pointer to the freed node).
-5. `delete old; count--;`
+2. Remember the old head node and copy its value out.
+3. The head moves to the next node.
+4. If there is no next node, the deque is empty now, so the tail must become null too. Otherwise the new head must forget the old one (no dangling pointer to the freed node).
+5. Free the old node and count down.
 ```cpp
 void push_back(int v) {
-    Node* n = new Node{v, tail, nullptr};
-    if (tail == nullptr) head = n;
-    else tail->next = n;
-    tail = n;
-    count++;
+    // new node, linked back to the old tail
+    // empty deque or not? (two different pointers to set)
+    // move tail, count
 }
 bool pop_front(int& out) {
-    if (head == nullptr) return false;
-    Node* old = head;
-    out = old->val;
-    head = old->next;
-    if (head == nullptr) tail = nullptr;
-    else head->prev = nullptr;
-    delete old;
-    count--;
-    return true;
+    // empty? report it
+    // remember the old head, copy the value out, move head
+    // did the deque become empty? (two cases again)
+    // free the old node (why last?), count
 }
 ```
-pop_back is the mirror: `tail = old->prev`, then `head = nullptr` if empty, else `tail->next = nullptr`. front/back read `head->val` / `tail->val` after an empty check. `clear()` walks from head, saves `next`, deletes, then resets `head = tail = nullptr` and `count = 0`. Cost: every end operation O(1); print and clear O(n). Dry run: Trace 2.
+pop_back is the mirror of pop_front. front and back read the end node after an empty check. `clear()` walks from the head and frees every node: save the next address before you delete a node, and reset the three fields at the end. Cost: every end operation O(1); print and clear O(n). Dry run: Trace 2.
 
 ### 9. BFS preview
 Breadth-first search visits nodes level by level: put the start in a queue; repeatedly dequeue a node, visit it, and enqueue its unvisited neighbours. FIFO order is what makes it "level by level". You will use this in the trees and graphs lessons.
 
 ### 10. Monotonic deque, sliding window maximum
+You write this one in the lab (`windowMax`).
+
 For every window of k consecutive values, report the max. Naive: scan each window, O(n * k). Better: keep a deque of INDICES whose values decrease from front to back.
-1. If the front index has left the window (`<= i - k`), pop it from the front.
-2. While the back value is `<= a[i]`, pop it: it is older AND not bigger, so it can never be a max again.
+1. If the front index has left the window, pop it from the front. The window ending at i covers the indices i - k + 1 to i.
+2. While the back value is not bigger than `a[i]`, pop it: it is older AND not bigger, so it can never be a max again.
 3. Push `i` at the back.
-4. Once `i >= k - 1`, `a[front]` is the max of the window ending at i.
+4. Once the first window is full, the front index holds the max of the window ending at i.
 ```cpp
 std::vector<int> windowMax(const std::vector<int>& a, int k) {
-    std::deque<int> dq;                    // indices, values decreasing
+    std::deque<int> dq;                    // indices, values decreasing front to back
     std::vector<int> res;
-    for (int i = 0; i < (int)a.size(); i++) {
-        if (!dq.empty() && dq.front() <= i - k) dq.pop_front();
-        while (!dq.empty() && a[dq.back()] <= a[i]) dq.pop_back();
-        dq.push_back(i);
-        if (i >= k - 1) res.push_back(a[dq.front()]);
-    }
+    // for each index i: steps 1 to 4 from the list above
+    //     step 1 can remove at most one index, step 2 can remove many
+    //     (so which one is an if, and which one is a while?)
     return res;
 }
 ```
