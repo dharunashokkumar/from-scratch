@@ -1,0 +1,30 @@
+direction: down
+title: "string city = \"Madurai\"" {shape: text; near: top-center; style.font-size: 22}
+classes: {
+  box: {style: {fill: "#e8f4ff"; font-size: 24}}
+  idx: {style: {fill: "#ffffff"; stroke-dash: 3}}
+}
+row: "city.size() is 7" {
+  grid-rows: 2
+  grid-columns: 7
+  grid-gap: 6
+  style.fill: "#ffffff"
+  v0: "M" {class: box}
+  v1: "a" {class: box}
+  v2: "d" {class: box}
+  v3: "u" {class: box}
+  v4: "r" {class: box}
+  v5: "a" {class: box}
+  v6: "i" {class: box}
+  i0: "0" {class: idx}
+  i1: "1" {class: idx}
+  i2: "2" {class: idx}
+  i3: "3" {class: idx}
+  i4: "4" {class: idx}
+  i5: "5" {class: idx}
+  i6: "6" {class: idx}
+}
+cut: "city.substr(1, 3)\n\"adu\"" {style.fill: "#e8ffe8"}
+last: "city.back()\n'i'" {style.fill: "#fff3e0"}
+row -> cut: "start at 1, take 3"
+row -> last: "the last bead"

@@ -1,0 +1,48 @@
+questions:
+  - type: mcq
+    q: "An array is declared as int a[8]. What is the index of its last element?"
+    options: ["8", "7", "9", "1"]
+    answer: 1
+    explain: "The indexes go from 0 to 7. That makes 8 elements."
+  - type: short
+    q: |
+      What does this print?
+      int a[5] = {3, 1, 4};
+      cout << a[0] + a[4];
+    answer: "3"
+    explain: "Only three values are given, so a[3] and a[4] become 0. 3 + 0 is 3."
+  - type: short
+    q: |
+      What does this print?
+      int a[4] = {2, 4, 6, 8};
+      int sum = 0;
+      for (int i = 0; i < 4; i += 2) {
+          sum += a[i];
+      }
+      cout << sum;
+    answer: "8"
+    explain: "i is 0 and then 2, so only a[0] = 2 and a[2] = 6 are added."
+  - type: mcq
+    q: "Which start value is right when you look for the largest element?"
+    options: ["0", "100", "n", "a[0]"]
+    answer: 3
+    explain: "With 0, an array with only negative numbers would give 0, which is not in it."
+  - type: mcq
+    q: "A function gets int a[] and changes a[0]. What happens in main?"
+    options: ["The first element of the array in main changes", "Nothing, because the function has a copy", "The compiler reports an error", "The array becomes shorter"]
+    answer: 0
+    explain: "Arrays are not copied into functions. The function works on the original."
+  - type: short
+    q: |
+      What does this print?
+      int a[3] = {1, 2, 3};
+      for (int i = 2; i >= 0; i--) {
+          cout << a[i];
+      }
+    answer: "321"
+    explain: "The index runs from 2 down to 0, so the elements appear backwards."
+  - type: mcq
+    q: "Why does void f(int a[]) also need the parameter int n?"
+    options: ["Because n makes it faster", "Because every function needs two parameters", "Because the function cannot see how many elements the array has", "Because arrays start at 0"]
+    answer: 2
+    explain: "The function only learns where the row begins. The size must be told."

@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the code to the cinema."
+    pairs:
+      - ["first index", "the row on your ticket"]
+      - ["second index", "the seat in that row"]
+      - ["outer loop", "go from row to row"]
+      - ["inner loop", "walk along the seats"]
+    explain: "You always go to the row first, and then along the row."
+  - after: "Rows first, then columns"
+    type: output
+    q: "Row first. What appears?"
+    code: |
+      int a[2][2] = {{1, 2}, {3, 4}};
+      cout << a[1][0];
+    options: ["2", "3", "1"]
+    answer: 1
+    explain: "Row 1 is the second row, {3, 4}, and column 0 is its first value."
+  - after: "Read and print a table"
+    type: mcq
+    q: "Your table is printed in one long line. What is missing?"
+    options: ["A second inner loop", "A space after each number", "A new line after the inner loop"]
+    answer: 2
+    explain: "After the last column of a row, the line must end once."
+  - after: "Sum of each row, sum of each column"
+    type: mcq
+    q: "The sum of row 1 also contains the numbers of row 0. What is the reason?"
+    options: ["sum is not set back to 0 for each row", "The loops are in the wrong order", "The table is too large"]
+    answer: 0
+    explain: "int sum = 0; belongs inside the outer loop, so that each row starts fresh."
+  - after: "The two diagonals"
+    type: fill
+    q: "In a table with n rows, the other diagonal has the boxes a[i][___]."
+    options: ["i", "n - i", "n - 1 - i"]
+    answer: 2
+    explain: "For i = 0 it must be the last column, and that is n - 1."
+  - after: "Transpose: swap rows and columns"
+    type: truefalse
+    q: "The transpose of a table with 2 rows and 5 columns has 5 rows and 2 columns."
+    answer: true
+    explain: "Every row becomes a column, so the two sizes change places."
+  - after: "A vector of vectors"
+    type: output
+    q: "The outer vector holds the rows."
+    code: |
+      vector<vector<int>> g(4, vector<int>(2, 0));
+      cout << g.size() << " " << g[0].size();
+    options: ["2 4", "4 2", "8 8"]
+    answer: 1
+    explain: "There are 4 rows, and each row has 2 boxes."
+  - after: "Look at the neighbours"
+    type: order
+    q: "Put the parts of a safe look at the upper neighbour in order, from left to right."
+    options: ["g[r - 1][c] == 1", "r > 0", "&&"]
+    answer: [1, 2, 0]
+    explain: "The check stands on the left. If it is false, the right side is not looked at."
