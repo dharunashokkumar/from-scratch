@@ -53,7 +53,7 @@ hash set of seen     remember every node address (cycle check)            O(n)  
 
 **🎬 What the program does, step by step**
 
-Trace 1: reverse `1 -> 2 -> 3 -> 4`, nodes at 0x10, 0x20, 0x30, 0x40. Each node column shows `[val|next]`. `nxt` is declared inside the loop body; its column shows the value from the latest round (`-` before it exists). Loop: `while (curr != nullptr) { Node* nxt = curr->next; curr->next = prev; prev = curr; curr = nxt; }`
+Trace 1: reverse `1 -> 2 -> 3 -> 4`, nodes at 0x10, 0x20, 0x30, 0x40. Each node column shows `[val|next]`. `nxt` is declared inside the loop body; its column shows the value from the latest round (`-` before it exists).
 
 ```
 line                          prev  curr  nxt   | 0x10      0x20      0x30      0x40
@@ -84,7 +84,7 @@ return prev;  -> new head 0x40:  4 -> 3 -> 2 -> 1 -> null
 
 Exactly one `next` changes per round (the `curr->next = prev;` line). After round 4 every arrow points backwards, and `prev` holds the old last node, which is the new head.
 
-Trace 2: middle with slow and fast. Loop: `while (fast != nullptr && fast->next != nullptr) { slow = slow->next; fast = fast->next->next; }` The values are the node values.
+Trace 2: middle with slow and fast. Each check asks: can fast still move 2 nodes? The values are the node values.
 
 ```
 list 1 2 3 4 5 (odd length)
@@ -100,7 +100,7 @@ check 2: ok, move -> slow=3 fast=null
 check 3: fast is null -> stop, answer slow=3   (the SECOND middle, as the lab wants)
 ```
 
-Trace 3: Floyd on the lab's sample, values `3 2 0 -4 7` at indices 0 to 4 (0x10 to 0x50), and the last node 7 points back to index 1 (value 2). So the walk goes 3, 2, 0, -4, 7, 2, 0, -4, 7, 2 ... forever. Each cell is `address(index, value)`. Phase 1 loop: `while (fast && fast->next) { slow = slow->next; fast = fast->next->next; if (slow == fast) break; }`
+Trace 3: Floyd on the lab's sample, values `3 2 0 -4 7` at indices 0 to 4 (0x10 to 0x50), and the last node 7 points back to index 1 (value 2). So the walk goes 3, 2, 0, -4, 7, 2, 0, -4, 7, 2 ... forever. Each cell is `address(index, value)`. In phase 1, slow moves 1 and fast moves 2 per step.
 
 ```
 step    slow              fast              same address?
@@ -116,7 +116,7 @@ start   0x10(i0,3)        0x50(i4,7)        no
 
 In phase 2 the left column is `p`, the middle column is `slow`. Here mu (steps from head to the loop start) is 1, and after phase 1 slow is also exactly 1 step away from the loop start (7 -> 2), so they meet there.
 
-Trace 4: merge `a = 1 2 4` (0x10, 0x20, 0x30) with `b = 1 3 4` (0x40, 0x50, 0x60). Tags: `1a` is the node 1 from list a, `1b` is node 1 from list b. The last column follows `next` pointers from the dummy, exactly as they are in memory after the round. Loop: `while (a && b) { take the smaller (a on ties); tail->next = it; advance that list; tail = tail->next; }`
+Trace 4: merge `a = 1 2 4` (0x10, 0x20, 0x30) with `b = 1 3 4` (0x40, 0x50, 0x60). Tags: `1a` is the node 1 from list a, `1b` is node 1 from list b. The last column follows `next` pointers from the dummy, exactly as they are in memory after the round. Each round attaches the smaller front node (a on ties).
 
 ```
 line                          a     b     tail  chain from dummy (exact, following next)
@@ -152,54 +152,38 @@ Use a few extra pointers that walk the list at the same time: `prev` / `curr` / 
 
 Words: **in place** means we reuse the existing nodes and only change `next` fields. **Dummy (sentinel) node**: a fake node placed before the real head, so "the node before the head" exists.
 
+You write patterns 1 to 6 in the lab. For each one you get the idea, the steps, a dry run and an outline to fill in. Draw the boxes and arrows on paper first; then the code is a translation of your drawing.
+
 ### 1. Reverse (iterative)
 Turn every `next` arrow around; return the new head.
-1. `prev = nullptr` (the reversed part is empty), `curr = head`.
-2. Save the rest: `nxt = curr->next`.
-3. Flip: `curr->next = prev`.
-4. Step both forward: `prev = curr; curr = nxt;`.
-5. When `curr` is `nullptr`, `prev` is the new head.
+1. Three pointers: `prev` is the reversed part (empty at the start), `curr` is the node you work on, `nxt` remembers the rest.
+2. For each node: save the rest, flip the arrow of `curr` to point back at `prev`, then step `prev` and `curr` forward.
+3. When `curr` runs out, `prev` is the new head.
 ```cpp
 Node* reverse(Node* head) {
-    Node* prev = nullptr;
-    Node* curr = head;
-    while (curr != nullptr) {
-        Node* nxt = curr->next;   // 1. save
-        curr->next = prev;        // 2. flip
-        prev = curr;              // 3. advance prev
-        curr = nxt;               // 4. advance curr
-    }
-    return prev;                  // new head (nullptr for an empty list)
+    // set up prev and curr
+    // while there is a node to work on:
+    //     1. save   2. flip   3. advance prev   4. advance curr
+    //     (why must "save" come before "flip"?)
+    // return the new head
 }
 ```
 Cost: O(n) time (each node flipped once), O(1) space. Dry run: Trace 1 above.
 
-A recursive version reverses the rest first, then hooks the current node at its end:
-```cpp
-Node* reverseRec(Node* head) {
-    if (head == nullptr || head->next == nullptr) return head;
-    Node* newHead = reverseRec(head->next);
-    head->next->next = head;   // the node after me now points back at me
-    head->next = nullptr;
-    return newHead;
-}
-```
+A recursive version exists too: let the recursion reverse everything after `head`, then hook `head` behind the node that now ends that part, and make `head` the new end. The base case is a list of 0 or 1 nodes.
 Cost: O(n) time, but O(n) call stack space. A list of a million nodes can overflow the stack, so prefer the loop.
 
 ### 2. Middle with slow and fast
 `slow` moves 1 node per step, `fast` moves 2. When fast falls off the end, slow has walked half as far.
 1. Both start at head.
-2. While `fast != nullptr && fast->next != nullptr`: `slow = slow->next; fast = fast->next->next;`.
+2. While fast can still move 2 nodes: slow moves 1, fast moves 2.
 3. Return slow.
 ```cpp
 Node* middle(Node* head) {
-    Node* slow = head;
-    Node* fast = head;
-    while (fast != nullptr && fast->next != nullptr) {
-        slow = slow->next;
-        fast = fast->next->next;
-    }
-    return slow;   // second middle for even length; nullptr for empty
+    // slow and fast both start at head
+    // while fast can move 2 nodes (which TWO pointers must not be null?):
+    //     slow moves 1, fast moves 2
+    // return slow: the second middle for even length, nullptr for an empty list
 }
 ```
 Cost: O(n) time, O(1) space. Odd length 5 gives node 3; even length 4 gives node 3 (the second middle), as Trace 2 shows. The check `fast != nullptr` must come first: `&&` stops early, so `fast->next` is never read through a null pointer.
@@ -212,14 +196,8 @@ Cost: O(n) time, O(1) space. Odd length 5 gives node 3; even length 4 gives node
 Why they must meet: once both are inside the loop, think of the gap from slow forward to fast. Each step slow adds 1 and fast adds 2, so the gap shrinks by exactly 1. It cannot jump over 0, so it reaches 0: they meet within one lap.
 ```cpp
 bool hasCycle(Node* head) {
-    Node* slow = head;
-    Node* fast = head;
-    while (fast != nullptr && fast->next != nullptr) {
-        slow = slow->next;
-        fast = fast->next->next;
-        if (slow == fast) return true;
-    }
-    return false;
+    // the same walk as middle, plus one check after each move
+    // the walk ends -> there is no loop
 }
 ```
 Cost: O(n) time, O(1) space.
@@ -231,16 +209,9 @@ Let `mu` be the steps from head to the loop start and `L` the loop length. When 
 3. That node is the loop start. The lab wants its index, so count the steps of `p`.
 ```cpp
 int cycleStart(Node* head) {
-    Node* slow = head; Node* fast = head;
-    while (fast != nullptr && fast->next != nullptr) {
-        slow = slow->next; fast = fast->next->next;
-        if (slow == fast) {
-            Node* p = head; int idx = 0;
-            while (p != slow) { p = p->next; slow = slow->next; idx++; }
-            return idx;
-        }
-    }
-    return -1;
+    // phase 1: walk until slow and fast stand on the same node; no meeting -> -1
+    // phase 2: one pointer from head, one from the meeting point, 1 step each
+    //          count the steps until they are equal: that is the index
 }
 ```
 Cost: O(n) time, O(1) space. Trace 3 meets at index 4, then finds index 1.
@@ -248,41 +219,34 @@ Cost: O(n) time, O(1) space. Trace 3 meets at index 4, then finds index 1.
 ### 5. Remove the n-th node from the end, one pass
 1. Put a dummy before head. Start `fast` and `slow` at the dummy.
 2. Move `fast` n steps. Now there is a gap of n nodes.
-3. Move both until `fast->next == nullptr`. Now `slow` is just before the target.
-4. Unlink `slow->next`, `delete` it, return `dummy.next` (the head may have changed).
+3. Move both until fast stands on the last node. Now `slow` is just before the target.
+4. Unlink the target, `delete` it, and return the node after the dummy (the head may have changed).
 ```cpp
 Node* removeNthFromEnd(Node* head, int n) {
-    Node dummy{0, head};
-    Node* fast = &dummy; Node* slow = &dummy;
-    for (int i = 0; i < n; i++) fast = fast->next;
-    while (fast->next != nullptr) { fast = fast->next; slow = slow->next; }
-    Node* gone = slow->next;
-    slow->next = gone->next;
-    delete gone;
-    return dummy.next;
+    Node dummy{0, head};          // a node before the head, on the stack: no delete needed
+    // 1. fast and slow start at the dummy; move fast n steps ahead
+    // 2. move both until fast is on the last node
+    // 3. slow is before the target: keep its address, unlink it, delete it
+    // 4. return the real head (why is that not always `head`?)
 }
 ```
 Dry run on `1 2 3 4 5`, n = 2: fast moves to 2; then both move 3 times (fast 3, 4, 5; slow 1, 2, 3); fast->next is null, stop. slow is 3, so node 4 is removed: `1 2 3 5`. With n = 5 (the head), fast ends on 5 at once, slow stays on the dummy, and the dummy makes it normal. Cost: O(n), O(1).
 
 ### 6. Merge two sorted lists
 Relink nodes, no new nodes.
-1. A dummy node and `tail = &dummy`.
+1. A dummy node, and `tail` pointing at it.
 2. While both lists have nodes, attach the smaller front node (take `a` on ties), advance that list, advance `tail`.
-3. Attach whatever is left: `tail->next = a ? a : b`.
+3. One list is empty now. Attach whatever is left of the other in one step: it is already sorted.
 ```cpp
 Node* mergeSorted(Node* a, Node* b) {
-    Node dummy{0, nullptr};
-    Node* tail = &dummy;
-    while (a != nullptr && b != nullptr) {
-        if (a->val <= b->val) { tail->next = a; a = a->next; }
-        else                  { tail->next = b; b = b->next; }
-        tail = tail->next;
-    }
-    tail->next = (a != nullptr) ? a : b;   // the leftover is already sorted
-    return dummy.next;
+    // dummy node, tail at the dummy
+    // while BOTH lists still have a node:
+    //     attach the smaller front node (a on ties), advance that list, advance tail
+    // attach the leftover list
+    // return the first real node
 }
 ```
-Cost: O(n + m) time, O(1) extra space. `<=` keeps equal values from `a` first, which makes the merge **stable** (equal items keep their original order). Dry run: Trace 4.
+Cost: O(n + m) time, O(1) extra space. Taking from `a` on ties makes the merge **stable** (equal items keep their original order). Dry run: Trace 4.
 
 ### 7. Palindrome list
 (combines the others). Find the middle, reverse the second half, compare the halves node by node, then reverse it back so the caller's list is unchanged. O(n) time, O(1) space.

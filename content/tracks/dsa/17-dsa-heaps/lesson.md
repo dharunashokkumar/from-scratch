@@ -143,25 +143,29 @@ In a min-heap every parent is <= its children, so the smallest value is at `a[0]
 Return `a[0]`. One line, O(1). On an empty heap there is no answer, so check first (the lab prints `error`).
 
 ### 5. Push (sift up)
+You write this one in the lab (`siftUp` and `push`).
+
 What it does: adds x and repairs the order along one path.
-1. `a.push_back(x)`, so x is at index i = size - 1. The tree is still complete, but x may be smaller than its parent.
+1. Append x at the end of the array, so x is at index i = size - 1. The tree is still complete, but x may be smaller than its parent.
 2. While i > 0 and `a[i] < a[parent(i)]`, swap them and set i = parent.
 3. Stop at the root or when the parent is <= x.
 
 ```cpp
 void siftUp(int i) {
-    while (i > 0) {
-        int p = (i - 1) / 2;
-        if (a[p] <= a[i]) break;   // order is fine, stop
-        swap(a[p], a[i]);
-        i = p;
-    }
+    // while i is not the root:
+    //     find the parent index
+    //     order already fine? stop
+    //     otherwise swap with the parent and continue from there
 }
-void push(int x) { a.push_back(x); siftUp((int)a.size() - 1); }
+void push(int x) {
+    // append, then sift up: from which index?
+}
 ```
 Cost: O(log n) time, because each swap moves one level up and there are about log2(n) levels. O(1) extra space (amortized O(1) for `push_back`).
 
 ### 6. Pop (sift down)
+You write this one in the lab (`siftDown` and `pop`).
+
 What it does: removes the smallest value and repairs the order.
 1. If the heap is empty, report an error. Otherwise save `a[0]`.
 2. Copy the last value into `a[0]`, then `pop_back()`. The tree is complete again, but the root may be too big.
@@ -170,15 +174,11 @@ What it does: removes the smallest value and repairs the order.
 
 ```cpp
 void siftDown(int i) {
-    int n = a.size();
-    while (true) {
-        int l = 2*i + 1, r = 2*i + 2, m = i;
-        if (l < n && a[l] < a[m]) m = l;
-        if (r < n && a[r] < a[m]) m = r;
-        if (m == i) break;
-        swap(a[i], a[m]);
-        i = m;
-    }
+    // repeat:
+    //     which of i, its left child and its right child holds the smallest value?
+    //     (check that a child index is inside the array before you read it)
+    //     it is i itself? the order is fine, stop
+    //     otherwise swap with that child and continue from there
 }
 ```
 Why the SMALLER child: after the swap it becomes the parent of the other child, and only the smaller one is <= the other. The tree has height about log2(n), so both sifts make at most O(log n) swaps. Pop is O(log n) time, O(1) extra space.
@@ -199,7 +199,7 @@ priority_queue<Job, vector<Job>, decltype(cmp)> jobs(cmp);  // cheapest on top
 Gotcha: the comparator answers "is x LESS important than y?". The top is the most important. So `>` gives a min-heap, which feels backwards. `pq.top()` and `pq.pop()` on an empty queue are undefined behaviour, so check `empty()` first.
 
 ### 10. Classic uses
-- Top k largest of n values: keep a min-heap of size k. Push each value, pop when size exceeds k. O(n log k) time, O(k) space. The top is then the k-th largest. Popping everything gives the k values smallest first, so reverse for descending order (the lab wants descending).
+- Top k largest of n values (you write this one in the lab, `topK`): keep a min-heap of size k. Push each value, pop when size exceeds k. O(n log k) time, O(k) space. The top is then the k-th largest. Popping everything gives the k values smallest first, so reverse for descending order (the lab wants descending).
 - Merge k sorted lists: heap of (value, which list). Pop the smallest, push the next from that list. O(N log k) for N total items.
 - Scheduling: always run the job with the earliest deadline.
 - Dijkstra's shortest paths (lesson 19): a min-heap of (distance, node).

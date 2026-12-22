@@ -185,6 +185,8 @@ struct TreeNode {
 The left pointer of the root leads to a complete binary tree (maybe empty), and so does the right pointer. That is why recursion fits trees so well: solve the problem for the left subtree, solve it for the right subtree, then combine at the node. The empty tree (`nullptr`) is the base case that stops the recursion.
 
 ### 4. Building a tree from level-order input
+You write this one in the lab (`build`).
+
 Judges give a tree as a line like `1 2 3 4 5 -1 6`, where `-1` means "no node". The naive way, "the children of index i are at 2i+1 and 2i+2", breaks as soon as a `-1` appears, because missing nodes have no children listed. The correct way uses a queue (first in, first out) of nodes that still need their two slots filled:
 1. If there are no tokens or the first is -1, return `nullptr` (empty tree).
 2. Make the root from token 0 and push it into the queue. Set `i = 1`.
@@ -194,19 +196,14 @@ Judges give a tree as a line like `1 2 3 4 5 -1 6`, where `-1` means "no node". 
 6. When tokens run out, the loop stops; the nodes left in the queue simply have no children.
 
 ```cpp
-TreeNode* build(const vector<int>& t) {
-    if (t.empty() || t[0] == -1) return nullptr;
-    TreeNode* root = new TreeNode(t[0]);
-    queue<TreeNode*> q; q.push(root);
-    size_t i = 1;
-    while (!q.empty() && i < t.size()) {
-        TreeNode* cur = q.front(); q.pop();
-        if (i < t.size() && t[i] != -1) { cur->left = new TreeNode(t[i]); q.push(cur->left); }
-        i++;
-        if (i < t.size() && t[i] != -1) { cur->right = new TreeNode(t[i]); q.push(cur->right); }
-        i++;
-    }
-    return root;
+TreeNode* build(const vector<int>& tokens) {
+    // empty tree? return nullptr
+    // root from token 0; a queue of nodes that still need children; i = 1
+    // while someone waits and tokens remain:
+    //     take the front node
+    //     token i is its LEFT child:  -1 -> nothing, else create, link, queue it; i moves on
+    //     token i is its RIGHT child: the same (is there still a token to read?)
+    // return the root
 }
 ```
 Cost: O(n) time, because each token is read once. O(n) extra space for the queue in the worst case.
@@ -214,12 +211,24 @@ Cost: O(n) time, because each token is read once. O(n) extra space for the queue
 ### 5. Depth-first walks (DFS)
 DFS means "go as deep as possible down one branch before trying the next". Each walk is three lines of recursion; only the position of "visit" changes.
 
+A full example on a different problem: the sum of all values.
 ```cpp
-void inorder(TreeNode* n, vector<int>& out) {
-    if (!n) return;            // base case: empty subtree
-    inorder(n->left, out);     // 1. whole left subtree
-    out.push_back(n->val);     // 2. visit the node itself
-    inorder(n->right, out);    // 3. whole right subtree
+int sumValues(TreeNode* n) {
+    if (!n) return 0;                    // base case: an empty subtree adds nothing
+    int left = sumValues(n->left);       // trust the call: the sum of the left subtree
+    int right = sumValues(n->right);     // the same for the right subtree
+    return left + right + n->val;        // combine at this node
+}
+```
+Read it as one sentence: "my sum is the left sum, plus the right sum, plus me". Every recursive tree function has these parts: base case, left, right, and the work at the node.
+
+You write the three walks in the lab (`preorder`, `inorder`, `postorder`):
+
+```cpp
+void inorder(TreeNode* node, vector<int>& out) {
+    // base case: an empty subtree adds nothing
+    // three lines: the whole left subtree, this node's value, the whole right subtree
+    // the table below gives the order for the other two walks
 }
 ```
 
@@ -239,17 +248,16 @@ Recursion uses the system stack; you can use a `std::stack` instead, which avoid
 4. Repeat until the stack is empty.
 
 ```cpp
-stack<TreeNode*> st; if (root) st.push(root);
-while (!st.empty()) {
-    TreeNode* cur = st.top(); st.pop();
-    out.push_back(cur->val);
-    if (cur->right) st.push(cur->right);
-    if (cur->left)  st.push(cur->left);
-}
+// preorder without recursion: turn the four steps above into code
+// stack of TreeNode*, the root goes in first (if there is one)
+// while the stack is not empty: pop, visit, push the children
+//     (which child must be pushed FIRST, so that left is visited first?)
 ```
 Cost: O(n) time. O(h) extra space: at any moment the stack holds at most one waiting right child per level on the current path, plus one.
 
 ### 7. Level order (BFS)
+You write this one in the lab (`levelOrder`).
+
 BFS, breadth-first search, means "finish one level before going down". Use a queue:
 1. If the root is `nullptr`, return no levels. Otherwise push the root.
 2. While the queue is not empty, read `sz = q.size()` and freeze it. Exactly `sz` nodes belong to this level.
@@ -258,26 +266,23 @@ BFS, breadth-first search, means "finish one level before going down". Use a que
 Cost: O(n) time (each node pushed and popped once), O(w) extra space where w is the widest level. For a full tree the last level holds about n/2 nodes, so w can be O(n).
 
 ### 8. Small recursive facts (post-order combine)
-Ask each child for a number, then combine at the parent.
-```cpp
-int height(TreeNode* n) { return n ? 1 + max(height(n->left), height(n->right)) : 0; }
-int countNodes(TreeNode* n) { return n ? 1 + countNodes(n->left) + countNodes(n->right) : 0; }
-int countLeaves(TreeNode* n) {
-    if (!n) return 0;
-    if (!n->left && !n->right) return 1;      // a leaf counts itself
-    return countLeaves(n->left) + countLeaves(n->right);
-}
-```
+Ask each child for a number, then combine at the parent, exactly like `sumValues`. You write these three in the lab:
+| Function | Empty tree | Combine at the node |
+|---|---|---|
+| `height` | 0 | the taller of the two subtrees, plus this node's own level |
+| `countNodes` | 0 | both counts, plus this node |
+| `countLeaves` | 0 | both counts; but a node with no children is a leaf and counts itself |
+
+Dry run on the family tree above: node 4 has height 1, so node 2 has height 2 and node 1 has height 3. The leaves are 4, 5 and 6: `countLeaves` gives 2 from the left subtree and 1 from the right, 3 in total.
 Each is O(n) time and O(h) space. The "max path" family (diameter, max path sum) uses the same idea.
 
 ### 9. Freeing a tree
-Delete children before the parent (post-order). If you delete the parent first, you lose the addresses of its children and leak them. Take the pointer by reference so the caller's pointer becomes `nullptr`:
+You write this one in the lab (`destroy`). Delete children before the parent (post-order). If you delete the parent first, you lose the addresses of its children and leak them. Take the pointer by reference so the caller's pointer becomes `nullptr`:
 ```cpp
-int destroy(TreeNode*& n) {
-    if (!n) return 0;
-    int freed = destroy(n->left) + destroy(n->right);
-    delete n; n = nullptr;
-    return freed + 1;
+int destroy(TreeNode*& node) {
+    // empty subtree: nothing freed
+    // free both subtrees first and add up how many nodes they freed
+    // now this node: delete it, make the pointer nullptr, count it
 }
 ```
 

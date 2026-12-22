@@ -58,7 +58,7 @@ nextGreater  monotonic stack of waiting indices              O(n) total
 
 **🎬 What the program does, step by step**
 
-Trace 1: the lab's `MinStack`, starting with `cap = 2`. push is `if (n == cap) grow(); data[n] = x; mins[n] = (n == 0) ? x : std::min(x, mins[n - 1]); n++;` and pop is `out = data[n - 1]; n--;`. In the arrays, `_` is a slot never written, and `(5)` means the number 5 is still in memory but sits at or above `n`, so it is NOT on the stack (pop never erases, it just moves `n` down; the next push overwrites it).
+Trace 1: the lab's `MinStack`, starting with `cap = 2`. In the arrays, `_` is a slot never written, and `(5)` means the number 5 is still in memory but sits at or above `n`, so it is NOT on the stack (pop never erases, it just moves `n` down; the next push overwrites it).
 
 ```
 line                      n  cap data                        mins
@@ -151,31 +151,29 @@ Keep items in arrival order and only ever touch one end, the **top**. Adding and
 | top() | read the top without removing it | O(1) |
 | size(), empty() | how many items | O(1) |
 
-### 4. A stack on an array (the lab)
+### 4. A stack on an array
+You write this one in the lab (class `MinStack`). Here is the plan, not the code.
+
 Keep a pointer `data` to a block of `cap` ints and a count `n`. The top is `data[n - 1]`. A **raw dynamic array** is memory you get with `new int[k]` and must give back with `delete[]`.
 
 push(x), one line: write at slot n, then count it.
-1. If `n == cap`, the array is full: call `grow()` first.
-2. `data[n] = x;`
-3. `n++;`
+1. If the array is full (`n == cap`), call `grow()` first.
+2. Write x into the first free slot. Which index is that?
+3. Count it.
 
 pop(out), one line: copy the top out, then forget it.
-1. If `n == 0`, return false ("error").
-2. `out = data[n - 1];`
-3. `n--;` (the old value stays in memory, but it is above `n`, so it no longer counts).
+1. If the stack is empty, return false ("error").
+2. Copy the top value into `out`.
+3. Lower `n` by one (the old value stays in memory, but it is above `n`, so it no longer counts).
 
-top(out) is pop without the `n--`. size() returns `n`.
+top(out) is pop without step 3. size() is a value you already keep.
 ```cpp
 bool pop(int& out) {
-    if (n == 0) return false;
-    out = data[n - 1];
-    n--;
-    return true;
+    // empty? report it
+    // copy the top out, then forget it
 }
 bool top(int& out) const {
-    if (n == 0) return false;
-    out = data[n - 1];
-    return true;
+    // the same, but the value stays on the stack
 }
 ```
 Cost: O(1) each.
@@ -184,14 +182,13 @@ Cost: O(1) each.
 1. Allocate a new block of `cap * 2`.
 2. Copy the `n` values across.
 3. `delete[]` the old block.
-4. Point `data` at the new block, set `cap = cap * 2`.
+4. Point `data` at the new block and store the new capacity.
 ```cpp
 void grow() {
-    int* bigger = new int[cap * 2];
-    for (int i = 0; i < n; i++) bigger[i] = data[i];
-    delete[] data;
-    data = bigger;
-    cap *= 2;
+    // 1. new block, twice as big      2. copy the n values
+    // 3. free the old block           4. switch data and cap to the new block
+    //    (what goes wrong if you do step 3 before step 2?)
+    // the lab has a second array, mins: it needs the same treatment
 }
 ```
 One grow costs O(n). But with doubling, starting from 2, grows happen only when n is 2, 4, 8, 16 ..., and the copies add up to 2 + 4 + 8 + ... which is less than 2n for n pushes. So the AVERAGE cost per push is O(1). **Amortized O(1)** means exactly this: a rare expensive step, paid for by many cheap ones. If you grow by +1 slot instead, every push copies everything: O(n) per push, O(n^2) total.
@@ -214,38 +211,34 @@ Every function call pushes a **frame** (its local variables and the address to r
 
 ### 9. Min stack, getMin in O(1)
 Problem: also answer "what is the smallest value on the stack?" instantly. Naive: scan `data[0..n-1]`, O(n). Better: a second array `mins` where `mins[i]` is the smallest of `data[0..i]`.
-1. On push, `mins[n] = (n == 0) ? x : std::min(x, mins[n - 1]);` before `n++`.
-2. getMin reads `mins[n - 1]`.
+1. On push, also fill the `mins` slot of the new value: the smaller of x and the minimum just below it. The very first value has nothing below it, so it is its own minimum.
+2. getMin reads the `mins` slot of the top.
 3. pop needs nothing extra: the minimum of the levels below is already stored in their own slots.
 ```cpp
 void push(int x) {
-    if (n == cap) grow();   // grow() must copy mins too in the lab
-    data[n] = x;
-    mins[n] = (n == 0) ? x : std::min(x, mins[n - 1]);
-    n++;
+    // full? grow first
+    // store x, store the minimum so far next to it, count it
+    // careful: with an empty stack there is no "minimum below"
 }
 bool getMin(int& out) const {
-    if (n == 0) return false;
-    out = mins[n - 1];
-    return true;
+    // empty? report it; otherwise the answer is already stored at the top
 }
 ```
 Cost: O(1) amortized push, O(1) everything else, O(n) extra space. A space-saving variant pushes to a separate min stack only when `x <= current min`, and pops it when the popped value equals the min. The `<=` matters: with `<`, pushing 3 twice stores the min once, and popping one 3 loses the other.
 
 ### 10. Balanced brackets
+You write this one in the lab (`balanced`).
 1. For each character: an opener `( [ {` is pushed.
 2. A closer must find a non-empty stack whose top is its partner; pop it. Otherwise answer NO at once.
 3. After the last character, the stack must be empty, or some opener was never closed.
 ```cpp
 bool balanced(const std::string& s) {
-    std::vector<char> st;
-    for (char c : s) {
-        if (c == '(' || c == '[' || c == '{') { st.push_back(c); continue; }
-        char want = (c == ')') ? '(' : (c == ']') ? '[' : '{';
-        if (st.empty() || st.back() != want) return false;
-        st.pop_back();
-    }
-    return st.empty();
+    std::vector<char> st;            // openers still waiting for their partner
+    // for each character:
+    //     opener -> put it on the stack
+    //     closer -> which opener does it need? is that one on top?
+    //               (check that there IS a top before you read it)
+    // all characters read: what must be true about the stack?
 }
 ```
 Cost: O(n) time, O(n) space (all openers in the worst case). Dry run: Trace 2.
@@ -254,19 +247,17 @@ Cost: O(n) time, O(n) space (all openers in the worst case). Dry run: Trace 2.
 `3 4 + 2 *` means (3 + 4) * 2. Push numbers; on an operator pop two (the first popped is the RIGHT operand), apply, push the result. Dry run: push 3, push 4, `+` pops 4 then 3 and pushes 7, push 2, `*` pops 2 then 7 and pushes 14. Answer 14. O(n).
 
 ### 12. Monotonic stack, next greater element
-For each `a[i]`, find the first value to its right that is strictly bigger, or -1. Naive: for each i scan right, O(n^2). Better: scan left to right and keep a stack of INDICES still waiting for an answer. Their values never increase from bottom to top, so it is called **monotonic**.
+You write this one in the lab (`nextGreater`).
+
+For each `a[i]`, find the first value to its right that is strictly bigger, or -1. Naive: for each i scan right, O(n^2). Better: scan left to right and keep a stack of INDICES still waiting for an answer. Their values never increase from bottom to top, so it is called **monotonic**. When a new value arrives, every waiting index with a smaller value has just found its answer.
 ```cpp
 std::vector<int> nextGreater(const std::vector<int>& a) {
-    int n = (int)a.size();
-    std::vector<int> res(n, -1), st;      // st holds indices
-    for (int i = 0; i < n; i++) {
-        while (!st.empty() && a[st.back()] < a[i]) {
-            res[st.back()] = a[i];
-            st.pop_back();
-        }
-        st.push_back(i);
-    }
-    return res;                           // still waiting at the end: -1
+    // result: start with -1 everywhere; stack: indices that still wait
+    // for each index i, left to right:
+    //     while the value waiting on top is smaller than a[i]:
+    //         a[i] is its answer: write it down, take that index off
+    //     now i waits too
+    // indices still on the stack keep their -1
 }
 ```
 Dry run on `2 1 2 4 3` (stack shows indices):
