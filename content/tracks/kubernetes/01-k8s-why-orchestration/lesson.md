@@ -172,7 +172,7 @@ looping over its own kind of object. That is why it can heal things nobody
 told it about: it does not react to "pod deleted" events with a script, it
 simply notices that 2 is not 3.
 
-### 5. Worked example: self-healing, proven by a pod name
+### 5. Worked example: declare one copy of the shop
 
 All output below is copied from the lab cluster.
 
@@ -237,7 +237,11 @@ All output below is copied from the lab cluster.
    ReplicaSet/shop-5798d55d58
    ```
 
-4. Kill the pod and look straight away:
+### 6. Self-healing, proven by a pod name
+
+The Deployment from section 5 is running. Now break something on purpose.
+
+1. Kill the pod and look straight away:
 
    ```
    $ kubectl delete pod shop-5798d55d58-4klst
@@ -257,7 +261,7 @@ All output below is copied from the lab cluster.
    SuccessfulCreate   Created pod: shop-5798d55d58-wl8q4
    ```
 
-5. Change the goal, not the pods: set `replicas: 3` in the file and apply it
+2. Change the goal, not the pods: set `replicas: 3` in the file and apply it
    again.
 
    ```
@@ -270,7 +274,7 @@ All output below is copied from the lab cluster.
    deployment.apps/shop unchanged
    ```
 
-6. Compare with a bare pod made imperatively:
+3. Compare with a bare pod made imperatively:
 
    ```
    $ kubectl run hello --image=nginx:1.27-alpine
@@ -283,7 +287,7 @@ All output below is copied from the lab cluster.
 
    Nobody's desired state mentions `hello`, so no loop brings it back.
 
-### 6. Kubernetes and the alternatives
+### 7. Kubernetes and the alternatives
 
 1. **Docker Compose** is declarative too, but for **one machine**. No
    scheduling across servers, no moving containers off a dead host.
@@ -300,7 +304,7 @@ All output below is copied from the lab cluster.
    (Kubernetes in Docker containers, popular in CI) and **minikube** (a local
    VM or container). Same API, same `kubectl`, same YAML.
 
-### 7. When NOT to use Kubernetes
+### 8. When NOT to use Kubernetes
 
 Kubernetes costs time to learn and to run. One small app on one server is
 often better served by Compose plus a backup plan. Interviewers like hearing

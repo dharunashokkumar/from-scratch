@@ -1,0 +1,77 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each Kubernetes word to its part in the restaurant story."
+    pairs:
+      - ["orchestrator", "the head chef with a clipboard"]
+      - ["node", "one kitchen"]
+      - ["container", "one cook doing one job"]
+      - ["desired state", "what is written on the clipboard"]
+    explain: "You write the goal on the clipboard. The head chef walks the kitchens and makes them match it."
+  - after: see
+    type: mcq
+    q: "You deleted a pod started with plain `kubectl run`. Why does it stay gone?"
+    options: ["The node was full", "No clipboard says it should exist", "Kubernetes forgets pods after a minute"]
+    answer: 1
+    explain: "Kubernetes only repairs what someone has declared as a goal. A bare pod has no such goal behind it."
+  - after: "The problem: one box is easy, ten boxes are a job"
+    type: truefalse
+    q: "`docker run --restart always` restarts your container on another server when its own server dies."
+    answer: false
+    explain: "The restart rule lives on the dead server and dies with it. Only something that sees all servers can help."
+  - after: "What an orchestrator does (the six jobs)"
+    type: match
+    q: "Match each job of an orchestrator to an example."
+    pairs:
+      - ["scheduling", "picking a node with enough room"]
+      - ["self-healing", "replacing a crashed pod"]
+      - ["rolling update", "swapping old pods a few at a time"]
+      - ["service discovery", "a stable name for changing pods"]
+    explain: "With many servers, each of these is daily work. The orchestrator does it without being asked."
+  - after: "Imperative vs declarative"
+    type: fill
+    q: "\"There should be 3 copies, keep it so\" is a ___ request."
+    options: ["declarative", "imperative", "manual"]
+    answer: 0
+    explain: "Declarative means stating the goal. Imperative means giving one order, like \"start this container now\"."
+  - after: "The reconcile loop: a thermostat"
+    type: order
+    q: "Put the controller's loop in order, starting with a look at the cluster."
+    options: ["Compare: the goal says 3", "Start 1 more pod", "Look: 2 pods are running", "Look again"]
+    answer: [2, 0, 1, 3]
+    explain: "Look, compare, act, repeat. Like a thermostat, it never stops checking."
+  - after: "Worked example: declare one copy of the shop"
+    type: output
+    q: "What do you change in this file to get three copies?"
+    code: |
+      kind: Deployment
+      metadata:
+        name: shop
+      spec:
+        replicas: 1
+    options: ["kind", "name", "replicas"]
+    answer: 2
+    explain: "replicas is the desired number of copies. You change the goal and Kubernetes does the starting."
+  - after: "Self-healing, proven by a pod name"
+    type: output
+    q: "You deleted pod `...-4klst`. What does this output show?"
+    code: |
+      NAME                    READY   STATUS    AGE
+      shop-5798d55d58-wl8q4   1/1     Running   2s
+    options: ["The old pod was restarted", "A brand-new pod replaced it", "The delete did not work"]
+    answer: 1
+    explain: "The name is new and it is only 2 seconds old. Deleted pods never come back, they are replaced."
+  - after: "Kubernetes and the alternatives"
+    type: match
+    q: "Match each tool to where it fits."
+    pairs:
+      - ["Docker Compose", "several containers on one machine"]
+      - ["managed Kubernetes", "the cloud runs the control plane"]
+      - ["k3s or kind", "learning on your own machine"]
+    explain: "The same kubectl and YAML work on k3s and in the cloud, so what you learn here carries over."
+  - after: "When NOT to use Kubernetes"
+    type: mcq
+    q: "You have one small app on one server. What is often the better choice?"
+    options: ["A cluster of 10 nodes", "Docker Compose and a backup plan", "Three control planes"]
+    answer: 1
+    explain: "Kubernetes costs time to learn and run. It pays off with several services, machines or frequent deploys."
