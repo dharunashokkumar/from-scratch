@@ -109,8 +109,9 @@ func (s *Server) planData(r *http.Request) (*planData, error) {
 		d.Before = append(d.Before, t)
 	}
 	d.Nth = min(d.Nth+1, d.Of)
-	// Wait for the agent too, so the page wakes up when it connects.
-	d.Poll = d.Waiting || d.Writing || !d.Online
+	// Who uses Claude waits for the agent too, so the page wakes up when it connects.
+	usesClaude := p.Status == store.PlanAsking || p.MadeBy == store.PlanByClaude
+	d.Poll = d.Waiting || d.Writing || (usesClaude && !d.Online)
 	return d, nil
 }
 

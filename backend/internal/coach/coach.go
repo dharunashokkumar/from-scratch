@@ -312,6 +312,11 @@ func (s *Service) write(ctx context.Context, l *store.OwnLesson, prompt string) 
 		l.JobID, l.Tries = j.ID, l.Tries+1
 	}
 	if uerr := s.Store.UpdateOwnLesson(ctx, l, from); uerr != nil {
+		if err == nil { // deleted meanwhile, or another caller was faster: nobody waits for this job
+			if cerr := s.Jobs.Cancel(ctx, l.UserID, j.ID); cerr != nil {
+				s.Log.Warn("cancel unused job", "job", j.ID, "err", cerr)
+			}
+		}
 		return fmt.Errorf("update lesson: %w", uerr)
 	}
 	if err != nil {
@@ -438,7 +443,7 @@ func (s *Service) applyPlan(ctx context.Context, p *store.Plan, j *store.Job) er
 	if sum := line(b["summary"], 600); sum != "" && len(p.Items) > 0 {
 		p.Summary = sum
 	}
-	if note == "" && len(items) == 0 {
+	if note == "" && len(items) < 3 {
 		p.Problem = "Claude Code looked, but its answer had no note and no plan in it."
 	}
 	if err := s.save(ctx, p); err != nil { // first: only one caller gets past this

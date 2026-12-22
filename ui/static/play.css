@@ -446,7 +446,7 @@ section.step { text-align: center; }
 .pl-answer label { display: block; font-weight: 800; margin-bottom: .4rem; }
 .pl-answer textarea { width: 100%; margin-bottom: .9rem; }
 .pl-choices { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.25rem; }
-.pl-choices button { white-space: normal; text-align: left; }
+.pl-choices button { white-space: normal; text-align: left; overflow-wrap: anywhere; max-width: 100%; }
 .pl-before { margin: 1.75rem 0 1rem; }
 .pl-before dt { font-weight: 850; margin-top: .75rem; }
 .pl-before dd { margin: 0; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }

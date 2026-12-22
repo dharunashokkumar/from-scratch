@@ -27,7 +27,7 @@ A careful answer adds that many languages mix both. Java is compiled to bytecode
 ### Q: What is the difference between a compile-time error and a run-time error?
 **Mode:** no-ai
 
-A compile-time error is found by the compiler while it translates, for example a missing semicolon. No new executable is made. (If an older one is still in the folder, it is the old program: do not test with it.) A run-time error happens while the program is running, for example when it opens a file that is not there, or divides a whole number by zero. The program may crash.
+A compile-time error is found by the compiler while it translates, for example a missing semicolon. No new executable is made. (If an older one is still in the folder, it is the old program: do not test with it.) A run-time error happens while the program is running, for example when it divides a whole number by zero, or when a file it needs is not there. The program may crash, or it may go on with wrong data: C++ does not stop by itself when a file cannot be opened, so the program has to check.
 
 There is a third kind, the logical error: the program runs to the end, but the answer is wrong. The compiler does not report it. You find it by comparing the output with the expected result.
 

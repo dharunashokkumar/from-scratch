@@ -1,13 +1,13 @@
 exercises:
   - after: "see"
     type: match
-    q: "Match each piece that can block a request to the housing society."
+    q: "Match each control in AWS to its place in the housing society."
     pairs:
       - ["security group", "the shop's doorman with a memory"]
       - ["network ACL", "the lane guard with a printed list"]
       - ["route to the gateway", "the signboard to the main road"]
       - ["bucket policy", "the rules board on the storeroom door"]
-    explain: "Each one can stop you by itself, so you check them one by one along the path."
+    explain: "Each one can stop you by itself, so you check them one by one."
   - after: "Before you touch anything: scope and suspects"
     type: mcq
     q: "The browser spins and then times out. What does that suggest?"

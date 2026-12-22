@@ -361,7 +361,7 @@ func (s *Service) Summary(ctx context.Context, userID int64) (*Summary, error) {
 			out.PartsDone[id][l.Parts[i].ID] = true
 		}
 	}
-	due, err := s.DueReviews(ctx, userID, 0)
+	due, err := s.dueIn(ctx, st.lib, userID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -466,6 +466,11 @@ func (s *Service) DueReviews(ctx context.Context, userID int64, limit int) ([]st
 	if err != nil {
 		return nil, err
 	}
+	return s.dueIn(ctx, lib, userID, limit)
+}
+
+// dueIn is DueReviews with the learner's library already loaded.
+func (s *Service) dueIn(ctx context.Context, lib *content.Library, userID int64, limit int) ([]string, error) {
 	find := s.finder()
 	rs, err := s.Store.ListDueReviews(ctx, userID, s.now(), 1000)
 	if err != nil {

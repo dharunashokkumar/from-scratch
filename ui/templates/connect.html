@@ -12,10 +12,11 @@
     <li><a href="#tool">Download the fromscratch tool</a> for your system and put it on your PATH.</li>
     <li>Sign the tool in: {{template "copy-cmd" (printf "fromscratch login --server %s" $d.Base)}}</li>
     <li>Make your study folder: {{template "copy-cmd" "fromscratch init"}}</li>
+    <li>Open that folder in Claude Code once and say yes when it asks whether you trust the folder and its from-scratch connection: {{template "copy-cmd" "cd ~/from-scratch-learner"}} {{template "copy-cmd" "claude"}} Then leave it with <code>/exit</code>.</li>
     <li>Start the link and leave the window open: {{template "copy-cmd" "fromscratch agent"}}</li>
   </ol>
   <p>{{if $d.Online}}<strong>It is connected.</strong> {{else}}Not connected yet. {{end}}<a class="btn{{if $d.Online}} primary{{end}}" href="/plan">Go to your plan</a></p>
-  <p class="small muted">Jobs from this site can read your study folder and your progress here. They cannot change files or run programs.</p>
+  <p class="small muted">In jobs from this site Claude can read your study folder and your progress here. It cannot change files or run programs. The study folder keeps its own small log of the jobs.</p>
 </section>
 <section class="way" aria-labelledby="web-h">
   <h2 id="web-h">Claude on the web or phone</h2>

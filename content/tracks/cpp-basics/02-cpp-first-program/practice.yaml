@@ -11,8 +11,8 @@ exercises:
   - after: "The frame around every program"
     type: order
     q: "Put the lines of a program in order, from top to bottom."
-    options: ["int main() {", "return 0;", "#include <iostream>", "cout << \"Hi!\\n\";", "using namespace std;"]
-    answer: [2, 4, 0, 3, 1]
+    options: ["int main() {", "return 0;", "#include <iostream>", "cout << \"Hi!\\n\";", "}", "using namespace std;"]
+    answer: [2, 5, 0, 3, 1, 4]
     explain: "The library comes first, then the short names, then main opens, your statements run, and main closes."
   - after: "cout sends text to the screen"
     type: output

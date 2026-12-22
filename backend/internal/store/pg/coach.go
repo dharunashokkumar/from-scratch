@@ -3,6 +3,7 @@ package pg
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -57,12 +58,12 @@ func (s *Store) SavePlan(ctx context.Context, p *store.Plan) error {
 		args = append(args, p.Version)
 	}
 	var v int64
-	err = mapErr(s.pool.QueryRow(ctx, q, args...).Scan(&v))
-	if err == store.ErrNotFound { // no row came back: somebody else was faster
+	err = s.pool.QueryRow(ctx, q, args...).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) { // no row came back: somebody else was faster
 		return store.ErrConflict
 	}
 	if err != nil {
-		return err
+		return mapErr(err)
 	}
 	p.Version, p.UpdatedAt = v, updated
 	return nil

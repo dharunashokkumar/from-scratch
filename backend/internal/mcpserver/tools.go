@@ -308,7 +308,10 @@ func (t *tools) recordResult(ctx context.Context, _ *mcp.CallToolRequest, in Rec
 	if err != nil {
 		return nil, out, err
 	}
-	lib, _ := t.libFor(ctx) // prefixed ids (round:, topic:, lab:) work without the library
+	lib, err := t.libFor(ctx)
+	if err != nil && !errors.Is(err, errNoLibrary) { // prefixed ids (round:, topic:, lab:) work without the library
+		return nil, out, err
+	}
 	in.Part = strings.TrimSpace(in.Part)
 	if err := checkPart(lib, in); err != nil {
 		return nil, out, err

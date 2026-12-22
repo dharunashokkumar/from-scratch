@@ -54,7 +54,7 @@ func BuildOwn(id, title, body, practice string) (l *Lesson, problems []string) {
 	for _, x := range xs {
 		types[x.Type] = true
 	}
-	if len(ps) == 0 && (len(xs) < ownMinExercises || len(xs) > ownMaxExercises || len(types) < 2) {
+	if !hasError(ps) && (len(xs) < ownMinExercises || len(xs) > ownMaxExercises || len(types) < 2) {
 		bad("it needs %d to %d exercises of at least 2 types, it has %d of %d", ownMinExercises, ownMaxExercises, len(xs), len(types))
 	}
 	if len(problems) > 0 {

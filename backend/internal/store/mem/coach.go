@@ -17,6 +17,9 @@ type coachData struct {
 func clonePlan(p *store.Plan) *store.Plan {
 	c := *p
 	c.Talk, c.Items = slices.Clone(p.Talk), slices.Clone(p.Items)
+	for i := range c.Talk {
+		c.Talk[i].Choices = slices.Clone(c.Talk[i].Choices)
+	}
 	if p.CoachedAt != nil {
 		t := *p.CoachedAt
 		c.CoachedAt = &t

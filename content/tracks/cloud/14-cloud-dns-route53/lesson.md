@@ -39,9 +39,10 @@ where he bought the name). Those four people work at **Route 53**, holding
 `shop.example.in` and answer. The watchman writes it in his notebook with its
 expiry time and tells you.
 
-`example.in` is a name reserved for examples. Read `shop.example.in` as a name that Ravi bought
-directly under `.in`, like `ravishop.in`. If a company already owns `example.in`, there is one more
-stop: `.in` sends you to the servers of `example.in`, and they send you to the address book of `shop`.
+The names in this lesson are made up. `shop.example.in` stands for the name that Ravi bought, and to
+keep the picture short, `.in` sends you straight to his address book. A real shop would buy a name
+like `ravishop.in`. A name with one more part has one more stop: `.in` knows only the servers of
+`example.in`, and those send you on to the address book of `shop`.
 
 - resolver = the society watchman (asks around for you, caches answers)
 - cache + TTL = his notebook with "valid for N seconds" next to each answer
