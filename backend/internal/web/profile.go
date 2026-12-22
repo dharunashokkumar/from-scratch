@@ -48,7 +48,7 @@ func (s *Server) prefsForm(r *http.Request) (*prefsForm, error) {
 	if err != nil {
 		return nil, err
 	}
-	if x := s.path(p.PathID); x != nil { // the stored path may be gone
+	if x := s.path(r, p.PathID); x != nil { // the stored path may be gone
 		p.PathID = x.ID
 	}
 	return &prefsForm{P: p, Paths: s.lib().Paths, Goals: goalChoices}, nil
@@ -256,7 +256,7 @@ func (s *Server) mePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, q := range qs {
-		d.Results = append(d.Results, resultRow{At: q.CreatedAt, Lesson: s.lesson(q.LessonID), LessonID: q.LessonID, Kind: "quiz",
+		d.Results = append(d.Results, resultRow{At: q.CreatedAt, Lesson: s.lesson(r, q.LessonID), LessonID: q.LessonID, Kind: "quiz",
 			Summary: itoa(q.Correct) + " of " + itoa(q.Total) + " right", Passed: int(q.Score*100+0.5) >= learn.PassExplain})
 	}
 	labs, err := s.d.Store.ListLabResults(ctx, u.ID, "", 6)
@@ -265,7 +265,7 @@ func (s *Server) mePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, l := range labs {
-		d.Results = append(d.Results, resultRow{At: l.CreatedAt, Lesson: s.lesson(l.LessonID), LessonID: l.LessonID, Kind: "lab",
+		d.Results = append(d.Results, resultRow{At: l.CreatedAt, Lesson: s.lesson(r, l.LessonID), LessonID: l.LessonID, Kind: "lab",
 			Summary: itoa(l.StepsPassed) + " of " + itoa(l.StepsTotal) + " steps", Passed: l.Passed})
 	}
 	sort.SliceStable(d.Results, func(i, j int) bool { return d.Results[i].At.After(d.Results[j].At) })

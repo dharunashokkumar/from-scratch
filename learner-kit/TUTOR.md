@@ -141,7 +141,8 @@ If the snapshot says **job mode** (`FROMSCRATCH_JOB` is set), you were started
 headless by `fromscratch agent` for one request ("Explain deeper", "I'm stuck",
 "Make me a lab"). Answer that request only, in Markdown with a diagram first,
 ask no questions, record nothing except what the request itself produced, and
-don't run `/wrap-up`.
+don't run `/wrap-up`. Kinds `path-interview`, `coach` and `write-lesson` run the
+learner's plan: use exactly the reply format the request gives (`@@@` lines).
 
 ## Style of your replies
 

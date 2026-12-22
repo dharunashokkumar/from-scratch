@@ -86,7 +86,7 @@ func explorerURL(lab *content.Lab) string {
 }
 
 func (s *Server) partPage(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return
@@ -117,7 +117,7 @@ func (s *Server) partPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if ms := s.missingPrereqs(l, pm); len(ms) > 0 && p.ID == content.PartSee {
+	if ms := s.missingPrereqs(r, l, pm); len(ms) > 0 && p.ID == content.PartSee {
 		d.Better = ms[0]
 	}
 	v := s.newView(r, p.Title+": "+l.Title, d)
@@ -176,7 +176,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, allow func(*cont
 		}
 		id = r.PostFormValue("x" + strconv.Itoa(n))
 	}
-	e, _ := s.lib().Exercise(id)
+	e, _ := s.libFor(r).Exercise(id)
 	if e == nil || (allow != nil && !allow(e)) {
 		s.notFound(w, r)
 		return
@@ -229,7 +229,7 @@ type finishView struct {
 }
 
 func (s *Server) partFinish(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return
@@ -329,7 +329,7 @@ func (s *Server) reviewSession(w http.ResponseWriter, r *http.Request) {
 	d := &playerData{Mode: "review", Heading: "Review your mistakes", Kind: "review", CheckURL: "/exercise", DoneURL: "/review/finish", Close: "/"}
 	n := 0
 	for _, id := range ids {
-		e, l := s.lib().Exercise(id)
+		e, l := s.libFor(r).Exercise(id)
 		if e == nil { // the lesson changed since
 			continue
 		}

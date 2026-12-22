@@ -108,7 +108,7 @@ type streamData struct {
 }
 
 func (s *Server) askPost(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return
@@ -200,7 +200,7 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	}
 	u := auth.UserFrom(r.Context())
 	v := s.newView(r, kindLabel(j.Kind), nil)
-	d := &streamData{Job: j, Lesson: s.lesson(j.LessonID), AgentOnline: s.d.Jobs.AgentOnline(u.ID), From: len(j.Output), CSRF: v.CSRF}
+	d := &streamData{Job: j, Lesson: s.lesson(r, j.LessonID), AgentOnline: s.d.Jobs.AgentOnline(u.ID), From: len(j.Output), CSRF: v.CSRF}
 	if jobDone(j.Status) && j.Output != "" {
 		d.Rendered = renderMarkdown(j.Output)
 	}

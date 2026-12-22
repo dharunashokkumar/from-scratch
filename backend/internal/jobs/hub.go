@@ -45,6 +45,10 @@ type MemHub struct {
 	StaleAfter    time.Duration // default 30 min
 	SweepInterval time.Duration // default 5 min
 
+	// Optional, set before Start; each call runs in its own goroutine.
+	OnDone  func(userID, jobID int64) // the agent finished a job
+	OnAgent func(userID int64)        // an agent connected
+
 	mu      sync.Mutex // agents, orphans, agent.current
 	agents  map[int64]*agent
 	orphans map[int64][]int64 // user -> job ids (still "running" in store)
@@ -169,6 +173,17 @@ func (h *MemHub) AgentOnline(userID int64) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.agents[userID] != nil
+}
+
+// Online lists the users with a connected agent.
+func (h *MemHub) Online() []int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]int64, 0, len(h.agents))
+	for id := range h.agents {
+		out = append(out, id)
+	}
+	return out
 }
 
 func terminal(s store.JobStatus) bool {
@@ -350,6 +365,9 @@ func (h *MemHub) serveAgent(w http.ResponseWriter, r *http.Request) {
 		go old.conn.Close(websocket.StatusPolicyViolation, "replaced by a newer agent connection")
 	}
 	h.log.Info("agent connected", "user", u.ID, "remote", r.RemoteAddr)
+	if h.OnAgent != nil {
+		go h.OnAgent(u.ID)
+	}
 
 	defer func() {
 		h.mu.Lock()
@@ -492,6 +510,9 @@ func (h *MemHub) handle(ctx context.Context, a *agent, m protocol.AgentMsg) {
 			status = store.JobFailed
 		}
 		h.finish(ctx, m.JobID, status, m.Error)
+		if h.OnDone != nil {
+			go h.OnDone(a.user, m.JobID)
+		}
 		a.poke()
 	default:
 		h.log.Debug("unknown agent message", "user", a.user, "type", m.Type)

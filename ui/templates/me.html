@@ -3,6 +3,7 @@
   {{template "mascot" (or (and $s.Streak "cheer") "hello")}}
   <div><h1>{{with .First}}{{.}}'s progress{{else}}My progress{{end}}</h1>
   <p>{{$s.XPTotal}} XP in all, best streak {{$s.Best}} {{plural $s.Best "day" "days"}}</p></div>
+  <a class="btn" href="/plan">Your plan</a>
   <a class="btn" href="/settings">Settings</a>
 </header>
 <dl class="nums">

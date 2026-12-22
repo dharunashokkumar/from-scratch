@@ -339,6 +339,10 @@ func loadPracticeFile(root, dir string, l *Lesson) ([]Exercise, []Problem) {
 	if err != nil {
 		return nil, []Problem{{rp, SevError, err.Error()}}
 	}
+	return parsePractice(data, rp, l)
+}
+
+func parsePractice(data []byte, rp string, l *Lesson) ([]Exercise, []Problem) {
 	var f practiceFile
 	ps := decodeYAML(data, &f, rp)
 	if hasError(ps) {

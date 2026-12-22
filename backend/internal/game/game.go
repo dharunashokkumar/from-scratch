@@ -72,7 +72,10 @@ type Service struct {
 	Store store.Store
 	Learn *learn.Service
 	Lib   func() *content.Library
-	Now   func() time.Time
+	// Personal returns the library as one learner sees it: lib plus their own
+	// lessons and plan. nil = everybody sees lib. Set it before serving.
+	Personal func(ctx context.Context, userID int64, lib *content.Library) (*content.Library, error)
+	Now      func() time.Time
 
 	// Replaced in tests; nil means the content package.
 	findExercise  func(lib *content.Library, id string) (*content.Exercise, *content.Lesson)
@@ -173,6 +176,18 @@ func (s *Service) lib() *content.Library {
 	return &content.Library{}
 }
 
+// LibFor is the library as this learner sees it.
+func (s *Service) LibFor(ctx context.Context, userID int64) (*content.Library, error) {
+	if s.Personal == nil {
+		return s.lib(), nil
+	}
+	lib, err := s.Personal(ctx, userID, s.lib())
+	if err != nil {
+		return nil, fmt.Errorf("load personal lessons: %w", err)
+	}
+	return lib, nil
+}
+
 func (s *Service) learn() *learn.Service {
 	if s.Learn != nil {
 		return s.Learn
@@ -180,13 +195,21 @@ func (s *Service) learn() *learn.Service {
 	return &learn.Service{Store: s.Store, Now: s.Now}
 }
 
-func (s *Service) exercise(id string) *content.Exercise {
-	find := s.findExercise
-	if find == nil {
-		find = (*content.Library).Exercise
+func (s *Service) finder() func(*content.Library, string) (*content.Exercise, *content.Lesson) {
+	if s.findExercise != nil {
+		return s.findExercise
 	}
-	e, _ := find(s.lib(), id)
-	return e
+	return (*content.Library).Exercise
+}
+
+func (s *Service) exercise(ctx context.Context, userID int64, id string) (*content.Exercise, error) {
+	find := s.finder()
+	lib, err := s.LibFor(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	e, _ := find(lib, id)
+	return e, nil
 }
 
 // ---------- preferences ----------
@@ -263,7 +286,11 @@ func (s *Service) load(ctx context.Context, userID int64) (*state, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &state{now: s.now(), prefs: p, lib: s.lib(), done: map[string]map[string]bool{}, units: map[string]bool{}}
+	lib, err := s.LibFor(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	st := &state{now: s.now(), prefs: p, lib: lib, done: map[string]map[string]bool{}, units: map[string]bool{}}
 	st.loc, _ = zone(p.Timezone)
 	st.today = civilOf(st.now.In(st.loc))
 	if st.days, err = s.Store.ListXPDays(ctx, userID); err != nil {
@@ -394,7 +421,10 @@ func (s *Service) toReview(ctx context.Context, userID int64, exerciseID string)
 // answer before the due day changes nothing: trying again in the same sitting
 // is not a review.
 func (s *Service) AnswerExercise(ctx context.Context, userID int64, exerciseID, raw string) (ok bool, want, explain string, err error) {
-	e := s.exercise(exerciseID)
+	e, err := s.exercise(ctx, userID, exerciseID)
+	if err != nil {
+		return false, "", "", err
+	}
 	if e == nil {
 		return false, "", "", ErrUnknownExercise
 	}
@@ -432,6 +462,11 @@ func (s *Service) AnswerExercise(ctx context.Context, userID int64, exerciseID, 
 // DueReviews returns up to limit exercise ids due now, oldest first; limit 0
 // returns all of them. Exercises that left the library are skipped.
 func (s *Service) DueReviews(ctx context.Context, userID int64, limit int) ([]string, error) {
+	lib, err := s.LibFor(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	find := s.finder()
 	rs, err := s.Store.ListDueReviews(ctx, userID, s.now(), 1000)
 	if err != nil {
 		return nil, fmt.Errorf("load due reviews: %w", err)
@@ -441,7 +476,7 @@ func (s *Service) DueReviews(ctx context.Context, userID int64, limit int) ([]st
 		if limit > 0 && len(out) == limit {
 			break
 		}
-		if s.exercise(r.ExerciseID) != nil {
+		if e, _ := find(lib, r.ExerciseID); e != nil {
 			out = append(out, r.ExerciseID)
 		}
 	}
@@ -618,7 +653,11 @@ func (s *Service) reviewWrong(ctx context.Context, userID int64, p *content.Part
 
 // LabPassed pays the lab XP; call it after every passed lab result (web, CLI, MCP).
 func (s *Service) LabPassed(ctx context.Context, userID int64, lessonID string) error {
-	_, err := s.credit(ctx, userID, lessonID, s.lib().Lessons[lessonID], content.PartDo)
+	lib, err := s.LibFor(ctx, userID)
+	if err != nil {
+		return err
+	}
+	_, err = s.credit(ctx, userID, lessonID, lib.Lessons[lessonID], content.PartDo)
 	return err
 }
 
@@ -639,12 +678,16 @@ func (s *Service) LeaveMessage(ctx context.Context, userID int64, text, lessonID
 	text = cleanText(text)
 	lessonID = strings.TrimSpace(lessonID)
 	n := utf8.RuneCountInString(text)
+	lib, err := s.LibFor(ctx, userID)
+	if err != nil {
+		return err
+	}
 	switch {
 	case n == 0:
 		return invalidf("the message is empty")
 	case n > MaxMessageRunes:
 		return invalidf("the message has %d characters; the limit is %d", n, MaxMessageRunes)
-	case lessonID != "" && s.lib().Lessons[lessonID] == nil:
+	case lessonID != "" && lib.Lessons[lessonID] == nil:
 		return invalidf("unknown lesson id %q", lessonID)
 	}
 	since, err := s.startOf(ctx, userID, 0)

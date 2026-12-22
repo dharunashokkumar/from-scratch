@@ -4,6 +4,19 @@
   <p class="lede">You can learn here without any of this. With it, Claude becomes your tutor: it sees what you finished and got wrong, asks you the right questions and saves the result here by itself.</p>
   {{- if $d.Connected}}<p class="notice ok">Something is connected to your account. <a href="/settings/tokens">See what</a></p>{{end}}
 </header>
+<section class="way" id="coach" aria-labelledby="coach-h">
+  <h2 id="coach-h">Let Claude Code run your path</h2>
+  <p>Claude interviews you, makes your plan, reads your results in the background and writes lessons only for you. It runs on your own computer with your own Claude account. You need a paid Claude plan or API credit.</p>
+  <ol class="steps-n">
+    <li><a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener noreferrer">Install Claude Code</a>, start it once with <code>claude</code> and sign in.</li>
+    <li><a href="#tool">Download the fromscratch tool</a> for your system and put it on your PATH.</li>
+    <li>Sign the tool in: {{template "copy-cmd" (printf "fromscratch login --server %s" $d.Base)}}</li>
+    <li>Make your study folder: {{template "copy-cmd" "fromscratch init"}}</li>
+    <li>Start the link and leave the window open: {{template "copy-cmd" "fromscratch agent"}}</li>
+  </ol>
+  <p>{{if $d.Online}}<strong>It is connected.</strong> {{else}}Not connected yet. {{end}}<a class="btn{{if $d.Online}} primary{{end}}" href="/plan">Go to your plan</a></p>
+  <p class="small muted">Jobs from this site can read your study folder and your progress here. They cannot change files or run programs.</p>
+</section>
 <section class="way" aria-labelledby="web-h">
   <h2 id="web-h">Claude on the web or phone</h2>
   <p>The easiest way. You paste one address once.</p>
@@ -15,7 +28,7 @@
   </ol>
 </section>
 <section class="way" aria-labelledby="code-h" id="code">
-  <h2 id="code-h">Claude Code on your computer</h2>
+  <h2 id="code-h">Claude Code as a chat</h2>
   <p>For people who already use Claude Code in a terminal (the window where you type commands).</p>
   {{- if $d.Token}}
   <p class="notice ok"><strong>Copy this now.</strong> It contains your key and is shown only once.</p>
@@ -36,10 +49,5 @@
     <li>Sign it in: {{template "copy-cmd" (printf "fromscratch login --server %s" $d.Base)}}</li>
     <li>Run a lab: {{template "copy-cmd" "fromscratch lab linux-files"}}</li>
   </ol>
-  <details><summary>Get answers inside the lesson page too</summary>
-    <p>If you have Claude Code, these two commands let the "Ask your tutor" box on the one-page lessons answer through it. Leave the second one running.</p>
-    {{template "copy-cmd" "fromscratch init"}}{{template "copy-cmd" "fromscratch agent"}}
-    <p>{{if $d.Online}}It is running now.{{else}}It is not running now.{{end}}</p>
-  </details>
 </section>
 {{end}}
