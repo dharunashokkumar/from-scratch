@@ -94,7 +94,7 @@ A template is not a function yet. It is a recipe. When the compiler sees `bigger
 `bigger(3, 7.5)` alone would not compile, because one value says `T` is `int` and the other says `double`. Then you name the type yourself, as in the last line. You may write `class` in place of `typename` there. It means the same.
 
 ### One class for many types
-The same works for classes. `vector<int>` and `vector<string>` are the best-known example: you have used a **class template** for weeks.
+The same works for classes. `vector<int>` and `vector<string>` are the best-known example: they are made from a **class template**.
 
 ```cpp
 #include <iostream>

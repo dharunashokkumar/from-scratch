@@ -154,7 +154,7 @@ Output:
 75
 ```
 
-Read it from left to right. `b.add(40)` runs and gives back `b`. So `.add(25)` is again a call on `b`, and so on. You have used this for months: `cout << a << b` works because each `<<` returns `cout`.
+Read it from left to right. `b.add(40)` runs and gives back `b`. So `.add(25)` is again a call on `b`, and so on. You use this all the time: `cout << a << b` works because each `<<` returns `cout`.
 
 Forget the `&` and the function returns a copy. Then only the first `add` reaches the real `b`, the others go to copies that vanish, and the total is 40.
 

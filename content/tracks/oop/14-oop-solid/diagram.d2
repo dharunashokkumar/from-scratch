@@ -1,0 +1,10 @@
+direction: down
+s: "S  Single responsibility\nDoes the class have only one job?"
+o: "O  Open / closed\nCan I add a kind without editing old code?"
+l: "L  Liskov substitution\nDoes every child keep the parent's promises?"
+i: "I  Interface segregation\nIs nobody forced to promise too much?"
+d: "D  Dependency inversion\nDoes important code depend only on interfaces?"
+s -> i: "small classes, small promises"
+i -> o: "new kinds behind a promise"
+o -> l: "works only if children are honest"
+l -> d: "then any child can be passed in"
