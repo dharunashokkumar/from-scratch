@@ -1,0 +1,14 @@
+direction: right
+
+lint: "Linter\nreads only, 1 s" {style.fill: "#e7f5ff"}
+unit: "Unit tests\nmany, milliseconds each" {style.fill: "#e7f5ff"}
+integ: "Integration tests\nfewer, seconds" {style.fill: "#fff3bf"}
+e2e: "End-to-end tests\na handful, slow" {style.fill: "#fff3bf"}
+ok: "green: go on" {style.fill: "#d8f3dc"}
+stop: "red: stop and report" {style.fill: "#ffe3e3"}
+
+lint -> unit -> integ -> e2e -> ok
+lint -> stop {style.stroke-dash: 3}
+unit -> stop {style.stroke-dash: 3}
+integ -> stop {style.stroke-dash: 3}
+e2e -> stop {style.stroke-dash: 3}

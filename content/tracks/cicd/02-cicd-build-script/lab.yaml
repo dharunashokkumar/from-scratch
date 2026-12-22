@@ -1,0 +1,111 @@
+id: cicd-build-script-lab
+title: A build that cannot lie
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git make python3 less nano >/dev/null
+  rm -rf /lab/shop && mkdir -p /lab/shop && cd /lab/shop
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  printf 'PRICES = {"tea": 12, "coffee": 20}\n' > prices.py
+  printf 'from prices import PRICES\n\nprint("3 teas cost", 3 * PRICES["tea"])\n' > app.py
+  printf 'tea 12\ncoffee 20\nsamosa 15\n' > menu.txt
+  cat > count.py <<'END'
+  # Prints how many things are on the menu.
+  lines = [l for l in open("menu.txt") if l.strip()]
+  print("things on the menu:", len(lines))
+  END
+  cat > report.sh <<'END'
+  #!/bin/bash
+  # Counts the menu and saves the result. Something is wrong with this script.
+  cd "$(dirname "$0")"
+  python3 count.py | tee report.txt
+  END
+  git init -q && git add . && git commit -qm "Add the shop app"
+steps:
+  - prompt: "Write /lab/shop/build.sh. Called as bash build.sh, it builds the project folder in which the script itself lies, from any current directory. It starts clean, so that no old file stays in dist, and puts app.py and prices.py into the folder dist. If one of the two files is missing, it must stop with an exit code that is not 0."
+    hint: "Second line: set -euo pipefail. Third line: cd \"$(dirname \"$0\")\". Then remove dist, make it again, and copy."
+    check: |
+      test -f /lab/shop/build.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop "$t/copy one"; cd "$t" || exit 1
+      mkdir -p "copy one/dist"; touch "copy one/dist/old.txt"
+      bash "copy one/build.sh" >/dev/null 2>&1 || exit 1
+      cd "copy one"; cmp -s app.py dist/app.py && cmp -s prices.py dist/prices.py && test ! -e dist/old.txt || exit 1
+      for f in app.py prices.py; do mv $f gone; bash build.sh >/dev/null 2>&1 && exit 1; mv gone $f; done
+      exit 0
+    solution: |
+      cat > /lab/shop/build.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      cd "$(dirname "$0")"
+      rm -rf dist
+      mkdir dist
+      cp app.py prices.py dist/
+      echo "Build finished: dist/"
+      END
+      bash /lab/shop/build.sh
+  - prompt: "Look at /lab/shop/report.sh. Rename menu.txt for a moment and run it: count.py crashes, but echo $? says 0. Repair report.sh so that its exit code is not 0 when count.py fails. A normal run must still show the result on the screen and save it in report.txt. Give menu.txt its name back at the end."
+    hint: "It is a pipe. Which of the three rules is about pipes?"
+    check: |
+      test -f /lab/shop/menu.txt || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop/. "$t"; cd "$t" || exit 1
+      rm -f report.txt; bash report.sh > out 2>/dev/null || exit 1
+      grep -qx 'things on the menu: 3' out && grep -qx 'things on the menu: 3' report.txt || exit 1
+      printf 'import sys\nprint("half a result")\nsys.exit(4)\n' > count.py; bash report.sh >/dev/null 2>&1 && exit 1
+      exit 0
+    solution: |
+      cd /lab/shop
+      sed -i 's/^cd /set -euo pipefail\ncd /' report.sh
+      mv menu.txt m.txt; bash report.sh || echo "now it says: $?"; mv m.txt menu.txt
+      bash report.sh
+  - prompt: "Write /lab/shop/check.sh. It reads menu.txt in the folder of the script. Each line must be one name and one whole number, for example: tea 12. If all lines are right, it ends with exit code 0. If a line is wrong, it prints a message that contains the wrong line, and ends with exit code 1."
+    hint: "grep -Evn 'pattern' shows the lines that do not fit a pattern, and its exit code is 0 when it found some. A pattern for a good line: ^[a-z]+ [0-9]+$"
+    check: |
+      test -f /lab/shop/check.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop/. "$t"; cd / || exit 1
+      try() { printf "$1" > "$t/menu.txt"; bash "$t/check.sh" > "$t/out" 2>&1; }
+      try 'tea 12\ncoffee 20\n' || exit 1
+      try 'juice 5\n' || exit 1
+      try 'tea 12\ncoffee twenty\nsamosa 15\n'; test $? = 1 && grep -q 'coffee twenty' "$t/out" || exit 1
+      try 'tea\ncoffee 20\n'; test $? = 1 || exit 1
+      try 'tea 12\nsamosa 15x\n'; test $? = 1 && grep -q 'samosa 15x' "$t/out"
+    solution: |
+      cat > /lab/shop/check.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      cd "$(dirname "$0")"
+      if grep -Evn '^[a-z]+ [0-9]+$' menu.txt; then
+        echo "The lines above are wrong. A good line looks like: tea 12" >&2
+        exit 1
+      fi
+      echo "menu.txt is fine"
+      END
+      bash /lab/shop/check.sh
+  - prompt: "Write /lab/shop/Makefile with the targets check, build and clean. make check runs check.sh. make build runs the check first, and builds with build.sh only if the check is green. make clean removes dist. The three names must work even if a file with the name build, check or clean exists."
+    hint: "A target can need another target: build: check. The command lines start with a tab. The last sentence of the task is about .PHONY."
+    check: |
+      test -f /lab/shop/Makefile || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop/. "$t"; cd "$t" || exit 1
+      unset MAKELEVEL MAKEFLAGS; rm -rf dist; touch build check clean
+      make build >/dev/null 2>&1 && cmp -s prices.py dist/prices.py || exit 1
+      make clean >/dev/null 2>&1 && test ! -e dist || exit 1
+      make check >/dev/null 2>&1 || exit 1
+      echo 'coffee twenty' >> menu.txt
+      make check >/dev/null 2>&1 && exit 1
+      make build >/dev/null 2>&1 && exit 1
+      test ! -e dist
+    solution: |
+      cd /lab/shop
+      printf '.PHONY: check build clean\ncheck:\n\tbash check.sh\n\nbuild: check\n\tbash build.sh\n\nclean:\n\trm -rf dist\n' > Makefile
+      make build
+  - prompt: "Commit your work on main: build.sh, check.sh, report.sh and the Makefile. The folder dist and the file report.txt are results, so Git must ignore them. At the end, git status must have nothing to report."
+    hint: "Write dist/ and report.txt into .gitignore, look at git status, then add and commit."
+    check: |
+      cd /lab/shop && test "$(git symbolic-ref --short HEAD)" = main && for f in build.sh check.sh report.sh Makefile .gitignore; do git cat-file -e HEAD:$f 2>/dev/null || exit 1; done
+      git check-ignore -q --no-index dist/app.py && git check-ignore -q --no-index report.txt && test -z "$(git ls-tree -r --name-only HEAD | grep -E '^(dist/|report\.txt$)')" && test -z "$(git status --porcelain)" && git show HEAD:report.sh | grep -q pipefail
+    solution: |
+      cd /lab/shop
+      printf 'dist/\nreport.txt\n' > .gitignore
+      git add .
+      git commit -m "Add build, check and Makefile"

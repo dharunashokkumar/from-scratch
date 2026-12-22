@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What does a CI server look at first to decide between green and red?"
+    options:
+      - "The exit code of the command"
+      - "The number of lines in the log"
+      - "The word finished in the output"
+      - "The time that the command took"
+    answer: 0
+    explain: "0 is green, any other number is red. The text is for humans."
+  - type: mcq
+    q: "In a script without set -e, cp fails in line 2 and the last line is echo done. What is the exit code of the script?"
+    options:
+      - "1, because cp failed"
+      - "2, the number of the line"
+      - "It has none"
+      - "0, because echo was successful"
+    answer: 3
+    explain: "A script ends with the code of its last command, if nothing stops it before."
+  - type: short
+    q: "Which option makes a pipe fail when any part of it fails? One word, as you write it after set -o."
+    answer: "pipefail"
+    explain: "Without it, only the last program of the pipe counts."
+  - type: mcq
+    q: "Why should the folder dist stand in .gitignore?"
+    options:
+      - "Git cannot store folders"
+      - "It would make the build slower"
+      - "It is a result that the build can make again at any time"
+      - "Files in dist are always secret"
+    answer: 2
+    explain: "Git keeps the sources. A committed result gets old and does not fit the sources any more."
+  - type: mcq
+    q: "make says: missing separator. Stop. What is the usual reason?"
+    options:
+      - "The Makefile has no .PHONY line"
+      - "A command line begins with spaces and not with a tab"
+      - "The folder dist does not exist"
+      - "make is not installed"
+    answer: 1
+    explain: "Commands under a target must begin with a tab. Some editors turn it into spaces."
+  - type: order
+    q: "Put the lines of a good build script in order."
+    options:
+      - "copy the files into dist"
+      - "set -euo pipefail"
+      - "remove the old dist and make a new one"
+      - "go to the folder of the script"
+    answer: [1, 3, 2, 0]
+    explain: "First the safety rule, then the right place, then a clean start, then the work."

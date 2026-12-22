@@ -1,0 +1,20 @@
+# 1. The road has fixed stations
+# 2. What goes wrong by hand
+%mkdir -p ~/tea-app ~/server; cd ~/tea-app
+%file ~/tea-app/app.py
+from prices import PRICES
+
+print("3 teas cost", 3 * PRICES["tea"])
+%end
+%file ~/tea-app/prices.py
+PRICES = {"tea": 12, "coffee": 20}
+%end
+ls
+python3 app.py
+cp app.py ~/server/
+cd ~/server
+python3 app.py
+# 3. Dev and Ops wanted different things
+# 4. CI: join often, check each time
+# 5. The two meanings of CD
+# 6. How a team begins

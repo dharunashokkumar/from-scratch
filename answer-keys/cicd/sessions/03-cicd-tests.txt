@@ -1,0 +1,53 @@
+# 1. A unit test checks one function
+%mkdir ~/tea-app; cd ~/tea-app
+%file ~/tea-app/price.py
+def total(price, count):
+    """10 percent off from 10 pieces on."""
+    if count > 10:
+        return price * count * 0.9
+    return price * count
+%end
+%file ~/tea-app/test_price.py
+import unittest
+from price import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_small_order(self):
+        self.assertEqual(total(12, 2), 24)
+
+    def test_discount_starts_at_ten(self):
+        self.assertEqual(total(10, 10), 90)
+%end
+cat price.py
+cat test_price.py
+# 2. Red tells you where
+python3 -m unittest 2> report.txt
+echo $?
+grep -E 'FAIL|Error' report.txt
+sed -i 's/count > 10/count >= 10/' price.py
+python3 -m unittest 2> report.txt
+echo $?
+tail -n 1 report.txt
+# 3. Integration and end-to-end tests
+# 4. What makes a test useful
+%file ~/tea-app/test_bad.py
+import unittest
+from price import total
+
+
+class TestBad(unittest.TestCase):
+    def test_total(self):
+        total(10, 10)
+%end
+tail -n 3 test_bad.py
+# 5. A linter reads the code without running it
+%file ~/tea-app/deploy.sh
+#!/bin/bash
+if [ -d dist ]; then
+  cp dist/* /srv/shop/
+%end
+cat deploy.sh
+bash -n deploy.sh
+echo $?
+# 6. Fail fast, and no flaky tests
