@@ -1,0 +1,27 @@
+id: cicd
+title: CI/CD and DevOps practice
+summary: >-
+  From "it works on my laptop" to a change that reaches users safely, several
+  times a day. You write build and test scripts, read and write pipelines,
+  handle secrets and versions, deploy without downtime and roll back when it
+  goes wrong. Every lab runs in a throwaway Ubuntu container, no account
+  needed. Ends with a pipeline for your own project and an interview drill.
+order:
+  - cicd-what-is-devops
+  - cicd-build-script
+  - cicd-tests
+  - cicd-pipeline-idea
+  - cicd-yaml
+  - cicd-first-workflow
+  - cicd-jobs-cache-artifacts
+  - cicd-secrets
+  - cicd-versions-releases
+  - cicd-docker-image-pipeline
+  - cicd-deploy-strategies
+  - cicd-health-rollback
+  - cicd-infrastructure-as-code
+  - cicd-monitoring-dora
+  - cicd-jenkins-gitlab
+  - cicd-break-fix
+  - cicd-interview-drill
+prerequisites: [linux, git]
