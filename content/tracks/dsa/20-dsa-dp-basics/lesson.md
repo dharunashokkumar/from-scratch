@@ -21,7 +21,7 @@ The second picture fills the min-coins table for coins {1, 3, 4}. Each cell look
 
 ## 💡 Understand it simply
 
-**🏠 Real-life picture** Think of a student doing maths homework with a rough notebook beside them. Before solving any sum, they look in the notebook: if the answer is already written there, they copy it and move on. If not, they solve it, and then write the answer in the notebook so they never solve that sum again. Naive recursion is the student who throws the notebook away and solves "fib(2)" three separate times. DP is the student who keeps the notebook.
+🏠 **Real-life picture.** Think of a student doing maths homework with a rough notebook beside them. Before solving any sum, they look in the notebook: if the answer is already written there, they copy it and move on. If not, they solve it, and then write the answer in the notebook so they never solve that sum again. Naive recursion is the student who throws the notebook away and solves "fib(2)" three separate times. DP is the student who keeps the notebook.
 
 The coin version: a shopkeeper in Chennai has only 1, 3 and 4 rupee coins and wants to give change of 6 rupees with as few coins as possible. They work it out for 1 rupee, then 2, then 3, and so on, writing each best answer on a slate, and each new amount is worked out from the slate.
 
