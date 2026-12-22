@@ -328,6 +328,30 @@ func TestLabResultRaisesSkills(t *testing.T) {
 	if len(ps) != 1 || ps[0].Status != store.ProgressCompleted {
 		t.Fatalf("progress %+v", ps)
 	}
+	// A failed run pays nothing, a passed one pays the lab XP once.
+	xpToday := func() int {
+		var st struct {
+			Skills  map[string]any `json:"skills"`
+			XPToday int            `json:"xp_today"`
+			Streak  int            `json:"streak"`
+			Goal    int            `json:"daily_goal"`
+		}
+		_, b := f.do(req{method: "GET", path: protocol.PathState, hdr: f.bearer()})
+		if err := json.Unmarshal(b, &st); err != nil || st.Goal != 20 || st.Streak != 1 || len(st.Skills) == 0 {
+			t.Fatalf("state %s %v", b, err)
+		}
+		return st.XPToday
+	}
+	for _, passed := range []string{"false", "true"} {
+		body := `{"passed":` + passed + `,"steps_passed":1,"steps_total":1}`
+		if res, b := f.do(req{method: "POST", path: "/api/lessons/linux-permissions/lab/result", body: body, hdr: f.bearer()}); res.StatusCode != 204 {
+			t.Fatalf("%d %s", res.StatusCode, b)
+		}
+		want := map[string]int{"false": 30, "true": 60}[passed]
+		if got := xpToday(); got != want {
+			t.Fatalf("XP today after passed=%s: %d, want %d", passed, got, want)
+		}
+	}
 
 	if res, _ := f.do(req{method: "POST", path: "/api/lessons/linux-files/lab/result", body: `{"lab_id":"other"}`, hdr: f.bearer()}); res.StatusCode != 400 {
 		t.Fatalf("wrong lab id: %d", res.StatusCode)
