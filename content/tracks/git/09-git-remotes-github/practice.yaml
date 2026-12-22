@@ -1,0 +1,51 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each command to the shared cupboard."
+    pairs:
+      - ["git clone", "copy the complete album on your first visit"]
+      - ["git push", "put your new photos into the shared album"]
+      - ["git fetch", "bring new photos home in an envelope"]
+      - ["git pull", "bring them home and stick them in"]
+    explain: "Fetch stops at the envelope. Pull does the same and then also changes your own album."
+  - after: "A remote is a name for another copy"
+    type: truefalse
+    q: "A remote must be a website such as GitHub."
+    answer: false
+    explain: "Any other copy works, even a folder on the same machine. The lab uses one."
+  - after: "The first push"
+    type: mcq
+    q: "You edited menu.txt, did not commit, and run git push. What reaches the server?"
+    options: ["The edited file", "Only commits, so the edit stays on your laptop", "A draft of the file"]
+    answer: 1
+    explain: "Push sends commits. An edit that is not committed is not part of any."
+  - after: "Clone: start from the shared copy"
+    type: order
+    q: "You join a team, and the project is already on a server. Put your first steps in order."
+    options: ["Make a branch and commit", "git clone with the address", "Push the branch", "cd into the new folder"]
+    answer: [1, 3, 0, 2]
+    explain: "Clone creates the folder, you go into it, work on a branch, and send the branch back."
+  - after: "Fetch: look without touching"
+    type: output
+    q: "What do you know from this message?"
+    code: "Your branch is ahead of 'origin/main' by 2 commits."
+    options: ["Two of your commits are not pushed yet", "The server has two commits you miss", "Two files are not committed"]
+    answer: 0
+    explain: "Ahead means you have more than your last picture of the server. Behind would be the other way."
+  - after: "Pull: fetch and then join"
+    type: truefalse
+    q: "git pull can end in a merge conflict."
+    answer: true
+    explain: "Its second half joins two lines of work, and that can meet the same line changed twice."
+  - after: "When the push is rejected"
+    type: mcq
+    q: "Your push to a shared branch is rejected. Which reaction can destroy a teammate's work?"
+    options: ["git pull, then push", "git fetch, then look at the log", "git push --force"]
+    answer: 2
+    explain: "Force makes the server take your version, and commits you never fetched disappear from the branch."
+  - after: "Connect to GitHub, in words"
+    type: fill
+    q: "With an https:// address, GitHub wants a ___ in place of your account password."
+    options: ["token", "commit hash", "public key"]
+    answer: 0
+    explain: "GitHub does not take account passwords for Git. SSH keys belong to git@ addresses."

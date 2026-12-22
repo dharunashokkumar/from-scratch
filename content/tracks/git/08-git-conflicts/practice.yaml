@@ -1,0 +1,50 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each part to the wedding card story."
+    pairs:
+      - ["conflict", "two notes give a different time for dinner"]
+      - ["git add", "you sign the test print"]
+      - ["git merge --abort", "stop, forget both notes for now"]
+    explain: "The printer never picks a side alone. You decide, sign, and then the card is printed."
+  - after: "When a conflict happens, and when not"
+    type: truefalse
+    q: "Anu edits line 2 and Ravi edits line 40 of the same long file. Git will report a conflict."
+    answer: false
+    explain: "The places are far apart, so Git takes both changes. Same file does not mean same place."
+  - after: "Stay calm and read the message"
+    type: fill
+    q: "The files that still need your decision are listed by git status under: ___ paths"
+    options: ["Untracked", "Unmerged", "Ignored"]
+    answer: 1
+    explain: "Unmerged paths is your to-do list. It gets shorter with each git add."
+  - after: "Read the markers"
+    type: output
+    q: "You are on main and merge feat/hours. Which text comes from feat/hours?"
+    code: "<<<<<<< HEAD\nOpen 8 to 20\n=======\nOpen 7 to 21\n>>>>>>> feat/hours"
+    options: ["Open 7 to 21", "Open 8 to 20", "Both lines"]
+    answer: 0
+    explain: "The part after ======= belongs to the branch named on the last marker line."
+  - after: "Decide and edit"
+    type: mcq
+    q: "Both sides of a conflict look sensible, and you do not know the reason for the other change. What is best?"
+    options: ["Keep yours, you know it best", "Keep the longer version", "Read the commit message, and ask the author if it is still unclear"]
+    answer: 2
+    explain: "A guess can silently throw away somebody's work. The message or the author gives the reason."
+  - after: "Mark it as solved and finish"
+    type: truefalse
+    q: "Git refuses git add as long as the file still contains <<<<<<< markers."
+    answer: false
+    explain: "Git accepts it and the markers go into the commit. git diff --check finds them before that."
+  - after: "Two shortcuts, one way out"
+    type: mcq
+    q: "During a merge you run git checkout --theirs menu.txt. What do you get?"
+    options: ["The file of the branch you stand on", "The file of the branch you bring in", "An empty file"]
+    answer: 1
+    explain: "Theirs is the incoming branch, ours is the one you are on. You still need git add after it."
+  - after: "The other kind, and how to get fewer"
+    type: mcq
+    q: "CONFLICT (modify/delete): old.txt deleted in feat/drop. You agree that it should go. What do you type before the commit?"
+    options: ["git add old.txt", "git merge feat/drop", "git rm old.txt"]
+    answer: 2
+    explain: "git rm records the deletion as your decision. git add would keep the file."

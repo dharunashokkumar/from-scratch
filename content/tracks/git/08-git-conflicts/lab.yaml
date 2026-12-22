@@ -1,0 +1,73 @@
+id: git-conflicts-lab
+title: The timetable with two answers
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/trains /lab/conflicts.txt /lab/second.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/trains && cd /lab/trains && git init -q
+  printf 'chennai 06:00\nmadurai 07:00\nplatform 1\n' > times.txt
+  printf 'adult 120\nchild 60\n' > fares.txt
+  printf 'Notes for passengers\n' > notes.txt
+  git add . && git commit -qm "Add timetable, fares and notes"
+  git switch -q -c feat/summer
+  printf 'chennai 05:45\nmadurai 07:30\nplatform 1\n' > times.txt
+  printf 'adult 120\nchild 50\n' > fares.txt
+  git commit -qam "Summer times and a cheaper child fare"
+  git switch -q -c feat/platform main
+  printf 'chennai 06:00\nmadurai 07:00\nplatform 9\n' > times.txt
+  git commit -qam "Move the trains to platform 9"
+  git switch -q -c feat/holiday main
+  printf 'Notes for passengers\nNo trains on 26 January\n' > notes.txt
+  git commit -qam "Note the holiday"
+  git switch -q main
+  printf 'chennai 06:15\nmadurai 07:10\nplatform 2\n' > times.txt
+  printf 'Notes for passengers\nPlease keep the station clean\n' > notes.txt
+  git commit -qam "New times after the track repair, note on cleaning"
+steps:
+  - prompt: "In /lab/trains, on main, merge feat/summer. It stops with a conflict. Write the name of the file that has the conflict into /lab/conflicts.txt."
+    hint: "git status lists it under Unmerged paths. Files that Git could join are listed somewhere else."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/conflicts.txt 2>/dev/null)" = times.txt && cd /lab/trains && { test -f .git/MERGE_HEAD || git merge-base --is-ancestor feat/summer main; }
+    solution: |
+      cd /lab/trains
+      git merge feat/summer
+      echo times.txt > /lab/conflicts.txt
+  - prompt: "The station manager decides: chennai at 06:15 (from main), madurai at 07:30 (from the summer plan), platform 2. Edit times.txt so that it has exactly these three lines."
+    hint: "Open it with nano times.txt. Remove the marker lines, and pick the right line from each side."
+    check: |
+      test "$(cat /lab/trains/times.txt)" = "$(printf 'chennai 06:15\nmadurai 07:30\nplatform 2')"
+    solution: |
+      cd /lab/trains
+      printf 'chennai 06:15\nmadurai 07:30\nplatform 2\n' > times.txt
+  - prompt: "Tell Git that the file is decided, and finish the merge."
+    hint: "Two commands. git status tells you what is missing after each one."
+    check: |
+      cd /lab/trains && git merge-base --is-ancestor feat/summer main && test ! -f .git/MERGE_HEAD && git show main:times.txt | grep -qx 'madurai 07:30' && git show main:fares.txt | grep -qx 'child 50' && ! git grep -q '^<<<<<<<\|^>>>>>>>' main
+    solution: |
+      cd /lab/trains
+      git add times.txt
+      git commit --no-edit
+  - prompt: "Start a merge of feat/platform. It has a conflict too. Write the conflicted file's name into /lab/second.txt. You are not sure about platform 9, so stop this merge and go back to the state before it."
+    hint: "git status shows the way out in brackets."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/second.txt 2>/dev/null)" = times.txt && cd /lab/trains && test ! -f .git/MERGE_HEAD && ! git merge-base --is-ancestor feat/platform main && test "$(cat times.txt)" = "$(printf 'chennai 06:15\nmadurai 07:30\nplatform 2')"
+    solution: |
+      cd /lab/trains
+      git merge feat/platform
+      echo times.txt > /lab/second.txt
+      git merge --abort
+  - prompt: "Merge feat/holiday. In notes.txt both sides added a line, and both lines belong in the file. Keep both and finish the merge."
+    hint: "This time you delete only the marker lines. The order of the two notes does not matter."
+    check: |
+      cd /lab/trains && git merge-base --is-ancestor feat/holiday main && test ! -f .git/MERGE_HEAD && test "$(git show main:notes.txt | wc -l)" = 3 && git show main:notes.txt | grep -qx 'No trains on 26 January' && git show main:notes.txt | grep -qx 'Please keep the station clean'
+    solution: |
+      cd /lab/trains
+      git merge feat/holiday
+      sed -i '/^<<<<<<<\|^=======\|^>>>>>>>/d' notes.txt
+      git add notes.txt
+      git commit --no-edit

@@ -1,0 +1,71 @@
+id: git-pull-requests-lab
+title: A pull request from start to clean-up
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano >/dev/null
+  rm -rf /lab/server /lab/shop /lab/pr.md /lab/review.txt /lab/merge-pr.sh
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/server && git init -q --bare /lab/server/shop.git
+  mkdir -p /lab/shop && cd /lab/shop && git init -q
+  printf 'Open 8 to 2\n' > hours.txt
+  printf 'tea 10\ncoffee 20\n' > menu.txt
+  git add . && git commit -qm "Add menu and hours"
+  git remote add origin /lab/server/shop.git
+  git push -q -u origin main
+  printf 'Review by Farah:\nThe new closing time is right. Please also add a second line to hours.txt:\nClosed on Sunday\n' > /lab/review.txt
+  cat > /lab/merge-pr.sh <<'END'
+  #!/bin/bash
+  # Plays the merge button on GitHub for the branch fix/closing-time.
+  b=fix/closing-time; s=/lab/server/shop.git
+  git -C $s show-ref --verify --quiet refs/heads/$b || { echo "No branch $b on the server. Push it first."; exit 1; }
+  git -C $s show $b:hours.txt | grep -qx 'Closed on Sunday' || { echo "Farah: my review comment is not answered yet."; exit 1; }
+  t=$(mktemp -d); git clone -q $s "$t/c" && cd "$t/c" || exit 1
+  git config user.name "Farah Khan"; git config user.email farah@example.com
+  git merge -q --no-ff -m "Merge pull request #1 from meera/$b" origin/$b && git push -q origin main && git push -q origin --delete $b && echo "Pull request #1 merged. The branch on the server is deleted."
+  rm -rf "$t"
+  END
+steps:
+  - prompt: "hours.txt in /lab/shop says Open 8 to 2, but the shop closes at 20. Make a branch fix/closing-time, correct the line to: Open 8 to 20. Commit it and push the branch to origin. Do not push to main."
+    hint: "Branch first, then edit, add, commit. The first push of a new branch needs -u origin and the branch name."
+    check: |
+      s=/lab/server/shop.git; ok=1
+      for h in $(git -C $s rev-list --all -- hours.txt); do
+        git -C $s show $h:hours.txt | grep -qx 'Open 8 to 20' && ! git -C $s rev-list --first-parent --no-merges main | grep -q "$h" && ok=0
+      done; test $ok = 0
+    solution: |
+      cd /lab/shop
+      git switch -c fix/closing-time
+      echo "Open 8 to 20" > hours.txt
+      git commit -am "Fix the closing time"
+      git push -u origin fix/closing-time
+  - prompt: "Write the description of your pull request into /lab/pr.md. It needs three lines that start with What:, Why: and How to test:, each with some words after it."
+    hint: "Think of a reviewer who knows nothing about the change. nano /lab/pr.md"
+    check: |
+      for w in What Why 'How to test'; do grep -Eqi "^[#* ]*$w:?\**:? *[[:alnum:]].{7,}" /lab/pr.md 2>/dev/null || exit 1; done
+    solution: |
+      printf 'What: corrects the closing time in hours.txt from 2 to 20.\nWhy: customers came at 21 and found a closed door.\nHow to test: open hours.txt, it says Open 8 to 20.\n' > /lab/pr.md
+  - prompt: "A review comment has arrived in /lab/review.txt. Read it, and answer it with a new commit on the same branch. Push it."
+    hint: "No new branch is needed. After the first push with -u, git push alone is enough."
+    check: |
+      s=/lab/server/shop.git; test "$(git -C $s log --all --no-merges --format=%h -- hours.txt | wc -l)" -ge 3 || exit 1
+      for h in $(git -C $s rev-list --all -- hours.txt); do git -C $s show $h:hours.txt | grep -qx 'Closed on Sunday' && exit 0; done; exit 1
+    solution: |
+      cd /lab/shop
+      echo "Closed on Sunday" >> hours.txt
+      git commit -am "Say that the shop is closed on Sunday"
+      git push
+  - prompt: "Farah approves. Run bash /lab/merge-pr.sh, which plays the merge button. Then clean up in /lab/shop: go to main, get the merged work, delete your local branch, and remove the old note origin/fix/closing-time."
+    hint: "Four commands: switch, pull, branch -d, and a fetch with the option that removes notes about deleted branches."
+    check: |
+      cd /lab/shop && git log -1 --format=%s main | grep -q 'Merge pull request #1' && test "$(git rev-parse main)" = "$(git -C /lab/server/shop.git rev-parse main)" && ! git show-ref --verify --quiet refs/heads/fix/closing-time && ! git show-ref --verify --quiet refs/remotes/origin/fix/closing-time && test "$(git symbolic-ref --short HEAD)" = main
+    solution: |
+      bash /lab/merge-pr.sh
+      cd /lab/shop
+      git switch main
+      git pull
+      git branch -d fix/closing-time
+      git fetch --prune

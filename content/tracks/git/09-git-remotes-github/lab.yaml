@@ -1,0 +1,73 @@
+id: git-remotes-github-lab
+title: Share a cafe menu through a server
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git less nano openssh-client >/dev/null
+  rm -rf /lab/server /lab/cafe /lab/laptop2 /lab/keys /lab/incoming.txt /lab/share.txt /lab/teammate.sh
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  git config --global core.editor nano
+  mkdir -p /lab/server /lab/keys
+  git init -q --bare /lab/server/cafe.git
+  mkdir -p /lab/cafe && cd /lab/cafe && git init -q
+  printf 'tea 10\ncoffee 20\n' > menu.txt
+  git add . && git commit -qm "Add menu"
+  printf 'Main Road 4\n' > address.txt
+  git add . && git commit -qm "Add address"
+  cat > /lab/teammate.sh <<'END'
+  #!/bin/bash
+  # Plays your teammate Arjun: he clones the server copy, commits and pushes.
+  t=$(mktemp -d)
+  git clone -q /lab/server/cafe.git "$t/c" && cd "$t/c" || exit 1
+  if [ ! -f menu.txt ]; then echo "The server is still empty. Push first."; exit 1; fi
+  if [ -f drinks.txt ]; then echo "Arjun has pushed already."; exit 0; fi
+  echo "lassi 40" > drinks.txt
+  git add drinks.txt
+  git -c user.name="Arjun Rao" -c user.email=arjun@example.com commit -qm "Add lassi"
+  git push -q origin HEAD:main && echo "Arjun pushed one commit."
+  rm -rf "$t"
+  END
+steps:
+  - prompt: "/lab/cafe is a repository without a remote. The server copy is the folder /lab/server/cafe.git. Add it under the name origin and push main, so that Git remembers the connection."
+    hint: "First git remote add with a name and the address. Then a push with the option that sets the upstream."
+    check: |
+      cd /lab/cafe && test "$(git remote get-url origin 2>/dev/null)" = /lab/server/cafe.git && test "$(git config branch.main.remote)" = origin && git -C /lab/server/cafe.git log --format=%s main 2>/dev/null | grep -qx 'Add address'
+    solution: |
+      cd /lab/cafe
+      git remote add origin /lab/server/cafe.git
+      git push -u origin main
+  - prompt: "Run bash /lab/teammate.sh. Your teammate Arjun pushes a commit. Get it WITHOUT changing your files, and save the one-line list of commits that would come in into /lab/incoming.txt."
+    hint: "Which command only looks? After it, git log --oneline can show the commits that origin/main has and main does not: two names with two dots."
+    check: |
+      test "$(wc -l < /lab/incoming.txt 2>/dev/null)" = 1 && grep -q 'Add lassi$' /lab/incoming.txt
+    solution: |
+      cd /lab/cafe
+      bash /lab/teammate.sh
+      git fetch
+      git log --oneline main..origin/main > /lab/incoming.txt
+  - prompt: "Before you take Arjun's commit, commit a new file wifi.txt with any text. Then get both commits onto the server: yours and his."
+    hint: "If you push first, you are rejected. Pull with a merge (--no-rebase), then push again."
+    check: |
+      s=/lab/server/cafe.git; git -C $s cat-file -e main:wifi.txt 2>/dev/null && git -C $s cat-file -e main:drinks.txt && git -C $s log --format=%an main | grep -q Arjun && test "$(git -C /lab/cafe rev-parse main)" = "$(git -C $s rev-parse main)"
+    solution: |
+      cd /lab/cafe
+      echo "Free wifi, ask at the counter" > wifi.txt
+      git add wifi.txt
+      git commit -m "Add wifi note"
+      git pull --no-rebase --no-edit
+      git push
+  - prompt: "You buy a second laptop. Clone the server copy into the folder /lab/laptop2."
+    hint: "git clone takes the address and, after it, the folder name."
+    check: |
+      test "$(git -C /lab/laptop2 remote get-url origin 2>/dev/null)" = /lab/server/cafe.git && git -C /lab/laptop2 cat-file -e HEAD:wifi.txt && test "$(git -C /lab/laptop2 rev-parse HEAD)" = "$(git -C /lab/server/cafe.git rev-parse main)"
+    solution: |
+      git clone /lab/server/cafe.git /lab/laptop2
+  - prompt: "Make a practice SSH key pair of the type ed25519 as /lab/keys/id_ed25519 (an empty passphrase is fine here). Write the full path of the file that you may paste into GitHub into /lab/share.txt."
+    hint: "ssh-keygen -t ed25519 -f and the path. It makes two files. Only one of them may leave your computer."
+    check: |
+      grep -q '^ssh-ed25519 ' /lab/keys/id_ed25519.pub 2>/dev/null && grep -q 'PRIVATE KEY' /lab/keys/id_ed25519 && test "$(tr -d '[:space:]' < /lab/share.txt 2>/dev/null)" = /lab/keys/id_ed25519.pub
+    solution: |
+      ssh-keygen -q -t ed25519 -N "" -f /lab/keys/id_ed25519
+      echo /lab/keys/id_ed25519.pub > /lab/share.txt

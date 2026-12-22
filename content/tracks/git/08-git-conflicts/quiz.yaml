@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Which situation leads to a merge conflict?"
+    options:
+      - "Two branches changed different files"
+      - "Two branches changed the same line in different ways"
+      - "Two branches made exactly the same change"
+      - "One branch has more commits than the other"
+    answer: 1
+    explain: "Git can join the other cases alone. Different answers for one place need a person."
+  - type: mcq
+    q: "You are on main and merge feat/new-prices. What stands between <<<<<<< HEAD and =======?"
+    options:
+      - "The version from feat/new-prices"
+      - "The version before both changes"
+      - "The version from main"
+      - "The version Git recommends"
+    answer: 2
+    explain: "HEAD is the branch you stand on, here main. The other side comes after the ======= line."
+  - type: mcq
+    q: "What does git add menu.txt mean in the middle of a conflicted merge?"
+    options:
+      - "I have decided this file; mark it as solved"
+      - "Git, please choose a side for me"
+      - "Create a second menu.txt"
+      - "Stop the merge"
+    answer: 0
+    explain: "Git trusts you and does not check the content, so remove the markers before you add."
+  - type: short
+    q: "Which command stops a conflicted merge and brings back the state before it?"
+    answer: "git merge --abort"
+    explain: "It works until the merge is committed. git status names it as well."
+  - type: order
+    q: "Put the steps to solve a conflict in order."
+    options:
+      - "git commit"
+      - "Edit the file and remove the markers"
+      - "git status, to see which files need you"
+      - "git add the file"
+    answer: [2, 1, 3, 0]
+    explain: "Find the files, decide, mark them as solved, then finish the merge with a commit."
+  - type: mcq
+    q: "Which habit gives you fewer conflicts?"
+    options:
+      - "Working for months on one branch"
+      - "Reformatting every file you open"
+      - "Committing only on Fridays"
+      - "Short branches that take in main often"
+    answer: 3
+    explain: "The less time two lines have to grow apart, the fewer places both of them change."

@@ -1,0 +1,15 @@
+direction: right
+
+base: "Base 474fd32\ntea 10" {style.fill: "#d8f3dc"}
+ours: "main (HEAD)\nAnu: tea 15" {style.fill: "#fff3bf"}
+theirs: "feat/new-prices\nRavi: tea 12" {style.fill: "#e7f5ff"}
+stop: "CONFLICT\nsame line, two answers\nGit stops and asks" {style.fill: "#ffe3e3"}
+you: "You decide\n1. edit, remove markers\n2. git add\n3. git commit"
+done: "Merge commit e6f79f9\ntea 12" {style.fill: "#d8f3dc"}
+
+base -> ours
+base -> theirs
+ours -> stop
+theirs -> stop
+stop -> you -> done
+stop -> ours: "git merge --abort" {style.stroke-dash: 3}

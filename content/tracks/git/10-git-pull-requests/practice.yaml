@@ -1,0 +1,53 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the newspaper."
+    pairs:
+      - ["branch", "your draft"]
+      - ["pull request", "the slip: please print this"]
+      - ["review", "remarks in the margin"]
+      - ["main", "the printed newspaper"]
+    explain: "The slip stays the same while the draft gets better. Only a merge prints it."
+  - after: "What a pull request is"
+    type: truefalse
+    q: "git has a built-in command, git pull-request, that every Git installation knows."
+    answer: false
+    explain: "The request belongs to the website. git pull is something else: it brings commits to you."
+  - after: "Branch, commit, push"
+    type: order
+    q: "Put the commands in order, starting on an old main."
+    options: ["git push -u origin feat/wifi", "git pull", "git commit -m \"Add wifi note\"", "git switch -c feat/wifi"]
+    answer: [1, 3, 2, 0]
+    explain: "Update main first, branch from it, commit there, and send the branch."
+  - after: "Review yourself first"
+    type: fill
+    q: "To see what changed on the branch since it left main, as GitHub shows it: git diff main ___ feat/wifi (without spaces)"
+    options: ["..", "...", "--"]
+    answer: 1
+    explain: "Three dots compare with the point where the branch left main, so newer work on main is not mixed in."
+  - after: "Write a title and description that help"
+    type: mcq
+    q: "Which description helps the reviewer most?"
+    options: ["Please merge fast", "Changed offers.txt", "Adds a combo offer for 22, because customers ask for a set (issue 14). Test: open the offers page"]
+    answer: 2
+    explain: "It gives what, why and how to test. The diff already shows which file changed."
+  - after: "Answer a review"
+    type: mcq
+    q: "You disagree with a review comment. What is a good reaction?"
+    options: ["Ignore it and merge", "Answer with your reason and stay open to theirs", "Delete the comment"]
+    answer: 1
+    explain: "A review is a talk about the code. A short reason lets both sides decide."
+  - after: "Merge and clean up"
+    type: mcq
+    q: "Your pull request was merged on GitHub. Why is the change not on your local main yet?"
+    options: ["You must run git pull on main", "The merge failed", "GitHub needs a day"]
+    answer: 0
+    explain: "The merge happened on the server. Your computer learns about it with fetch or pull."
+  - after: "Your first open-source change"
+    type: match
+    q: "You work on a fork. What does each name usually stand for?"
+    pairs:
+      - ["origin", "your fork, where you push"]
+      - ["upstream", "the original project, from which you fetch"]
+      - ["feat/fix-readme", "the branch with your change"]
+    explain: "Clone sets origin to your fork. You add upstream yourself to get news from the original."

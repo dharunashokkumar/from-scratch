@@ -1,0 +1,17 @@
+direction: right
+
+branch: "Your branch\nfeat/combo-offer" {style.fill: "#e7f5ff"}
+pr: "Pull request #1 on GitHub" {
+  style.fill: "#fff3bf"
+  text: "what, why,\nhow to test"
+  checks: "automatic checks"
+  review: "review by Anu"
+}
+main: "main" {style.fill: "#d8f3dc"}
+fork: "Your fork\n(open source)" {style.fill: "#e7f5ff"; style.stroke-dash: 3}
+
+branch -> pr: "git push,\nthen open it"
+pr -> branch: "changes requested:\nnew commit, same branch" {style.stroke-dash: 3}
+pr -> main: "approved and green:\nmerge"
+main -> branch: "git pull, next task" {style.stroke-dash: 3}
+fork -> pr: "no write access:\npush to the fork" {style.stroke-dash: 3}
