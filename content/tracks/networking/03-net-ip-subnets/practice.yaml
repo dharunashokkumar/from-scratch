@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the township to IP words."
+    pairs: [["building number", "network part"], ["flat number", "host part"], ["loudspeaker for all flats", "broadcast address"], ["watchman at the gate", "default gateway"]]
+    explain: "The first bits say which building, the rest say which flat. Parcels for other buildings go to the watchman."
+  - after: "An IPv4 address is 32 bits"
+    type: fill
+    q: "The bits 00010100 are the number ___."
+    options: ["12", "20", "24", "10100"]
+    answer: 1
+    explain: "The bit values are 128 64 32 16 8 4 2 1. Here 16 and 4 are on: 16 + 4 = 20."
+  - after: "Network part and host part"
+    type: match
+    q: "Match each prefix to its mask."
+    pairs: [["/8", "255.0.0.0"], ["/16", "255.255.0.0"], ["/24", "255.255.255.0"], ["/26", "255.255.255.192"]]
+    explain: "The prefix counts the ones. Every 8 ones make a 255, and 2 more ones make 128 + 64 = 192."
+  - after: "Method 1: AND the address with the mask"
+    type: fill
+    q: "In an AND, a bit stays 1 only if the mask bit is ___."
+    options: ["0", "either 0 or 1", "1", "the last one"]
+    answer: 2
+    explain: "1 AND 1 is 1, everything else is 0. So the mask keeps the network bits and wipes the host bits."
+  - after: "Method 2: the block size trick (fast, on paper)"
+    type: order
+    q: "Find the network of an address on paper. Put the steps in order."
+    options: ["Block size = 256 - mask value", "Find the octet where the mask is not 255 or 0", "Broadcast = network + block - 1", "Network = largest multiple that fits"]
+    answer: [1, 0, 3, 2]
+    explain: "The mask octet gives the block size. Then you only count in steps of that size."
+  - after: "Same subnet, or send to the gateway?"
+    type: mcq
+    q: "How does a host know that an address is outside its own subnet?"
+    options: ["It asks DNS", "It pings the address first", "It asks the router each time", "It applies its own mask and compares"]
+    answer: 3
+    explain: "If the result is not its own network address, the frame goes to the default gateway."
+  - after: "Worked drills"
+    type: output
+    q: "Which block of addresses does this host belong to?"
+    code: "192.168.1.100/26    (block size 64)"
+    options: ["192.168.1.64 to 192.168.1.127", "192.168.1.0 to 192.168.1.63", "192.168.1.100 to 192.168.1.163", "192.168.1.0 to 192.168.1.255"]
+    answer: 0
+    explain: "Blocks start at 0, 64, 128 and 192. 100 lies between 64 and 127."
+  - after: "How big a subnet do you need?"
+    type: mcq
+    q: "You need addresses for 63 hosts. Which is the smallest prefix that fits?"
+    options: ["/26", "/27", "/25", "/24"]
+    answer: 2
+    explain: "A /26 has only 62 usable addresses, one too few. The next bigger block is /25 with 126."
+  - after: "Special ranges you must recognise"
+    type: match
+    q: "Match each address to its kind."
+    pairs: [["192.168.1.5", "private"], ["127.0.0.1", "this machine"], ["169.254.8.9", "DHCP failed, self-assigned"], ["203.0.113.5", "only for documentation"]]
+    explain: "You will meet these every day. A 169.254 address is a sign that no DHCP server answered."
+  - after: "CIDR in the cloud"
+    type: truefalse
+    q: "Two VPCs that both use 10.0.0.0/16 can be peered without a problem."
+    answer: false
+    explain: "The same address would exist on both sides, so a router could not know where to send it."
