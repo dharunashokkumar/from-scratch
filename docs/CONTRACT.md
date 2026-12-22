@@ -1,5 +1,7 @@
 # from-scratch build contract (v0, 2026-12-21)
 
+**`docs/requests/platform-v2.md` (2026-12-22) adds parts, practice.yaml, paths.yaml and two MCP tools, and wins where they differ.**
+
 Shared rules for every parallel workstream. Change this file only through the coordinator.
 
 ## Ownership (one writer per folder)
