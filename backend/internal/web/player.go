@@ -429,25 +429,32 @@ func (s *Server) sampleExercise() *exView {
 	if l == nil {
 		return nil
 	}
-	var any *content.Exercise
-	for i := range l.Parts {
-		for j := range l.Parts[i].Cards {
-			e := l.Parts[i].Cards[j].Exercise
-			if e == nil {
+	// The visitor has read nothing yet, so the questions about the big picture and the quiz basics
+	// come before the ones that belong to a later part.
+	var first *content.Exercise
+	for _, kind := range []string{"see", "quiz", "learn"} {
+		for i := range l.Parts {
+			if l.Parts[i].Kind != kind {
 				continue
 			}
-			if e.Type == "mcq" && len(e.Q) < 160 {
-				return newExView(e, 0)
-			}
-			if any == nil {
-				any = e
+			for j := range l.Parts[i].Cards {
+				e := l.Parts[i].Cards[j].Exercise
+				if e == nil {
+					continue
+				}
+				if e.Type == "mcq" && len(e.Q) < 160 {
+					return newExView(e, 0)
+				}
+				if first == nil {
+					first = e
+				}
 			}
 		}
 	}
-	if any == nil {
+	if first == nil {
 		return nil
 	}
-	return newExView(any, 0)
+	return newExView(first, 0)
 }
 
 // quizPassPercent is shown wherever a quiz explains its pass mark.

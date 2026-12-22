@@ -38,7 +38,7 @@
   </section>
   {{- end}}
 
-  {{- range $s.Messages}}
+  {{- range $s.Messages}}{{if not (and $d.FirstDay (eq .From "system"))}}
   <aside class="note-card from-{{.From}}" id="msg-{{.ID}}">
     <p class="note-who">{{if eq .From "tutor"}}A note from your AI tutor{{else}}Bit says{{end}}</p>
     <p class="note-text">{{.Text}}</p>
@@ -49,7 +49,7 @@
     </form>
     {{- end}}
   </aside>
-  {{- end}}
+  {{- end}}{{end}}
 
   {{- with $d.Track}}
   <header class="tk-head">
