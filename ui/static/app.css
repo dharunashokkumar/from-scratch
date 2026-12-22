@@ -22,6 +22,8 @@
   --bad: #b42318;
   --bad-bg: #f9e5e3;
   --cell-off: #cfd4d9;
+  --figure-bg: #ffffff;
+  --figure-filter: none;
 
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
@@ -34,7 +36,9 @@
   --t-h1: 1.953rem;
   --t-display: 2.441rem;
 
-  --measure: 68ch;
+  --page: 92rem;     /* header, dashboard, track, lesson */
+  --page-text: 68rem; /* one-column pages */
+  --measure: 100%;   /* text ends where the boxes around it end */
   --radius: 4px;
   --gutter: 2rem;
   color-scheme: light;
@@ -60,6 +64,8 @@
     --bad: #ff8a7a;
     --bad-bg: #331814;
     --cell-off: #262b31;
+    --figure-bg: var(--paper);
+    --figure-filter: invert(.9) hue-rotate(180deg);
     color-scheme: dark;
   }
 }
@@ -81,6 +87,8 @@
   --bad: #ff8a7a;
   --bad-bg: #331814;
   --cell-off: #262b31;
+  --figure-bg: var(--paper);
+  --figure-filter: invert(.9) hue-rotate(180deg);
   color-scheme: dark;
 }
 
@@ -100,8 +108,8 @@ body {
   min-height: 100vh;
   font-variant-numeric: tabular-nums;
 }
-main { flex: 1; width: 100%; max-width: 76rem; margin: 0 auto; padding: 2rem var(--gutter) 4rem; }
-:where(main.narrow > *) { max-width: 52rem; }
+main { flex: 1; width: 100%; max-width: var(--page); margin: 0 auto; padding: 2rem var(--gutter) 4rem; }
+main.narrow { max-width: var(--page-text); }
 
 a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: .18em; }
 a:hover { text-decoration-thickness: 2px; }
@@ -128,10 +136,8 @@ pre {
   color: var(--ink);
   padding: .9rem 1.1rem;
   border-radius: var(--radius);
-  overflow-x: auto;
-  white-space: pre;
-  word-break: normal;
-  overflow-wrap: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 4;
 }
 pre code { background: none; padding: 0; font-size: inherit; border-radius: 0; }
@@ -169,7 +175,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 /* ------------------------------------------------------------ header / footer */
 
 header.site { background: var(--paper); border-bottom: 1px solid var(--rule); }
-.bar { max-width: 76rem; margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: stretch; gap: 1.5rem; min-height: 3.25rem; flex-wrap: wrap; }
+.bar { max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: stretch; gap: 1.5rem; min-height: 3.25rem; flex-wrap: wrap; }
 .bar .brand { height: auto; gap: .55rem; font-weight: 700; font-size: 1rem; color: var(--ink); letter-spacing: -.01em; }
 .brand-mark { display: block; width: 1.125rem; height: 1.125rem; }
 .brand-mark rect { fill: var(--ink); }
@@ -182,7 +188,7 @@ header.site { background: var(--paper); border-bottom: 1px solid var(--rule); }
 .bar a.btn { height: auto; border: 1px solid var(--rule-strong); padding: .3rem .75rem; color: var(--ink); }
 
 footer.site { border-top: 1px solid var(--rule); color: var(--ink-2); font-size: var(--t-small); }
-.foot { max-width: 76rem; margin: 0 auto; padding: 1.1rem var(--gutter); display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; align-items: center; }
+.foot { max-width: var(--page); margin: 0 auto; padding: 1.1rem var(--gutter); display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; align-items: center; }
 .foot p { margin: 0; }
 .foot .theme { margin-left: auto; }
 .foot .theme .linkish { font-size: inherit; }
@@ -401,7 +407,7 @@ span.pips[data-level="4"] i.on { background: var(--ok); }
 
 /* ------------------------------------------------------------ lesson */
 
-.lesson-grid { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 3.5rem; align-items: start; }
+.lesson-grid { display: grid; grid-template-columns: minmax(0, 1fr) 18.5rem; gap: 2.5rem; align-items: start; }
 .lesson { min-width: 0; }
 .lesson-head { max-width: var(--measure); margin-bottom: 2rem; }
 .lesson-head h1 { font-size: var(--t-h1); margin-bottom: .2rem; }
@@ -413,7 +419,9 @@ span.pips[data-level="4"] i.on { background: var(--ok); }
 .lsec > h2 { font-size: var(--t-h2); border-top: 1px solid var(--rule-strong); padding-top: .9rem; margin-bottom: 1.1rem; max-width: var(--measure); }
 .lsec > p, .lsec > .lab-box, .lsec > .quiz, .lsec > #quiz-result { max-width: var(--measure); }
 
-.prose { font-size: var(--t-body); line-height: 1.65; }
+.prose { font-size: 1.125rem; line-height: 1.7; overflow-wrap: anywhere; }
+/* 14px code: about 115 characters fit a line of the lesson column */
+.prose pre { font-size: .875rem; }
 .prose > :first-child { margin-top: 0; }
 .prose > :last-child { margin-bottom: 0; }
 .prose h2 { font-size: var(--t-h3); margin: 2rem 0 .75rem; }
@@ -422,19 +430,21 @@ span.pips[data-level="4"] i.on { background: var(--ok); }
 .prose p, .prose li { max-width: var(--measure); }
 .prose li { margin: .3rem 0; }
 .prose img { max-width: 100%; height: auto; }
-.prose table { margin: 0 0 1.25rem; display: block; overflow-x: auto; }
+.prose table { margin: 0 0 1.25rem; }
 .prose blockquote { margin: 0 0 1rem; padding: 0 0 0 1rem; border-left: 2px solid var(--rule-strong); color: var(--ink-2); }
 .prose pre { margin: 0 0 1.25rem; }
 
 /* the diagram is the biggest thing on the page */
 .lsec.picture > .prose, .lsec.picture { max-width: none; }
-/* D2 renders on white, so the figure stays white in both themes. */
-.diagram { margin: 0 0 1.25rem; padding: 1.25rem; background: #ffffff; color: #16181b; border: 1px solid var(--rule); border-radius: var(--radius); overflow-x: auto; }
+/* D2 draws on white. In the dark theme the drawing is inverted and its hues
+   turned back, so blue stays blue; its own white backdrop is dropped. */
+.diagram { margin: 0 0 1.25rem; padding: 1.25rem; background: var(--figure-bg); border: 1px solid var(--rule); border-radius: var(--radius); }
+.diagram > svg { filter: var(--figure-filter); }
+.diagram > svg > svg > rect:first-child { fill: none; }
 .diagram svg { display: block; width: 100%; height: auto; margin: 0 auto; }
-/* --dw is the diagram's natural width (set by the server). Keep D2 text at
-   about 12px or more: wide diagrams scroll inside the figure; small ones
-   are not blown up past 1.2x. */
-.diagram svg[style*="--dw"] { min-width: calc(var(--dw) * .75px); max-width: calc(var(--dw) * 1.2px); }
+/* --dw is the diagram's natural width (set by the server, which re-lays wide
+   ones top-down). It always fits the column; small ones are not blown up. */
+.diagram svg[style*="--dw"] { max-width: calc(var(--dw) * 1px); }
 .diagram-source { padding: 0; background: none; border: 0; }
 .diagram figcaption { font-size: var(--t-small); color: var(--ink-2); margin-top: .5rem; }
 .src { font-size: var(--t-ui); }
@@ -446,7 +456,6 @@ span.pips[data-level="4"] i.on { background: var(--ok); }
 .simply > h2 .em { font-size: 1.1em; }
 .simply .for { font-size: var(--t-small); font-weight: 400; color: var(--ink-2); margin-left: auto; letter-spacing: 0; }
 .simply .prose { padding: 1.25rem 1.4rem .4rem; font-size: 1.125rem; line-height: 1.7; }
-.simply .prose p, .simply .prose li { max-width: 70ch; }
 .simply .prose p { margin-bottom: 1.1rem; }
 .simply .prose ul { padding-left: 1.2rem; margin-bottom: 1.4rem; }
 .simply .prose li { margin: .4rem 0; }
@@ -454,13 +463,11 @@ span.pips[data-level="4"] i.on { background: var(--ok); }
 /* "🏠 Real-life picture." / "🎬 What the system does" open their paragraph */
 .simply .prose p > strong:first-child { font-size: 1.1875rem; }
 .simply .prose pre {
-  font-size: .9375rem;
   line-height: 1.7;
   padding: 1rem 1.2rem;
   margin: 0 0 1.5rem;
   background: var(--code-bg);
   border: 1px solid var(--rule);
-  white-space: pre;
 }
 .simply .prose h3 { font-size: 1.1875rem; margin: 1.75rem 0 .6rem; }
 
@@ -474,7 +481,7 @@ span.pips[data-level="4"] i.on { background: var(--ok); }
 .lab-steps li::marker { font-weight: 700; color: var(--ink-2); }
 .small-h { font-size: var(--t-ui); margin: 1.25rem 0 .4rem; }
 .cmd-row { display: flex; gap: .5rem; align-items: stretch; margin: .4rem 0 1rem; max-width: 100%; }
-code.cmd { display: block; flex: 0 1 auto; min-width: 0; overflow-x: auto; white-space: pre; font-size: var(--t-ui); padding: .5rem .75rem; background: var(--code-bg); border-radius: var(--radius); }
+code.cmd { display: block; flex: 0 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-ui); padding: .5rem .75rem; background: var(--code-bg); border-radius: var(--radius); }
 code.cmd::before { content: "$ "; color: var(--ink-2); }
 
 .prevnext { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; padding-top: 1.1rem; border-top: 1px solid var(--rule-strong); max-width: var(--measure); font-size: var(--t-ui); }
@@ -646,7 +653,7 @@ code.cmd::before { content: "$ "; color: var(--ink-2); }
 .proposal { border-top: 1px solid var(--rule-strong); padding: 1rem 0 1.5rem; max-width: 60rem; }
 .proposal > header { display: flex; gap: .4rem .7rem; flex-wrap: wrap; align-items: baseline; margin-bottom: .6rem; }
 .proposal > header .who { margin-left: auto; font-size: var(--t-small); color: var(--ink-2); }
-pre.diff { white-space: pre; max-height: 32rem; overflow: auto; padding: .6rem 0; font-size: .8125rem; line-height: 1.55; border: 1px solid var(--rule); }
+pre.diff { max-height: 32rem; overflow-y: auto; padding: .6rem 0; font-size: .8125rem; line-height: 1.55; border: 1px solid var(--rule); }
 pre.diff span { display: block; padding: 0 1rem; min-height: 1.55em; }
 pre.diff .add { background: var(--ok-bg); color: var(--ok); }
 pre.diff .del { background: var(--bad-bg); color: var(--bad); }
@@ -655,7 +662,7 @@ pre.diff .meta { color: var(--ink-2); font-weight: 600; display: block; margin: 
 
 /* ------------------------------------------------------------ auth, device, misc */
 
-.auth { max-width: 24rem; margin: 2.5rem 0 0; }
+.auth { max-width: 24rem; margin: 2.5rem auto 0; }
 .auth h1 { margin-bottom: 1.25rem; }
 .auth .stack > button { width: 100%; justify-content: center; }
 .auth .alt { margin-top: 1.25rem; font-size: var(--t-ui); color: var(--ink-2); }
@@ -699,7 +706,6 @@ pre.diff .meta { color: var(--ink-2); font-weight: 600; display: block; margin: 
   .bar a.btn { padding: .2rem .6rem; margin: .3rem 0; }
   .continue { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
   .continue .go .btn { width: 100%; }
-  .diagram svg[style*="--dw"] { min-width: calc(var(--dw) * .62px); }
   .diagram { padding: .6rem; margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-left: 0; border-right: 0; border-radius: 0; }
   .simply { margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-left: 0; border-right: 0; border-radius: 0; }
   .simply > h2 { padding: .8rem var(--gutter); }

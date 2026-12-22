@@ -34,7 +34,7 @@ The seed files in `learner-kit/learner/` were never committed, so they were rebu
 1. **Live harness test:** needs a real Claude login. Run `docs/harness/TEST-CHECKLIST.md` on your machine.
 2. **Deploy:** set `FS_SECRET` (`openssl rand -hex 32`) and the DB settings (`deploy/env.example`). Migration 0002 runs by itself on start and only adds a table.
 3. **More DSA lessons print lab answers:** 08, 10, 12, 13, 14, 15 and 17 show the full body of at least one function the lab asks for (12 shows all six). Decide per lesson: remove it like in 20, or change the lab function.
-4. **Wide diagrams:** half of the 323 diagrams are wider than 1,900 px, so they scroll sideways, most of all on phones. `direction: down` in the `.d2` file fixes one at a time.
+4. **Diagrams on phones:** wide diagrams are re-laid top-down and fit the page, but on a phone the text of the biggest ones is small; pinch to zoom.
 5. **Small things:** 21 lessons still say "the quiz in quiz.yaml", which means nothing on the website.
 
 ## Where to start
