@@ -1,0 +1,391 @@
+id: cicd-jobs-cache-artifacts-lab
+title: Split a slow pipeline
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git make python3 python3-yaml less nano >/dev/null
+  rm -rf /lab/shop /lab/tools /lab/cases.txt /lab/answers.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  mkdir -p /lab/tools /lab/shop/.github/workflows /lab/shop/menu
+  cat > /lab/tools/run-workflow.py <<'END_OF_TOOL'
+  #!/usr/bin/env python3
+  """A small stand-in for GitHub Actions, only for this lab. It knows a part of the real thing.
+  Usage: python3 run-workflow.py FILE [EVENT] [BRANCH or refs/tags/NAME]     (default: push main)
+  Each job gets an empty folder. actions/checkout copies the COMMITTED files (HEAD) into it.
+  Secrets come from /lab/tools/secrets.env (NAME=value). FORK=1 plays a pull request from a fork."""
+  import fnmatch, glob, hashlib, itertools, os, re, shutil, subprocess, sys, tempfile, yaml
+
+  TOP = {"name", "run-name", "on", True, "env", "defaults", "concurrency", "permissions", "jobs"}
+  JOB = {"name", "needs", "if", "runs-on", "env", "steps", "strategy", "timeout-minutes", "concurrency", "permissions",
+         "environment", "outputs", "defaults", "container", "services", "continue-on-error", "uses", "with", "secrets"}
+  STEP = {"id", "name", "if", "uses", "run", "with", "env", "shell", "working-directory", "timeout-minutes", "continue-on-error"}
+  HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+  def die(msg):
+      print("INVALID WORKFLOW:", msg)
+      sys.exit(2)
+
+
+  def ev(expr, look, funcs):
+      parts = re.split(r"('(?:[^']|'')*')", expr)
+      for i in range(0, len(parts), 2):
+          p = parts[i].replace("&&", " and ").replace("||", " or ")
+          p = re.sub(r"!(?!=)", " not ", p)
+          p = re.sub(r"\b[A-Za-z_][\w-]*(?:\.[\w-]+)+", lambda m: f"look({m.group(0)!r})", p)
+          parts[i] = re.sub(r"\btrue\b", "True", re.sub(r"\bfalse\b", "False", p))
+      for i in range(1, len(parts), 2):
+          parts[i] = repr(parts[i][1:-1].replace("''", "'"))
+      try:
+          return eval("".join(parts).strip(), {"__builtins__": {}}, dict(funcs, look=look))
+      except Exception as e:
+          die(f"cannot read the expression {expr.strip()!r} ({e})")
+
+
+  def main():
+      if len(sys.argv) < 2:
+          sys.exit(__doc__)
+      path, event = os.path.abspath(sys.argv[1]), (sys.argv[2:] + ["push"])[0]
+      ref = (sys.argv[3:] + ["main"])[0]
+      repo = subprocess.run(["git", "-C", os.path.dirname(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+      try:
+          wf = yaml.safe_load(open(path))
+      except yaml.YAMLError as e:
+          die(f"not YAML: {e}")
+      if not isinstance(wf, dict) or not isinstance(wf.get("jobs"), dict): die("no jobs")
+      for k in wf:
+          if k not in TOP: die(f"unexpected key {k!r} at the top")
+      on = wf.get("on", wf.get(True))
+      if not on: die("the key on is missing")
+      on = {on: None} if isinstance(on, str) else {e: None for e in on} if isinstance(on, list) else on
+      jobs = wf["jobs"]
+      for j, d in jobs.items():
+          if not isinstance(d, dict): die(f"job {j} is empty")
+          for k in d:
+              if k not in JOB: die(f"unexpected key {k!r} in job {j}")
+          if "runs-on" not in d: die(f"job {j} has no runs-on")
+          if not isinstance(d.get("steps"), list): die(f"job {j}: steps must be a list")
+          for s in d["steps"]:
+              if not isinstance(s, dict): die(f"job {j}: a step must be a map")
+              for k in s:
+                  if k not in STEP: die(f"unexpected key {k!r} in a step of job {j}")
+              if ("run" in s) == ("uses" in s): die(f"job {j}: each step needs either run or uses")
+              if "uses" in s and not re.match(r"^(\./.+|docker://.+|[\w.-]+/[\w./-]+@\S+)$", str(s["uses"])): die(f"job {j}: uses needs owner/name@version, got {s['uses']!r}")
+          n = d.get("needs") or []
+          d["needs"] = [n] if isinstance(n, str) else n
+          for x in d["needs"]:
+              if x not in jobs: die(f"job {j} needs the unknown job {x!r}")
+      tag = ref.startswith("refs/tags/")
+      short = ref.split("/", 2)[2] if ref.startswith("refs/") else ref
+      f = on.get(event) if isinstance(on.get(event), dict) else {}
+      hit = lambda key, v: any(fnmatch.fnmatch(v, str(p)) for p in ([f[key]] if isinstance(f[key], str) else f[key]))
+      start = event in on
+      if start and event == "push":
+          if tag: start = hit("tags", short) if "tags" in f else "branches" not in f
+          else: start = hit("branches", short) if "branches" in f else "tags" not in f
+      if start and event == "pull_request" and "branches" in f: start = hit("branches", "main")
+      if not start:
+          print(f"The event {event} on {short} does not start this workflow.")
+          sys.exit(3)
+      secrets = {}
+      if os.path.exists(f"{HERE}/secrets.env") and not os.environ.get("FORK"):
+          secrets = dict(l.rstrip("\n").split("=", 1) for l in open(f"{HERE}/secrets.env") if "=" in l)
+      sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+      pr = event == "pull_request"
+      gh = {"event_name": event, "sha": sha, "ref": "refs/pull/1/merge" if pr else ref if tag else f"refs/heads/{short}",
+            "ref_name": "1/merge" if pr else short, "head_ref": short if pr else "", "base_ref": "main" if pr else "",
+            "ref_type": "tag" if tag else "branch", "repository": "shop/tea-app", "actor": "meera", "run_id": "1", "token": secrets.get("GITHUB_TOKEN", ""), "run_number": "1", "event.pull_request.title": os.environ.get("PR_TITLE", "A title"), "workflow": wf.get("name", "")}
+      base = tempfile.mkdtemp(); cache = f"{HERE}/cache"; result, outs = {}, {}
+
+      def say(text):
+          for v in secrets.values():
+              if v: text = text.replace(v, "***")
+          sys.stdout.write(text); sys.stdout.flush()
+
+      def fill(v, look, funcs):
+          if isinstance(v, bool): return str(v).lower()
+          def one(m):
+              r = ev(m.group(1), look, funcs)
+              return str(r).lower() if isinstance(r, bool) else "" if r is None else str(r)
+          return re.sub(r"\$\{\{(.*?)\}\}", one, str(v), flags=re.S)
+
+      def job(j, d, mx):
+          ws = tempfile.mkdtemp(dir=base); steps, state, save = {}, {"ok": True}, []
+          env = {}
+
+          def look(p):
+              a = p.split(".")
+              src = {"github": gh, "matrix": mx, "secrets": secrets, "env": env, "vars": {}, "runner": {"os": "Linux", "temp": base}}
+              if a[0] == "needs": return result.get(a[1]) if a[2] == "result" else outs.get(a[1], {}).get(a[-1])
+              if a[0] == "steps": return steps.get(a[1], {}).get(a[-1])
+              return src.get(a[0], {}).get(".".join(a[1:]))
+
+          def hashfiles(*pats):
+              h = hashlib.sha256()
+              for p in sorted({q for pat in pats for q in glob.glob(f"{ws}/{pat}", recursive=True) if os.path.isfile(q)}): h.update(open(p, "rb").read())
+              return h.hexdigest()[:16]
+
+          funcs = {"always": lambda: True, "success": lambda: state["ok"], "failure": lambda: not state["ok"], "cancelled": lambda: False,
+                   "hashFiles": hashfiles, "contains": lambda a, b: b in (a or ""), "startsWith": lambda a, b: str(a).startswith(b), "endsWith": lambda a, b: str(a).endswith(b)}
+
+          def want(cond):
+              if cond is None: return state["ok"]
+              c = str(cond).strip(); m = re.fullmatch(r"\$\{\{(.*)\}\}", c, re.S); c = m.group(1) if m else c
+              r = ev(c, look, funcs)
+              return bool(r) and (state["ok"] or bool(re.search(r"\b(always|failure|cancelled|success)\s*\(", c)))
+
+          state["ok"] = all(result[n] == "success" for n in d["needs"])
+          if any(result[n] == "skipped" for n in d["needs"]) and not re.search(r"always|cancelled", str(d.get("if", ""))): return "skipped"
+          if not want(d.get("if")): return "skipped"
+          state["ok"] = True
+          for src in (wf.get("env"), d.get("env")):
+              for k, v in (src or {}).items(): env[k] = fill(v, look, funcs)
+          for i, s in enumerate(d["steps"], 1):
+              label = fill(s.get("name") or s.get("uses") or str(s["run"]).split("\n")[0], look, funcs)
+              if not want(s.get("if")):
+                  say(f"  -- {label}: skipped\n"); continue
+              say(f"  -- {label}\n"); rc = 0
+              w = {k: fill(v, look, funcs) for k, v in (s.get("with") or {}).items()}
+              if "uses" in s:
+                  act = s["uses"].split("@")[0]
+                  if act == "actions/checkout":
+                      subprocess.run(f"git -C '{repo}' archive HEAD | tar -x -C '{ws}'", shell=True)
+                  elif act == "actions/upload-artifact":
+                      dst = f"{base}/artifacts/{w.get('name', 'artifact')}"; os.makedirs(dst, exist_ok=True); n = 0
+                      for p in str(w.get("path", "")).split("\n"):
+                          for q in glob.glob(os.path.join(ws, p.strip())) if p.strip() else []:
+                              n += 1; shutil.copytree(q, dst, dirs_exist_ok=True) if os.path.isdir(q) else shutil.copy(q, dst)
+                      say(f"     uploaded: {', '.join(sorted(os.listdir(dst))) or 'nothing, no file found'}\n")
+                  elif act == "actions/download-artifact":
+                      src, dst = f"{base}/artifacts/{w.get('name', '')}".rstrip("/"), os.path.join(ws, w.get("path", "."))
+                      if os.path.isdir(src): shutil.copytree(src, dst, dirs_exist_ok=True)
+                      else: say(f"     Unable to find the artifact {w.get('name', '')}\n"); rc = 1
+                  elif act == "actions/cache":
+                      if not w.get("key") or not w.get("path"): die("actions/cache needs path and key")
+                      c, p = f"{cache}/{re.sub(r'[^A-Za-z0-9._-]', '_', w['key'])}", os.path.join(ws, w["path"])
+                      found = os.path.isdir(c); say(f"     cache {'hit' if found else 'miss'}: {w['key']}\n")
+                      steps[s.get("id", f"_{i}")] = {"cache-hit": "true" if found else ""}
+                      shutil.copytree(c, p, dirs_exist_ok=True) if found else save.append((p, c))
+                  else: say("     (only GitHub can run this action, the lab goes on)\n")
+              else:
+                  e = dict(env); e.update({k: fill(v, look, funcs) for k, v in (s.get("env") or {}).items()})
+                  fs = {k: tempfile.mkstemp(dir=base)[1] for k in ("GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY")}
+                  e = {"PATH": os.environ["PATH"], "HOME": base, "CI": "true", "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha, "GITHUB_REF": gh["ref"],
+                       "GITHUB_REF_NAME": gh["ref_name"], "GITHUB_EVENT_NAME": event, "GITHUB_WORKSPACE": ws, "RUNNER_TEMP": base, "PYTHONDONTWRITEBYTECODE": "1", **fs, **e}
+                  code = f"{base}/step.sh"; open(code, "w").write(fill(s["run"], look, funcs))
+                  cmd = ["bash", "--noprofile", "--norc", "-eo", "pipefail", code] if s.get("shell") == "bash" else ["bash", "-e", code]
+                  r = subprocess.run(cmd, cwd=os.path.join(ws, s.get("working-directory", ".")), env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+                  rc = r.returncode; say("".join("     " + l + "\n" for l in r.stdout.splitlines()))
+                  kv = lambda k: dict(l.rstrip("\n").split("=", 1) for l in open(fs[k]) if "=" in l)
+                  env.update(kv("GITHUB_ENV")); steps[s.get("id", f"_{i}")] = kv("GITHUB_OUTPUT")
+              if rc:
+                  say(f"     Error: Process completed with exit code {rc}.\n")
+                  if not s.get("continue-on-error"): state["ok"] = False
+          if state["ok"]:
+              for p, c in save:
+                  if os.path.isdir(p): shutil.copytree(p, c, dirs_exist_ok=True)
+          outs[j] = {k: fill(v, look, funcs) for k, v in (d.get("outputs") or {}).items()}
+          return "success" if state["ok"] else "failure"
+
+      left = list(jobs)
+      try:
+          while left:
+              ready = [j for j in left if all(n in result for n in jobs[j]["needs"])]
+              if not ready: die("the jobs wait for each other in a circle")
+              for j in ready:
+                  left.remove(j); m = (jobs[j].get("strategy") or {}).get("matrix") or {}
+                  ax = {k: v for k, v in m.items() if k not in ("include", "exclude")}
+                  combos = [dict(zip(ax, c)) for c in itertools.product(*ax.values())] if ax else [{}]
+                  combos = [c for c in combos if not any(x.items() <= c.items() for x in m.get("exclude", []))] + ([] if ax else m.get("include", []))
+                  rs = []
+                  for c in combos:
+                      name = j + (f" ({', '.join(str(v) for v in c.values())})" if c else "")
+                      say(f"== job {name}\n"); rs.append(job(j, jobs[j], c)); say(f"== job {name}: {rs[-1]}\n")
+                  result[j] = "failure" if "failure" in rs else rs[0]
+          red = "failure" in result.values()
+          print("RUN IS RED" if red else "RUN IS GREEN")
+      finally:
+          shutil.rmtree(base, ignore_errors=True)
+      sys.exit(1 if red else 0)
+
+
+  main()
+  END_OF_TOOL
+  cat > /lab/cases.txt <<'END'
+  Cache, artifact or none of them?
+  A: a folder with 300 MB of downloaded packages, the same for most runs
+  B: the finished program that the deploy job of this run must install
+  C: the password of the database
+  D: a report of the failed tests that Anu wants to read tomorrow
+  E: layers of an image that can be built again, but it takes four minutes
+  END
+  cd /lab/shop && git init -q
+  cat > Makefile <<'END'
+  MENU ?= en
+  .PHONY: lint deps test package try
+
+  lint:
+  	@! grep -n ' $$' menu/*.txt || { echo "a line ends with a space"; exit 1; }
+  	@echo "lint is fine"
+
+  deps:
+  	@echo "installing the packages, this is the slow part"
+  	@sleep 1; mkdir -p deps; cp requirements.txt deps/list
+
+  test:
+  	@cmp -s requirements.txt deps/list || { echo "the packages are missing or old, run make deps"; exit 1; }
+  	@python3 test_menu.py menu/$(MENU).txt
+
+  package:
+  	@echo "building the package"
+  	@mkdir -p dist; cat menu/*.txt > dist/menu.txt
+
+  try:
+  	@test -f dist/menu.txt || { echo "dist/menu.txt is missing"; exit 1; }
+  	@echo "the package has $$(wc -l < dist/menu.txt) lines"
+  END
+  cat > test_menu.py <<'END'
+  import sys
+
+  for line in open(sys.argv[1]):
+      name, price = line.split()
+      if not price.isdigit():
+          sys.exit(f"{sys.argv[1]}: the price of {name} is not a number: {price}")
+  print(sys.argv[1], "is fine")
+  END
+  printf 'tea 12\ncoffee 15\n' > menu/en.txt; printf 'theneer 12\nkaapi ten\n' > menu/ta.txt
+  printf 'flask==3.1.2\n' > requirements.txt; printf 'deps/\ndist/\n__pycache__/\n' > .gitignore
+  cat > .github/workflows/checks.yml <<'END'
+  name: Checks
+  on: [push, pull_request]
+  jobs:
+    all:
+      runs-on: ubuntu-24.04
+      steps:
+        - uses: actions/checkout@v7
+        - run: make lint
+        - run: make deps
+        - run: make test
+        - run: make package
+  END
+  git add . && git commit -qm "Add the shop"
+steps:
+  - prompt: "Read /lab/cases.txt. Write for each case cache, artifact or none into /lab/answers.txt, one line per case, for example: A: none"
+    hint: "Ask two questions. Can the run be green without it, only slower? Then it is a cache. Does somebody need exactly this file from this run? Then it is an artifact. Secrets belong into neither."
+    check: |
+      f=/lab/answers.txt; test -f $f && test "$(grep -c '[^[:space:]]' $f)" = 5 || exit 1
+      n() { grep -Eqi "^ *$1 *[:=]? *$2 *\$" $f; }
+      n A cache && n B artifact && n C none && n D artifact && n E cache
+    solution: |
+      printf 'A: cache\nB: artifact\nC: none\nD: artifact\nE: cache\n' > /lab/answers.txt
+  - prompt: "In /lab/shop, split the job all in .github/workflows/checks.yml into three jobs: lint, test and package. lint and test start at the same time. package runs only when both are green. Commit it, and try it: python3 /lab/tools/run-workflow.py .github/workflows/checks.yml"
+    hint: "Each job has its own empty folder, so each one needs a checkout, and test also needs make deps. package gets needs: [lint, test]."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      wf() { python3 /lab/tools/run-workflow.py .github/workflows/checks.yml push main > "$t/out" 2>&1; }; has() { grep -Eq "^== job $1( \(.*\))?: $2\$" "$t/out"; }
+      printf 'tea 12\n' > menu/en.txt; printf 'tea 12\n' > menu/ta.txt; git commit -qam a; wf && has lint success && has test success && has package success && grep -q 'building the package' "$t/out" || exit 1
+      printf 'tea 12 \n' > menu/en.txt; git commit -qam b; wf; test $? = 1 && has lint failure && has test success && has package skipped || exit 1
+      printf 'tea x\n' > menu/en.txt; git commit -qam c; wf; test $? = 1 && has lint success && has test failure && has package skipped
+    solution: |
+      cd /lab/shop
+      cat > .github/workflows/checks.yml <<'END'
+      name: Checks
+      on: [push, pull_request]
+      jobs:
+        lint:
+          runs-on: ubuntu-24.04
+          steps:
+            - uses: actions/checkout@v7
+            - run: make lint
+        test:
+          runs-on: ubuntu-24.04
+          steps:
+            - uses: actions/checkout@v7
+            - run: make deps
+            - run: make test
+        package:
+          needs: [lint, test]
+          runs-on: ubuntu-24.04
+          steps:
+            - uses: actions/checkout@v7
+            - run: make package
+      END
+      git commit -am "Split the checks into three jobs"
+      python3 /lab/tools/run-workflow.py .github/workflows/checks.yml
+  - prompt: "The tests look only at the English menu. Give the job test a matrix with the values en and ta, so that make test MENU=en and make test MENU=ta run in two jobs. One of them will be red. Repair the mistake in that menu (the coffee costs 10) and commit everything."
+    hint: "strategy, then matrix, then a name of your choice with [en, ta]. In the command you write the value as ${{ matrix.NAME }}. The red job tells you the file and the word that is not a number."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      wf() { python3 /lab/tools/run-workflow.py .github/workflows/checks.yml push main > "$t/out" 2>&1; }; has() { grep -Eq "^== job $1: $2\$" "$t/out"; }
+      grep -qx 'kaapi 10' menu/ta.txt && wf && has 'test \(en\)' success && has 'test \(ta\)' success && has package success && grep -q 'menu/ta.txt is fine' "$t/out" && grep -q 'menu/en.txt is fine' "$t/out" || exit 1
+      printf 'tea x\n' > menu/ta.txt; git commit -qam x; wf; test $? = 1 && has 'test \(en\)' success && has 'test \(ta\)' failure && has package skipped
+    solution: |
+      cd /lab/shop
+      python3 - <<'END'
+      p = ".github/workflows/checks.yml"
+      s = open(p).read()
+      s = s.replace("  test:\n    runs-on: ubuntu-24.04\n", "  test:\n    runs-on: ubuntu-24.04\n    strategy:\n      fail-fast: false\n      matrix:\n        menu: [en, ta]\n")
+      s = s.replace("make test\n", "make test MENU=${{ matrix.menu }}\n")
+      open(p, "w").write(s)
+      END
+      sed -i 's/kaapi ten/kaapi 10/' menu/ta.txt
+      git commit -am "Test both menus"
+      python3 /lab/tools/run-workflow.py .github/workflows/checks.yml
+  - prompt: "Add a job with the name try that runs make try on the package that the job package has built. It must be the same file, so do not build it a second time. Use an artifact. Commit it."
+    hint: "package gets a step with actions/upload-artifact, a name and path: dist/. The job try needs package. It does a checkout for the Makefile and downloads the artifact with path: dist."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      wf() { python3 /lab/tools/run-workflow.py .github/workflows/checks.yml push main > "$t/out" 2>&1; }; has() { grep -Eq "^== job $1: $2\$" "$t/out"; }
+      echo 'juice 8' >> menu/en.txt; git commit -qam x; n=$(cat menu/*.txt | wc -l)
+      wf && has package success && has try success && grep -q "the package has $n lines" "$t/out" && test "$(grep -c 'building the package' "$t/out")" = 1 || exit 1
+      sed -n '/^== job package$/,/^== job package:/p' "$t/out" | grep -q 'uploaded: .*menu.txt' || exit 1
+      printf 'tea x\n' > menu/en.txt; git commit -qam y; wf; has try skipped
+    solution: |
+      cd /lab/shop
+      cat >> .github/workflows/checks.yml <<'END'
+            - uses: actions/upload-artifact@v7
+              with:
+                name: shop-package
+                path: dist/
+                if-no-files-found: error
+        try:
+          needs: package
+          runs-on: ubuntu-24.04
+          steps:
+            - uses: actions/checkout@v7
+            - uses: actions/download-artifact@v8
+              with:
+                name: shop-package
+                path: dist
+            - run: make try
+      END
+      git commit -am "Try the package that was built"
+      python3 /lab/tools/run-workflow.py .github/workflows/checks.yml
+  - prompt: "make deps is slow. Cache the folder deps in the job test. The packages must be installed again only when requirements.txt has changed, and otherwise make deps must not run. Commit it and run the workflow twice."
+    hint: "actions/cache needs an id, path: deps, and a key with ${{ hashFiles('requirements.txt') }}. The step with make deps gets: if: steps.ID.outputs.cache-hit != 'true'"
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      wf() { python3 /lab/tools/run-workflow.py .github/workflows/checks.yml push main > "$t/out" 2>&1; }; slow() { grep -q 'installing the packages' "$t/out"; }
+      echo "a==$RANDOM.$RANDOM" >> requirements.txt; git commit -qam a; wf && slow && grep -q 'cache miss' "$t/out" || exit 1
+      wf && grep -q 'cache hit' "$t/out" && ! slow || exit 1
+      echo "b==$RANDOM.$RANDOM" >> requirements.txt; git commit -qam b; wf && slow
+    solution: |
+      cd /lab/shop
+      python3 - <<'END'
+      p = ".github/workflows/checks.yml"
+      s = open(p).read()
+      s = s.replace("      - run: make deps\n", """      - uses: actions/cache@v6
+              id: packages
+              with:
+                path: deps
+                key: deps-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+            - if: steps.packages.outputs.cache-hit != 'true'
+              run: make deps
+      """)
+      open(p, "w").write(s)
+      END
+      git commit -am "Cache the packages"
+      python3 /lab/tools/run-workflow.py .github/workflows/checks.yml
+      python3 /lab/tools/run-workflow.py .github/workflows/checks.yml
