@@ -1,0 +1,66 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each Terraform word to the building site."
+    pairs:
+      - [".tf files", "the architect's drawing"]
+      - ["state file", "the site register of what was built"]
+      - ["plan", "the work order you read first"]
+      - ["drift", "a neighbour repainted your gate"]
+    explain: "Terraform compares the drawing, the register and the real house before it does any work."
+  - after: "Why infrastructure as code"
+    type: mcq
+    q: "You write \"I want a VPC with this range\", not each step. What is this style called?"
+    options: ["Step by step", "Declarative", "Manual"]
+    answer: 1
+    explain: "You describe the end result and Terraform works out the steps and their order."
+  - after: "count and for_each: many copies from one block"
+    type: mcq
+    q: "You remove the first subnet from a list used with `count`. Why is that risky?"
+    options: ["The later ones shift and get replaced", "Terraform deletes the whole VPC", "Nothing, count uses names"]
+    answer: 0
+    explain: "With count the address is a number. for_each uses names, so only the removed one goes."
+  - after: "The workflow: init, fmt, validate, plan, apply, destroy"
+    type: order
+    q: "Put the daily Terraform commands in order."
+    options: ["plan", "apply", "fmt and validate", "init"]
+    answer: [3, 2, 0, 1]
+    explain: "Get the tools, check the files, read the work order, and only then let it build."
+  - after: "Reading a real plan"
+    type: output
+    q: "You read this plan line. What will happen to the subnet?"
+    code: |-
+      -/+ resource "aws_subnet" "this" {
+        ~ cidr_block = "10.0.2.0/24" -> "10.0.3.0/24" # forces replacement
+    options: ["Changed while it keeps running", "Nothing, it is only a comment", "Deleted, then a new one is created"]
+    answer: 2
+    explain: "-/+ means destroy and create again. Always look for this sign before you say yes."
+  - after: "The state file"
+    type: truefalse
+    q: "Marking a variable `sensitive` also hides it inside the state file."
+    answer: false
+    explain: "It only hides the value on the screen. The state file still holds it in plain text, so protect that file."
+  - after: "Drift"
+    type: mcq
+    q: "Someone changed a tag by hand in the console, and the change was right. What do you do?"
+    options: ["Put the change into the code", "Delete the state file", "Apply, so the old tag comes back"]
+    answer: 0
+    explain: "If the code does not know the change, the next apply will undo it."
+  - after: "The dependency graph and depends_on"
+    type: fill
+    q: "The subnet uses the VPC's id, so Terraform creates the ___ first."
+    options: ["subnet", "output", "VPC"]
+    answer: 2
+    explain: "Terraform reads who uses whom, and builds the thing that others need first."
+  - after: "Modules"
+    type: mcq
+    q: "Staging and prod need the same network with different ranges. What is the clean way?"
+    options: ["Copy the files and edit the copy", "One module, called twice with different inputs", "Build staging by hand"]
+    answer: 1
+    explain: "A module is a reusable drawing. Fix it once and both environments get the fix."
+  - after: "Adopting existing things: import"
+    type: mcq
+    q: "A bucket was made by hand. How does Terraform start managing it without deleting it?"
+    options: ["With an import block", "It finds the bucket by itself", "By running destroy first"]
+    answer: 0
+    explain: "Import writes the existing bucket into the state. Nothing in AWS changes."
