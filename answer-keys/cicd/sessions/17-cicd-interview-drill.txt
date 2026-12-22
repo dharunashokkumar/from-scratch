@@ -1,0 +1,21 @@
+# 1. What a small project should show
+# 2. The skeleton of the workflow
+# 3. A README that helps you
+# 4. The talk of 60 seconds
+%mkdir ~/talk; cd ~/talk
+%file ~/talk/talk.txt
+I built a small app that finds books in our college library.
+Every pull request starts the tests, about twenty of them, in one minute.
+Only green changes can be merged to main.
+After the merge, the pipeline builds one image and gives it the commit as its tag.
+The deploy step starts exactly this image on a small server.
+Then a smoke test searches for one book.
+If that fails, the old image is started again.
+My biggest mistake was a test that passed only on my laptop,
+because a file was not in Git. Since then I test in a fresh clone.
+The next thing that I would add is an alert for failed searches.
+%end
+cat talk.txt
+wc -w < talk.txt
+# 5. Three kinds of questions
+# 6. Be honest, and practise

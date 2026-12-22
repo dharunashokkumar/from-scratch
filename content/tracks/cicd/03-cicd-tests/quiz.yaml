@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "A rule says: free delivery from 300 on. Which values are most useful for tests?"
+    options:
+      - "1, 2 and 3"
+      - "299, 300 and 301"
+      - "1000, 2000 and 3000"
+      - "Only 500, one clear case is enough"
+    answer: 1
+    explain: "Mistakes such as < instead of <= show up only at the border."
+  - type: mcq
+    q: "Each function works alone, but the web page sends the text 10 where the code wants a number. Which test can find this?"
+    options:
+      - "A unit test of the price function with a number"
+      - "A formatter"
+      - "An integration test that connects page and code"
+      - "No test can find it"
+    answer: 2
+    explain: "The mistake lies between two parts, so a test must connect them."
+  - type: short
+    q: "What do you call a test that is sometimes green and sometimes red on the same code? One word."
+    answer: "flaky"
+    explain: "The usual causes are fixed waiting times, the real clock, random values and shared data."
+  - type: mcq
+    q: "What is the quickest way to find out whether a test is useful?"
+    options:
+      - "Break the code on purpose and see if the test turns red"
+      - "Count its lines"
+      - "Run it on a faster computer"
+      - "Check that it has been green for a year"
+    answer: 0
+    explain: "A test that stays green with broken code protects nothing."
+  - type: order
+    q: "Put the checks into the order that fails fast."
+    options:
+      - "End-to-end tests, 6 minutes"
+      - "Unit tests, 5 seconds"
+      - "Integration tests, 50 seconds"
+      - "Linter, 1 second"
+    answer: [3, 1, 2, 0]
+    explain: "The cheap checks come first, so a simple mistake is reported after seconds."
+  - type: mcq
+    q: "A project has 95 percent coverage. What does this prove?"
+    options:
+      - "The app has almost no bugs"
+      - "95 percent of the users are happy"
+      - "The tests compare 95 percent of all results"
+      - "95 percent of the lines ran during the tests, not that the results were checked"
+    answer: 3
+    explain: "A line can run without anybody comparing its result. Coverage shows gaps, not quality."

@@ -1,0 +1,18 @@
+direction: right
+
+push: "Trigger\ngit push" {style.fill: "#e7f5ff"}
+runner: "Runner: a clean machine" {
+  style.fill: "#fff3bf"
+  get: "get the commit"
+  lint: "lint"
+  test: "test"
+  build: "build"
+  get -> lint -> test -> build
+}
+green: "GREEN\nmerge is allowed" {style.fill: "#d8f3dc"}
+red: "RED\nread the log" {style.fill: "#ffe3e3"}
+
+push -> runner
+runner -> green: "all exit codes 0"
+runner -> red: "first code\nthat is not 0"
+red -> push: "repair, push again" {style.stroke-dash: 3}

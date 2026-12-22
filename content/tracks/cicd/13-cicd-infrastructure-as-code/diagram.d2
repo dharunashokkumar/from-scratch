@@ -1,0 +1,17 @@
+direction: right
+
+git: "Files in Git\nthe goal" {style.fill: "#e7f5ff"}
+plan: "plan\ncompare" {shape: diamond; style.fill: "#fff3bf"}
+review: "A person reads the list\n+ add, ~ change, - destroy" {style.fill: "#fff3bf"}
+apply: "apply" {style.fill: "#fff3bf"}
+real: "Real servers" {style.fill: "#d8f3dc"}
+state: "State\nshared, locked" {shape: cylinder}
+hand: "Change by hand" {style.fill: "#ffe3e3"}
+
+git -> plan
+state -> plan
+real -> plan: "read"
+plan -> review -> apply
+apply -> real
+apply -> state: "write down"
+hand -> real: "drift" {style.stroke-dash: 3}

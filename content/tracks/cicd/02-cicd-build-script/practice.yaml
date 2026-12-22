@@ -1,0 +1,45 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each rule to what it reacts to."
+    pairs:
+      - ["set -e", "a command that fails"]
+      - ["set -u", "a variable that was never set"]
+      - ["set -o pipefail", "a failure in the middle of a pipe"]
+    explain: "Three rules for three different ways in which a script can go on although something is wrong."
+  - after: "One command, from a clean start"
+    type: mcq
+    q: "You deleted old.py from the project, but the users still get it with each release. Which habit is missing?"
+    options: ["The build shows no colours", "The build does not remove its old result first", "The build has no Makefile"]
+    answer: 1
+    explain: "old.py is still in dist from an earlier build. A clean start would remove it."
+  - after: "The exit code is the answer"
+    type: output
+    q: "menu.txt has the lines tea 12 and coffee 20. What does the last command print?"
+    code: "$ grep -q juice menu.txt\n$ echo $?"
+    options: ["0", "juice", "1"]
+    answer: 2
+    explain: "grep returns 1 when it finds nothing. -q hides the text, the exit code is still there."
+  - after: "A script that lies"
+    type: truefalse
+    q: "A bash script without any extra rules stops at the first command that fails."
+    answer: false
+    explain: "By default it goes on with the next line. That is how a broken build can end with 0."
+  - after: "The line set -euo pipefail"
+    type: fill
+    q: "A script should stop when $FODLER was never set, because the name is misspelled. It needs: set ___"
+    options: ["-u", "-e", "-x"]
+    answer: 0
+    explain: "Without -u an unknown variable is just empty text. -x only shows each command."
+  - after: "The limits of set -e"
+    type: mcq
+    q: "A script has set -e. Which line does NOT stop it, although false always fails?"
+    options: ["false", "x=$(false)", "if false; then echo yes; fi"]
+    answer: 2
+    explain: "After if the shell only asks. A failure there is a normal answer, not a problem."
+  - after: "Short names with make"
+    type: mcq
+    q: "In the lesson, the second make build printed that nothing is to be done. Why?"
+    options: ["The packed file was newer than its sources", "make runs each target only once a day", "The first run had failed"]
+    answer: 0
+    explain: "make compares times. After a change in prices.py it would pack again."

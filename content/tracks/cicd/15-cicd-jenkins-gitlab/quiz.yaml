@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "In GitLab, lint and test are in the stage check, package is in the next stage. When does package start?"
+    options:
+      - "At the same time as lint and test"
+      - "As soon as one of the two is green"
+      - "When both are green"
+      - "Only when somebody presses a button"
+    answer: 2
+    explain: "Jobs in one stage run together. The next stage waits for the whole stage before it."
+  - type: short
+    q: "What is the name of the file with the pipeline of Jenkins?"
+    answer: "Jenkinsfile"
+    explain: "It has no ending and stands in the repository, so it can be reviewed like code."
+  - type: mcq
+    q: "Why should builds not run on the Jenkins controller?"
+    options:
+      - "It cannot run shell commands"
+      - "A build is foreign code and could read the settings and passwords there"
+      - "It has no network"
+      - "Only plugins may run there"
+    answer: 1
+    explain: "The controller gives out the work. The agents do it, and they should know as little as possible."
+  - type: mcq
+    q: "A Jenkins build is green, but the same commit fails on a new agent: a file is missing. What is the likely reason?"
+    options:
+      - "The old agent still has the file from an earlier build in its workspace"
+      - "The new agent is too slow"
+      - "Groovy has another version"
+      - "The commit was changed"
+    answer: 0
+    explain: "A workspace often stays. Clean it, or use a new container for each build."
+  - type: mcq
+    q: "Which line belongs into a Jenkinsfile when a command needs the variable TOKEN?"
+    options:
+      - "sh \"deploy --token ${TOKEN}\""
+      - "echo TOKEN"
+      - "script: deploy $TOKEN"
+      - "sh 'deploy --token \"$TOKEN\"'"
+    answer: 3
+    explain: "With single quotes the shell reads the variable. With double quotes Groovy writes the secret into the command."
+  - type: order
+    q: "You move a pipeline from Jenkins to GitLab. Put the steps in order."
+    options:
+      - "Turn off the old pipeline"
+      - "Write down the jobs, their order, and what they produce"
+      - "Let both run side by side and compare"
+      - "Write the new file and create new secrets"
+    answer: [1, 3, 2, 0]
+    explain: "First understand, then translate, then compare. The old pipeline goes last."

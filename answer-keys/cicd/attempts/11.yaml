@@ -1,0 +1,7 @@
+- {step: 1, name: no check, pass: false, do: "printf 'set -e\\nfor n in 1 2 3; do /lab/tools/farm out $n; /lab/tools/farm install $n $1; /lab/tools/farm in $n; done\\n' > /lab/rolling.sh"}
+- {step: 1, name: all out at once, pass: false, do: "printf 'set -e\\nfor n in 1 2 3; do /lab/tools/farm out $n; done; for n in 1 2 3; do /lab/tools/farm install $n $1; /lab/tools/farm check $n; /lab/tools/farm in $n; done\\n' > /lab/rolling.sh"}
+- {step: 1, name: chained with and, pass: true, do: "printf 'f=/lab/tools/farm\\nfor n in 1 2 3; do $f out $n && $f install $n $1 && $f check $n && $f in $n || exit 1; done\\n' > /lab/rolling.sh"}
+- {step: 2, name: always green, pass: false, do: "printf 'set -e\\nf=/lab/tools/farm; $f install green $1; $f check green; $f switch green\\n' > /lab/bluegreen.sh"}
+- {step: 2, name: switch before check, pass: false, do: "printf 'set -e\\nf=/lab/tools/farm; i=green; [ $($f live) = green ] && i=blue; $f install $i $1; $f switch $i; $f check $i\\n' > /lab/bluegreen.sh"}
+- {step: 3, name: installs again, pass: false, do: "printf 'bash /lab/bluegreen.sh 1.0\\n' > /lab/back.sh"}
+- {step: 4, name: looks only at the end, pass: false, do: "printf 'f=/lab/tools/farm; $f install canary $1; for p in 5 25 100; do $f share $p; done; [ $($f errors) -le 1 ] || { $f share 0; exit 1; }\\n' > /lab/canary.sh"}

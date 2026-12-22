@@ -1,0 +1,30 @@
+- {step: 1, name: the password in the cache, pass: false, do: "printf 'A: cache\\nB: artifact\\nC: cache\\nD: artifact\\nE: cache\\n' > /lab/answers.txt"}
+- {step: 1, name: small differences in writing, pass: true, do: "printf 'a cache\\nb: Artifact\\nC = none\\nD: artifact\\nE:cache\\n' > /lab/answers.txt"}
+- step: 2
+  name: one after the other
+  pass: false
+  do: "cd /lab/shop; printf 'on: push\\njobs:\\n  lint:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make lint\\n  test:\\n    needs: lint\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make deps\\n      - run: make test\\n  package:\\n    needs: test\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make package\\n' > .github/workflows/checks.yml; git commit -qam x"
+- step: 2
+  name: package does not wait
+  pass: false
+  do: "cd /lab/shop; printf 'on: push\\njobs:\\n  lint:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make lint\\n  test:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make deps\\n      - run: make test\\n  package:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make package\\n' > .github/workflows/checks.yml; git commit -qam x"
+- step: 3
+  name: the menu is repaired, but no matrix
+  pass: false
+  do: "cd /lab/shop; sed -i 's/kaapi ten/kaapi 10/' menu/ta.txt; git commit -qam x"
+- step: 4
+  name: the package is built a second time
+  pass: false
+  do: "cd /lab/shop; printf '  try:\\n    needs: package\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make package\\n      - run: make try\\n' >> .github/workflows/checks.yml; git commit -qam x"
+- step: 4
+  name: a cache carries the package
+  pass: false
+  do: "cd /lab/shop; printf '      - uses: actions/cache@v6\\n        with: {path: dist, key: dist}\\n  try:\\n    needs: package\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - uses: actions/cache@v6\\n        with: {path: dist, key: dist}\\n      - run: make try\\n' >> .github/workflows/checks.yml; git commit -qam x"
+- step: 5
+  name: a fixed key
+  pass: false
+  do: "cd /lab/shop; python3 -c 'p=\".github/workflows/checks.yml\"; s=open(p).read(); s=s.replace(\"      - run: make deps\\n\", \"      - uses: actions/cache@v6\\n        id: c\\n        with: {path: deps, key: packages}\\n      - if: steps.c.outputs.cache-hit != \\x27true\\x27\\n        run: make deps\\n\"); open(p,\"w\").write(s)'; git commit -qam x"
+- step: 5
+  name: a cache, but the slow command always runs
+  pass: false
+  do: "cd /lab/shop; python3 -c 'p=\".github/workflows/checks.yml\"; s=open(p).read(); s=s.replace(\"      - run: make deps\\n\", \"      - uses: actions/cache@v6\\n        with:\\n          path: deps\\n          key: ${{ hashFiles(\\x27requirements.txt\\x27) }}\\n      - run: make deps\\n\"); open(p,\"w\").write(s)'; git commit -qam x"

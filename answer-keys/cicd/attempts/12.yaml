@@ -1,0 +1,17 @@
+- {step: 1, name: asks once, pass: false, do: "echo 'curl -sf --max-time 5 http://127.0.0.1:8095/health' > /lab/app/health.sh"}
+- {step: 1, name: accepts every answer, pass: false, do: "echo 'for i in 1 2 3 4 5; do curl -s --max-time 1 http://127.0.0.1:8095/health && exit 0; sleep 1; done; exit 1' > /lab/app/health.sh"}
+- {step: 1, name: curl retries, pass: true, do: "echo 'curl -sf --max-time 1 --retry 4 --retry-delay 1 --retry-all-errors http://127.0.0.1:8095/health' > /lab/app/health.sh"}
+- {step: 2, name: only the total, pass: false, do: "echo '[ \"$(curl -s \"http://127.0.0.1:8095/total?count=3\")\" = 36 ]' > /lab/app/smoke.sh"}
+- step: 3
+  name: no rollback
+  pass: false
+  do: "printf 'set -e\\nln -sfn releases/$1 /lab/app/current\\nbash /lab/app/ctl.sh restart\\nbash /lab/app/health.sh\\nbash /lab/app/smoke.sh\\n' > /lab/app/deploy.sh; bash /lab/app/deploy.sh 1.1"
+  stop: "bash /lab/app/ctl.sh stop"
+- step: 3
+  name: rollback always to 1.0
+  pass: false
+  do: "printf 'ln -sfn releases/$1 /lab/app/current\\nbash /lab/app/ctl.sh restart\\nbash /lab/app/health.sh && bash /lab/app/smoke.sh && exit 0\\nln -sfn releases/1.0 /lab/app/current\\nbash /lab/app/ctl.sh restart; exit 1\\n' > /lab/app/deploy.sh; bash /lab/app/deploy.sh 1.1"
+  stop: "bash /lab/app/ctl.sh stop"
+- {step: 4, name: rename, pass: false, do: "echo 'alter table customers rename column name to full_name;' > /lab/db/expand.sql; python3 /lab/db/sql.py /lab/db/expand.sql"}
+- {step: 5, name: only drop, pass: false, do: "echo 'alter table customers drop column name;' > /lab/db/contract.sql"}
+- {step: 5, name: overwrites new values, pass: false, do: "echo 'update customers set full_name = name; alter table customers drop column name;' > /lab/db/contract.sql"}

@@ -1,0 +1,12 @@
+direction: right
+
+tag: "Tag v1.5.0\non a green commit" {style.fill: "#e7f5ff"}
+build: "Build ONCE" {style.fill: "#fff3bf"}
+store: "Store of releases\n1.4.2, 1.5.0\neach with a checksum" {shape: cylinder; style.fill: "#e7f5ff"}
+staging: "Staging\nown settings" {style.fill: "#fff3bf"}
+prod: "Production\nown settings" {style.fill: "#d8f3dc"}
+
+tag -> build -> store
+store -> staging: "1. promote"
+staging -> prod: "2. tests green:\npromote the same file"
+store -> prod: "rollback:\n1.4.2 is still there" {style.stroke-dash: 3}

@@ -1,0 +1,29 @@
+# 1. Recreate: stop the old, start the new
+# 2. Rolling: one server after the other
+# 3. Blue-green: two complete sets
+%mkdir -p ~/shop/blue ~/shop/green; cd ~/shop; echo "shop 1.0" > blue/page.txt; ln -s blue live
+cat live/page.txt
+echo "shop 2.0" > green/page.txt
+cat live/page.txt
+ln -sfn green live
+cat live/page.txt
+ln -sfn blue live
+cat live/page.txt
+# 4. Canary: a few users first
+# 5. Feature flags: installed is not released
+%file ~/shop/checkout.py
+import hashlib, sys
+
+PERCENT = int(sys.argv[1])
+
+def new_checkout(user):
+    number = int(hashlib.sha256(user.encode()).hexdigest(), 16) % 100
+    return number < PERCENT
+
+for user in ["ravi", "anu", "meera", "john"]:
+    print(user, "new page" if new_checkout(user) else "old page")
+%end
+cat checkout.py
+python3 checkout.py 0
+python3 checkout.py 50
+# 6. How to choose

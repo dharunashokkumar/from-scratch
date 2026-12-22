@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "A job has one step: run: make test. The log says that make finds no Makefile. What is missing?"
+    options:
+      - "The step that uses actions/checkout"
+      - "A second runner"
+      - "The key name"
+      - "A Makefile on your laptop"
+    answer: 0
+    explain: "The runner starts with an empty folder. Checkout brings the code of the commit."
+  - type: mcq
+    q: "What is the difference between run and uses?"
+    options:
+      - "run is for Linux, uses is for Windows"
+      - "run starts a job, uses starts a workflow"
+      - "run executes your shell commands, uses takes a ready action from a repository"
+      - "There is none, both start a shell"
+    answer: 2
+    explain: "Each step has exactly one of the two. An action also needs a version after @."
+  - type: short
+    q: "In which folder of the repository does GitHub look for workflow files? Write the path."
+    answer: ".github/workflows"
+    explain: "The files end in .yml or .yaml. In another folder nothing starts, and there is no error message."
+  - type: mcq
+    q: "Step 1 is run: cd docs. Step 2 is run: ls. What does step 2 list?"
+    options:
+      - "The files in docs"
+      - "Nothing, the runner was thrown away"
+      - "The home folder of the user"
+      - "The files in the project folder"
+    answer: 3
+    explain: "Each run step gets a new shell that starts in the project folder. Use working-directory or one step."
+  - type: order
+    q: "You want the check test to be required for a merge. Put the steps in order."
+    options:
+      - "Select the check in the rule for main"
+      - "Commit the workflow with the job test"
+      - "A red check now blocks the merge"
+      - "Let the workflow run once, so GitHub knows the check"
+    answer: [1, 3, 0, 2]
+    explain: "GitHub offers only checks that ran recently in this repository."
+  - type: mcq
+    q: "The last line of a red step says: Process completed with exit code 2. What do you do?"
+    options:
+      - "Search the internet for exit code 2"
+      - "Go up in the log to the first real error of the command"
+      - "Change the runner to another system"
+      - "Press run again until it is green"
+    answer: 1
+    explain: "The line only repeats that the command failed. The cause stands above it."

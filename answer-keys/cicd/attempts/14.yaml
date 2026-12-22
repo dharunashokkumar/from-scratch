@@ -1,0 +1,7 @@
+- {step: 1, name: only 500, pass: false, do: "echo 'awk \"\\$2 == 500 {b++} END {printf \\\"%.2f\\\\n\\\", 100 * (NR - b) / NR}\" $1' > /lab/sli.sh"}
+- {step: 1, name: python, pass: true, do: "printf 'python3 -c \"import sys; r=[int(l.split()[1]) for l in open(sys.argv[1])]; print(format(100*sum(x<500 for x in r)/len(r), str(chr(46))+chr(50)+chr(102)))\" $1\\n' > /lab/sli.sh"}
+- {step: 2, name: whole file, pass: false, do: "echo 'b=$(awk \"\\$2 >= 500\" $1 | wc -l); n=$(wc -l < $1); [ $n -ge 20 ] && [ $((b * 100)) -gt $((n * 5)) ] && { echo ALERT $b; exit 1; }; exit 0' > /lab/alert.sh"}
+- {step: 2, name: shell arithmetic, pass: true, do: "echo 'x=$(tail -n 100 $1); n=$(echo \"$x\" | wc -l); b=$(echo \"$x\" | awk \"\\$2 >= 500\" | wc -l); if [ $n -ge 20 ] && [ $((b * 100)) -gt $((n * 5)) ]; then echo \"ALERT $b failed\"; exit 1; fi' > /lab/alert.sh"}
+- {step: 3, name: cut off instead of rounded, pass: false, do: "echo 'python3 -c \"g,t,f=$1,$2,$3; l=int(t*(100-g)/100)-f; print(max(l,0)); raise SystemExit(l<=0)\"' > /lab/budget.sh"}
+- {step: 4, name: average, pass: false, do: "printf 'lead: 12\\nfail: 18\\nrecovery: 3\\n' > /lab/dora.txt"}
+- {step: 5, name: from the deploy, pass: false, do: "printf 'detect: 14\\nrecover: 27\\nactions: B D\\n' > /lab/picked.txt"}

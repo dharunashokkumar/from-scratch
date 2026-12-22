@@ -1,0 +1,18 @@
+direction: right
+
+laptop: "Laptop\nedit and commit" {style.fill: "#e7f5ff"}
+ci: "Continuous integration" {
+  style.fill: "#fff3bf"
+  build: "build"
+  test: "test"
+  build -> test
+}
+ready: "Ready to release" {style.fill: "#e7f5ff"}
+users: "Production\nreal users" {style.fill: "#d8f3dc"}
+
+laptop -> ci: "small push,\noften"
+ci -> laptop: "red: repair it" {style.stroke-dash: 3}
+ci -> ready: "green"
+ready -> users: "continuous delivery:\na person presses the button"
+ready -> users: "continuous deployment:\nno button" {style.stroke-dash: 3}
+users -> laptop: "feedback" {style.stroke-dash: 3}

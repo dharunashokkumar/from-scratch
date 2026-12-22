@@ -1,0 +1,119 @@
+id: cicd-versions-releases-lab
+title: Release 1.5.0 and prove that it is the same file
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3 less nano >/dev/null
+  rm -rf /lab/server /lab/shop /lab/releases /lab/env /lab/download /lab/cases.txt /lab/versions.txt /lab/broken.txt /lab/release.sh /lab/promote.sh
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  mkdir -p /lab/server /lab/shop /lab/releases /lab/env/staging /lab/env/production /lab/download
+  cat > /lab/cases.txt <<'END'
+  Each program is at version 1.4.2 now. Which number does its next release get?
+  A: a wrong total is repaired, nothing else
+  B: a new command "report" is added, everything old works as before
+  C: the command "price" is renamed to "cost", the old name is gone
+  D: a new command is added and two mistakes are repaired
+  END
+  git init -q --bare /lab/server/shop.git && cd /lab/shop && git init -q && git remote add origin /lab/server/shop.git
+  printf '# Changelog\n\n## 1.4.2 - 2026-11-20\n- Fixed: the price of tea is 12.\n' > CHANGELOG.md
+  printf 'PRICES = {"tea": 12}\n' > prices.py; printf 'from prices import PRICES\n\nprint(PRICES)\n' > app.py
+  git add . && git commit -qm "fix: correct the tea price" && git tag -a v1.4.2 -m "Version 1.4.2"
+  printf 'PRICES = {"tea": 12, "juice": 8}\n' > prices.py && git commit -qam "feat: add juice"
+  printf 'from prices import PRICES\n\nfor name, price in PRICES.items():\n    print(name, price)\n' > app.py && git commit -qam "fix: print one line for each thing"
+  git push -q -u origin main && git push -q origin v1.4.2
+  cd /lab/download && for f in one two three; do head -c 2000 /dev/urandom | base64 > shop-$f.txt; done && sha256sum shop-*.txt > SHA256SUMS && printf 'x' >> shop-two.txt
+steps:
+  - prompt: "Read /lab/cases.txt. Write the next version number for each case into /lab/versions.txt, one line per case, for example: A: 1.0.0"
+    hint: "Ask for each case: does something old stop working? Is something new added? Or are there only repairs? The biggest change decides."
+    check: |
+      f=/lab/versions.txt; test -f $f && test "$(grep -c '[^[:space:]]' $f)" = 4 || exit 1
+      n() { grep -Eqi "^ *$1 *[:=]? *v?$2 *\$" $f; }
+      n A '1\.4\.3' && n B '1\.5\.0' && n C '2\.0\.0' && n D '1\.5\.0'
+    solution: |
+      printf 'A: 1.4.3\nB: 1.5.0\nC: 2.0.0\nD: 1.5.0\n' > /lab/versions.txt
+  - prompt: "In /lab/shop, look at the commits since the tag v1.4.2 and choose the next version. Add a section for it above 1.4.2 in CHANGELOG.md, with a line that starts with ## and the number, and one line for each of the two changes (mention juice in one of them). Commit it on main, put an annotated tag on that commit, for example v3.2.1, and push main and the tag."
+    hint: "git log --oneline v1.4.2..main shows a feat and a fix. git tag -a NAME -m TEXT makes an annotated tag. git push origin main NAME sends both."
+    check: |
+      s=/lab/server/shop.git; test "$(git -C $s cat-file -t refs/tags/v1.5.0 2>/dev/null)" = tag || exit 1
+      test "$(git -C $s for-each-ref --format='%(refname:short)' refs/tags | tr '\n' ' ')" = "v1.4.2 v1.5.0 " && git -C $s merge-base --is-ancestor v1.5.0 main || exit 1
+      git -C $s show v1.5.0:CHANGELOG.md | python3 -c '
+      import re, sys
+      parts = re.split(r"^## *", sys.stdin.read(), flags=re.M)[1:]
+      assert re.match(r"\[?v?1\.5\.0\b", parts[0]) and re.match(r"\[?v?1\.4\.2\b", parts[1])
+      lines = [l for l in parts[0].split("\n")[1:] if re.match(r"\s*[-*] *\S", l)]
+      assert len(lines) >= 2 and any("juice" in l.lower() for l in lines)' 2>/dev/null
+    solution: |
+      cd /lab/shop
+      git log --oneline v1.4.2..main
+      python3 - <<'END'
+      s = open("CHANGELOG.md").read()
+      new = "## 1.5.0 - 2026-12-01\n- Added: juice for 8.\n- Fixed: the menu shows one line for each thing.\n\n"
+      open("CHANGELOG.md", "w").write(s.replace("## 1.4.2", new + "## 1.4.2", 1))
+      END
+      git commit -am "Release 1.5.0"
+      git tag -a v1.5.0 -m "Version 1.5.0"
+      git push origin main v1.5.0
+  - prompt: "Write /lab/release.sh. Called as: bash /lab/release.sh 1.5.0, it packs the files of the tag v1.5.0 of /lab/shop into /lab/releases/1.5.0/shop.tar.gz and writes the file SHA256SUMS next to it. It must take the files of the tag, not those in your working folder. If this version already exists in /lab/releases or the tag does not exist, it changes nothing and ends with an exit code that is not 0. Then make the releases 1.4.2 and 1.5.0."
+    hint: "git -C /lab/shop archive --format=tar.gz -o FILE v1.5.0 packs a tag. Check first: git -C /lab/shop rev-parse -q --verify refs/tags/v1.5.0. Run sha256sum inside the folder, so that the file contains only the name."
+    check: |
+      test -f /lab/release.sh || exit 1
+      for v in 1.4.2 1.5.0; do
+        cd /lab/releases/$v 2>/dev/null && sha256sum -c SHA256SUMS >/dev/null 2>&1 && grep -Eq ' [*]?(\./)?shop\.tar\.gz$' SHA256SUMS || exit 1
+        tar -xzOf shop.tar.gz --wildcards '*prices.py' 2>/dev/null | cmp -s - <(git -C /lab/shop show v$v:prices.py) || exit 1
+      done
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop "$t/shop"; mkdir "$t/releases"; sed -e "s#/lab/shop#$t/shop#g" -e "s#/lab/releases#$t/releases#g" /lab/release.sh > "$t/release.sh"
+      cd "$t/shop" && echo 'PRICES = "not committed"' > prices.py && cd "$t" || exit 1
+      bash "$t/release.sh" 1.5.0 >/dev/null 2>&1 || exit 1
+      tar -xzOf releases/1.5.0/shop.tar.gz --wildcards '*prices.py' | grep -q juice || exit 1
+      a=$(find releases/1.5.0 -type f -exec stat -c '%n %y' {} + | sort); sleep 0.1
+      bash "$t/release.sh" 1.5.0 >/dev/null 2>&1 && exit 1
+      test "$a" = "$(find releases/1.5.0 -type f -exec stat -c '%n %y' {} + | sort)" || exit 1
+      bash "$t/release.sh" 9.9.9 >/dev/null 2>&1 && exit 1
+      test ! -e releases/9.9.9
+    solution: |
+      cat > /lab/release.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      v=$1
+      out=/lab/releases/$v
+      git -C /lab/shop rev-parse -q --verify "refs/tags/v$v" >/dev/null || { echo "no tag v$v"; exit 1; }
+      test ! -e "$out" || { echo "$v exists already"; exit 1; }
+      mkdir -p "$out"
+      git -C /lab/shop archive --format=tar.gz -o "$out/shop.tar.gz" "v$v"
+      cd "$out"
+      sha256sum shop.tar.gz > SHA256SUMS
+      echo "released $v"
+      END
+      bash /lab/release.sh 1.4.2
+      bash /lab/release.sh 1.5.0
+  - prompt: "The folder /lab/download has three files and their checksums in SHA256SUMS. One file was damaged on the way. Find out which one, and write its name into /lab/broken.txt."
+    hint: "Go into the folder and use sha256sum with -c."
+    check: |
+      test "$(tr -d '[:space:]' < /lab/broken.txt 2>/dev/null | sed 's#.*/##')" = shop-two.txt
+    solution: |
+      cd /lab/download
+      sha256sum -c SHA256SUMS || true
+      echo shop-two.txt > /lab/broken.txt
+  - prompt: "Write /lab/promote.sh. Called as: bash /lab/promote.sh 1.5.0 staging, it first checks the checksum of the release in /lab/releases/1.5.0. If it fits, it copies shop.tar.gz into /lab/env/staging and writes the number into the file version there. It works the same way for production. If the file does not fit its checksum, it changes nothing in the environment and ends with an exit code that is not 0. Then promote 1.5.0 to staging and to production."
+    hint: "cd into the release folder, then sha256sum -c SHA256SUMS. With set -e the script stops there by itself when the check fails."
+    check: |
+      test -f /lab/promote.sh || exit 1
+      for e in staging production; do cmp -s /lab/releases/1.5.0/shop.tar.gz /lab/env/$e/shop.tar.gz && test "$(tr -d '[:space:]' < /lab/env/$e/version)" = 1.5.0 || exit 1; done
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/releases /lab/env "$t/"; sed -e "s#/lab/releases#$t/releases#g" -e "s#/lab/env#$t/env#g" /lab/promote.sh > "$t/promote.sh"; cd "$t" || exit 1
+      bash promote.sh 1.4.2 production >/dev/null 2>&1 && cmp -s releases/1.4.2/shop.tar.gz env/production/shop.tar.gz && test "$(tr -d '[:space:]' < env/production/version)" = 1.4.2 && test "$(tr -d '[:space:]' < env/staging/version)" = 1.5.0 || exit 1
+      echo x >> releases/1.5.0/shop.tar.gz; bash promote.sh 1.5.0 production >/dev/null 2>&1 && exit 1
+      cmp -s releases/1.4.2/shop.tar.gz env/production/shop.tar.gz && test "$(tr -d '[:space:]' < env/production/version)" = 1.4.2
+    solution: |
+      cat > /lab/promote.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      cd "/lab/releases/$1"
+      sha256sum -c SHA256SUMS
+      cp shop.tar.gz "/lab/env/$2/"
+      echo "$1" > "/lab/env/$2/version"
+      echo "$2 has version $1"
+      END
+      bash /lab/promote.sh 1.5.0 staging
+      bash /lab/promote.sh 1.5.0 production

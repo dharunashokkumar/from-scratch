@@ -1,0 +1,37 @@
+- step: 1
+  name: only the 300 test
+  pass: false
+  do: "sed -i 's/^    def test_no_disc/    def test_free(self):\\n        self.assertEqual(delivery(300), 0)\\n\\n    def test_no_disc/' /lab/shop/test_price.py"
+- step: 1
+  name: test without a comparison
+  pass: false
+  do: "sed -i 's/^    def test_no_disc/    def test_free(self):\\n        delivery(300); delivery(299)\\n\\n    def test_no_disc/' /lab/shop/test_price.py"
+- step: 3
+  name: no comparison
+  pass: false
+  do: "printf 'cd \"$(dirname \"$0\")\"; python3 server.py 8090 & p=$!\\nsleep 1; curl -s \"http://127.0.0.1:8090/total?price=10&count=10\"; kill $p\\n' > /lab/shop/e2e.sh"
+- step: 3
+  name: server left running
+  pass: false
+  do: "printf 'cd \"$(dirname \"$0\")\"\\npython3 server.py 8090 & sleep 1\\ntest \"$(curl -s \"http://127.0.0.1:8090/total?price=10&count=10\")\" = 90\\n' > /lab/shop/e2e.sh"
+  stop: "pkill -f '^python3 server.py 8090$'"
+- step: 3
+  name: simple sleep and kill
+  pass: true
+  do: "printf 'cd /lab/shop\\npython3 server.py 8090 &\\np=$!\\nsleep 1\\na=$(curl -s \"http://127.0.0.1:8090/total?price=10&count=10\")\\nkill $p\\n[ \"$a\" = 90 ]\\n' > /lab/shop/e2e.sh"
+- step: 4
+  name: longer sleep
+  pass: false
+  do: "sed -i 's/sleep(0.5)/sleep(3)/' /lab/shop/test_flaky.py"
+- step: 4
+  name: no assert
+  pass: false
+  do: "sed -i 's/self.assertTrue(o.ready)/pass/' /lab/shop/test_flaky.py"
+- step: 4
+  name: range loop
+  pass: true
+  do: "sed -i 's/^        time.sleep(0.5)/        for _ in range(500):\\n            if o.ready:\\n                break\\n            time.sleep(0.01)/' /lab/shop/test_flaky.py"
+- step: 5
+  name: goes on after red
+  pass: false
+  do: "printf 'cd \"$(dirname \"$0\")\"\\necho lint; python3 -m py_compile price.py server.py\\necho unit; python3 -m unittest test_price\\necho e2e; bash e2e.sh\\n' > /lab/shop/verify.sh"

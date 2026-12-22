@@ -1,0 +1,51 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each check to the bicycle factory."
+    pairs:
+      - ["unit test", "check the brake lever on the table"]
+      - ["integration test", "lever, cable and brake together"]
+      - ["end-to-end test", "ride the finished bicycle"]
+      - ["linter", "look at the drawing"]
+    explain: "The further right on the road, the more real the check is, and the slower."
+  - after: "A unit test checks one function"
+    type: output
+    q: "The rule is: 10 percent off from 10 pieces on. What does this code give for total(10, 10)?"
+    code: "def total(price, count):\n    if count > 10:\n        return price * count * 0.9\n    return price * count"
+    options: ["90", "100", "10"]
+    answer: 1
+    explain: "10 is not greater than 10, so there is no discount. The border value shows the mistake."
+  - after: "Red tells you where"
+    type: fill
+    q: "When a test fails, python3 -m unittest ends with exit code ___."
+    options: ["0", "90", "1"]
+    answer: 2
+    explain: "This number, not the text, makes the pipeline red."
+  - after: "Integration and end-to-end tests"
+    type: truefalse
+    q: "If all unit tests are green, the finished app works for the user."
+    answer: false
+    explain: "The parts can be right while the connection between them is wrong."
+  - after: "What makes a test useful"
+    type: mcq
+    q: "A test calls total(10, 10) and compares nothing. When does it turn red?"
+    options: ["When the result is wrong", "Only when the function crashes", "When coverage is low"]
+    answer: 1
+    explain: "Without a comparison a wrong number passes. It still counts for coverage."
+  - after: "A linter reads the code without running it"
+    type: mcq
+    q: "Which mistake can a linter find without knowing your shop?"
+    options: ["A name that is used but never defined", "A discount of 9 percent where 10 is right", "A page that customers do not like"]
+    answer: 0
+    explain: "An unknown name is wrong in every program. The right discount is a rule of your shop."
+  - after: "Fail fast, and no flaky tests"
+    type: mcq
+    q: "A test waits 2 seconds for a page and is red once a week. What is the best repair?"
+    options: ["Run it again until it is green", "Delete the assert", "Check repeatedly until the page is there, with a time limit"]
+    answer: 2
+    explain: "It goes on as soon as the page is ready, and a page that never comes is still reported."
+  - after: "Fail fast, and no flaky tests"
+    type: truefalse
+    q: "Fail fast means that the quick checks run before the slow ones."
+    answer: true
+    explain: "A small mistake is then reported within seconds, and the slow machines stay free."

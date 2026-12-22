@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "The SLO is 99.9 percent and the month is half over. The error budget is used up. What is the agreed reaction?"
+    options:
+      - "Raise the SLO to 100 percent"
+      - "Work on stability before new risky changes"
+      - "Switch off the monitoring until next month"
+      - "Deploy twice as often"
+    answer: 1
+    explain: "The budget is a rule that both sides accepted before. When it is gone, stability comes first."
+  - type: mcq
+    q: "Which alert may wake somebody at night?"
+    options:
+      - "The processor of one of five servers is at 80 percent"
+      - "One request failed at 03:12"
+      - "A certificate ends in 40 days"
+      - "12 percent of the payments have failed for five minutes"
+    answer: 3
+    explain: "Users are hit now, and waiting makes it worse. The others can wait or need no action."
+  - type: mcq
+    q: "Users say that checkout is slow. The app calls six services. Which signal shows best where the time goes?"
+    options:
+      - "A trace of one slow request"
+      - "The number of deploys"
+      - "The total number of log lines"
+      - "The error budget"
+    answer: 0
+    explain: "A trace shows the time at each stop of one request."
+  - type: short
+    q: "What do we call the measured value, such as the share of successful orders? Write the three letters."
+    answer: "SLI"
+    explain: "I for indicator. The SLO is the goal for this value."
+  - type: mcq
+    q: "Which of these is one of the DORA metrics?"
+    options:
+      - "Lines of code per developer"
+      - "Number of open tickets"
+      - "Time from a commit until it runs in production"
+      - "Processor load of the CI server"
+    answer: 2
+    explain: "It is the change lead time. DORA measures how changes flow and how stable the deploys are."
+  - type: order
+    q: "Put the life of an incident in order."
+    options:
+      - "Blameless review with actions"
+      - "The rollback ends the errors"
+      - "The alert fires"
+      - "Users begin to see errors"
+    answer: [3, 2, 1, 0]
+    explain: "First stop the damage, then search for the deeper causes. The time between the first two shows how good the monitoring is."

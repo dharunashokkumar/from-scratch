@@ -1,0 +1,19 @@
+direction: right
+
+event: "Event\npush, pull_request" {style.fill: "#e7f5ff"}
+wf: "Workflow\n.github/workflows/checks.yml" {
+  style.fill: "#fff3bf"
+  job: "Job: test\nruns-on: ubuntu-24.04" {
+    s1: "step 1\nuses: actions/checkout"
+    s2: "step 2\nrun: make test"
+    s1 -> s2
+  }
+}
+check: "Check \"test\"\non the pull request" {shape: diamond}
+merge: "merge into main" {style.fill: "#d8f3dc"}
+block: "merge is blocked" {style.fill: "#ffe3e3"}
+
+event -> wf: "starts"
+wf -> check: "reports"
+check -> merge: "green"
+check -> block: "red, if required"

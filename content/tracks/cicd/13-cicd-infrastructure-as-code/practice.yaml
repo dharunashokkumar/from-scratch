@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the classroom."
+    pairs:
+      - ["desired state", "what the paper shows"]
+      - ["drift", "a table was moved, the paper was not changed"]
+      - ["plan", "the list of differences"]
+      - ["apply", "doing what stands on the list"]
+    explain: "You compare paper and room first. Only then does somebody move furniture."
+  - after: "Why by hand does not scale"
+    type: mcq
+    q: "What is a snowflake server?"
+    options: ["A server in a cold country", "A server that was changed by hand so often that nobody could build a second one", "A server without an operating system"]
+    answer: 1
+    explain: "Each snowflake is different. If such a server dies, its settings die with it."
+  - after: "Idempotent: twice is the same as once"
+    type: output
+    q: "How many lines has app.conf after these commands, if it did not exist before?"
+    code: "$ echo \"port=8080\" >> app.conf\n$ grep -qx \"port=8080\" app.conf || echo \"port=8080\" >> app.conf\n$ grep -qx \"port=8080\" app.conf || echo \"port=8080\" >> app.conf"
+    options: ["One", "Two", "Three"]
+    answer: 0
+    explain: "The first line adds it. The other two find the line and do nothing."
+  - after: "Terraform: plan, apply, state"
+    type: fill
+    q: "The command that shows the changes but does not touch the cloud is terraform ___."
+    options: ["apply", "init", "plan"]
+    answer: 2
+    explain: "plan is for reading, apply is for doing. init only prepares the folder."
+  - after: "The state file"
+    type: truefalse
+    q: "For a team it is enough that everybody has the state file on the own laptop."
+    answer: false
+    explain: "Then nobody knows what the others have created. A shared backend with a lock solves this."
+  - after: "Ansible: the inside of the server"
+    type: mcq
+    q: "You run a good playbook a second time, and nothing on the server has changed. What should the summary say?"
+    options: ["changed=0", "failed=1", "The same number of changes as before"]
+    answer: 0
+    explain: "The tasks describe results. They are already there, so nothing is done."
+  - after: "In the pipeline, and GitOps"
+    type: mcq
+    q: "In a GitOps system you change a setting in production by hand. What happens usually?"
+    options: ["It is copied into Git", "The change is taken back by the program", "It stays until the next year"]
+    answer: 1
+    explain: "The program compares with Git and repairs the difference. So also a quick repair goes through Git."

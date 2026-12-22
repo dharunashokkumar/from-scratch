@@ -1,0 +1,36 @@
+- step: 1
+  name: no set -e
+  pass: false
+  do: "printf 'cd \"$(dirname \"$0\")\"\\nrm -rf dist; mkdir dist\\ncp app.py prices.py dist\\necho done\\n' > /lab/shop/build.sh"
+- step: 1
+  name: chained with and
+  pass: true
+  do: "printf 'cd \"$(dirname \"$0\")\" && rm -rf dist && mkdir dist && cp app.py prices.py dist\\n' > /lab/shop/build.sh"
+- step: 1
+  name: fixed path
+  pass: false
+  do: "printf 'set -e\\ncd /lab/shop\\nrm -rf dist; mkdir dist\\ncp app.py prices.py dist\\n' > /lab/shop/build.sh"
+- step: 2
+  name: exit always 1
+  pass: false
+  do: "echo 'exit 1' >> /lab/shop/report.sh"
+- step: 2
+  name: without a pipe
+  pass: true
+  do: "printf 'cd \"$(dirname \"$0\")\"\\npython3 count.py > report.txt; r=$?; cat report.txt; exit $r\\n' > /lab/shop/report.sh"
+- step: 2
+  name: only set -e
+  pass: false
+  do: "sed -i 's/^cd /set -e\\ncd /' /lab/shop/report.sh"
+- step: 3
+  name: only counts words
+  pass: false
+  do: "printf 'cd \"$(dirname \"$0\")\"; grep -q twenty menu.txt && { cat menu.txt; exit 1; }; exit 0\\n' > /lab/shop/check.sh"
+- step: 4
+  name: no phony
+  pass: false
+  do: "printf 'check:\\n\\tbash check.sh\\nbuild: check\\n\\tbash build.sh\\nclean:\\n\\trm -rf dist\\n' > /lab/shop/Makefile"
+- step: 5
+  name: dist committed
+  pass: false
+  do: "cd /lab/shop; echo report.txt > .gitignore; git add .; git commit -qm x"

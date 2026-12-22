@@ -1,0 +1,130 @@
+id: cicd-pipeline-idea-lab
+title: Your own pipeline runner
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git make python3 less nano >/dev/null
+  rm -rf /lab/server /lab/shop /lab/clean /lab/ci
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  mkdir -p /lab/server /lab/ci && git init -q --bare /lab/server/shop.git
+  mkdir -p /lab/shop && cd /lab/shop && git init -q
+  printf '.PHONY: lint test build\nlint:\n\tpython3 -m py_compile price.py\n\ntest:\n\tpython3 test_price.py\n\nbuild:\n\tmkdir -p dist\n\tcp *.py dist/\n' > Makefile
+  printf 'from tax import TAX\n\n\ndef total(price, count):\n    return price * count + TAX\n' > price.py
+  printf 'from price import total\n\nassert total(10, 3) == 35, "3 pieces for 10 plus 5 tax must be 35"\nprint("test passed")\n' > test_price.py
+  printf 'dist/\n__pycache__/\n' > .gitignore
+  git add . && git commit -qm "Add the shop"
+  git remote add origin /lab/server/shop.git && git push -q -u origin main
+  git switch -q -c feat/juice
+  printf 'from tax import TAX\nJUICE = 8\n\n\ndef total(price, count):\n    return price * count - TAX\n' > price.py
+  git commit -qam "Add juice" && git push -q -u origin feat/juice
+  git switch -q main
+  printf 'TAX = 5\n' > tax.py
+steps:
+  - prompt: "In /lab/shop, make test is green. Clone the server repository /lab/server/shop.git into /lab/clean and run make test there: it is red. Find the reason, repair it in /lab/shop on main, and push. A new clone of main must be green."
+    hint: "A runner sees only what is committed and pushed. git status in /lab/shop shows a file with ??."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+      git clone -q --branch main /lab/server/shop.git "$t/c" 2>/dev/null && cd "$t/c" && make test >/dev/null 2>&1 && git cat-file -e HEAD:tax.py 2>/dev/null
+    solution: |
+      git clone -q /lab/server/shop.git /lab/clean
+      cd /lab/clean && make test || true
+      cd /lab/shop && git status --short
+      git add tax.py
+      git commit -m "Add the forgotten tax file"
+      git push
+  - prompt: "Write the runner /lab/ci/run.sh. Called as: bash /lab/ci/run.sh REPOSITORY BRANCH, it clones that branch into a new empty folder and runs make lint, make test and make build there, in this order. It prints the name of each stage, stops at the first red one, and its last line is GREEN, or RED at and the name of the stage. The exit code must be 0 only for GREEN. At the end it removes its folder."
+    hint: "mktemp -d makes the empty folder, trap 'rm -rf \"$work\"' EXIT removes it at every end. Loop: for stage in lint test build. Test it with /lab/server/shop.git main and with feat/juice."
+    check: |
+      test -f /lab/ci/run.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; mkdir "$t/r" "$t/tmp" "$t/any"; cd "$t/r" && git init -q -b main . && git config user.name x && git config user.email x@example.com || exit 1
+      mk() { git switch -q -c "$1"; printf '.PHONY: lint test build\nlint:\n\t@echo did-lint; exit %s\ntest:\n\t@echo did-test; exit %s\nbuild:\n\t@echo did-build; exit %s\n' $2 $3 $4 > Makefile; git add . && git commit -qm "$1"; }
+      mk ok 0 0 0; mk nolint 1 0 0; mk notest 0 1 0; mk feat/nobuild 0 0 1
+      go() { cd "$t/any"; TMPDIR="$t/tmp" bash /lab/ci/run.sh "$t/r" "$1" > "$t/out" 2>&1 </dev/null; r=$?; did=$(grep -o '^did-[a-z]*' "$t/out" | tr '\n' ' '); last=$(grep . "$t/out" | tail -n 1); test -z "$(ls -A "$t/any")" && test -z "$(ls -A "$t/tmp")"; }
+      go ok && test $r = 0 && test "$did" = "did-lint did-test did-build " && echo "$last" | grep -q 'GREEN' || exit 1
+      go nolint && test $r != 0 && test "$did" = "did-lint " && echo "$last" | grep -q 'RED.*lint' || exit 1
+      go notest && test $r != 0 && test "$did" = "did-lint did-test " && echo "$last" | grep -q 'RED.*test' || exit 1
+      go feat/nobuild && test $r != 0 && echo "$last" | grep -q 'RED.*build'
+    solution: |
+      cat > /lab/ci/run.sh <<'END'
+      #!/bin/bash
+      unset GIT_DIR
+      work=$(mktemp -d)
+      trap 'rm -rf "$work"' EXIT
+      git clone -q --branch "$2" "$1" "$work" || { echo "RED at clone"; exit 1; }
+      cd "$work"
+      for stage in lint test build; do
+        echo "== $stage"
+        make "$stage" || { echo "RED at $stage"; exit 1; }
+      done
+      echo "GREEN"
+      END
+      bash /lab/ci/run.sh /lab/server/shop.git main
+      bash /lab/ci/run.sh /lab/server/shop.git feat/juice || true
+  - prompt: "Now the trigger. Make the hook /lab/server/shop.git/hooks/post-receive: after each push it starts your runner for the branch that was pushed. The person who pushes must see the result on the screen. Try it with a new branch."
+    hint: "The hook reads lines with three words: while read old new ref. The branch is \"${ref#refs/heads/}\", the repository is \"$PWD\". Do not forget chmod +x. A hook sets the variable GIT_DIR, which confuses git clone: write unset GIT_DIR at the top of the hook or of run.sh."
+    check: |
+      h=/lab/server/shop.git/hooks/post-receive; test -x $h || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/server/shop.git "$t/shop.git"; sed -i "s#/lab/server/shop.git#$t/shop.git#g" "$t/shop.git/hooks/post-receive"
+      git clone -q --branch main "$t/shop.git" "$t/c" 2>/dev/null; cd "$t/c" && git config user.name x && git config user.email x@example.com || exit 1
+      git switch -q -c try/green; git commit -q --allow-empty -m x; git push origin try/green > "$t/o1" 2>&1; grep -q 'remote:.*GREEN' "$t/o1" || exit 1
+      git switch -q -c try/red; echo 'raise SystemExit(3)' > test_price.py; git commit -qam x; git push origin try/red > "$t/o2" 2>&1; grep -q 'remote:.*RED.*test' "$t/o2"
+    solution: |
+      cat > /lab/server/shop.git/hooks/post-receive <<'END'
+      #!/bin/bash
+      unset GIT_DIR
+      while read old new ref; do
+        bash /lab/ci/run.sh "$PWD" "${ref#refs/heads/}"
+      done
+      END
+      chmod +x /lab/server/shop.git/hooks/post-receive
+      cd /lab/shop
+      git switch -c try/hook
+      git commit --allow-empty -m "Try the hook"
+      git push -u origin try/hook
+      git switch main
+  - prompt: "Now the gate. Write /lab/ci/merge.sh. Called as: bash /lab/ci/merge.sh REPOSITORY BRANCH, it runs your runner for the branch. If it is GREEN, it merges the branch into main in the repository. If it is RED, it changes nothing and ends with an exit code that is not 0."
+    hint: "if bash /lab/ci/run.sh \"$1\" \"$2\"; then ... For the merge: clone the repository into a temporary folder, git merge origin/BRANCH there, and push main back."
+    check: |
+      test -f /lab/ci/merge.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q --bare /lab/server/shop.git "$t/s.git"; git clone -q --branch main "$t/s.git" "$t/c" 2>/dev/null; cd "$t/c" && git config user.name x && git config user.email x@example.com || exit 1
+      git switch -q -c good; echo ok > good.txt; git add . ; git commit -qm good; git push -q origin good 2>/dev/null
+      git switch -q main; git switch -q -c bad; echo 'raise SystemExit(3)' > test_price.py; git commit -qam bad; git push -q origin bad 2>/dev/null
+      cd /; m0=$(git -C "$t/s.git" rev-parse main)
+      bash /lab/ci/merge.sh "$t/s.git" bad >/dev/null 2>&1 </dev/null && exit 1
+      test "$(git -C "$t/s.git" rev-parse main)" = "$m0" || exit 1
+      bash /lab/ci/merge.sh "$t/s.git" good >/dev/null 2>&1 </dev/null || exit 1
+      git -C "$t/s.git" merge-base --is-ancestor good main && git -C "$t/s.git" merge-base --is-ancestor $m0 main && test "$(git -C "$t/s.git" show main:good.txt)" = ok
+    solution: |
+      cat > /lab/ci/merge.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      if ! bash /lab/ci/run.sh "$1" "$2"; then
+        echo "No merge: $2 is red"
+        exit 1
+      fi
+      t=$(mktemp -d)
+      trap 'rm -rf "$t"' EXIT
+      git clone -q --branch main "$1" "$t/repo"
+      cd "$t/repo"
+      git merge -q --no-edit "origin/$2"
+      git push -q origin main
+      echo "$2 is merged"
+      END
+  - prompt: "The branch feat/juice on the server is red. Let your runner tell you the stage, find the mistake in price.py, repair it on that branch, and push. The constant JUICE must stay. Then bring the branch into main with your merge.sh, and pull main in /lab/shop."
+    hint: "git switch feat/juice. The message of the test says which number is right. One sign in the formula is wrong."
+    check: |
+      s=/lab/server/shop.git; git -C $s show main:price.py | grep -Eq '^JUICE *= *8' && git -C $s log --format=%s main | grep -qx 'Add juice' && test "$(git -C /lab/shop rev-parse main)" = "$(git -C $s rev-parse main)" || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q --branch main $s "$t/c" 2>/dev/null; cd "$t/c" && python3 -c 'from price import total; assert total(10, 3) == 35 and total(20, 1) == 25'
+    solution: |
+      cd /lab/shop
+      git switch feat/juice
+      sed -i 's/count - TAX/count + TAX/' price.py
+      git add tax.py 2>/dev/null || git merge -q --no-edit main
+      git merge -q --no-edit main || true
+      git commit -am "Add the tax, do not subtract it"
+      git push
+      bash /lab/ci/merge.sh /lab/server/shop.git feat/juice
+      git switch main
+      git pull

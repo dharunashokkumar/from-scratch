@@ -1,0 +1,166 @@
+id: cicd-health-rollback-lab
+title: A deploy that goes back by itself
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 curl procps less nano >/dev/null
+  [ ! -f /lab/app/ctl.sh ] || bash /lab/app/ctl.sh stop
+  rm -rf /lab/app /lab/db
+  mkdir -p /lab/app/releases /lab/db
+  cat > /lab/app/server.py <<'END'
+  # The shop on the web. /health, /menu, /total?count=3, /version
+  import json, os, sys, time
+  from http.server import BaseHTTPRequestHandler, HTTPServer
+  from urllib.parse import urlparse, parse_qs
+  conf = json.load(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "shop.json")))
+  class Shop(BaseHTTPRequestHandler):
+      def do_GET(self):
+          u = urlparse(self.path); code, text = 404, "not found"
+          if u.path == "/health": code, text = conf["health"], "ok" if conf["health"] == 200 else "no database"
+          if u.path == "/version": code, text = 200, conf["version"]
+          if u.path == "/menu": code, text = 200, conf["menu"]
+          if u.path == "/total": code, text = 200, str(conf["price"] * int(parse_qs(u.query)["count"][0]))
+          self.send_response(code); self.end_headers(); self.wfile.write((text + "\n").encode())
+      def log_message(self, *a): pass
+  time.sleep(0.5)
+  HTTPServer(("127.0.0.1", int(sys.argv[1])), Shop).serve_forever()
+  END
+  cat > /lab/app/ctl.sh <<'END'
+  #!/bin/bash
+  # Usage: ctl.sh restart | stop    It runs the version that /lab/app/current points to, on port 8095.
+  pid=$(cat /lab/app/pid 2>/dev/null)
+  if [ -n "$pid" ] && grep -qa server.py /proc/$pid/cmdline 2>/dev/null; then kill $pid; for i in $(seq 50); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done; fi
+  rm -f /lab/app/pid
+  [ "$1" = restart ] || exit 0
+  setsid python3 /lab/app/current/server.py 8095 >/lab/app/log 2>&1 </dev/null &
+  echo $! > /lab/app/pid
+  END
+  rel() { mkdir -p /lab/app/releases/$1; cp /lab/app/server.py /lab/app/releases/$1/; printf '{"version": "%s", "health": %s, "price": %s, "menu": "%s"}\n' "$1" $2 $3 "$4" > /lab/app/releases/$1/shop.json; }
+  rel 1.0 200 12 "tea coffee"; rel 1.1 200 12 "tea coffee juice"; rel 1.2 503 12 "tea coffee juice"; rel 1.3 200 10 "tea coffee juice"; rel 1.4 200 12 ""
+  rm /lab/app/server.py; ln -s releases/1.0 /lab/app/current
+  cat > /lab/db/sql.py <<'END'
+  # Usage: python3 sql.py FILE.sql    runs the commands of the file on /lab/db/shop.db
+  #        python3 sql.py "select ..."
+  import os, sqlite3, sys
+  db = sqlite3.connect(os.environ.get("DB", "/lab/db/shop.db")); a = sys.argv[1]
+  try:
+      if os.path.exists(a): db.executescript("begin;\n" + open(a).read() + "\n;commit;")
+      else:
+          for row in db.execute(a): print(" | ".join(map(str, row)))
+          db.commit()
+  except sqlite3.Error as e: sys.exit(f"ERROR: {e}")
+  END
+  python3 /lab/db/sql.py "create table customers (id integer primary key, name text not null default '')"
+  python3 /lab/db/sql.py "insert into customers (name) values ('Meera Nair'), ('Farah Khan')"
+  cp /lab/db/shop.db /lab/db/start.db
+steps:
+  - prompt: "Start the shop: bash /lab/app/ctl.sh restart. It needs a moment until it answers on port 8095. Write /lab/app/health.sh: it asks http://127.0.0.1:8095/health again and again. As soon as the answer has the status 200, it ends with exit code 0. If there is no such answer within about 5 seconds, it ends with a code that is not 0."
+    hint: "A loop with curl -sf and a short sleep. curl -f fails for the status 503. Give curl a --max-time, because a server can also hang."
+    check: |
+      test -f /lab/app/health.sh || exit 1
+      t=$(mktemp -d); cp -r /lab/app "$t/app"; sed -i -e "s#/lab/app#$t/app#g" -e 's/8095/8096/g' "$t"/app/*.sh; rm -f "$t/app/pid"; trap 'bash "$t/app/ctl.sh" stop; kill $h 2>/dev/null; rm -rf "$t"' EXIT
+      h=; v() { ln -sfn releases/$1 "$t/app/current"; }; run() { s=$(date +%s); timeout 30 bash "$t/app/health.sh" >/dev/null 2>&1 </dev/null; r=$?; s=$(( $(date +%s) - s )); }
+      v 1.1; (sleep 1; bash "$t/app/ctl.sh" restart) >/dev/null 2>&1 & run; wait; test $r = 0 && test $s -le 5 || exit 1
+      v 1.2; bash "$t/app/ctl.sh" restart; run; test $r != 0 && test $r != 124 && test $s -ge 3 && test $s -le 15 || exit 1
+      bash "$t/app/ctl.sh" stop; python3 -c 'import socket, time; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 8096)); s.listen(50); time.sleep(60)' >/dev/null 2>&1 & h=$!
+      sleep 0.3; run; test $r != 0 && test $r != 124
+    solution: |
+      cat > /lab/app/health.sh <<'END'
+      #!/bin/bash
+      for i in $(seq 5); do
+        if curl -sf --max-time 1 http://127.0.0.1:8095/health > /dev/null; then
+          echo "healthy"
+          exit 0
+        fi
+        sleep 1
+      done
+      echo "not healthy" >&2
+      exit 1
+      END
+      bash /lab/app/ctl.sh restart
+      bash /lab/app/health.sh
+  - prompt: "Write the smoke test /lab/app/smoke.sh. It checks two things on http://127.0.0.1:8095: /total?count=3 must answer exactly 36, and /menu must contain the word tea. If one of them is wrong, it ends with a code that is not 0. It only reads, it changes nothing."
+    hint: "Store the answers in variables: total=$(curl -s \"...\"). Put the address in quotes because of the question mark."
+    check: |
+      test -f /lab/app/smoke.sh || exit 1
+      t=$(mktemp -d); cp -r /lab/app "$t/app"; sed -i -e "s#/lab/app#$t/app#g" -e 's/8095/8096/g' "$t"/app/*.sh; rm -f "$t/app/pid"; trap 'bash "$t/app/ctl.sh" stop; rm -rf "$t"' EXIT
+      try() { ln -sfn releases/$1 "$t/app/current"; bash "$t/app/ctl.sh" restart; sleep 1; timeout 20 bash "$t/app/smoke.sh" >/dev/null 2>&1 </dev/null; }
+      try 1.1 || exit 1
+      try 1.3 && exit 1
+      try 1.4 && exit 1
+      bash "$t/app/ctl.sh" stop; timeout 20 bash "$t/app/smoke.sh" >/dev/null 2>&1; test $? != 0
+    solution: |
+      cat > /lab/app/smoke.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      total=$(curl -sf --max-time 3 "http://127.0.0.1:8095/total?count=3")
+      menu=$(curl -sf --max-time 3 "http://127.0.0.1:8095/menu")
+      echo "total: $total, menu: $menu"
+      [ "$total" = 36 ]
+      case "$menu" in *tea*) ;; *) exit 1 ;; esac
+      END
+      bash /lab/app/smoke.sh
+  - prompt: "Write /lab/app/deploy.sh. Called as: bash /lab/app/deploy.sh VERSION, it lets the link /lab/app/current point to releases/VERSION, restarts the app with ctl.sh, and runs your two checks. If one of them is red, it goes back to the version that ran before, restarts, and ends with a code that is not 0. If the version does not exist, it changes nothing. Try 1.2 and 1.3, both are broken. At the end deploy 1.1."
+    hint: "Remember the old target first: old=$(readlink /lab/app/current). ln -sfn changes a link. An if with both checks joined by && decides."
+    check: |
+      test -f /lab/app/deploy.sh && test "$(curl -s --max-time 3 http://127.0.0.1:8095/version)" = 1.1 || exit 1
+      t=$(mktemp -d); cp -r /lab/app "$t/app"; sed -i -e "s#/lab/app#$t/app#g" -e 's/8095/8096/g' "$t"/app/*.sh; rm -f "$t/app/pid"; trap 'bash "$t/app/ctl.sh" stop; rm -rf "$t"' EXIT; cd "$t" || exit 1
+      printf '#!/bin/bash\nfor i in $(seq 15); do curl -sf --max-time 1 http://127.0.0.1:8096/health >/dev/null && exit 0; sleep 0.1; done; exit 1\n' > app/health.sh
+      ln -sfn releases/1.0 app/current; bash app/ctl.sh restart
+      d() { timeout 40 bash app/deploy.sh $1 >/dev/null 2>&1 </dev/null; r=$?; for i in $(seq 20); do now=$(curl -s --max-time 1 http://127.0.0.1:8096/version) && break; sleep 0.2; done; cur=$(basename "$(readlink app/current)"); }
+      d 1.1; test $r = 0 && test "$now $cur" = "1.1 1.1" || exit 1
+      d 1.2; test $r != 0 && test $r != 124 && test "$now $cur" = "1.1 1.1" || exit 1
+      d 1.3; test $r != 0 && test "$now $cur" = "1.1 1.1" || exit 1
+      d 7.7; test $r != 0 && test "$now $cur" = "1.1 1.1"
+    solution: |
+      cat > /lab/app/deploy.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      new=releases/$1
+      [ -d "/lab/app/$new" ] || { echo "no version $1" >&2; exit 1; }
+      old=$(readlink /lab/app/current)
+      ln -sfn "$new" /lab/app/current
+      bash /lab/app/ctl.sh restart
+      if bash /lab/app/health.sh && bash /lab/app/smoke.sh; then
+        echo "$1 is live"
+      else
+        ln -sfn "$old" /lab/app/current
+        bash /lab/app/ctl.sh restart
+        bash /lab/app/health.sh || true
+        echo "back to $old" >&2
+        exit 1
+      fi
+      END
+      bash /lab/app/deploy.sh 1.3 || true
+      bash /lab/app/deploy.sh 1.1
+  - prompt: "The next version needs the column full_name instead of name in the table customers. Write the first half, /lab/db/expand.sql: afterwards full_name exists and is filled for all old rows, and the old version still works. The old version runs: select name from customers, and: insert into customers (name) values ('...'). Then run it: python3 /lab/db/sql.py /lab/db/expand.sql"
+    hint: "Two commands, each with a semicolon at the end: alter table ... add column ..., and update ... set ... The new column must be allowed to be empty, because the old version does not know it."
+    check: |
+      test -f /lab/db/expand.sql || exit 1
+      python3 /lab/db/sql.py "select full_name from customers" >/dev/null 2>&1 || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp /lab/db/start.db "$t/x.db"; export DB="$t/x.db"; q() { python3 /lab/db/sql.py "$1" 2>/dev/null; }
+      q /lab/db/expand.sql && test "$(q "select name, full_name from customers order by id" | tr '\n' ';')" = "Meera Nair | Meera Nair;Farah Khan | Farah Khan;" || exit 1
+      q "insert into customers (name) values ('Old Version')" && test "$(q "select name from customers where id = 3")" = "Old Version"
+    solution: |
+      cat > /lab/db/expand.sql <<'END'
+      alter table customers add column full_name text;
+      update customers set full_name = name;
+      END
+      python3 /lab/db/sql.py /lab/db/expand.sql
+      python3 /lab/db/sql.py "select * from customers"
+  - prompt: "Some days later only the new version runs. In between the old version has still added a customer, so there are rows with a name but an empty full_name. Write /lab/db/contract.sql: no customer may lose his name, values that the new version has written stay as they are, and the column name is gone at the end. Test it on a copy: cp /lab/db/shop.db /tmp/t.db, then DB=/tmp/t.db python3 /lab/db/sql.py /lab/db/contract.sql. You do not have to run it on shop.db."
+    hint: "First fill the gaps: update ... where full_name is null. Then: alter table customers drop column name."
+    check: |
+      test -f /lab/db/contract.sql || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp /lab/db/start.db "$t/x.db"; export DB="$t/x.db"; q() { python3 /lab/db/sql.py "$1" 2>/dev/null; }
+      q /lab/db/expand.sql && q "insert into customers (name) values ('Old Version')" && q "insert into customers (full_name) values ('New Version')" && q "update customers set full_name = 'Meera N. Nair' where id = 1" || exit 1
+      q /lab/db/contract.sql || exit 1
+      test "$(q "select full_name from customers order by id" | tr '\n' ';')" = "Meera N. Nair;Farah Khan;Old Version;New Version;" && ! q "select name from customers"
+    solution: |
+      cat > /lab/db/contract.sql <<'END'
+      update customers set full_name = name where full_name is null;
+      alter table customers drop column name;
+      END
+      cp /lab/db/shop.db /tmp/t-$$.db
+      DB=/tmp/t-$$.db python3 /lab/db/sql.py /lab/db/contract.sql
+      rm /tmp/t-$$.db

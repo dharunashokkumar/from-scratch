@@ -1,0 +1,120 @@
+id: cicd-monitoring-dora-lab
+title: From log lines to decisions
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 gawk less nano >/dev/null
+  rm -rf /lab/access.log /lab/sli.sh /lab/alert.sh /lab/budget.sh /lab/deploys.csv /lab/dora.txt /lab/notes.txt /lab/times.txt /lab/actions.txt /lab/picked.txt
+  python3 - > /lab/access.log <<'END'
+  for i in range(400):
+      bad = 330 <= i < 390 and i % 4 == 0
+      print(f"14:{i // 20:02d} {500 if bad else 404 if i % 50 == 7 else 200} {12 if bad else 30 + i % 17} {'/order' if i % 2 == 0 else '/menu'}")
+  END
+  cat > /lab/deploys.csv <<'END'
+  commit,hours_until_live,result,hours_until_repaired
+  a1,5,ok,
+  b2,3,ok,
+  c3,30,failed,2
+  d4,4,ok,
+  e5,6,ok,
+  f6,2,ok,
+  g7,8,failed,4
+  h8,7,ok,
+  i9,3,ok,
+  j10,50,ok,
+  k11,9,ok,
+  END
+  cat > /lab/notes.txt <<'END'
+  Notes from the chat, not in order:
+  14:25  Anu: rollback to 1.6 is done, the errors are gone
+  14:12  Alert: 8 % errors on orders
+  13:58  Pipeline: deploy of 1.7 is green
+  14:00  First failed order in the log
+  14:15  Ravi: it started with 1.7, I go back
+  END
+  cat > /lab/actions.txt <<'END'
+  A: Ravi must be more careful with deploys.
+  B: The smoke test gets an order with a coupon. Owner: Anu. Until Friday.
+  C: Everybody should think more about quality.
+  D: The alert for failed orders fires after 3 minutes, not after 12. Owner: Meera. Until the 15th.
+  E: We hope that it does not happen again.
+  END
+steps:
+  - prompt: "/lab/access.log has the columns time, status, duration, address. Write /lab/sli.sh. Called as: bash /lab/sli.sh FILE, it prints the SLI of the shop: the percentage of requests that did not fail, with two digits after the point, for example 98.75, and nothing else. A request has failed if its status is 500 or higher. A 404 is not a failure of the shop."
+    hint: "awk counts well: '$2 >= 500 {bad++} END {printf \"%.2f\\n\", 100 * (NR - bad) / NR}'"
+    check: |
+      test -f /lab/sli.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cd "$t" || exit 1
+      test "$(bash /lab/sli.sh /lab/access.log)" = 96.25 || exit 1
+      printf '1 200 5 /a\n1 404 5 /500\n1 503 5 /b\n' > a; test "$(bash /lab/sli.sh a)" = 66.67 || exit 1
+      printf '1 200 500 /a\n1 301 900 /b\n' > b; test "$(bash /lab/sli.sh b)" = 100.00
+    solution: |
+      cat > /lab/sli.sh <<'END'
+      #!/bin/bash
+      awk '$2 >= 500 {bad++} END {printf "%.2f\n", 100 * (NR - bad) / NR}' "$1"
+      END
+      bash /lab/sli.sh /lab/access.log
+  - prompt: "Write the alert rule /lab/alert.sh. Called as: bash /lab/alert.sh FILE, it looks only at the last 100 lines of the log. If more than 5 percent of them failed (status 500 or higher), it prints a line that starts with ALERT and contains the number of failed requests, and ends with exit code 1. Otherwise it ends with 0. If there are fewer than 20 requests, it never alerts, because one failure out of two means nothing."
+    hint: "tail -n 100 FILE into awk. Compare with whole numbers: bad * 100 > NR * 5. awk can end with a code: exit 1 inside END."
+    check: |
+      test -f /lab/alert.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cd "$t" || exit 1
+      l() { awk -v n="$1" -v s="$2" 'BEGIN {for (i = 0; i < n; i++) print "14:00", s, 20, "/x"}'; }; a() { bash /lab/alert.sh f > out 2>&1; }
+      cp /lab/access.log f; a; test $? = 1 && grep '^ALERT' out | grep -qw 15 || exit 1
+      { l 300 500; l 100 200; } > f; a || exit 1
+      { l 95 200; l 5 500; } > f; a || exit 1
+      { l 94 200; l 6 502; } > f; a; test $? = 1 && grep '^ALERT' out | grep -qw 6 || exit 1
+      { l 18 200; l 1 500; } > f; a || exit 1
+      { l 18 200; l 2 500; } > f; a; test $? = 1
+    solution: |
+      cat > /lab/alert.sh <<'END'
+      #!/bin/bash
+      tail -n 100 "$1" | awk '
+        $2 >= 500 {bad++}
+        END {
+          if (NR >= 20 && bad * 100 > NR * 5) {
+            print "ALERT: " bad " of the last " NR " requests failed"
+            exit 1
+          }
+        }'
+      END
+      bash /lab/alert.sh /lab/access.log || true
+  - prompt: "Write /lab/budget.sh. Called as: bash /lab/budget.sh GOAL TOTAL FAILED, for example bash /lab/budget.sh 99.9 1000000 400, it prints how many more requests may fail in this period, here 600, as a whole number and nothing else. If the budget is used up or more, it prints 0 and ends with exit code 1."
+    hint: "Allowed failures: TOTAL * (100 - GOAL) / 100. The shell cannot calculate with 99.9, awk or python3 can. Round the result, because computers store 99.9 not exactly."
+    check: |
+      test -f /lab/budget.sh || exit 1
+      b() { test "$(bash /lab/budget.sh $1 $2 $3 2>/dev/null)" = "$4"; }; c() { bash /lab/budget.sh $1 $2 $3 >/dev/null 2>&1; }
+      b 99.9 1000000 400 600 && c 99.9 1000000 400 && b 99 5000 10 40 && b 99.5 20000 0 100 && b 99.95 100000 20 30 || exit 1
+      b 99.9 1000000 1000 0 && b 99 5000 70 0 || exit 1
+      c 99.9 1000000 1000; test $? = 1 || exit 1; c 99 5000 70; test $? = 1
+    solution: |
+      cat > /lab/budget.sh <<'END'
+      #!/bin/bash
+      python3 - "$1" "$2" "$3" <<'PY'
+      import sys
+      goal, total, failed = float(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+      left = round(total * (100 - goal) / 100) - failed
+      print(max(left, 0))
+      sys.exit(0 if left > 0 else 1)
+      PY
+      END
+      bash /lab/budget.sh 99.9 1000000 400
+  - prompt: "/lab/deploys.csv lists all 11 deploys of a team in two weeks. Write three lines into /lab/dora.txt: lead: with the median of the hours until a change was live, fail: with the change fail rate in whole percent (rounded), and recovery: with the average hours until a failed deploy was repaired. For example: lead: 12"
+    hint: "The median is the middle one of the sorted values: number 6 of 11. Two deploys failed."
+    check: |
+      f=/lab/dora.txt; test -f $f && test "$(grep -c '[^[:space:]]' $f)" = 3 || exit 1
+      n() { grep -Eqi "^ *$1 *[:=] *$2 *(h|hours|%|percent)? *\$" $f; }
+      n lead 6 && n fail 18 && n recovery '3([.]0+)?'
+    solution: |
+      cd /lab
+      tail -n +2 deploys.csv | cut -d, -f2 | sort -n | sed -n 6p
+      grep failed deploys.csv
+      printf 'lead: 6\nfail: 18\nrecovery: 3\n' > /lab/dora.txt
+  - prompt: "Read /lab/notes.txt and /lab/actions.txt. Write three lines into /lab/picked.txt. detect: how many minutes passed from the first failed order to the alert. recover: how many minutes passed from the first failed order until the errors were gone. actions: the letters of the actions that are good in a blameless review, for example: actions: A E"
+    hint: "Sort the notes by time first. A good action changes the system, and has an owner and a date."
+    check: |
+      f=/lab/picked.txt; test -f $f && test "$(grep -c '[^[:space:]]' $f)" = 3 || exit 1
+      grep -Eqi '^ *detect *[:=] *12 *(min|minutes)? *$' $f && grep -Eqi '^ *recover *[:=] *25 *(min|minutes)? *$' $f && grep -Eqi '^ *actions *[:=] *(B[ ,and]*D|D[ ,and]*B) *$' $f
+    solution: |
+      sort /lab/notes.txt
+      printf 'detect: 12\nrecover: 25\nactions: B D\n' > /lab/picked.txt

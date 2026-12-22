@@ -1,0 +1,14 @@
+- {step: 1, name: only app copied first, pass: false, do: "printf 'FROM python:3.14-slim\\nCOPY app.py requirements.txt ./\\nRUN pip install -r requirements.txt\\n' > /lab/shop/Dockerfile"}
+- {step: 1, name: rest is forgotten, pass: false, do: "printf 'FROM python:3.14-slim\\nCOPY requirements.txt .\\nRUN pip install -r requirements.txt\\n' > /lab/shop/Dockerfile"}
+- {step: 2, name: key deleted, pass: false, do: "rm /lab/shop/local.key; echo .git > /lab/shop/.dockerignore"}
+- {step: 2, name: copy single files, pass: true, do: "cd /lab/shop; sed -i 's/^COPY . ./COPY app.py Makefile .\\/ /' Dockerfile"}
+- {step: 3, name: ignores fixed_in, pass: false, do: "printf 'x=$(jq -r \".findings[] | select(.severity == \\\\\"HIGH\\\\\" or .severity == \\\\\"CRITICAL\\\\\") | .id\" $1); echo $x; [ -z \"$x\" ]\\n' > /lab/gate.sh"}
+- step: 4
+  name: push before the test
+  pass: false
+  do: "cd /lab/shop; printf 'on:\\n  push: {branches: [main]}\\n  pull_request:\\npermissions: {contents: read, packages: write}\\nenv: {I: ghcr.io/shop/tea-app}\\njobs:\\n  a:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: docker build -t $I:$GITHUB_SHA .\\n      - if: github.ref == %srefs/heads/main%s\\n        run: |\\n          echo x | docker login ghcr.io -u x --password-stdin\\n          docker push $I:$GITHUB_SHA\\n      - run: docker run $I:$GITHUB_SHA make test\\n' \"'\" \"'\" > .github/workflows/image.yml; git add .; git commit -qm x"
+- step: 4
+  name: login as an own step and expression for the tag
+  pass: true
+  do: "cd /lab/shop; printf 'on:\\n  push: {branches: [main]}\\n  pull_request:\\njobs:\\n  a:\\n    runs-on: ubuntu-24.04\\n    permissions: {contents: read, packages: write}\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: docker build --tag ghcr.io/shop/tea-app:${{ github.sha }} .\\n      - run: docker run ghcr.io/shop/tea-app:${{ github.sha }} make test\\n      - if: github.event_name == %spush%s\\n        run: echo ${{ github.token }} | docker login -u x --password-stdin ghcr.io\\n      - if: github.event_name == %spush%s\\n        run: docker push ghcr.io/shop/tea-app:${{ github.sha }}\\n' \"'\" \"'\" \"'\" \"'\" > .github/workflows/image.yml; git add .; git commit -qm x"
+- {step: 5, name: the tag, pass: false, do: "echo 1.5.0 > /lab/deploy.txt"}
