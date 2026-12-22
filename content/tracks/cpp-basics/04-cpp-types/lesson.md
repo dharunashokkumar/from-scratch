@@ -290,4 +290,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - Say the usual sizes with care: "`int` is 4 bytes on most machines today". The C++ standard only promises a minimum.
 - Overflow is a favourite follow-up: "What happens if you add 1 to the biggest `int`?"
 - Know the difference between `'A'`, `"A"` and 65.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

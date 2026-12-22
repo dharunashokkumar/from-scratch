@@ -317,4 +317,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - "What is the difference between struct and class?" Members are public by default in a struct and private in a class. That is all.
 - Student records with "highest marks" and "sorted by marks" are standard tasks. Write the comparison function without help.
 - Say what happens with equal marks before the interviewer asks.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

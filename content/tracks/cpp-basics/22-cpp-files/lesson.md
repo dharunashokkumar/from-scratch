@@ -298,4 +298,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - Know the three open modes and what happens to the old content.
 - "What is wrong with `while (!in.eof())`?" Say: the end is only known after a failed read.
 - Always mention the check `if (!in)`. It shows that you think about real life.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

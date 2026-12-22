@@ -243,4 +243,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - When your code fails in an interview, stay calm and do a dry run aloud with a small input. That gives more points than fast guessing.
 - Before you say "finished", name two edge cases and check them.
 - "How do you debug?" Answer in steps: repeat it, make it small, look inside, fix one thing, test again.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

@@ -301,4 +301,4 @@ Take the 7-question quiz. Work out each value on paper before you choose.
 - "What is 5 / 2 in C++?" Say 2, and say why: both sides are `int`.
 - `% 10` and `/ 10` are the base of all digit questions.
 - `i++` or `++i`? As a line of its own there is no difference. Inside a bigger expression there is.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

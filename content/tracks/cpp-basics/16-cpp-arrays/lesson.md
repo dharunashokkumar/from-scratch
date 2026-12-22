@@ -287,4 +287,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - "Find the second largest number without sorting" is a top question. Practise it until you can write it in five minutes.
 - Say aloud what happens for an empty array and for one element.
 - Know why the index starts at 0, and why `a[n]` is wrong.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

@@ -273,4 +273,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - "Why is my getline empty after cin?" is a very common question. Say: the Enter is still in the buffer.
 - In online tests, print exactly the asked text. Most first failures are extra words or missing new lines.
 - Know that `>>` skips white space and `getline` does not.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

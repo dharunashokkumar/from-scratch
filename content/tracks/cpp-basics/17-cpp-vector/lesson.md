@@ -337,4 +337,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - "Array or vector?" Say: the vector can grow, knows its size, and cleans up its memory by itself.
 - Know the cost: adding at the end is cheap, inserting at the front moves everything.
 - Many array tasks have two answers: with a new vector, and in place. Offer the first, then improve.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

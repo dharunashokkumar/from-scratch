@@ -18,7 +18,7 @@ suggested, what is wrong?", test judgement. **Hands-on rounds** give you a
 terminal and a timer and watch how fast and how calmly you get facts out of a
 cluster. This lesson rehearses all three: one picture of the whole cluster
 that answers most questions, the 25 most asked questions with short model
-answers (interview.md has the long ones), an answer structure that works for
+answers (the interview part has the long ones), an answer structure that works for
 any of them, and a 20-minute rapid-fire terminal round.
 
 ## Picture
@@ -289,7 +289,7 @@ Real output from the lab cluster:
 
 ### 5. Practising
 
-Answer each interview.md question aloud with a 2-minute timer before reading
+Answer each question in the interview part aloud with a 2-minute timer before reading
 the model answer. Then run the lab twice: once guided, once against the clock.
 
 ## Do it
@@ -301,7 +301,7 @@ pod, and survive a bad release with a rollback. Say each step out loud.
 ## Check yourself
 Take the quiz: a mixed round over the whole track (architecture, apply flow,
 workloads, Services and DNS, probes, resources, debugging states, RBAC, HPA,
-Helm). Then work through interview.md.
+Helm). Then work through the interview part.
 
 ## Interview angle
 This whole lesson is the interview angle. The habits that score: one-sentence

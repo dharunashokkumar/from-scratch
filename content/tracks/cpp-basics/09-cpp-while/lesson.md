@@ -291,4 +291,4 @@ Take the 7-question quiz. Write a small table with the boxes for each "what does
 - "Reverse a number" and "sum of digits" are the two most common loop questions for freshers.
 - Say the three parts of your loop aloud: start, question, step.
 - "What is the difference between while and do while?" Answer: zero rounds are possible, or at least one.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

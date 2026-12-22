@@ -295,4 +295,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - FizzBuzz is still asked. The trap is the order: the case "3 and 5" must come first.
 - For the prime check, explain why you stop at the square root. That one sentence separates you from many others.
 - Test every loop with n = 0 and n = 1.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

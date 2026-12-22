@@ -248,4 +248,4 @@ Take the 7-question quiz with a limit of 10 minutes. These are output questions 
 - After the test comes the talk. Be ready to explain each line that you submitted: "Why did you choose this?"
 - If you know a faster way that you did not write, say it. It counts.
 - Be honest about what you do not know, and say how you would find out.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

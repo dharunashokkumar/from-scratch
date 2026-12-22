@@ -194,4 +194,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - Say the six steps aloud while you work. The interviewer wants to see how you think.
 - Always start with a question about the input. It is never wrong, and it gives you time.
 - Give the simple method first, name its cost, and only then improve it.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

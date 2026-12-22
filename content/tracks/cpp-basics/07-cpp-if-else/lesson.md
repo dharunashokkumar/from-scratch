@@ -298,4 +298,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - "What is the difference between `=` and `==`?" is a sure question. Give an example with `if`.
 - For every ladder, test the border values: 39, 40, 59, 60.
 - Say the order of your questions aloud: "I check the highest limit first."
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

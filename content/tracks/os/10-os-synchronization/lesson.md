@@ -217,7 +217,7 @@ C++             std::mutex + lock_guard, std::atomic fetch_add / CAS, condition_
 Lab "Synchronization drills" (C++, `std::thread`): run the given racy counter and see the wrong total, then fix the counter with `std::mutex`, rewrite it with `std::atomic`, build a spinlock from `std::atomic_flag::test_and_set`, and build a counting semaphore from a mutex and a condition variable. The tests check exact totals and that the semaphore never lets more than N threads in at once.
 
 ## Check yourself
-Take the quiz in quiz.yaml: interleavings, the three requirements, Peterson's, mutex vs semaphore, condition variables. Aim for 8/10.
+Take the quiz: interleavings, the three requirements, Peterson's, mutex vs semaphore, condition variables. Aim for 8/10.
 
 ## Interview angle
 - Draw the load-add-store interleaving for `count++`. It answers "what is a race condition" better than any definition.
@@ -225,4 +225,4 @@ Take the quiz in quiz.yaml: interleavings, the three requirements, Peterson's, m
 - "Mutex vs binary semaphore": ownership first, then purpose (protect data vs signal or count).
 - "Spinlock vs mutex": length of the critical section, number of cores, and whether the holder can sleep.
 - Mention real systems: futex under `pthread_mutex`, `std::atomic` for counters, database row locks for the same problem across machines.
-- AI-pair: AI-written thread-safe code often locks the write but not the read, or waits on a condition variable with `if`. Check those first (see interview.md).
+- AI-pair: AI-written thread-safe code often locks the write but not the read, or waits on a condition variable with `if`. Check those first (see the interview part).

@@ -324,4 +324,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - Say "row r, column c" aloud while you write. It prevents the most common mistake.
 - For both diagonals, mention the middle box of an odd size without being asked.
 - Matrix multiplication needs three loops. Know when it is allowed: columns of A equal rows of B.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.
