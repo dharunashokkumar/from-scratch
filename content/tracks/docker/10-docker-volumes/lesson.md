@@ -166,7 +166,8 @@ Useful facts:
   A bind mount does not do this: it hides the image's files.
 - Volumes are deleted only on purpose: `docker volume rm shopdata` (refused
   with "volume is in use" while any container, even a stopped one, uses it),
-  or `docker volume prune`. `docker run --rm` deletes **anonymous** volumes of
+  or `docker volume prune` (unused anonymous volumes only; `-a` takes unused
+  named ones too). `docker run --rm` deletes **anonymous** volumes of
   that container, never named ones.
 
 ### 3. Bind mounts

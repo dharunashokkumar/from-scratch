@@ -1,0 +1,72 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its part in the projector story."
+    pairs:
+      - ["layer", "one laminated sheet"]
+      - ["container layer", "the student's blank top sheet"]
+      - ["whiteout", "a white patch that hides something"]
+      - ["tag", "a sticky label you can move"]
+    explain: "The laminated sheets never change. Every change goes on the thin blank sheet on top."
+  - after: see
+    type: truefalse
+    q: "Ten containers from one image each need their own full copy of that image."
+    answer: false
+    explain: "They all share the same read-only layers. Each one only gets its own thin writable layer."
+  - after: "What is inside an image"
+    type: mcq
+    q: "Besides its layers of files, what else does an image hold?"
+    options: ["A Linux kernel", "Settings such as the default command", "The logs of old containers"]
+    answer: 1
+    explain: "The config stores the default command, environment, working directory and more. An image has no kernel."
+  - after: "docker history: which line made which layer"
+    type: output
+    q: "Which of these lines made a layer with files?"
+    code: |
+      CREATED BY                              SIZE
+      COPY 30-tune-worker-processes.sh ...    16.4kB
+      CMD ["nginx" "-g" "daemon off;"]        0B
+      EXPOSE map[80/tcp:{}]                   0B
+    options: ["CMD", "EXPOSE", "COPY"]
+    answer: 2
+    explain: "COPY has a size because it added a file. Lines with 0B only changed the image's settings."
+  - after: "Walkthrough: build and see layer sharing"
+    type: mcq
+    q: "`shop:1.0` is built FROM alpine:3.20. What is its first layer?"
+    options: ["Alpine's own layer, shared", "A fresh copy of Alpine", "The file menu.txt"]
+    answer: 0
+    explain: "The layer has the same sha256 as Alpine's, so it is stored once and used by both images."
+  - after: "Tags, IDs and digests"
+    type: match
+    q: "Match each name to how it behaves."
+    pairs:
+      - ["tag", "can be moved to another image"]
+      - ["image ID", "computed from the image's content"]
+      - ["digest", "names one exact published image forever"]
+    explain: "Tags are only labels. IDs and digests come from the content, so they cannot point at different bytes."
+  - after: "The container layer and copy-on-write"
+    type: output
+    q: "The image's menu.txt holds one line, `tea 10`. What does the second command print?"
+    code: |
+      $ docker exec shopbox sh -c 'echo "coffee 20" >> /shop/menu.txt'
+      $ docker run --rm shop:1.0 cat /shop/menu.txt
+    options: ["coffee 20", "tea 10 and coffee 20", "tea 10"]
+    answer: 2
+    explain: "Only shopbox's own top layer was changed. A new container starts from the untouched image."
+  - after: "The container layer and copy-on-write"
+    type: order
+    q: "A container edits a file that came from the image. Put the steps in order."
+    options: ["The copy is edited", "The file is copied to the writable layer", "The container sees the edited copy"]
+    answer: [1, 0, 2]
+    explain: "This is copy-on-write: copy up first, then change the copy. The image's file stays as it was."
+  - after: "docker commit, and why not to use it"
+    type: truefalse
+    q: "`docker commit` keeps a record of every command typed inside the container."
+    answer: false
+    explain: "It only takes a snapshot of the files. Nobody can tell later how they got there, so use a Dockerfile instead."
+  - after: "Rules that follow from layers"
+    type: fill
+    q: "To keep an image small, clean up in the ___ RUN line that made the mess."
+    options: ["same", "next", "last"]
+    answer: 0
+    explain: "Once a line ends, its layer is fixed. A later rm only hides the files, it does not shrink the image."

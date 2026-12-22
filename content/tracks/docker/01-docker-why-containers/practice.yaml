@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each Docker word to its part in the tiffin box story."
+    pairs:
+      - ["image", "the sealed master tiffin box"]
+      - ["container", "one plate served from the box"]
+      - ["registry", "the cold store in town"]
+      - ["daemon", "the kitchen manager"]
+    explain: "The manager (daemon) fetches a sealed box (image) from the cold store (registry) and serves a plate (container) from it."
+  - after: see
+    type: truefalse
+    q: "When a container's program finishes, the image it came from is used up."
+    answer: false
+    explain: "The image never changes. You can start 100 more containers from it."
+  - after: "The problem: dependency hell"
+    type: output
+    q: "Why does the second command print another version?"
+    code: |
+      $ python3 --version
+      Python 3.12.3
+      $ docker run --rm python:3.12-alpine python --version
+      Python 3.12.16
+    options: ["Docker upgraded the machine's Python", "The container uses the Python inside its image", "Docker always shows the newest version"]
+    answer: 1
+    explain: "The image carries its own Python, so it does not matter what the machine has installed."
+  - after: "Image and container: the two words you must never mix up"
+    type: fill
+    q: "An image is like a class, and a container is like an ___ made from it."
+    options: ["import", "error", "object"]
+    answer: 2
+    explain: "One class can make many objects. In the same way, one image can start many containers."
+  - after: "The parts of Docker"
+    type: match
+    q: "Match each part of Docker to its job."
+    pairs:
+      - ["docker client", "turns your command into a request"]
+      - ["dockerd", "pulls images and creates containers"]
+      - ["docker.sock", "the file those two talk through"]
+      - ["registry", "stores images for download"]
+    explain: "The command you type only sends a request through the socket. The daemon does the real work."
+  - after: "Walkthrough: talk to the client and the daemon"
+    type: output
+    q: "What does this error tell you?"
+    code: |
+      $ DOCKER_HOST=unix:///tmp/nope.sock docker ps
+      failed to connect to the docker API at unix:///tmp/nope.sock; check if the
+      path is correct and if the daemon is running
+    options: ["The client cannot reach a daemon", "You have no containers yet", "The image name is wrong"]
+    answer: 0
+    explain: "The client can do nothing alone. With no containers, a working daemon would print an empty table, not an error."
+  - after: "Walkthrough: your first containers"
+    type: order
+    q: "You run a one-shot container. Put what happens in order."
+    options: ["The container shows as Exited (0)", "Docker creates the container", "The program prints its line and ends", "Docker starts the program"]
+    answer: [1, 3, 2, 0]
+    explain: "Run means create, then start. When the main program ends, the container stops but stays on disk."
+  - after: "Walkthrough: your first containers"
+    type: mcq
+    q: "You want to choose the container's name yourself. What do you add to `docker run`?"
+    options: ["-a", "--format", "--name"]
+    answer: 2
+    explain: "Without --name, Docker invents a random name such as pensive_mclean."
+  - after: "What containers do NOT solve"
+    type: truefalse
+    q: "Files written inside a container are lost when you delete that container."
+    answer: true
+    explain: "They live in the container's own layer, which goes away with it. Data you want to keep belongs in a volume."
