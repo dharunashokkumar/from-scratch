@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each part of the program to its job."
+    pairs:
+      - ["int main()", "the front door, every run starts here"]
+      - ["cout", "the loudspeaker, sends text to the screen"]
+      - [";", "the full stop after a statement"]
+      - ["return 0;", "says that all went well and ends"]
+    explain: "The frame is the same in every program. Only the statements inside main change."
+  - after: "The frame around every program"
+    type: order
+    q: "Put the lines of a program in order, from top to bottom."
+    options: ["int main() {", "return 0; and }", "#include <iostream>", "cout << \"Hi!\\n\";", "using namespace std;"]
+    answer: [2, 4, 0, 3, 1]
+    explain: "The library comes first, then the short names, then main opens, your statements run, and main closes."
+  - after: "cout sends text to the screen"
+    type: output
+    q: "One of these has quotes and one does not. What appears?"
+    code: |
+      cout << 4 + 1 << " and " << "4 + 1";
+    options: ["5 and 5", "4 + 1 and 4 + 1", "5 and 4 + 1"]
+    answer: 2
+    explain: "Without quotes 4 + 1 is worked out. With quotes it is only text and is shown as typed."
+  - after: "New lines, tabs and quotes inside text"
+    type: fill
+    q: "To start a new line inside a string, write ___ ."
+    options: ["\\n", "/n", "\\t"]
+    answer: 0
+    explain: "It is a backslash and the letter n. With a forward slash, /n is shown on the screen as plain text."
+  - after: "Comments and spacing are for people"
+    type: output
+    q: "What appears on the screen?"
+    code: |
+      cout << "A";
+      // cout << "B";
+      cout << "C";
+    options: ["ABC", "AC", "A // B C"]
+    answer: 1
+    explain: "The line that starts with // is a comment, so the compiler skips it."
+  - after: "Reading the missing semicolon error"
+    type: mcq
+    q: "The message is: main.cpp:8:20: error: expected ';' before 'cout'. The cout is on line 9. What do you do?"
+    options: ["Delete the cout on line 9", "Add a semicolon at the end of line 8", "Add a semicolon at the start of line 1"]
+    answer: 1
+    explain: "The hole is where the last statement should have ended, and that is at the end of line 8."
+  - after: "Two more errors you will meet today"
+    type: truefalse
+    q: "Cout and cout mean the same thing in C++."
+    answer: false
+    explain: "C++ sees capital and small letters as different, so Cout is an unknown name."
+  - after: "Later: a compiler on your own computer"
+    type: mcq
+    q: "You type g++ main.cpp -o main and nothing is printed. What happened?"
+    options: ["It worked: a program called main was made", "It failed without a message", "The program ran and had no output"]
+    answer: 0
+    explain: "The compiler speaks only when it finds a problem. The program has not run yet: ./main does that."

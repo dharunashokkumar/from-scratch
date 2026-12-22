@@ -1,0 +1,55 @@
+id: cpp-first-program-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Print a visiting card
+steps:
+  - prompt: "Task 1: print one line: I can write C++"
+    hint: "cout, two arrows, the text in double quotes, a semicolon. End the text with \\n."
+  - prompt: "Task 2: print two lines: Name: Anu Kumar and then City: Madurai"
+    hint: "Two cout lines are the clearest. One space after each colon."
+  - prompt: "Task 3: print two rows with a tab between the two columns: Pen, tab, 10 and then Book, tab, 45"
+    hint: "A tab is \\t inside the quotes. Do not type spaces around it."
+  - prompt: "Task 4: print the text with its quotes: Ravi said \"good luck\" to me"
+    hint: "Each quote that must appear on the screen needs a backslash before it."
+  - prompt: "Task 5: print a box of 3 lines: five stars, then star, three spaces, star, then five stars."
+    hint: "Three cout lines. Count the characters: every line has exactly 5."
+  - prompt: "Task 6: print the sum of 125 and 250 on one line as: Total: 375. Let the computer do the adding."
+    hint: "One piece in quotes for the word, one piece without quotes for the sum, then the new line."
+io: |
+  Input: one task number, 1 to 6. The file already reads it.
+  Output: the text of that task only. Every line ends with a new line.
+tests:
+  - name: "task 1: one line"
+    input: |
+      1
+    expected: |
+      I can write C++
+  - name: "task 2: two lines"
+    input: |
+      2
+    expected: |
+      Name: Anu Kumar
+      City: Madurai
+  - name: "task 3: tab between columns"
+    input: |
+      3
+    expected: "Pen\t10\nBook\t45\n"
+  - name: "task 4: quotes inside text"
+    input: |
+      4
+    expected: |
+      Ravi said "good luck" to me
+  - name: "task 5: box of stars"
+    input: |
+      5
+    expected: |
+      *****
+      *   *
+      *****
+  - name: "task 6: the computer adds"
+    input: |
+      6
+    expected: |
+      Total: 375

@@ -1,0 +1,35 @@
+id: cpp-basics
+title: Programming from zero (C++)
+summary: >-
+  For a person who has never written a line of code. You start with what a program is, run your first
+  one in the browser, and go on in small steps: variables, decisions, loops, functions, arrays,
+  strings, structs, pointers and files. Every step has a picture, a tiny program you can run, and a
+  lab that checks your code. The last lessons are the coding questions freshers get in placement tests.
+language: cpp
+compiler: g++ -std=c++20
+prerequisites: []
+order:
+  - cpp-what-is-program
+  - cpp-first-program
+  - cpp-variables
+  - cpp-types
+  - cpp-input-output
+  - cpp-operators
+  - cpp-if-else
+  - cpp-logic-switch
+  - cpp-while
+  - cpp-for
+  - cpp-nested-loops
+  - cpp-debugging
+  - cpp-functions
+  - cpp-parameters-reference
+  - cpp-scope-memory
+  - cpp-arrays
+  - cpp-vector
+  - cpp-strings
+  - cpp-2d-arrays
+  - cpp-structs
+  - cpp-pointers
+  - cpp-files
+  - cpp-problem-solving
+  - cpp-placement-drill

@@ -1,0 +1,29 @@
+direction: right
+title: "The frame of a C++ program" {shape: text; near: top-center}
+
+code: {
+  label: "main.cpp"
+  grid-columns: 1
+  grid-gap: 6
+  l1: "#include <iostream>"
+  l2: "using namespace std;"
+  l3: "int main() {"
+  l4: "cout << \"Hi!\\n\";" {
+    style.fill: "#e8ffe8"
+  }
+  l5: "return 0;"
+  l6: "}"
+}
+j1: "brings in the tools for text" {shape: text}
+j2: "lets you write cout, not std::cout" {shape: text}
+j3: "the front door: every run starts here" {shape: text}
+j4: "YOUR part: changes every time" {shape: text; style.bold: true}
+j5: "ends the program, 0 = all went well" {shape: text}
+j6: "closes main" {shape: text}
+
+code.l1 -> j1
+code.l2 -> j2
+code.l3 -> j3
+code.l4 -> j4
+code.l5 -> j5
+code.l6 -> j6

@@ -1,0 +1,55 @@
+id: cpp-what-is-program-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Fix the instruction list
+steps:
+  - prompt: "Task 1: the four lines for making tea are in the wrong order. Put them in this order: Boil water, Add tea, Add milk, Pour in cup."
+    hint: "Move whole lines. Cut a line and paste it in its new place, with its semicolon."
+  - prompt: "Task 2: the greeting has a spelling mistake. It must print Good morning, Ravi"
+    hint: "Change only the text between the two quotes. The comma and the space are part of the text."
+  - prompt: "Task 3: a line that does not belong to brushing teeth is in the list. Delete that line."
+    hint: "Which of the four steps has nothing to do with teeth?"
+  - prompt: "Task 4: the countdown must print 3, 2, 1 and Go! on four lines. One line is missing. Add it."
+    hint: "Copy the line that prints 2, paste it below, and change the number."
+  - prompt: "Task 5: the two words are stuck together on one line. Make them appear on two lines: Hello, then World."
+    hint: "The other lines end with \\n just before the closing quote. That means: go to the next line."
+io: |
+  Input: one task number, 1 to 5. The checker types it, and the file already reads it.
+  Output: the text of that task only.
+tests:
+  - name: "task 1: tea in the right order"
+    input: |
+      1
+    expected: |
+      Boil water
+      Add tea
+      Add milk
+      Pour in cup
+  - name: "task 2: correct greeting"
+    input: |
+      2
+    expected: |
+      Good morning, Ravi
+  - name: "task 3: only steps for teeth"
+    input: |
+      3
+    expected: |
+      Wet the brush
+      Add toothpaste
+      Brush for two minutes
+  - name: "task 4: full countdown"
+    input: |
+      4
+    expected: |
+      3
+      2
+      1
+      Go!
+  - name: "task 5: two lines"
+    input: |
+      5
+    expected: |
+      Hello
+      World
