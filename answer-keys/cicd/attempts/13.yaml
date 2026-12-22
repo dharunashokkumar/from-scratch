@@ -1,0 +1,10 @@
+- {step: 1, name: ignore errors, pass: false, do: "sed -i 's/^set -euo pipefail/set +e/' /lab/setup.sh; echo 'exit 0' >> /lab/setup.sh"}
+- {step: 1, name: delete and make new, pass: false, do: "sed -i 's#^mkdir /lab/host/data#rm -rf /lab/host/data /lab/host/app.conf /lab/host/current; mkdir /lab/host/data#' /lab/setup.sh"}
+- step: 1
+  name: test before each step
+  pass: true
+  do: "printf 'set -e\\nh=/lab/host\\n[ -d $h/data ] || mkdir $h/data\\ntouch $h/app.conf\\nfor l in port=8080 log=on; do grep -qx $l $h/app.conf || echo $l >> $h/app.conf; done\\n[ -L $h/current ] || ln -s $h/data $h/current\\n' > /lab/setup.sh"
+- {step: 4, name: grep for the word, pass: false, do: "printf 'python3 /lab/tools/mini.py plan > o; cat o; ! grep -q destroy o\\n' > /lab/guard.sh"}
+- {step: 4, name: grep for the signs, pass: true, do: "printf 'o=$(python3 /lab/tools/mini.py plan); r=$?; echo \"$o\"; [ $r = 0 ] || [ $r = 2 ] || exit 3; if echo \"$o\" | grep -Eq \"^ *(-|-/[+]) \"; then exit 1; fi; exit 0\\n' > /lab/guard.sh"}
+- {step: 5, name: clone only, pass: false, do: "printf 'set -e\\n[ -d /lab/gitops ] || git clone -q /lab/server/infra.git /lab/gitops\\ncd /lab/gitops; python3 /lab/tools/mini.py apply\\n' > /lab/reconcile.sh"}
+- {step: 5, name: new clone each time, pass: true, do: "printf 'set -e\\nrm -rf /lab/gitops; git clone -q /lab/server/infra.git /lab/gitops\\ncd /lab/gitops; python3 /lab/tools/mini.py apply\\n' > /lab/reconcile.sh"}
