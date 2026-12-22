@@ -47,7 +47,7 @@ I let it suggest, but I check every place. The tool sees the two texts and maybe
 not the reason behind them. I go file by file with `git diff`, compare with the
 messages of both sides, and ask the author where a business rule is involved,
 for example a price. Then I run the tests, and I search for forgotten markers
-with `git diff --check` before I commit.
+with `git diff --staged --check` before I commit.
 
 **Follow-ups:**
 - Which conflicts would you leave to the tool? (Simple ones, such as two new lines in a list where both stay. I still read the result.)

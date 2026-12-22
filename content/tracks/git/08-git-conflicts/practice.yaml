@@ -35,7 +35,7 @@ exercises:
     type: truefalse
     q: "Git refuses git add as long as the file still contains <<<<<<< markers."
     answer: false
-    explain: "Git accepts it and the markers go into the commit. git diff --check finds them before that."
+    explain: "Git accepts it and the markers go into the commit. git diff --check finds them if you run it before git add."
   - after: "Two shortcuts, one way out"
     type: mcq
     q: "During a merge you run git checkout --theirs menu.txt. What do you get?"

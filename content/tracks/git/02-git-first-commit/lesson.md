@@ -166,7 +166,7 @@ nothing to commit, working tree clean
 Read the answer piece by piece. `main` is the branch. `root-commit` marks the
 first commit, the one without a parent. `ad12fea` is the short **hash**, the
 commit's name. Yours will differ, because the hash is computed from the
-content, the author, the time and the message. "2 insertions" are two new
+content, the author, the time, the message and the parent. "2 insertions" are two new
 lines.
 
 `-m` gives the message. Without `-m`, Git opens a text editor and waits. If

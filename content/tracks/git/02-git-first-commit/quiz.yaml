@@ -34,7 +34,7 @@ questions:
     q: "Anu and Ravi each commit the same file with the same message on their own laptops. Why are the hashes different?"
     options:
       - "Hashes are random numbers"
-      - "The hash is computed from content, author, time and message, and author and time differ"
+      - "The hash is computed from the whole commit, and the author and time are part of it"
       - "GitHub gives out the numbers"
       - "The hash is a counter that starts at a different number"
     answer: 1

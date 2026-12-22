@@ -145,8 +145,8 @@ offers ready lists for many languages when you create a repository.
 
 | Line | Ignores |
 |---|---|
-| `.env` | files with this name, in any folder |
-| `*.log` | names that end in .log, in any folder |
+| `.env` | files or folders with this name, at any level |
+| `*.log` | names that end in .log, at any level |
 | `node_modules/` | folders with this name, and what is inside |
 | `/build` | `build` only next to the `.gitignore` file |
 | `!keep.log` | an exception: do not ignore this one |

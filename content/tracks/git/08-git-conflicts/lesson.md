@@ -189,8 +189,8 @@ $ git log --oneline --graph
 ```
 
 In a merge, `git add` has a second meaning: "this file is decided". Git does not
-check what you wrote. So look for forgotten markers before you commit, for
-example with `git diff --check`, and test the program.
+check what you wrote. So look for forgotten markers before you commit (`git
+diff --staged --check` lists them) and test the program.
 
 ### 6. Two shortcuts, one way out
 
