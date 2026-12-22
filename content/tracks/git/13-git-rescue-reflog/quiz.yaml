@@ -1,0 +1,49 @@
+questions:
+  - type: mcq
+    q: "You ran git reset --hard HEAD~2 and miss two commits. Where do you find their hashes?"
+    options:
+      - "git status"
+      - "git log on the same branch"
+      - "git reflog"
+      - "git diff"
+    answer: 2
+    explain: "The reflog lists each commit that HEAD was on, also those that no branch reaches now."
+  - type: mcq
+    q: "You pushed an API key to a public repository. What do you do first?"
+    options:
+      - "Switch the key off at the service and make a new one"
+      - "Delete the file in a new commit"
+      - "Rewrite the history with git filter-repo"
+      - "Wait and see whether somebody uses it"
+    answer: 0
+    explain: "Somebody may already have a copy. Only a dead key is harmless, so rotate first and clean later."
+  - type: mcq
+    q: "What does detached HEAD mean?"
+    options:
+      - "The repository is damaged"
+      - "You are on a commit directly and not on a branch"
+      - "The remote is not reachable"
+      - "Your last commit was deleted"
+    answer: 1
+    explain: "It is fine for looking around. If you commit there, make a branch before you leave."
+  - type: short
+    q: "Which command prints the list of places where HEAD has been?"
+    answer: "git reflog"
+    explain: "It is a local diary. HEAD@{1} is the place one move ago."
+  - type: order
+    q: "Your commit is on main, but it belongs on feat/juice, which does not exist yet. Nothing is pushed. Put the steps in order."
+    options:
+      - "git switch feat/juice"
+      - "git branch feat/juice"
+      - "git reset --hard HEAD~1"
+    answer: [1, 2, 0]
+    explain: "First give the commit a second label, then move main back, then go to the new branch."
+  - type: mcq
+    q: "Which work can Git not bring back?"
+    options:
+      - "A commit on a deleted branch from yesterday"
+      - "A commit from before an amend this morning"
+      - "A commit made in detached HEAD an hour ago"
+      - "An edit you never staged or committed and then overwrote"
+    answer: 3
+    explain: "Git never stored it. The others are commits and stay for some weeks, even without a branch."
