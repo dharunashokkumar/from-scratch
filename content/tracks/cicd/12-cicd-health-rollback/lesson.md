@@ -57,8 +57,8 @@ rollback: switch and restart     1.1                 1.1, bill 36
 health check: 200, exit code 1   1.1                 1.1, pipeline is red
 ```
 
-With only the health check, the wrong bill would have stayed until a customer noticed
-it: the app was awake, but it was wrong.
+Without the smoke test, the wrong bill would have stayed until a customer noticed it:
+the app was awake, but it was wrong.
 
 ## Learn
 
