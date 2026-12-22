@@ -1,0 +1,66 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each grammar word to its picture from the railway."
+    pairs:
+      - ["subject", "the passenger"]
+      - ["verb", "the ticket that must match the passenger"]
+      - ["tense", "the date stamp on the ticket"]
+      - ["modifier", "a luggage tag that hangs on one bag"]
+    explain: "Error spotting is ticket checking: each piece has to fit the one it belongs to."
+  - after: "The question types"
+    type: mcq
+    q: "In an error spotting question you checked every part and no rule is broken. What do you tick?"
+    options: ["The longest part, because it hides the most", "The last part, because it is read least", "\"No error\""]
+    answer: 2
+    explain: "\"No error\" is a real answer, but tick it only after you have checked every part."
+  - after: "Subject-verb agreement (the most tested rule)"
+    type: fill
+    q: "The box of old photographs ___ on the shelf."
+    options: ["are", "is", "were"]
+    answer: 1
+    explain: "Strike out \"of old photographs\". The true subject is \"box\", and one box is."
+  - after: "Subject-verb agreement (the most tested rule)"
+    type: truefalse
+    q: "\"Neither the captain nor the players was ready\" is correct."
+    answer: false
+    explain: "With neither ... nor the verb follows the nearer subject. That is \"players\", so it must be \"were ready\"."
+  - after: "Tenses"
+    type: fill
+    q: "Meena ___ in this office since 2023, and she still does."
+    options: ["works", "is working", "has been working"]
+    answer: 2
+    explain: "\"Since\" with a point in time, for something that still goes on, takes the present perfect (continuous)."
+  - after: "Articles"
+    type: mcq
+    q: "Which pair is right?"
+    options: ["an hour, a university", "a hour, an university", "an hour, an university"]
+    answer: 0
+    explain: "Listen to the first sound. \"Hour\" starts with a vowel sound, \"university\" starts with \"yoo\"."
+  - after: "Prepositions"
+    type: match
+    q: "Match each word to the preposition that goes with it."
+    pairs:
+      - ["interested", "in"]
+      - ["good", "at"]
+      - ["depend", "on"]
+      - ["capable", "of"]
+    explain: "These are fixed pairs. Learn them as one piece, because no rule produces them."
+  - after: "Pronouns"
+    type: mcq
+    q: "\"This secret stays between you and ___.\""
+    options: ["I", "me", "myself"]
+    answer: 1
+    explain: "After a preposition such as \"between\" you need the object form: me, him, her, them."
+  - after: "Modifiers"
+    type: mcq
+    q: "\"Running for the bus, ___\" Which ending is correct?"
+    options: ["the bag fell from Anu's hand.", "the driver was shouted at.", "Anu dropped her bag."]
+    answer: 2
+    explain: "The noun right after the comma must be the one who runs. A bag does not run for a bus."
+  - after: "Para-jumbles"
+    type: order
+    q: "Put the sentences in order."
+    options: ["Finally, the cook serves it hot.", "A good dosa starts with rice and lentils.", "The next morning, this batter is spread on a hot pan.", "They are soaked, ground to a batter and left overnight."]
+    answer: [1, 3, 2, 0]
+    explain: "The opener needs nothing before it. \"They\" points to rice and lentils, \"this batter\" to the batter, and \"Finally\" closes."

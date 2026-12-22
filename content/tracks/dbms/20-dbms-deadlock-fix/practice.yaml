@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: order
+    q: "Put the story of the two clerks in order."
+    options: ["Each clerk waits for the key that the other one holds", "Clerk 1 takes key 1 and clerk 2 takes key 2", "The manager sends one clerk back to undo the work", "The other clerk gets the key and finishes"]
+    answer: [1, 0, 2, 3]
+    explain: "Both hold one key and want the other. The circle ends only when one of them gives up."
+  - after: "Row locks: who holds a key and for how long"
+    type: mcq
+    q: "A transaction updates row 1 and then works for 10 seconds before COMMIT. When is the row lock released?"
+    options: ["When the UPDATE statement ends", "After deadlock_timeout", "At COMMIT"]
+    answer: 2
+    explain: "Row locks last until the transaction ends, not until the statement ends."
+  - after: "A plain lock wait is normal"
+    type: truefalse
+    q: "While session A holds the row lock from an UPDATE, a plain SELECT of that row in session B has to wait."
+    answer: false
+    explain: "Readers see the old version. Only sessions that want to change or lock the row have to wait."
+  - after: "A deadlock is a circle of waiting"
+    type: output
+    q: "An arrow means \"waits for\". Is there a deadlock?"
+    code: "S1 -> S2\nS2 -> S3\nS4 -> S3"
+    options: ["Yes, S1, S2 and S3", "No, S3 waits for nobody", "Yes, because S3 has two waiters"]
+    answer: 1
+    explain: "A deadlock needs a circle. S3 can finish, then S2 and S4 go on, and then S1."
+  - after: "How PostgreSQL finds and breaks it"
+    type: mcq
+    q: "What happens to the victim of a deadlock?"
+    options: ["Only its last statement is repeated", "Its transaction is rolled back and the app gets an error", "Its session waits until the other one is done and then goes on"]
+    answer: 1
+    explain: "All its work in this transaction is undone and its locks are free. The app has to run it again."
+  - after: "Reading the deadlock report"
+    type: output
+    q: "What does this report tell you?"
+    code: "Process 165: SELECT transfer(2, 1, 50)\nProcess 166: SELECT transfer(1, 2, 100)"
+    options: ["The table has no index", "One transfer was too large", "The same two rows were locked in opposite order"]
+    answer: 2
+    explain: "The arguments are swapped. One locks 2 and then 1, the other locks 1 and then 2."
+  - after: "Fix 1: one global lock order"
+    type: fill
+    q: "SELECT 1 FROM accounts WHERE id IN (7, 3) ___ FOR UPDATE; takes the locks in the same order for everybody."
+    options: ["ORDER BY id", "LIMIT 2", "GROUP BY id"]
+    answer: 0
+    explain: "Everybody locks the smaller id first, so nobody holds a later row while waiting for an earlier one."
+  - after: "Fix 2: keep transactions short"
+    type: mcq
+    q: "A transfer asks a fraud-check service, which takes half a second. Where does the call go?"
+    options: ["Between the two UPDATEs", "Before BEGIN", "Right before COMMIT"]
+    answer: 1
+    explain: "Inside the transaction, everybody else would wait for the row locks during the call."
+  - after: "Fix 3: retry, as a safety net"
+    type: truefalse
+    q: "After error 40P01 it is enough to send only the last UPDATE again."
+    answer: false
+    explain: "The whole transaction was rolled back, also the first UPDATE. Start again from BEGIN, with a limit on the tries."
+  - after: "Other tools you should name"
+    type: match
+    q: "Match each tool to what it does with a locked row."
+    pairs:
+      - ["NOWAIT", "fails at once"]
+      - ["SKIP LOCKED", "takes the next free row"]
+      - ["lock_timeout", "waits, but only for a set time"]
+    explain: "SKIP LOCKED suits a job queue, where any free job will do. A transfer needs exactly its two rows."

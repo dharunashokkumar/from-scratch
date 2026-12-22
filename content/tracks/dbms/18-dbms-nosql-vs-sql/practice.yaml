@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each kind of store to its place in the wedding hall."
+    pairs:
+      - ["relational", "the ledger where every entry must balance"]
+      - ["key-value", "the cloakroom: token in, bag out"]
+      - ["document", "one folder per family, each with other papers"]
+      - ["graph", "the family tree with strings"]
+    explain: "The cloakroom finds hook 42 fast, but it cannot tell you which bags are red. Each store has such a limit."
+  - after: "What \"NoSQL\" really means"
+    type: mcq
+    q: "What do all NoSQL databases have in common?"
+    options: ["They store JSON documents", "They are faster than SQL databases", "They are not relational"]
+    answer: 2
+    explain: "NoSQL is a family name. Some store documents, some graphs, some simple keys, and each is fast only at its own job."
+  - after: "The five families, with one read and one write each"
+    type: match
+    q: "Match the task to the family that fits best."
+    pairs:
+      - ["friends of friends", "graph"]
+      - ["the search box with best match first", "search engine"]
+      - ["a huge stream of sensor readings", "wide-column"]
+      - ["products with different attributes each", "document"]
+    explain: "Look at how the data is read. Each family makes one kind of read cheap."
+  - after: "ACID versus BASE"
+    type: mcq
+    q: "Which number may be a little behind for a few seconds?"
+    options: ["The balance before a payment", "The view counter of a product", "The last seat on a bus"]
+    answer: 1
+    explain: "Nobody loses money when a view counter lags. The balance and the seat must be exact."
+  - after: "CAP, then PACELC"
+    type: fill
+    q: "A partition cuts the nodes apart, and the store answers every request, maybe with old data. It chose ___."
+    options: ["availability", "consistency", "durability"]
+    answer: 0
+    explain: "An answer for everybody, even a stale one, is availability. A consistent store would rather give an error."
+  - after: "Replication versus sharding"
+    type: truefalse
+    q: "Splitting the orders over four shards by customer_id gives more room for writes."
+    answer: true
+    explain: "Each shard takes only its part of the writes. Full copies would not help, because each copy takes them all."
+  - after: "Schema-on-write versus schema-on-read"
+    type: mcq
+    q: "Some old documents store the price as text, new ones as a number. Who has to deal with it in a document store without validation rules?"
+    options: ["The database, which refuses the text", "Nobody, the types are changed automatically", "Each program that reads the documents"]
+    answer: 2
+    explain: "With schema-on-read the check moves from the door into every reader."
+  - after: "How to choose: access patterns first"
+    type: order
+    q: "Put the first steps of the choice in order."
+    options: ["Add a specialist store for one pattern that it clearly serves better", "Write down the main reads and writes with numbers", "Start with PostgreSQL as the source of truth"]
+    answer: [1, 2, 0]
+    explain: "First know the questions, then take the safe default, and add another system only for a clear reason."
+  - after: "PostgreSQL as a document store: jsonb"
+    type: output
+    q: "The prices are 10, 50 and 400. Which products does this return?"
+    code: "SELECT doc->>'name' FROM products\nWHERE doc->>'price' < '100';\n-- Pen 10, Notebook 50, Bag 400"
+    options: ["Pen and Notebook", "Only Pen", "All three"]
+    answer: 1
+    explain: "->> gives text, and text compares letter by letter: '50' comes after '100'. Cast to numeric first."
+  - after: "Indexing jsonb with GIN"
+    type: mcq
+    q: "There is a GIN index on doc. Which filter still reads the whole table?"
+    options: ["doc->'specs'->>'color' = 'black'", "doc @> '{\"specs\": {\"color\": \"black\"}}'", "doc @> '{\"tags\": [\"travel\"]}'"]
+    answer: 0
+    explain: "GIN serves the containment operator @>. For ->> with = you need an expression index."
