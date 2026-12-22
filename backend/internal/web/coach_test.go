@@ -80,6 +80,13 @@ func TestPlanPages(t *testing.T) {
 	post("/plan/continue", 303, url.Values{})
 	page("/plan", 200, "Your interview", "Claude is thinking", "Question 2")
 	post("/plan/stop", 303, url.Values{})
+	post("/plan/interview", 303, url.Values{}) // start over
+	e.answerJob("@@@ question\nA fresh start?\n@@@ end")
+	if b = page("/plan", 200, "A fresh start?", "Question 1,"); strings.Contains(b, "What you both said before") {
+		t.Error("starting over kept the old answers")
+	}
+	post("/plan/stop", 303, url.Values{})
+	page("/", 200, "Make this path yours")
 
 	// The fixed questions.
 	page("/plan/questions", 200, "Three questions")

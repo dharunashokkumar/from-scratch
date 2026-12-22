@@ -31,8 +31,6 @@ No AI runs on the server and nothing is paid by it.
 1. **Exercises:** tracks without `practice.yaml` still learn from cards and the quiz only: dsa, go-backend,
    interview-rounds, kubernetes, networking, os, system-design.
    List them: `python3 .claude/scripts/practice_check.py <track> --require`.
-2. **DSA lessons that print lab answers:** 08, 10, 12, 13, 14, 15, 17. Decide per lesson: take the function
-   out like in 20, or change what the lab asks for.
-3. **Never tried with real accounts:** the connector from claude.ai, and the whole coach chain with a real
-   Claude Code reading a learner's progress. `docs/harness/TEST-CHECKLIST.md`.
-4. **Reminders** are shown on the site only. E-mail needs a mail service.
+2. **Partly tried with real accounts:** the interview worked with a real Claude Code for several questions. Not
+   tried yet: Claude making the plan at the end, and the connector from claude.ai. `docs/harness/TEST-CHECKLIST.md`.
+3. **Reminders** are shown on the site only. E-mail needs a mail service.
