@@ -290,6 +290,7 @@ type connectData struct {
 	Connected bool
 	Online    bool
 	Downloads []download
+	Setup     setup
 	CSRF      string
 }
 
@@ -304,7 +305,8 @@ var downloadNames = []download{
 
 func (s *Server) connectData(r *http.Request, v *view) (*connectData, error) {
 	u := auth.UserFrom(r.Context())
-	d := &connectData{MCP: s.d.BaseURL + "/mcp", Base: s.d.BaseURL, CSRF: v.CSRF, Online: s.d.Jobs.AgentOnline(u.ID)}
+	d := &connectData{MCP: s.d.BaseURL + "/mcp", Base: s.d.BaseURL, CSRF: v.CSRF, Online: s.d.Jobs.AgentOnline(u.ID),
+		Setup: newSetup(s.d.BaseURL, r.UserAgent())}
 	for _, x := range downloadNames {
 		if s.d.DownloadDir == "" {
 			break

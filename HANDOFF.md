@@ -5,7 +5,7 @@ What exists, how it runs, and what is still open. Rules for working on it: `CLAU
 ## Live
 
 https://learn.dharun.dev, open sign-up. `/healthz` shows the running version. Releases are built with
-`deploy/package.sh vX.Y.Z` and installed blue-green with a health check and an automatic way back; the
+`bash deploy/package.sh vX.Y.Z OUTDIR` and installed blue-green with a health check and an automatic way back; the
 scripts for the server are in the homelab repo (`pve/learn/`).
 
 ```
