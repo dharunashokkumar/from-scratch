@@ -1,0 +1,49 @@
+exercises:
+  - after: see
+    type: order
+    q: "The clock starts. Put the parts of a good test hour in order."
+    options: ["solve and submit the easiest question", "check types, edge cases and output text", "read all questions", "write the simple method for the hard question"]
+    answer: [2, 0, 3, 1]
+    explain: "First you need the overview, then safe points, then the hard work, and the end is for checking."
+  - after: "Know the small number questions"
+    type: mcq
+    q: "What is the greatest common divisor of 20 and 30?"
+    options: ["60", "10", "5"]
+    answer: 1
+    explain: "5 divides both, but 10 is larger and divides both too. 60 is the smallest common multiple."
+  - after: "Know the array patterns"
+    type: match
+    q: "Match the words in the task to the pattern."
+    pairs:
+      - ["second largest", "best so far"]
+      - ["most frequent", "counting array"]
+      - ["longest streak", "current and longest"]
+      - ["sums of many ranges", "running sums"]
+    explain: "Such words appear in most array tasks. Name the pattern before you write code."
+  - after: "Know the string patterns"
+    type: mcq
+    q: "Why does the search for the first single letter need two walks?"
+    options: ["One for small and one for capital letters", "The second walk checks the first one", "You know the counts only after you have seen the whole text"]
+    answer: 2
+    explain: "At the first s you cannot know yet that more of them will come."
+  - after: "Output questions: be the computer"
+    type: output
+    q: "Be the computer, line by line."
+    code: |
+      int x = 3;
+      int y = x++;
+      cout << x << " " << y;
+    options: ["4 3", "4 4", "3 3"]
+    answer: 0
+    explain: "x++ hands over the old value 3 and then raises x to 4."
+  - after: "The trap list for quick questions"
+    type: fill
+    q: "for (int i = 0; i < 3; i++); { cout << \"A\"; } shows the letter A ___."
+    options: ["three times", "once", "never"]
+    answer: 1
+    explain: "The semicolon is the empty body of the loop. The block after it runs one single time."
+  - after: "Your hour, minute by minute"
+    type: truefalse
+    q: "A slow solution that passes only the small tests is worth nothing, so do not submit it."
+    answer: false
+    explain: "Many platforms count each passed test, so submit it first and improve it later."

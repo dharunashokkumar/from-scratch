@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each expression to its result."
+    pairs:
+      - ["17 / 5", "3"]
+      - ["17 % 5", "2"]
+      - ["17.0 / 5", "3.4"]
+      - ["17 - 5", "12"]
+    explain: "Whole numbers drop the decimals, % gives the rest, and one decimal number is enough to keep the decimals."
+  - after: "The four signs you know"
+    type: mcq
+    q: "How do you write the square of n?"
+    options: ["n^2", "n * n", "n2", "n(n)"]
+    answer: 1
+    explain: "C++ has no power sign. ^ does something else, so it gives a wrong number without an error."
+  - after: "Whole numbers divide without decimals"
+    type: output
+    q: "Careful, whole numbers. What appears?"
+    code: |
+      cout << 9 / 4;
+    options: ["2.25", "3", "2"]
+    answer: 2
+    explain: "Both sides are int, so the decimal part is dropped and not rounded."
+  - after: "Get the decimals back"
+    type: mcq
+    q: "sum is 5 and n is 2, both int. Which expression gives 2.5?"
+    options: ["double(sum) / n", "double(sum / n)", "sum / n"]
+    answer: 0
+    explain: "The cast must happen before the division. In double(sum / n) the decimals are already lost."
+  - after: "The remainder sign %"
+    type: fill
+    q: "A number n is even when n % 2 is ___."
+    options: ["2", "1", "0"]
+    answer: 2
+    explain: "An even number divided by 2 leaves nothing."
+  - after: "Take a number apart, digit by digit"
+    type: output
+    q: "What does this small program show?"
+    code: |
+      int n = 385;
+      cout << n / 10 << " " << n % 10;
+    options: ["38 5", "5 38", "3 85", "38.5 5"]
+    answer: 0
+    explain: "/ 10 removes the last digit, and % 10 gives the last digit."
+  - after: "Which one comes first?"
+    type: output
+    q: "Think of the school rule."
+    code: |
+      cout << 10 - 2 * 3;
+    options: ["24", "4", "6"]
+    answer: 1
+    explain: "* comes before -, so first 2 * 3 is 6, and then 10 - 6 is 4."
+  - after: "Short forms: += and ++"
+    type: order
+    q: "x starts as 4. Put the lines in the order that ends with x = 11."
+    options: ["x++;", "x *= 2;", "x += 2;"]
+    answer: [1, 0, 2]
+    explain: "4 * 2 is 8, plus 1 is 9, plus 2 is 11. Any other order gives another number."

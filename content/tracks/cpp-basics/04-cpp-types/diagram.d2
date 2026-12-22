@@ -1,0 +1,46 @@
+title: "Which box for which value?" {shape: text; near: top-center; style.font-size: 22}
+
+classes: {
+  type: {style: {fill: "#e8f4ff"; font: mono; font-size: 18}}
+  val: {style: {fill: "#e8ffe8"; font: mono; font-size: 18}}
+  use: {style: {fill: "#ffffff"; stroke-dash: 3; bold: false}}
+  size: {style: {fill: "#fff3e0"}}
+}
+
+t: "" {
+  grid-rows: 6
+  grid-columns: 4
+  grid-gap: 10
+  style.fill: transparent
+  style.stroke: transparent
+
+  a1: "int" {class: type}
+  a2: "62" {class: val}
+  a3: "things you count" {class: use}
+  a4: "4 bytes" {class: size}
+
+  b1: "long long" {class: type}
+  b2: "9876543210" {class: val}
+  b3: "very big counts" {class: use}
+  b4: "8 bytes" {class: size}
+
+  c1: "double" {class: type}
+  c2: "49.75" {class: val}
+  c3: "prices, averages" {class: use}
+  c4: "8 bytes" {class: size}
+
+  d1: "char" {class: type}
+  d2: "'A'" {class: val}
+  d3: "one symbol" {class: use}
+  d4: "1 byte" {class: size}
+
+  e1: "bool" {class: type}
+  e2: "true" {class: val}
+  e3: "yes or no" {class: use}
+  e4: "1 byte" {class: size}
+
+  f1: "string" {class: type}
+  f2: "\"Ravi\"" {class: val}
+  f3: "names, text" {class: use}
+  f4: "grows with text" {class: size}
+}

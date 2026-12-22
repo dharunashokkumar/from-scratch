@@ -1,0 +1,103 @@
+id: cpp-problem-solving-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Four small stories"
+steps:
+  - prompt: "Task 1, the lost card. A set of n cards has the numbers 1 to n. One card is lost. Read n and the n - 1 cards that are left, in any order, and print the lost number. n is at most 100000."
+    hint: "What would the sum be if no card were lost? Think about the type of the sum."
+  - prompt: "Task 2, one trade. Read n and then n prices, one for each day. You buy on one day and sell on a later day. Print the largest possible profit, or 0 if you cannot make a profit. n is at most 200000."
+    hint: "Walk through the days and remember the cheapest price so far. What would you earn if you sold today?"
+  - prompt: "Task 3, the brackets. Read a text with only ( and ). Print yes if every bracket has its partner in the right order, otherwise no. The text \")(\" is wrong."
+    hint: "Count how many brackets are open right now. When may this number never happen, and what must it be at the end?"
+  - prompt: "Task 4, the vote. Read n and then n names. Print the name with the most votes and the number of votes. If several names have the same number, print the one that is first in the alphabet. n is at most 1000."
+    hint: "Sort the names. Then equal names stand next to each other, and it becomes the task with the longest row."
+io: |
+  Input: the task number (1 to 4), then the data of the story.
+  Output: the answer on one line.
+tests:
+  - name: "task 1: card 3 is lost"
+    input: |
+      1
+      5
+      2 5 1 4
+    expected: |
+      3
+  - name: "task 1: the last card is lost"
+    input: |
+      1
+      4
+      3 1 2
+    expected: |
+      4
+  - name: "task 1: only one card, and it is lost"
+    input: |
+      1
+      1
+    expected: |
+      1
+  - name: "task 2: buy at 1, sell at 6"
+    input: |
+      2
+      6
+      7 1 5 3 6 4
+    expected: |
+      5
+  - name: "task 2: prices only fall"
+    input: |
+      2
+      4
+      9 7 4 1
+    expected: |
+      0
+  - name: "task 2: the cheapest day is too late"
+    input: |
+      2
+      4
+      3 10 2 5
+    expected: |
+      7
+  - name: "task 2: one day"
+    input: |
+      2
+      1
+      8
+    expected: |
+      0
+  - name: "task 3: nested brackets"
+    input: |
+      3 (()())
+    expected: |
+      yes
+  - name: "task 3: right number, wrong order"
+    input: |
+      3 )(
+    expected: |
+      no
+  - name: "task 3: one stays open"
+    input: |
+      3 (()
+    expected: |
+      no
+  - name: "task 4: a clear winner"
+    input: |
+      4
+      5
+      ravi anu ravi bala ravi
+    expected: |
+      ravi 3
+  - name: "task 4: equal votes"
+    input: |
+      4
+      4
+      mani anu mani anu
+    expected: |
+      anu 2
+  - name: "task 4: one vote"
+    input: |
+      4
+      1
+      devi
+    expected: |
+      devi 1

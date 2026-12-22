@@ -1,0 +1,45 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the file words to the notebook."
+    pairs:
+      - ["ofstream", "a pen"]
+      - ["ifstream", "reading glasses"]
+      - ["ios::app", "go to the end and add there"]
+      - ["close", "put the notebook back"]
+    explain: "o is for output and i is for input, seen from your program."
+  - after: "Write into a file"
+    type: mcq
+    q: "The file a.txt has 100 lines. You run ofstream out(\"a.txt\"); and write nothing. What is in the file?"
+    options: ["The 100 lines", "One empty line more", "Nothing, it is empty"]
+    answer: 2
+    explain: "Opening an ofstream without ios::app erases the old content at once."
+  - after: "Read it back"
+    type: truefalse
+    q: "In while (in >> name >> marks) the loop ends when there is no full pair left to read."
+    answer: true
+    explain: "Reading fails, so the condition counts as false. You do not need eof."
+  - after: "Add to the end"
+    type: order
+    q: "You want to add one line and then show the whole file. Put the steps in order."
+    options: ["open the file with ifstream", "close the ofstream", "read line by line with getline", "open with ofstream and ios::app, and write the line"]
+    answer: [3, 1, 0, 2]
+    explain: "Close the pen before you read. Otherwise the new line may not be in the file yet."
+  - after: "Did it really open?"
+    type: mcq
+    q: "The file name is wrong and there is no check. What does a program that adds up numbers from it do?"
+    options: ["It says that the sum is 0", "It shows an error and stops", "It creates the file with numbers"]
+    answer: 0
+    explain: "The loop runs zero times. Without if (!in) you do not notice that the file is missing."
+  - after: "Take a line apart"
+    type: fill
+    q: "stoi(\"25\") + 1 gives ___."
+    options: ["\"251\"", "26", "25"]
+    answer: 1
+    explain: "stoi turns the text into a number, so the + adds. With two texts, + would join them."
+  - after: "Change something in a file"
+    type: mcq
+    q: "You want to change one value in a small text file. What is the safe order?"
+    options: ["Open for writing, then read, then change", "Write the new value at the end of the file", "Read everything, change it in memory, write everything back"]
+    answer: 2
+    explain: "Opening for writing first would erase the data before you have read it."

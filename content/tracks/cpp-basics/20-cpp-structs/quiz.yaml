@@ -1,0 +1,45 @@
+questions:
+  - type: mcq
+    q: "What is missing here? struct Book { string title; int pages; }"
+    options: ["The word main", "Brackets after Book", "A semicolon at the end", "Nothing"]
+    answer: 2
+    explain: "The design of a struct ends with a semicolon after the closing brace."
+  - type: short
+    q: |
+      What does this print?
+      struct Box { int w = 2; int h = 3; };
+      Box a;
+      Box b = {5};
+      cout << a.w * a.h << " " << b.w * b.h;
+    answer: "6 15"
+    explain: "a uses both start values. b sets only the first member to 5, and h keeps its start value 3."
+  - type: mcq
+    q: "Why is one vector of structs better than three separate vectors?"
+    options: ["The data of one person stays together, also when you sort", "It always needs less memory", "Vectors cannot hold names", "Three vectors do not compile"]
+    answer: 0
+    explain: "With separate lists, sorting one of them breaks the connection to the others."
+  - type: mcq
+    q: "a and b are Points with x and y. How do you check if they are the same point?"
+    options: ["if (a = b)", "if (a.equal(b))", "if (Point == Point)", "if (a.x == b.x && a.y == b.y)"]
+    answer: 3
+    explain: "C++ does not compare your own type by itself, so compare each member."
+  - type: short
+    q: |
+      What does this print?
+      struct P { string name; int age; };
+      vector<P> v = {{"Anu", 20}, {"Ravi", 25}, {"Devi", 22}};
+      int sum = 0;
+      for (const P& p : v) { sum += p.age; }
+      cout << v[2].name << sum;
+    answer: "Devi67"
+    explain: "Index 2 is the third record, and 20 + 25 + 22 is 67."
+  - type: mcq
+    q: "What is the main difference between struct and class?"
+    options: ["A struct cannot have functions", "Members are public by default in a struct, and private in a class", "A class cannot be copied", "A struct is slower"]
+    answer: 1
+    explain: "Apart from the default access, both can do the same."
+  - type: mcq
+    q: "bool f(const S& a, const S& b) { return a.marks < b.marks; } What does sort do with it?"
+    options: ["The highest marks come first", "It sorts by name", "The lowest marks come first", "It keeps the order"]
+    answer: 2
+    explain: "f says that a comes before b when its marks are smaller, so the list goes up."

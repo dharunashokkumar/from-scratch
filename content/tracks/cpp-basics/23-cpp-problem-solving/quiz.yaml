@@ -1,0 +1,43 @@
+questions:
+  - type: mcq
+    q: "What do you do first with a new problem?"
+    options: ["Write int main()", "Choose between for and while", "Find out what comes in, what goes out and how large it can be", "Look for a similar program"]
+    answer: 2
+    explain: "Without a clear input and output, you cannot know if any program is right."
+  - type: mcq
+    q: "n can be 200000. Your idea compares every number with every other number. What do you say?"
+    options: ["That is about 20 billion pairs, too slow, so I look for a faster way", "That is fine, computers are fast", "I use shorter names", "I use long long and it is fast enough"]
+    answer: 0
+    explain: "200000 * 200000 / 2 is 20 billion. At 100 million steps a second that takes minutes."
+  - type: short
+    q: |
+      What does this print?
+      vector<int> a = {4, 4, 7, 7, 7, 1};
+      int run = 1, best = 1;
+      for (int i = 1; i < 6; i++) {
+          if (a[i] == a[i - 1]) { run++; } else { run = 1; }
+          if (run > best) { best = run; }
+      }
+      cout << best;
+    answer: "3"
+    explain: "The longest row of equal neighbours is 7 7 7."
+  - type: mcq
+    q: "Your program is right for the sample but fails a hidden test. What is your next step?"
+    options: ["Change some conditions and submit again", "Rewrite everything", "Wait for the solution", "Go through the edge cases with answers worked out by hand"]
+    answer: 3
+    explain: "A failing small input shows you the exact place. Random changes only cost time."
+  - type: mcq
+    q: "What does O(n) say?"
+    options: ["The program needs n seconds", "The work grows in step with n", "The program has n lines", "The program uses n variables"]
+    answer: 1
+    explain: "Double the input, and the number of steps doubles too. It is about growth, not about seconds."
+  - type: mcq
+    q: "The text says \"print the number of different values\". The input is 5 5 2 5. What is the right output?"
+    options: ["4", "1", "2", "3"]
+    answer: 2
+    explain: "The different values are 5 and 2. Equal values count only once."
+  - type: mcq
+    q: "You are in an interview and need a minute to think. What is best?"
+    options: ["Say what you are thinking, also if the idea is not perfect", "Stay silent until the solution is complete", "Say that the task is unfair", "Start to type at once"]
+    answer: 0
+    explain: "The interviewer can judge and help only if you share your thoughts."

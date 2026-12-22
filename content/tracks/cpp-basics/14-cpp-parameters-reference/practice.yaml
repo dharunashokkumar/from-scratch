@@ -1,0 +1,73 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the C++ words to the mark sheet story."
+    pairs: [["pass by value", "give a photocopy"], ["pass by reference", "give the original sheet"], ["const reference", "the original behind glass"]]
+    explain: "A copy keeps your variable safe, a reference lets the function change it, and const allows reading only."
+  - after: "By value: the function gets a photocopy"
+    type: truefalse
+    q: "A function with the parameter int m can change the variable you passed to it."
+    answer: false
+    explain: "int m is a new box with a copy of the value. The caller's variable is safe."
+  - after: "The same name does not mean the same box"
+    type: mcq
+    q: "main has int marks and the function has the parameter int marks. How many boxes exist during the call?"
+    options: ["One, because the names are equal", "None", "Two, one for each function"]
+    answer: 2
+    explain: "Each function has its own variables. Equal names do not connect them."
+  - after: "A reference is a second name"
+    type: output
+    q: "What does this print?"
+    code: |
+      int a = 1;
+      int& b = a;
+      b = 7;
+      a = a + 1;
+      cout << b;
+    options: ["8", "7", "1", "2"]
+    answer: 0
+    explain: "a and b are one box. It becomes 7 and then 8, and b shows the same box."
+  - after: "By reference: the function gets the original"
+    type: fill
+    q: "To let the function change the caller's number, write void grow(int___ n)."
+    options: ["*", "&", "()"]
+    answer: 1
+    explain: "The & after the type makes n a second name for the caller's variable."
+  - after: "The classic: swap two values"
+    type: order
+    q: "Put the steps of a swap of a and b in order."
+    options: ["b = temp;", "int temp = a;", "a = b;"]
+    answer: [1, 2, 0]
+    explain: "Save a first. Then you may overwrite a, and at the end the saved value goes into b."
+  - after: "Give back two answers"
+    type: output
+    q: "What does this print?"
+    code: |
+      #include <iostream>
+      using namespace std;
+
+      void both(int n, int& twice, int& half) {
+          twice = n * 2;
+          half = n / 2;
+      }
+
+      int main() {
+          int t = 0, h = 0;
+          both(10, t, h);
+          cout << t << " " << h;
+      }
+    options: ["0 0", "10 10", "20 5", "5 20"]
+    answer: 2
+    explain: "twice is t and half is h, so the function writes 20 and 5 straight into the variables of main."
+  - after: "const reference: look, but do not touch"
+    type: mcq
+    q: "Inside void show(const string& s) you write s = \"hi\"; What happens?"
+    options: ["The compiler reports an error", "The caller's text changes", "Only a copy changes"]
+    answer: 0
+    explain: "const is a promise not to change s. The compiler checks that promise for you."
+  - after: "Which one should I choose?"
+    type: mcq
+    q: "A function only reads one int. What is the best parameter?"
+    options: ["int& n", "int n", "string n"]
+    answer: 1
+    explain: "An int is tiny, so a copy costs nothing, and the caller's variable is safe."

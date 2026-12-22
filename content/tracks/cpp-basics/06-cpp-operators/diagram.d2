@@ -1,0 +1,16 @@
+direction: down
+title: "17 sweets, 5 children" {shape: text; near: top-center; style.font-size: 22}
+all: "17 sweets" {style.fill: "#e8f4ff"}
+share: "17 / 5 = 3 for each child" {
+  style.fill: "#e8ffe8"
+  grid-columns: 5
+  grid-gap: 12
+  c1: "child 1\n3"
+  c2: "child 2\n3"
+  c3: "child 3\n3"
+  c4: "child 4\n3"
+  c5: "child 5\n3"
+}
+rest: "17 % 5 = 2 left in your hand" {style.fill: "#fff3e0"}
+all -> share: "divide with /"
+all -> rest: "remainder with %"

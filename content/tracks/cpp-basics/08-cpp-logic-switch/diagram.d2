@@ -1,0 +1,20 @@
+direction: right
+title: "Both, or at least one" {shape: text; near: top-center; style.font-size: 22}
+and: "ticket && adult      both are needed" {
+  style.fill: "#fff3e0"
+  direction: right
+  a: "ticket?" {style.fill: "#ffffff"}
+  b: "adult?" {style.fill: "#ffffff"}
+  in: "you are in" {style.fill: "#e8ffe8"}
+  a -> b: "yes"
+  b -> in: "yes"
+}
+or: "cash || card      one is enough" {
+  style.fill: "#e8f4ff"
+  direction: right
+  a: "cash?" {style.fill: "#ffffff"}
+  b: "card?" {style.fill: "#ffffff"}
+  in: "you get a snack" {style.fill: "#e8ffe8"}
+  a -> in: "yes"
+  b -> in: "yes"
+}

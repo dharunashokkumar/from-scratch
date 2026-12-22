@@ -1,0 +1,45 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      string s = "coding";
+      cout << s.size() << s[2];
+    answer: "6d"
+    explain: "The word has 6 letters, and index 2 is the third letter, d."
+  - type: mcq
+    q: "s is \"2024-05-17\". Which expression gives \"05\"?"
+    options: ["s.substr(5, 7)", "s.substr(6, 2)", "s.substr(5, 2)", "s.substr(4, 6)"]
+    answer: 2
+    explain: "The month starts at index 5 and has 2 characters."
+  - type: short
+    q: |
+      What does this print?
+      string s = "abc";
+      for (char c : s) { c = 'x'; }
+      cout << s;
+    answer: "abc"
+    explain: "c is a copy of each letter. Only char& c would change the string."
+  - type: mcq
+    q: "s.find(\"cat\") finds nothing. What does it give back?"
+    options: ["string::npos", "0", "An empty string", "false"]
+    answer: 0
+    explain: "0 would mean that the text starts at the very first letter."
+  - type: short
+    q: |
+      What does this print?
+      string s = "level up";
+      string t = "";
+      for (int i = 3; i >= 0; i--) { t += s[i]; }
+      cout << t;
+    answer: "evel"
+    explain: "The indexes 3, 2, 1, 0 give e, v, e and l."
+  - type: mcq
+    q: "\"Anu\" == \"anu\" as two strings gives false. Why?"
+    options: ["Strings cannot be compared with ==", "The texts have different sizes", "== compares only the first letter", "Capital A and small a are two different characters"]
+    answer: 3
+    explain: "Their numbers are 65 and 97. Turn both words into small letters first."
+  - type: mcq
+    q: "count[c - 'a']++ is used for the text \"Hi\". What goes wrong?"
+    options: ["Nothing", "For 'H' the index is negative", "'i' is not a letter", "26 boxes are too many"]
+    answer: 1
+    explain: "'H' is 72 and 'a' is 97, so the index is -25. Use tolower first."

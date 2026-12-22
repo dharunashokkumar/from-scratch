@@ -1,0 +1,46 @@
+questions:
+  - type: mcq
+    q: "What does the line int marks = 85; do?"
+    options: ["Checks if marks is equal to 85", "Prints marks and 85", "Makes a whole-number box named marks and puts 85 in it", "Makes 85 boxes named marks"]
+    answer: 2
+    explain: "int is the kind of value, marks is the name, and = puts the value in."
+  - type: short
+    q: |
+      What does this print?
+      int a = 5;
+      int b = a;
+      a = a + 10;
+      cout << a << " " << b;
+    answer: "15 5"
+    explain: "b got a copy of 5. Changing a afterwards does not touch b."
+  - type: order
+    q: "Put the steps of x = x + 2; in the order the computer does them."
+    options: ["Store the result in x", "Look into x", "Add 2 to the value"]
+    answer: [1, 2, 0]
+    explain: "The right side is worked out first. Only then is the result put into the box on the left."
+  - type: mcq
+    q: "Which line is wrong?"
+    options: ["int total = 0;", "10 = total;", "total = total + 1;", "int _count = 3;"]
+    answer: 1
+    explain: "The left side of = must be a box that can be filled. 10 is a value and not a box."
+  - type: mcq
+    q: "The compiler warns: 'sum' is used uninitialized. What is the best fix?"
+    options: ["Give sum a value where it is declared, such as int sum = 0;", "Ignore it, because it is not an error", "Rename sum", "Delete the option -Wall"]
+    answer: 0
+    explain: "The box holds junk until you fill it. A start value removes the bug, while hiding the warning keeps it."
+  - type: short
+    q: |
+      What does this print?
+      int p = 2;
+      int q = 9;
+      int r = p;
+      p = q;
+      q = r;
+      cout << p << " " << q;
+    answer: "9 2"
+    explain: "r keeps the 2 safe while p takes the 9. This is a swap with a third box."
+  - type: mcq
+    q: "Why write const int SECONDS = 60; and not type 60 everywhere?"
+    options: ["Numbers are not allowed in formulas", "It makes the program shorter", "60 can only be used once", "The name explains the number, and the compiler blocks accidental changes"]
+    answer: 3
+    explain: "Readers see what 60 means, there is one place to edit, and a mistake such as SECONDS = 50 becomes an error."

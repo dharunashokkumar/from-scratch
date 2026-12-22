@@ -1,0 +1,47 @@
+questions:
+  - type: mcq
+    q: "A message says main.cpp:12:5: error: expected ';' before 'cout'. Line 12 looks fine. Where do you look?"
+    options: ["At the last line of the file", "At line 5", "At the end of the line above", "At the first include"]
+    answer: 2
+    explain: "The compiler notices the missing ; only when the next word starts."
+  - type: short
+    q: |
+      What does this print?
+      int count = 0;
+      for (int i = 10; i > 0; i -= 4) {
+          count++;
+      }
+      cout << count;
+    answer: "3"
+    explain: "i is 10, then 6, then 2, then -2. The body runs three times."
+  - type: mcq
+    q: "What belongs to a test case?"
+    options: ["Only the input", "The input and the running time", "A comment in the code", "The input and the right answer, worked out before you run"]
+    answer: 3
+    explain: "Without your own answer you cannot see that the output is wrong."
+  - type: mcq
+    q: "A loop adds the numbers 1 to 5, but the result is 10. Which bug is likely?"
+    options: ["The loop uses < 5 in place of <= 5", "The sum starts with 1", "The type is too small", "The loop never ends"]
+    answer: 0
+    explain: "1 + 2 + 3 + 4 is 10, so the last round is missing."
+  - type: short
+    q: |
+      What does this print?
+      int total = 0;
+      for (int day = 1; day <= 3; day++) {
+          int sales = day * 10;
+          total += sales;
+      }
+      cout << total;
+    answer: "60"
+    explain: "sales is made new in each round: 10, 20, 30. total lives outside and collects them."
+  - type: mcq
+    q: "Why is it bad to change three things at once?"
+    options: ["The compiler allows only one change", "You do not know which change helped or did damage", "The file becomes too long", "Tests run slower"]
+    answer: 1
+    explain: "One change and one test give a clear answer."
+  - type: mcq
+    q: "Your program is right for 5, 8 and 100, but a hidden test fails. What do you try next?"
+    options: ["6, 7 and 9", "The same tests again", "0, 1, a negative number and the largest allowed value", "Another name for the variables"]
+    answer: 2
+    explain: "Hidden tests like the borders of the allowed input. More normal values show nothing new."

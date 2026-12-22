@@ -1,0 +1,106 @@
+id: cpp-logic-switch-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Rules and menus"
+steps:
+  - prompt: "Task 1: read marks. Print valid if they are from 0 to 100, otherwise print invalid."
+    hint: "Two complete questions joined with &&."
+  - prompt: "Task 2: read one small letter. Print vowel for a, e, i, o, u, otherwise print consonant."
+    hint: "Repeat the variable in every comparison, or use a switch with five cases that share their lines."
+  - prompt: "Task 3: read a year. Print leap or normal."
+    hint: "Divisible by 4 but not by 100, or divisible by 400."
+  - prompt: "Task 4: read a calculation such as 6 * 7 and print the result. The signs are + - * and /. For a division by zero, print error. For another sign, print error too."
+    hint: "Use switch on the sign. In the case for / you need an if."
+  - prompt: "Task 5: read a month (1 to 12) and a year. Print the number of days in that month."
+    hint: "April, June, September and November have 30 days. February needs the leap year rule. All others have 31."
+io: |
+  Input: the task number (1 to 5), then the values for that task.
+  Output: one word or one number.
+tests:
+  - name: "task 1: inside"
+    input: |
+      1 88
+    expected: |
+      valid
+  - name: "task 1: the borders belong to the range"
+    input: |
+      1 100
+    expected: |
+      valid
+  - name: "task 1: below zero"
+    input: |
+      1 -1
+    expected: |
+      invalid
+  - name: "task 1: too big"
+    input: |
+      1 101
+    expected: |
+      invalid
+  - name: "task 2: a vowel"
+    input: |
+      2 i
+    expected: |
+      vowel
+  - name: "task 2: a consonant"
+    input: |
+      2 z
+    expected: |
+      consonant
+  - name: "task 3: 2024"
+    input: |
+      3 2024
+    expected: |
+      leap
+  - name: "task 3: 1900 is an exception"
+    input: |
+      3 1900
+    expected: |
+      normal
+  - name: "task 3: 2000 is the exception of the exception"
+    input: |
+      3 2000
+    expected: |
+      leap
+  - name: "task 4: multiply"
+    input: |
+      4 6 * 7
+    expected: |
+      42
+  - name: "task 4: divide by zero"
+    input: |
+      4 5 / 0
+    expected: |
+      error
+  - name: "task 4: minus"
+    input: |
+      4 3 - 10
+    expected: |
+      -7
+  - name: "task 4: unknown sign"
+    input: |
+      4 3 ? 10
+    expected: |
+      error
+  - name: "task 5: April"
+    input: |
+      5 4 2023
+    expected: |
+      30
+  - name: "task 5: February in a leap year"
+    input: |
+      5 2 2024
+    expected: |
+      29
+  - name: "task 5: February 1900"
+    input: |
+      5 2 1900
+    expected: |
+      28
+  - name: "task 5: December"
+    input: |
+      5 12 2025
+    expected: |
+      31

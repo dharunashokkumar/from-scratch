@@ -1,0 +1,56 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      int count = 0;
+      for (int i = 1; i <= 3; i++) {
+          for (int j = 1; j <= 4; j++) {
+              count++;
+          }
+      }
+      cout << count;
+    answer: "12"
+    explain: "3 rounds outside times 4 rounds inside is 12."
+  - type: short
+    q: |
+      What does this print?
+      int count = 0;
+      for (int i = 1; i <= 4; i++) {
+          for (int j = 1; j <= i; j++) {
+              count++;
+          }
+      }
+      cout << count;
+    answer: "10"
+    explain: "The inner loop runs 1, 2, 3 and then 4 times. Together that is 10."
+  - type: mcq
+    q: "Your stars stand all under each other, one per line. What is the most likely mistake?"
+    options: ["The outer loop is missing", "The star is in single quotes", "The new line is printed inside the inner loop", "The inner loop starts at 0"]
+    answer: 2
+    explain: "Then a new line comes after every star. It must come once, after the inner loop."
+  - type: mcq
+    q: "A pyramid has 1, 3, 5, 7 stars in its rows. Which formula gives the stars of row r?"
+    options: ["2 * r - 1", "r + 2", "2 * r + 1", "r * r"]
+    answer: 0
+    explain: "Check it: r = 1 gives 1, r = 2 gives 3, and r = 4 gives 7."
+  - type: mcq
+    q: "n can be 200000. Two nested loops over n would need 40 billion steps. What do you do?"
+    options: ["Use shorter variable names", "Use while for the inner loop", "Print less text", "Look for a way with one loop"]
+    answer: 3
+    explain: "40 billion steps take minutes. Only a smarter method helps, not another way to write the same loops."
+  - type: short
+    q: |
+      What does this print?
+      for (int r = 3; r >= 1; r--) {
+          for (int c = 1; c <= r; c++) {
+              cout << r;
+          }
+          cout << " ";
+      }
+    answer: "333 22 1"
+    explain: "The row number goes down from 3, and each row shows its own number r times."
+  - type: mcq
+    q: "Both loops use the name i. What is the problem?"
+    options: ["The program always crashes", "The inner i hides the outer one, so you cannot use the row number inside", "C++ allows only one loop with i in a program", "Nothing happens at all"]
+    answer: 1
+    explain: "It compiles, but inside the inner loop the name i means the inner counter."
