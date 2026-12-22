@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: order
+    q: "Put the parts of for (int i = 1; i <= 3; i++) in the order in which they run."
+    options: ["the body { }", "i++", "int i = 1", "i <= 3"]
+    answer: [2, 3, 0, 1]
+    explain: "The start runs once, then the question, then the body, and the step comes after the body."
+  - after: "Three parts in one line"
+    type: mcq
+    q: "Which line is written correctly?"
+    options: ["for (int i = 0, i < 5, i++)", "for (int i = 0; i < 5; i++)", "for (int i = 0; i < 5; i++;)"]
+    answer: 1
+    explain: "There are three parts with exactly two semicolons between them."
+  - after: "Count in your own way"
+    type: output
+    q: "This one goes down."
+    code: |
+      for (int i = 9; i > 3; i -= 3) {
+          cout << i << " ";
+      }
+    options: ["9 6 3", "3 6 9", "9 6"]
+    answer: 2
+    explain: "At 3 the question 3 > 3 is false, so 3 is not shown."
+  - after: "Multiply up: the factorial"
+    type: fill
+    q: "The box for a factorial must start with ___."
+    options: ["1", "0", "n"]
+    answer: 0
+    explain: "Multiplying by 1 changes nothing. A start of 0 would make every result 0."
+  - after: "One too many, one too few"
+    type: mcq
+    q: "How often does the body of for (int i = 0; i <= 10; i++) run?"
+    options: ["10 times", "9 times", "11 times"]
+    answer: 2
+    explain: "0 is included and 10 is included, so there are 11 values."
+  - after: "break and continue"
+    type: output
+    q: "Here the coach shouts \"skip\"."
+    code: |
+      for (int i = 1; i <= 5; i++) {
+          if (i % 2 == 0) { continue; }
+          cout << i << " ";
+      }
+    options: ["2 4", "1 3 5", "1"]
+    answer: 1
+    explain: "continue skips the even rounds only. break would have ended the whole loop at 2."
+  - after: "Is it a prime number?"
+    type: truefalse
+    q: "The number 1 is prime, because it can be divided only by 1."
+    answer: false
+    explain: "A prime must be larger than 1. Forgetting this case is a common failed test."
+  - after: "for or while?"
+    type: match
+    q: "Which loop fits best?"
+    pairs:
+      - ["for", "print the numbers from 1 to 100"]
+      - ["while", "read numbers until the input ends"]
+      - ["do while", "ask for a PIN at least once"]
+    explain: "A known number of rounds suits for, an unknown end suits while, and at least one round suits do while."

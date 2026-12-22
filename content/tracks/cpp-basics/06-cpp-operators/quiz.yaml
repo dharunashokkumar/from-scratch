@@ -1,0 +1,44 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      cout << 11 / 4 << " " << 11 % 4;
+    answer: "2 3"
+    explain: "4 fits into 11 two times, and 3 is left over."
+  - type: mcq
+    q: "int a = 50, b = 60, c = 71; Which expression gives the exact average?"
+    options: ["(a + b + c) / 3", "a + b + c / 3.0", "(a + b + c) / 3.0", "double((a + b + c) / 3)"]
+    answer: 2
+    explain: "The brackets add first, and 3.0 is a decimal number, so the decimals are kept."
+  - type: short
+    q: |
+      What does this print?
+      double x = 3 / 4;
+      cout << x;
+    answer: "0"
+    explain: "3 / 4 is worked out with whole numbers and gives 0. After that it is stored in the double."
+  - type: mcq
+    q: "Which expression gives the last digit of n?"
+    options: ["n % 10", "n / 10", "n - 10", "n % 100"]
+    answer: 0
+    explain: "Dividing by 10 leaves exactly the last digit as remainder."
+  - type: short
+    q: |
+      What does this print?
+      int x = 5;
+      x += 3;
+      x *= 2;
+      x--;
+      cout << x;
+    answer: "15"
+    explain: "5 + 3 is 8, times 2 is 16, minus 1 is 15."
+  - type: mcq
+    q: "What happens with int a = 5, b = 0; cout << a / b;"
+    options: ["It shows 0", "It shows infinity", "The compiler always refuses it", "The program normally crashes"]
+    answer: 3
+    explain: "A whole number cannot be divided by zero. Check the divisor before you divide."
+  - type: mcq
+    q: "You have 200 minutes. Which pair gives hours and minutes?"
+    options: ["200 % 60 and 200 / 60", "200 / 60 and 200 % 60", "200 / 24 and 200 % 24", "200 / 60 and 200 / 60"]
+    answer: 1
+    explain: "/ gives the full hours, 3, and % gives the minutes that are left, 20."

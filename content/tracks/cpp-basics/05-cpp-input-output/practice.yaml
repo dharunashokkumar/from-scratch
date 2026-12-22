@@ -1,0 +1,53 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each tool to its job at the counter."
+    pairs:
+      - ["cin >> x", "reads the next piece, up to a space"]
+      - ["getline(cin, s)", "reads a whole line"]
+      - ["cout << x", "shows a value on the screen"]
+      - ["prompt", "tells the user what to type"]
+    explain: ">> stops at white space, getline stops only at Enter, and cout goes the other way, to the screen."
+  - after: "cin waits for a value"
+    type: mcq
+    q: "You start your program and nothing happens. The first line is cin >> age; What is going on?"
+    options: ["The program crashed", "It is waiting for you to type a number", "The screen is broken", "age is too small"]
+    answer: 1
+    explain: "cin stops the program until a value and Enter arrive."
+  - after: "Several values in one go"
+    type: mcq
+    q: "The code is cin >> a >> b; and the user types 8 2. Which boxes do we get?"
+    options: ["a is 2, b is 8", "a is 82, b is empty", "a is 8, b is 2"]
+    answer: 2
+    explain: "The values are filled from left to right, and the space separates them."
+  - after: "Ask before you read"
+    type: truefalse
+    q: "A coding test says: print the sum. It helps to print \"Enter two numbers:\" first."
+    answer: false
+    explain: "The checker compares the whole output. Extra words make it different from the expected text."
+  - after: "One word at a time"
+    type: fill
+    q: "With cin >> city; and the input New Delhi, the box city holds ___."
+    options: ["New Delhi", "Delhi", "New"]
+    answer: 2
+    explain: ">> stops at the space. Delhi stays in the input buffer."
+  - after: "getline takes the whole line"
+    type: mcq
+    q: "After cin >> age; you want a full name. Which line is safe?"
+    options: ["getline(cin >> ws, name);", "getline(cin, name);", "cin >> name;"]
+    answer: 0
+    explain: "The Enter behind the age is still waiting. ws removes it, so getline does not stop at once."
+  - after: "Exactly two decimals"
+    type: output
+    q: "How does the price look now?"
+    code: |
+      double p = 7.5;
+      cout << fixed << setprecision(2) << p;
+    options: ["7.5", "7.50", "7", "8.00"]
+    answer: 1
+    explain: "fixed with setprecision(2) always shows two digits after the point, also a zero."
+  - after: "When the input does not fit"
+    type: truefalse
+    q: "If the user types abc for an int, the program shows an error message and asks again."
+    answer: false
+    explain: "Nothing is shown. The box gets 0, and cin refuses to read anything after that."

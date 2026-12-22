@@ -1,0 +1,71 @@
+id: cpp-operators-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Shop maths"
+steps:
+  - prompt: "Task 1: read the length and the width of a rectangle. Print the area and the perimeter (the way around it), with a space between."
+    hint: "The area is length times width. The perimeter is two times the sum of both, so you need brackets."
+  - prompt: "Task 2: read three whole marks. Print their average with exactly two decimals."
+    hint: "Add first, then divide by a decimal number."
+  - prompt: "Task 3: read a three-digit number. Print the sum of its digits."
+    hint: "% 10 gives the last digit, / 10 removes it. Do it step by step with helper variables."
+  - prompt: "Task 4: read a number of seconds. Print hours, minutes and seconds, separated by spaces."
+    hint: "One hour has 3600 seconds. What is left after the full hours goes to the next step."
+  - prompt: "Task 5: a machine pays an amount with 500, 100 and 10 rupee notes and uses as few notes as possible. Read the amount (it ends in 0) and print the number of notes."
+    hint: "First take as many 500 notes as possible, then work with the rest."
+io: |
+  Input: the task number (1 to 5), then the values for that task.
+  Output: the result on one line.
+tests:
+  - name: "task 1: 5 by 3"
+    input: |
+      1 5 3
+    expected: |
+      15 16
+  - name: "task 1: a square"
+    input: |
+      1 10 10
+    expected: |
+      100 40
+  - name: "task 2: the decimals must stay"
+    input: |
+      2 50 60 71
+    expected: |
+      60.33
+  - name: "task 2: a whole average"
+    input: |
+      2 70 80 90
+    expected: |
+      80.00
+  - name: "task 3: digits of 472"
+    input: |
+      3 472
+    expected: |
+      13
+  - name: "task 3: a zero inside"
+    input: |
+      3 905
+    expected: |
+      14
+  - name: "task 4: more than an hour"
+    input: |
+      4 3725
+    expected: |
+      1 2 5
+  - name: "task 4: less than a minute"
+    input: |
+      4 59
+    expected: |
+      0 0 59
+  - name: "task 5: notes for 1880"
+    input: |
+      5 1880
+    expected: |
+      14
+  - name: "task 5: one single note"
+    input: |
+      5 500
+    expected: |
+      1

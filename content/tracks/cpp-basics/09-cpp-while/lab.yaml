@@ -1,0 +1,81 @@
+id: cpp-while-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Loops with numbers"
+steps:
+  - prompt: "Task 1: read n and count down from n to 1 on one line with a space after each number. Then print Go!"
+    hint: "The start is n, the question is n > 0, and the step is minus 1."
+  - prompt: "Task 2: read a number (0 or larger) and print how many digits it has."
+    hint: "Count how often you can divide by 10. Test your idea with the number 0."
+  - prompt: "Task 3: read a positive number and print it backwards as a number. 472 becomes 274."
+    hint: "Start with result = 0. In each round make room for one digit: result = result * 10, plus the new digit."
+  - prompt: "Task 4: read a positive number. Print yes if it is the same forwards and backwards (a palindrome), otherwise no."
+    hint: "Keep a copy of the number, because the loop uses it up. Then compare."
+  - prompt: "Task 5: numbers come one after the other. The number 0 means the end and does not count. Print the largest number before it. There is at least one."
+    hint: "Read the first number before the loop and take it as the best so far. Some lists have only negative numbers."
+io: |
+  Input: the task number (1 to 5), then the values for that task.
+  Output: the result on one line.
+tests:
+  - name: "task 1: from 3"
+    input: |
+      1 3
+    expected: |
+      3 2 1 Go!
+  - name: "task 1: from 1"
+    input: |
+      1 1
+    expected: |
+      1 Go!
+  - name: "task 2: five digits"
+    input: |
+      2 90210
+    expected: |
+      5
+  - name: "task 2: the number 0 has one digit"
+    input: |
+      2 0
+    expected: |
+      1
+  - name: "task 3: 472"
+    input: |
+      3 472
+    expected: |
+      274
+  - name: "task 3: zeros at the end disappear"
+    input: |
+      3 1200
+    expected: |
+      21
+  - name: "task 4: a palindrome"
+    input: |
+      4 12321
+    expected: |
+      yes
+  - name: "task 4: not a palindrome"
+    input: |
+      4 123
+    expected: |
+      no
+  - name: "task 4: one digit"
+    input: |
+      4 7
+    expected: |
+      yes
+  - name: "task 5: the largest is in the middle"
+    input: |
+      5 3 17 5 0
+    expected: |
+      17
+  - name: "task 5: only negative numbers"
+    input: |
+      5 -8 -3 -20 0
+    expected: |
+      -3
+  - name: "task 5: a single number"
+    input: |
+      5 42 0
+    expected: |
+      42

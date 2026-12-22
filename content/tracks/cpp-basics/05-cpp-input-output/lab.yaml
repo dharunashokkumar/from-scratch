@@ -1,0 +1,67 @@
+id: cpp-input-output-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The help desk"
+steps:
+  - prompt: "Task 1: read one name and print Hello, NAME! For Ravi the output is: Hello, Ravi!"
+    hint: "Make a string, read it with cin >>, then print three pieces: text, variable, text."
+  - prompt: "Task 2: read two whole numbers and print their sum."
+    hint: "One cin line can fill two boxes."
+  - prompt: "Task 3: read a full name with spaces and print Welcome, FULL NAME."
+    hint: "The task number was read before, so an Enter is still waiting. Use getline with cin >> ws."
+  - prompt: "Task 4: read a price and print it with exactly two decimals."
+    hint: "You need fixed and setprecision(2). The header is already included."
+  - prompt: "Task 5: read an age, then a full name on the next line. Print: FULL NAME is AGE years old."
+    hint: "First cin >> for the number, then getline for the name."
+io: |
+  Input: the task number (1 to 5), then the values for that task.
+  Output: exactly the text of the task, and no prompts.
+tests:
+  - name: "task 1: greet Ravi"
+    input: |
+      1 Ravi
+    expected: |
+      Hello, Ravi!
+  - name: "task 2: small numbers"
+    input: |
+      2 4 9
+    expected: |
+      13
+  - name: "task 2: numbers on two lines, one negative"
+    input: |
+      2
+      -5
+      20
+    expected: |
+      15
+  - name: "task 3: a name with a space"
+    input: |
+      3
+      Anu Kumar
+    expected: |
+      Welcome, Anu Kumar.
+  - name: "task 3: three words"
+    input: |
+      3
+      Mary Ann Jacob
+    expected: |
+      Welcome, Mary Ann Jacob.
+  - name: "task 4: a zero must be added"
+    input: |
+      4 49.5
+    expected: |
+      49.50
+  - name: "task 4: a whole price"
+    input: |
+      4 120
+    expected: |
+      120.00
+  - name: "task 5: a number, then a line"
+    input: |
+      5
+      19
+      Anu Kumar
+    expected: |
+      Anu Kumar is 19 years old
