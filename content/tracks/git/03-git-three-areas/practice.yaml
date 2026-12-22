@@ -1,0 +1,45 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each area to its place in the office."
+    pairs:
+      - ["working tree", "the desk"]
+      - ["staging area", "the open envelope"]
+      - ["repository", "the shelf of sealed envelopes"]
+    explain: "You write at the desk, collect copies in the envelope, and keep sealed envelopes on the shelf."
+  - after: "Three places for one file"
+    type: fill
+    q: "The commit you are on right now has a special name in Git: ___"
+    options: ["TOP", "HEAD", "INDEX"]
+    answer: 1
+    explain: "HEAD points to your current commit. Index is the older name of the staging area."
+  - after: "Move a change through the areas"
+    type: truefalse
+    q: "Changes not staged for commit are edits that exist in your folder but not in the staging area."
+    answer: true
+    explain: "That heading compares the folder with the staging area. git add would copy the edits over."
+  - after: "One file, three versions"
+    type: output
+    q: "The last commit has only the line tea 10. What does the last command print?"
+    code: "$ echo \"juice 30\" >> menu.txt\n$ git add menu.txt\n$ echo \"cake 35\" >> menu.txt\n$ git show :menu.txt"
+    options: ["tea 10", "tea 10, juice 30, cake 35", "tea 10, juice 30", "cake 35"]
+    answer: 2
+    explain: "The colon with nothing before it asks for the staged version. Cake was written after git add."
+  - after: "Take a file out of the envelope"
+    type: mcq
+    q: "You staged menu.txt too early and run git restore --staged menu.txt. What happens to your edits?"
+    options: ["They stay in the file in your folder", "They are erased", "They are committed", "They move to a second file"]
+    answer: 0
+    explain: "Only the staged copy is swapped back. Without --staged the command would overwrite your file."
+  - after: "Two ideas, two commits"
+    type: order
+    q: "You changed hours.txt and menu.txt for two different reasons. Commit the hours first, then the menu."
+    options: ["git commit -m \"Add vada\"", "git add hours.txt", "git add menu.txt", "git commit -m \"Open earlier\""]
+    answer: [1, 3, 2, 0]
+    explain: "Stage and commit the first idea, then stage and commit the second. Each commit holds one file."
+  - after: "The shortcut commit -a"
+    type: mcq
+    q: "You create offers.txt and run git commit -am \"Add offers\". Git says nothing was added. Why?"
+    options: ["The message is too short", "-a skips files that Git has never tracked", "You must push first"]
+    answer: 1
+    explain: "-a stages only files that Git already knows. A new file needs git add offers.txt first."

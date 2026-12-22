@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "You edited menu.txt and ran git add menu.txt. Plain git diff prints nothing. Why?"
+    options:
+      - "The edit was lost"
+      - "It compares your folder with the staging area, and they are equal now"
+      - "git diff works only on GitHub"
+      - "You must commit before you can see a diff"
+    answer: 1
+    explain: "After git add both hold the same version. git diff --staged shows the change."
+  - type: mcq
+    q: "A diff shows the lines \"-tea 10\" and \"+tea 12\". What happened?"
+    options:
+      - "Tea went from 10 to 12"
+      - "Tea went from 12 to 10"
+      - "Two kinds of tea were added"
+      - "The tea line was deleted"
+    answer: 0
+    explain: "Minus is the old line, plus is the new one. A changed line shows up as both."
+  - type: short
+    q: "What do you write for the commit two steps before the one you are on? (Use HEAD.)"
+    answer: "HEAD~2"
+    explain: "HEAD~1 is the parent, HEAD~2 is the parent of the parent."
+  - type: mcq
+    q: "Which command prints menu.txt as it was at commit 3dfc5fb, without changing your files?"
+    options:
+      - "git add 3dfc5fb menu.txt"
+      - "git log menu.txt"
+      - "git show 3dfc5fb:menu.txt"
+      - "git commit 3dfc5fb menu.txt"
+    answer: 2
+    explain: "commit, colon, file name. git show only prints the old version."
+  - type: mcq
+    q: "A line was deleted from the project some time ago. Which command finds the commit that removed it?"
+    options:
+      - "git blame on the file"
+      - "git status"
+      - "git diff --staged"
+      - "git log -S with the text of the line"
+    answer: 3
+    explain: "-S finds commits that added or removed the text. Blame shows only lines that are still in the file."
+  - type: mcq
+    q: "git blame shows Anu's name next to a line. What does that prove?"
+    options:
+      - "Anu wrote the first version of the line"
+      - "Anu made the last commit that changed this line"
+      - "Anu caused the bug"
+      - "Anu is the owner of the file"
+    answer: 1
+    explain: "Blame shows the last change of each line. It may have been a small one, so read the commit first."

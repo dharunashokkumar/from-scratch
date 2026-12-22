@@ -1,0 +1,18 @@
+direction: right
+
+wt: "Working tree (desk)" {
+  style.fill: "#e7f5ff"
+  a: "menu.txt\ntea, coffee,\nsamosa, juice" {style.fill: "#ffffff"}
+}
+st: "Staging area (open envelope)" {
+  style.fill: "#fff3bf"
+  a: "menu.txt\ntea, coffee,\nsamosa" {style.fill: "#ffffff"}
+}
+re: "Repository (shelf)" {
+  style.fill: "#d8f3dc"
+  a: "last commit, HEAD\nmenu.txt\ntea, coffee" {style.fill: "#ffffff"}
+}
+
+wt.a -> st.a: "git add"
+st.a -> re.a: "git commit"
+re.a -> st.a: "git restore --staged" {style.stroke-dash: 3}

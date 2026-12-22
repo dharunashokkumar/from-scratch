@@ -10,9 +10,9 @@ exercises:
     explain: "A commit is one saved moment, and the repository holds all of them in order."
   - after: see
     type: truefalse
-    q: "Git can bring back work that you never committed."
+    q: "Ravi typed a new line into menu.txt but made no commit. The new line is already in the album."
     answer: false
-    explain: "Git only knows the photos you took. Work that was never committed is not in the album."
+    explain: "Typing changes only the file in the folder. The album grows when you save a commit, like taking a photo."
   - after: "What version control means"
     type: mcq
     q: "Which file is a bad fit for Git?"

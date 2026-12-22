@@ -58,12 +58,13 @@ adds "coffee 20"                     tea 10 / coffee 20        f8a8b41
 saves commit "Add coffee"            tea 10 / coffee 20        f8a8b41 <- 9ae3645
 adds "samosa 15"                     tea / coffee / samosa     f8a8b41 <- 9ae3645
 saves commit "Add samosa"            tea / coffee / samosa     f8a8b41 <- 9ae3645 <- 4b45146
-deletes everything by mistake        (gone)                    all three photos are still there
+deletes menu.txt by mistake          (gone)                    all three photos are still there
 asks Git for 4b45146                 tea / coffee / samosa     nothing was lost
 ```
 
 If Ravi had forgotten to save the last commit, the samosa line would be gone
-for good: Git only brings back what you committed.
+for good: Git can bring back a version that you committed, not one that you
+never saved.
 
 ## Learn
 
@@ -77,13 +78,16 @@ files. Each saved version is called a **commit**. A commit stores four things:
 3. When.
 4. Why, in one short message.
 
+It also remembers which commit came just before it, its **parent**. That is
+how the commits form one line, from the newest back to the first.
+
 So you can compare today with last week, find the change that broke the
 program, or go back. A team can also work on the same files at the same time,
 and Git joins the work.
 
 Git works best with text: code, notes, settings. Big videos are a bad fit,
-because Git keeps every version of them and the project becomes huge. Files
-with passwords never belong in Git, and lesson 12 shows how to keep them out.
+because Git keeps every committed version and the project becomes huge. Keep
+files with passwords out of Git too. Lesson 12 shows how.
 
 ### 2. Git is not GitHub
 
@@ -96,8 +100,9 @@ Beginners mix these two up, and interviewers like to ask.
 | Internet needed | no | yes |
 | Similar tools | Mercurial, Subversion | GitLab, Bitbucket |
 
-You can use Git for years with no GitHub account. You cannot do much on
-GitHub without Git. Linus Torvalds, who made Linux, wrote Git in 2005.
+You can use Git for years with no GitHub account. The other way round does
+not work well: GitHub is built around Git projects, so its pages make sense
+once you know what a commit is. Linus Torvalds, who made Linux, wrote Git in 2005.
 GitHub started in 2008 as a place to put Git projects online.
 
 This whole track works without an account. Lesson 9 shows how to connect to
@@ -108,8 +113,9 @@ GitHub when you want to.
 A **terminal** is a window where you type commands instead of clicking.
 
 - Windows: install Git from git-scm.com, then open **Git Bash**.
-- Mac: open **Terminal**.
-- Linux: press Ctrl+Alt+T.
+- Mac: open **Terminal**. If Git is missing, type `git --version` and macOS
+  offers to install it.
+- Linux: open the app called Terminal. On Ubuntu, Ctrl+Alt+T opens it.
 
 You see a **prompt**, often ending in `$`. It means "your turn". Type a
 command, press Enter, read the answer. In this track `$` marks the lines you
@@ -152,7 +158,7 @@ The path `/home/ravi/tea-shop` reads like an address: inside `home`, inside
 `ravi`, there is `tea-shop`.
 
 If a name is wrong, the terminal tells you and nothing is harmed. Names are
-exact on Linux: `Tea-Shop` and `tea-shop` are two different folders. Two keys
+exact on Linux: `Tea-Shop` and `tea-shop` are two different folders there. Two keys
 save you typing. Tab completes a name after its first letters: type `cd te`,
 press Tab, and the terminal fills in the rest. The up arrow brings back the
 command you typed before, so you can fix one letter and try again. When you
@@ -183,6 +189,15 @@ samosa 15
 Look at the last step. One arrow instead of two, and tea and coffee vanished
 without a warning. This is the exact pain that Git takes away: if the file had
 been committed, one command would bring it back.
+
+If you type a name that does not exist, you get an answer like this:
+
+```
+$ cat nope.txt
+cat: nope.txt: No such file or directory
+```
+
+Read it from the right: what went wrong, for which file, in which command.
 
 ### 6. Every copy holds the full history
 

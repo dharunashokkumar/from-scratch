@@ -1,0 +1,16 @@
+direction: right
+
+history: "History, newest on the right" {
+  direction: right
+  c1: "fac7427\nHEAD~3" {style.fill: "#d8f3dc"}
+  c2: "d955c81\nHEAD~2" {style.fill: "#d8f3dc"}
+  c3: "3dfc5fb\nHEAD~1" {style.fill: "#d8f3dc"}
+  c4: "bbbc2fd\nHEAD" {style.fill: "#b7e4c7"}
+  c4 -> c3 -> c2 -> c1: "parent"
+}
+stage: "Staging area" {style.fill: "#fff3bf"}
+folder: "Your folder" {style.fill: "#e7f5ff"}
+
+history.c4 <-> stage: "git diff --staged" {style.stroke-dash: 3}
+stage <-> folder: "git diff" {style.stroke-dash: 3}
+history.c4 <-> folder: "git diff HEAD" {style.stroke-dash: 3}
