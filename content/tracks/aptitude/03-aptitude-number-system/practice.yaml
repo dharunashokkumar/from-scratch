@@ -38,7 +38,7 @@ exercises:
       - ["bells ring together again", "LCM"]
       - ["largest square tile", "HCF"]
       - ["largest divisor, same remainder", "HCF of the differences"]
-      - ["smallest number above the divisors, remainder r each time", "LCM + r"]
+      - ["smallest number above the divisors, remainder r (not 0) each time", "LCM + r"]
     explain: "\"Together again\" needs a shared multiple. \"Largest\" needs a shared divisor."
   - after: "Remainders"
     type: mcq

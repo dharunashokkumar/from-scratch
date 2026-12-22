@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/subtle"
 	"fmt"
 	"io/fs"
@@ -61,6 +62,19 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("POST /review/finish", userOnly, s.reviewFinish)
 	h("POST /messages/{id}/dismiss", userOnly, s.dismissMessage)
 
+	h("GET /plan", userOnly, s.planPage)
+	h("GET /plan/live", userOnly, s.planLive)
+	h("POST /plan/interview", userOnly, s.planInterview)
+	h("POST /plan/answer", userOnly, s.planAnswer)
+	h("POST /plan/again", userOnly, s.planAgain)
+	h("POST /plan/stop", userOnly, s.planStop)
+	h("POST /plan/look", userOnly, s.planLook)
+	h("POST /plan/auto", userOnly, s.planAuto)
+	h("POST /plan/lessons", userOnly, s.planLesson)
+	h("POST /plan/lessons/{id}/delete", userOnly, s.planLessonDelete)
+	h("GET /plan/questions", userOnly, s.planQuestions)
+	h("POST /plan/questions", userOnly, s.planQuestionsPost)
+
 	h("GET /me", userOnly, s.mePage)
 	h("GET /settings", userOnly, s.settingsPage)
 	h("POST /settings", userOnly, s.settingsPost)
@@ -120,7 +134,10 @@ func (s *Server) chain(fn http.HandlerFunc, a access) http.Handler {
 	case ownerOnly:
 		next = s.d.Auth.RequireOwner(next)
 	}
-	return s.secure(s.d.Auth.LoadUser(next))
+	memo := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), libKey{}, &libMemo{})))
+	})
+	return s.secure(s.d.Auth.LoadUser(memo))
 }
 
 // secure recovers panics and sets security headers (unless the outer server

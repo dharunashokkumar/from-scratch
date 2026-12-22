@@ -84,7 +84,7 @@ def main():
     tracks = [a for a in sys.argv[1:] if not a.startswith("--")] or ["*"]
     n = bad = 0
     for t in tracks:
-        if not os.path.exists(os.path.join(ROOT, "content", "tracks", t if t != "*" else "")):
+        if not os.path.isdir(os.path.join(ROOT, "content", "tracks", t if t != "*" else "")):
             print(f"no track {t!r}"); bad += 1
         for d in sorted(glob.glob(os.path.join(ROOT, "content", "tracks", t, "*", ""))):
             rel = os.path.relpath(d, ROOT).replace("\\", "/")

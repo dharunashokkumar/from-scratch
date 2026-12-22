@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -472,20 +471,23 @@ func (a *app) stateCmd(ctx context.Context, args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(ctx, StateTimeout)
 	defer cancel()
-	s, err := c.State(ctx)
-	if err != nil {
+	fail := func(err error) int {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("server did not answer within %s", StateTimeout)
 		}
 		return a.fail(err)
 	}
 	if *asJSON {
-		b, err := json.MarshalIndent(s, "", "  ")
+		b, err := c.StateJSON(ctx)
 		if err != nil {
-			return a.fail(err)
+			return fail(err)
 		}
 		fmt.Fprintf(a.stdout, "%s\n", b)
 		return 0
+	}
+	s, err := c.State(ctx)
+	if err != nil {
+		return fail(err)
 	}
 	now := "no lesson in progress"
 	if s.Now.Lesson != "" {
@@ -561,10 +563,25 @@ func oneLine(s string, n int) string {
 
 // ---- agent ----
 
+// agentDir is the current directory when it is a workspace, else the one that
+// `fromscratch init` makes by default.
+func agentDir() string {
+	if _, err := agent.CheckWorkspace("."); err == nil {
+		return "."
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		d := filepath.Join(home, "from-scratch-learner")
+		if _, err := agent.CheckWorkspace(d); err == nil {
+			return d
+		}
+	}
+	return "."
+}
+
 func (a *app) agentCmd(ctx context.Context, args []string) int {
 	fs := a.newFlags("agent", "agent [--dir DIR] [--claude PATH] [--max-turns N] [--plain]",
 		"Connect to the server and run website jobs with your own Claude Code:\n  claude -p <prompt> --output-format stream-json --verbose\nin the learner workspace (made by `fromscratch init`). Only the claude\nbinary is ever run. One job at a time; reconnects automatically.\nCtrl-C stops the agent (and any running job).\n")
-	dir := fs.String("dir", ".", "learner workspace directory (must contain .mcp.json)")
+	dir := fs.String("dir", "", "learner workspace directory (default: this directory, else ~/from-scratch-learner)")
 	claude := fs.String("claude", "claude", "path to the claude binary")
 	maxTurns := fs.Int("max-turns", 0, "pass --max-turns N to claude (0 = claude's default)")
 	plain := fs.Bool("plain", false, "use plain `claude -p` text output instead of stream-json")
@@ -579,6 +596,9 @@ func (a *app) agentCmd(ctx context.Context, args []string) int {
 	_, r, err := a.authed()
 	if err != nil {
 		return a.fail(err)
+	}
+	if *dir == "" {
+		*dir = agentDir()
 	}
 	err = agent.Run(ctx, agent.Config{
 		ServerURL: r.Server, Token: r.Token, Workspace: *dir,

@@ -8,7 +8,7 @@ exercises:
       - ["(c)", "each statement is enough alone"]
       - ["(d)", "you need both together"]
       - ["(e)", "not even both together are enough"]
-    explain: "The options are the five possible results of the tests. Learn them once and you save time on every question."
+    explain: "Test I alone, then II alone. Only if neither is enough, test both together. (a) to (d) say what was enough, (e) says that nothing was. The list is the same in most exams, so learn it once."
   - after: "What a DS question looks like"
     type: truefalse
     q: "In a data sufficiency question you must write down the value of x."

@@ -316,6 +316,9 @@ type Store interface {
 	// Preferences, XP, finished parts, reviews and tutor messages (game.go).
 	GameStore
 
+	// Personal plans and lessons for one learner (coach.go).
+	CoachStore
+
 	Ping(ctx context.Context) error
 	Close()
 }

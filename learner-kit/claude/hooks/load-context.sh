@@ -44,7 +44,7 @@ cap() { head -c "$1"; }
   printf 'date: %s | session: %s | start: %s\n' "$(today)" "$SID" "$SOURCE"
   printf "This session's note: %s\n" "$NOTE"
   if is_job; then
-    printf 'JOB MODE: id=%s kind=%s. Headless request from the website: answer only, no questions, no /wrap-up.\n' \
+    printf 'JOB MODE: id=%s kind=%s. Headless request from the website: answer it in the format it asks for, no /wrap-up.\n' \
       "${FROMSCRATCH_JOB}" "${FROMSCRATCH_JOB_KIND:-unknown}"
   fi
 

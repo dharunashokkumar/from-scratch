@@ -1,0 +1,143 @@
+{{define "agent-start"}}
+<div class="pl-start">
+  <p><strong>Your Claude Code is not connected.</strong> Start this on your computer and leave it open. This page goes on by itself.</p>
+  {{template "copy-cmd" "fromscratch agent"}}
+  <p class="small"><a href="/connect#coach">I have not set it up yet</a></p>
+</div>
+{{end}}
+
+{{define "way-claude"}}{{$d := .}}{{$p := .P}}
+    <div class="pl-way">
+      <h3>Interview with Claude</h3>
+      <p>Your own Claude Code asks about your goal, checks what you know and builds the plan. Later it reads your results, adjusts the plan and writes lessons only for you.</p>
+      {{- if $d.Waiting}}
+      <p>{{if $d.Online}}Claude is looking at your results now.{{else}}It looks at your results as soon as your computer is connected.{{end}}</p>
+      {{- else}}
+      <form method="post" action="/plan/interview">
+        <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+        <label class="pl-check"><input type="checkbox" name="auto" value="1"{{if or $p.Auto (not $d.Claude)}} checked{{end}}><span>Look at my results once a day while my computer is connected. This uses my own Claude plan.</span></label>
+        <button type="submit"{{if and $d.Claude (not $d.Items)}} class="primary"{{end}}>{{if $d.Items}}Start a new interview{{else}}Start the interview{{end}}</button>
+      </form>
+      <p class="small muted">{{if $d.Online}}Your Claude Code is connected.{{else}}Needs Claude Code on your computer. <a href="/connect#coach">Set it up</a>{{end}}</p>
+      {{- end}}
+    </div>
+{{end}}
+
+{{define "way-fixed"}}{{$d := .}}
+    <div class="pl-way">
+      <h3>A few fixed questions</h3>
+      <p>No Claude needed. You answer three questions and a short check of what you already know. It takes about two minutes.</p>
+      <p><a class="btn{{if not (or $d.Claude $d.Items)}} primary{{end}}" href="/plan/questions">Answer the questions</a></p>
+    </div>
+{{end}}
+
+{{define "content"}}{{$d := .D}}{{$p := $d.P}}
+<div id="plan"{{if $d.Poll}} hx-get="/plan/live?was={{$d.State}}" hx-trigger="every 3s" hx-select="#plan" hx-swap="outerHTML"{{end}}>
+{{- with $d.Error}}<p class="notice warn" role="alert">{{.}}</p>{{end}}
+
+{{- if $d.Asking}}
+<header class="page-head">
+  <h1>Your interview</h1>
+  <p class="lede">Claude asks up to {{$d.Of}} questions and then makes your plan. Wrong answers are fine: they show where to start.</p>
+</header>
+<section class="pl-talk" aria-live="polite" aria-label="Interview">
+  <div class="pl-count"><span>Question {{$d.Nth}}, at most {{$d.Of}}</span><div class="meter"><span style="transform:scaleX({{ratio $d.Nth $d.Of}})"></span></div></div>
+  {{- if $p.Problem}}
+  <p class="notice warn">{{$p.Problem}} Your answers are saved.</p>
+  <form method="post" action="/plan/again"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="primary">Try again</button></form>
+  {{- else if $d.Ask}}
+  <div class="pl-q">{{template "mascot" "hello"}}<p>{{$d.Ask.Text}}</p></div>
+  <form method="post" action="/plan/answer" class="pl-answer">
+    <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+    {{- if $d.Ask.Choices}}
+    <div class="pl-choices">{{range $d.Ask.Choices}}<button type="submit" name="choice" value="{{.}}">{{.}}</button>{{end}}</div>
+    {{- end}}
+    <label for="pl-text">{{if $d.Ask.Choices}}Or write your own answer{{else}}Your answer{{end}}</label>
+    <textarea id="pl-text" name="text" rows="4" maxlength="1500"></textarea>
+    <button type="submit" class="primary">Send</button>
+  </form>
+  {{- else if $d.Online}}
+  <div class="pl-q">{{template "mascot" "think"}}<p>Claude is thinking about your {{if $d.Before}}answer{{else}}first question{{end}}. This takes a moment.<span class="pl-dots" aria-hidden="true"><i></i><i></i><i></i></span></p></div>
+  {{- else}}{{template "agent-start"}}{{end}}
+  {{- if $d.Before}}
+  <details class="pl-before"><summary>What you both said before</summary>
+    <dl>{{range $d.Before}}<dt>{{if eq .Who "coach"}}Claude{{else}}You{{end}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
+  </details>
+  {{- end}}
+  <form method="post" action="/plan/stop"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="linkish">Stop the interview</button></form>
+</section>
+
+{{- else if $d.Items}}
+<header class="page-head">
+  <h1>Your plan</h1>
+  {{- with $p.Summary}}<p class="lede">{{.}}</p>{{end}}
+  <p class="small muted">Made {{if eq $p.MadeBy "claude"}}by your Claude{{else}}from your answers{{end}}, {{timeago $p.UpdatedAt}}. These lessons come first, then your path goes on.</p>
+</header>
+<section aria-labelledby="pl-h">
+  <h2 id="pl-h">{{$d.Done}} of {{len $d.Items}} done</h2>
+  <ol class="pl-list">
+    {{- range $i, $it := $d.Items}}
+    <li class="{{if $it.Done}}done{{else if $it.Now}}now{{end}}">
+      <span class="pl-n">{{if $it.Done}}{{template "icon" "check"}}<span class="sr-only">Done.</span>{{else}}{{add $i 1}}{{end}}</span>
+      <div><a href="{{$it.Start}}">{{$it.L.Title}}</a>{{with $it.Why}}<p>{{.}}</p>{{end}}</div>
+      {{- if $it.Now}}<a class="btn primary" href="{{$it.Start}}">Go on</a>{{end}}
+    </li>
+    {{- end}}
+  </ol>
+</section>
+
+{{- else}}
+<header class="page-head">
+  <h1>Make this path yours</h1>
+  <p class="lede">Tell us where you stand. Then the lessons you need most come first. You can do it again whenever something changes.</p>
+</header>
+{{- end}}
+
+{{- if not $d.Asking}}
+{{- if and $p.Problem (not $d.Waiting)}}<p class="notice warn">{{$p.Problem}}</p>{{end}}
+<section class="pl-ways" aria-labelledby="pw-h">
+  <h2 id="pw-h">{{if $d.Items}}Change the plan{{else}}Two ways to do it{{end}}</h2>
+  <div class="pl-two">
+    {{- if $d.Claude}}{{template "way-claude" $d}}{{template "way-fixed" $d}}{{else}}{{template "way-fixed" $d}}{{template "way-claude" $d}}{{end}}
+  </div>
+</section>
+
+{{- if $d.Claude}}
+<section aria-labelledby="ow-h">
+  <h2 id="ow-h">Lessons made for you</h2>
+  <p>Something you do not understand, or miss in the library? Claude writes a lesson about it at your level. Only you can see it.</p>
+  <form method="post" action="/plan/lessons" class="pl-topic">
+    <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+    <label for="pl-topic">What should it be about?</label>
+    <input type="text" id="pl-topic" name="topic" maxlength="200" value="{{$d.Topic}}" placeholder="Why does my recursion never stop?" required>
+    <button type="submit">Write it</button>
+  </form>
+  {{- if $d.Own}}
+  <ul class="pl-own">
+    {{- range $d.Own}}
+    <li>
+      <div>
+      {{- if .URL}}<a href="{{.URL}}">{{.Title}}</a><p>{{with .Why}}{{.}}{{else}}You asked for it.{{end}}</p>
+      {{- else if eq .Status "writing"}}<strong>{{.Topic}}</strong><p>{{if $d.Online}}Claude is writing it. This takes a few minutes; you can go on learning.{{else}}Waiting for your computer to connect.{{end}}</p>
+      {{- else}}<strong>{{.Topic}}</strong><p>{{with .Problem}}{{.}}{{else}}This lesson cannot be shown any more.{{end}}</p>{{end}}
+      </div>
+      <form method="post" action="/plan/lessons/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="small">{{if eq .Status "writing"}}Stop{{else}}Remove{{end}}<span class="sr-only"> {{.Topic}}</span></button></form>
+    </li>
+    {{- end}}
+  </ul>
+  {{- end}}
+</section>
+<section aria-labelledby="lk-h">
+  <h2 id="lk-h">When Claude looks</h2>
+  <p>{{if $p.Auto}}Once a day, when you learned something and your computer is connected, Claude reads your results and adjusts this plan.{{else}}Only when you ask.{{end}} It uses your own Claude plan.{{with $p.CoachedAt}} Last time: {{timeagop .}}.{{end}}</p>
+  <div class="pl-row">
+    {{- if not $d.Waiting}}
+    <form method="post" action="/plan/look"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit">Look at my results now</button></form>
+    {{- end}}
+    <form method="post" action="/plan/auto"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><input type="hidden" name="auto" value="{{if $p.Auto}}0{{else}}1{{end}}"><button type="submit" class="linkish">{{if $p.Auto}}Stop the daily look{{else}}Look once a day{{end}}</button></form>
+  </div>
+</section>
+{{- end}}
+{{- end}}
+</div>
+{{end}}

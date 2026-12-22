@@ -204,6 +204,12 @@ func kindLabel(k string) string {
 		return "Mock interview"
 	case store.JobAsk:
 		return "Question"
+	case store.JobPathInterview:
+		return "Interview for your plan"
+	case store.JobCoach:
+		return "Look at your progress"
+	case store.JobWriteLesson:
+		return "Lesson for you"
 	}
 	return k
 }

@@ -20,7 +20,7 @@ exercises:
     explain: "That is OpEx, like rent. CapEx is buying the asset up front, like a server you keep for five years."
   - after: "IaaS, PaaS, SaaS and serverless"
     type: fill
-    q: "Quick test for the model: who installs the security updates of the ___?"
+    q: "Quick test for the model: to tell IaaS from PaaS, ask who installs the updates of the ___."
     options: ["payment app", "web browser", "operating system"]
     answer: 2
     explain: "If you patch the OS it is IaaS. If the provider does it while you still bring code, it is PaaS or serverless."

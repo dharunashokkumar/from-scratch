@@ -11,7 +11,7 @@ import (
 // badges counts every badge from stored events; nothing is saved, so a badge
 // can never disagree with what the learner did.
 func (st *state) badges() []Badge {
-	var parts, all, units, labs, quizzes, interviews []time.Time // oldest first
+	var all, units, labs, quizzes, interviews []time.Time // oldest first
 	for _, p := range st.parts {
 		if p.PartID != store.UnitPart {
 			all = append(all, p.DoneAt)
@@ -25,8 +25,6 @@ func (st *state) badges() []Badge {
 			quizzes = append(quizzes, p.DoneAt)
 		case content.PartInterview:
 			interviews = append(interviews, p.DoneAt)
-		default:
-			parts = append(parts, p.DoneAt)
 		}
 	}
 	var reviews []time.Time

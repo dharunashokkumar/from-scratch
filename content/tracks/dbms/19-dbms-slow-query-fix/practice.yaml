@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each tool to the booking office."
+    pairs:
+      - ["pg_stat_statements", "the daily log of each counter"]
+      - ["EXPLAIN ANALYZE", "standing behind the clerk and watching"]
+      - ["Seq Scan", "reading the register from page 1"]
+      - ["index", "a tab at the back of the register"]
+    explain: "First the log tells you where to look, then you watch one request, and only then you change something."
+  - after: "The method, in seven steps"
+    type: mcq
+    q: "The API is slow. What do you do first?"
+    options: ["Add an index on every column in WHERE", "Measure which query takes the most time", "Restart the database"]
+    answer: 1
+    explain: "Without a measurement you may fix a query that nobody waits for."
+  - after: "Step 1: pg_stat_statements"
+    type: output
+    q: "Which query do you look at first?"
+    code: "query   calls    mean_ms\nA           1       2000\nB     1000000          2\nC         100         50"
+    options: ["A", "B", "C"]
+    answer: 1
+    explain: "Multiply: A is 2 seconds, C is 5 seconds, B is 2,000 seconds in total. Total time comes first."
+  - after: "Step 2 and 3: EXPLAIN ANALYZE and how to read it"
+    type: output
+    q: "About how many rows did this node read and throw away in total?"
+    code: "Parallel Seq Scan on orders (actual rows=2 loops=3)\n  Filter: (customer_id = 1)\n  Rows Removed by Filter: 499998"
+    options: ["500 thousand", "2", "1.5 million"]
+    answer: 2
+    explain: "The numbers are per loop. Three loops with about 500,000 rows each make 1.5 million."
+  - after: "Step 2 and 3: EXPLAIN ANALYZE and how to read it"
+    type: truefalse
+    q: "EXPLAIN ANALYZE on a DELETE only shows the plan and deletes nothing."
+    answer: false
+    explain: "ANALYZE really runs the statement. For a DELETE, wrap it in BEGIN and ROLLBACK."
+  - after: "Fault 1: a function on the column hides the index"
+    type: mcq
+    q: "There is an index on created_at. Which filter can use it?"
+    options: ["date(created_at) = '2026-12-01'", "created_at >= '2026-12-01' AND created_at < '2026-12-02'", "to_char(created_at, 'YYYY-MM-DD') = '2026-12-01'"]
+    answer: 1
+    explain: "The index is sorted by the plain column. A function around the column hides that order."
+  - after: "Fault 2: filter plus sort needs a composite index"
+    type: fill
+    q: "WHERE city = 'Chennai' ORDER BY joined_on LIMIT 10 is served best by an index on ___."
+    options: ["(joined_on)", "(joined_on, city)", "(city, joined_on)"]
+    answer: 2
+    explain: "First the column you filter with =, then the sort column. Inside one city the rows are already in date order."
+  - after: "Fault 3: no statistics, so the planner guesses"
+    type: truefalse
+    q: "If the plan shows an Index Scan, the query is fast."
+    answer: false
+    explain: "An Index Scan can still walk through 1.5 million rows and throw them away. Look at the removed rows and the time."
+  - after: "Step 7: the write side"
+    type: mcq
+    q: "An index has idx_scan = 0 for two months and backs no constraint. What does it do for you?"
+    options: ["It makes inserts slower and helps no query", "It makes inserts faster", "Nothing, unused indexes cost nothing"]
+    answer: 0
+    explain: "Each insert has to update it too. Check the replicas as well before you drop it."

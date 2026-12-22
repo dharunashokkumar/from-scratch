@@ -1,0 +1,66 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the village bank."
+    pairs:
+      - ["pg_dump", "a clean copy in plain words"]
+      - ["pg_basebackup", "a photocopy of every page"]
+      - ["WAL archive", "the cupboard with the filled day books"]
+      - ["standby", "the branch office that copies along"]
+    explain: "Copies of the past help after a mistake. The branch office helps when the head office is gone."
+  - after: "What can go wrong, and why replication is not a backup"
+    type: truefalse
+    q: "Somebody runs DELETE FROM orders without WHERE. The streaming replica still has the rows a minute later."
+    answer: false
+    explain: "A replica copies each change, also the mistakes. Only a copy from the past has the rows."
+  - after: "RPO and RTO"
+    type: fill
+    q: "\"The shop must work again within 15 minutes\" is the ___."
+    options: ["RPO", "RTO", "WAL"]
+    answer: 1
+    explain: "RTO is the time until it works again. RPO is how much data you may lose."
+  - after: "Logical backups with pg_dump"
+    type: mcq
+    q: "The app keeps writing while pg_dump runs for an hour. What is in the dump?"
+    options: ["Early tables are old and late tables are new", "Nothing, because pg_dump stops all writes", "All tables as they were at one moment"]
+    answer: 2
+    explain: "pg_dump reads in one REPEATABLE READ transaction, so it sees one moment and the app goes on writing."
+  - after: "Restoring, and the roles pg_dump does not save"
+    type: mcq
+    q: "You restore a dump on a new server and see: role \"shop_app\" does not exist. Why?"
+    options: ["The dump file is damaged", "Roles belong to the whole cluster, not to one database", "pg_restore removes roles for safety"]
+    answer: 1
+    explain: "The dump only says GRANT ... TO shop_app. The role itself has to be created on the new server first."
+  - after: "WAL archiving and point-in-time recovery"
+    type: output
+    q: "The base backup is from Sunday 02:00 and every WAL segment since then is archived. Orders were dropped on Tuesday at 10:41. Which target do you choose?"
+    code: "recovery_target_time = '...'"
+    options: ["Tuesday 10:40", "Sunday 02:00", "Tuesday 10:42"]
+    answer: 0
+    explain: "You replay up to just before the mistake. 10:42 would replay the DROP too, and Sunday would lose two days."
+  - after: "Streaming replication"
+    type: truefalse
+    q: "An app connects to the standby and runs an INSERT. The row is written and sent back to the primary."
+    answer: false
+    explain: "A standby takes no writes: cannot execute INSERT in a read-only transaction."
+  - after: "Synchronous versus asynchronous"
+    type: match
+    q: "Match each setting to what COMMIT waits for."
+    pairs:
+      - ["local", "the primary has it on disk"]
+      - ["on", "the standby has it on disk"]
+      - ["remote_apply", "readers on the standby can see it"]
+      - ["off", "nothing"]
+    explain: "The further COMMIT waits, the less you can lose, and the slower each commit is. This is with a synchronous standby set up."
+  - after: "Replication lag and read replicas"
+    type: mcq
+    q: "Anu saves a new address, and the next page shows the old one. A second later it is right. What happened?"
+    options: ["The page was read from a replica that was a little behind", "The COMMIT failed", "The index was not updated yet"]
+    answer: 0
+    explain: "This is the read-your-writes problem. Read from the primary for a short time after a user's own write."
+  - after: "Failover, promotion and split brain"
+    type: order
+    q: "The primary does not answer. Put a safe failover in order."
+    options: ["Point the application at the new primary", "Make sure the old primary is stopped or cut off", "Promote the standby"]
+    answer: [1, 2, 0]
+    explain: "Cut off the old one first. If it comes back and still takes writes, two servers have different data."

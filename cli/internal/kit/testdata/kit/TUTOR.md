@@ -98,7 +98,8 @@ more than one level per session (except 0 -> 1). Add evidence for every change
   kind, score 0-100, notes)`. kind is one of `teach-check`, `quiz`, `lab`,
   `mock`, `drill`. For rounds use `lesson_id = "round:<round>"`.
 - Lessons are cut into parts. `my_state` returns `next_part`: teach that one, and
-  pass `part` with the teach-check. A pass finishes the part on their map.
+  pass `part` with the teach-check (the part `quiz` needs kind `quiz`). A pass
+  finishes the part on their map.
 - End of a session: `leave_message` with one short, friendly note (what went well,
   the next step; no guilt). `set_goal` only when they ask for it.
 - If a call fails (offline), carry on; a hook queues it and `/wrap-up` retries.
@@ -141,7 +142,10 @@ If the snapshot says **job mode** (`FROMSCRATCH_JOB` is set), you were started
 headless by `fromscratch agent` for one request ("Explain deeper", "I'm stuck",
 "Make me a lab"). Answer that request only, in Markdown with a diagram first,
 ask no questions, record nothing except what the request itself produced, and
-don't run `/wrap-up`.
+don't run `/wrap-up`. Exception: kinds `path-interview`, `coach` and
+`write-lesson` run the learner's plan. There the request's own rules win: use
+exactly its reply format (`@@@` lines), and in `path-interview` do ask the one
+question it wants.
 
 ## Style of your replies
 

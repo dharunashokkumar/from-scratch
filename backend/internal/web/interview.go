@@ -51,7 +51,7 @@ type interviewData struct {
 }
 
 func (s *Server) lessonInterview(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return
@@ -100,7 +100,7 @@ type gradeResult struct {
 }
 
 func (s *Server) interviewGrade(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return

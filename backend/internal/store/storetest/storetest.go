@@ -41,6 +41,8 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Changelog", testChangelog},
 		{"Limits", testLimits},
 		{"Prefs", testPrefs},
+		{"Plan", testPlan},
+		{"OwnLessons", testOwnLessons},
 		{"XP", testXP},
 		{"XPConcurrent", testXPConcurrent},
 		{"Parts", testParts},

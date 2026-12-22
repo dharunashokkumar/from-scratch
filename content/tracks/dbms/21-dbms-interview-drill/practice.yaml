@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: output
+    q: "The salaries are 150, 150, 130 and 120. Which places does RANK() give?"
+    code: "150\n150\n130\n120"
+    options: ["1, 1, 2, 3", "1, 1, 3, 4", "1, 2, 3, 4"]
+    answer: 1
+    explain: "RANK leaves a gap after a tie. DENSE_RANK gives 1, 1, 2, 3 and ROW_NUMBER gives 1, 2, 3, 4."
+  - after: "The method: say it out loud"
+    type: mcq
+    q: "The interviewer says: \"Find the second highest salary.\" What do you do first?"
+    options: ["Write ORDER BY ... OFFSET 1", "Ask about ties and missing salaries", "Say which index you would add"]
+    answer: 1
+    explain: "The answer changes with ties and NULLs. Asking shows that you know it."
+  - after: "Second and nth highest salary"
+    type: truefalse
+    q: "In PostgreSQL, ORDER BY salary DESC puts the rows with a NULL salary at the end."
+    answer: false
+    explain: "PostgreSQL treats NULL as larger than any value, so it comes first with DESC. Filter it out, or write NULLS LAST."
+  - after: "Find duplicates, then delete them"
+    type: fill
+    q: "To keep only emails that appear more than once: GROUP BY lower(email) ___ count(*) > 1"
+    options: ["WHERE", "ORDER BY", "HAVING"]
+    answer: 2
+    explain: "WHERE filters rows before they are grouped. HAVING filters the finished groups."
+  - after: "Employees who earn more than their manager"
+    type: mcq
+    q: "e is the employee and m is the manager. Which join condition is right?"
+    options: ["m.id = e.manager_id", "m.manager_id = e.id", "m.id = e.id"]
+    answer: 0
+    explain: "The employee's manager_id points to the id of the manager's row. The second one would find the people below e."
+  - after: "Top N per group"
+    type: truefalse
+    q: "If two people share place 3, DENSE_RANK() <= 3 can return more than three rows for a department."
+    answer: true
+    explain: "People with the same salary share a place. Only ROW_NUMBER gives exactly three rows."
+  - after: "Gaps and islands: streaks"
+    type: output
+    q: "Date minus row number, in days. How many streaks are there?"
+    code: "day   row   day - row\n 4     1        3\n 5     2        3\n 8     3        5\n 9     4        5\n10     5        5"
+    options: ["1", "5", "3", "2"]
+    answer: 3
+    explain: "Each different result is one streak: 3 for days 4 and 5, and 5 for days 8 to 10."
+  - after: "Bought A but not B"
+    type: mcq
+    q: "Which one still gives the right answer when the inner list contains a NULL?"
+    options: ["id NOT IN (SELECT customer_id ...)", "NOT EXISTS (SELECT 1 ... WHERE o.customer_id = c.id)", "id <> ALL (SELECT customer_id ...)"]
+    answer: 1
+    explain: "NOT IN and <> ALL compare with the NULL, and that is never true. NOT EXISTS only asks whether a matching row exists."
+  - after: "Month-over-month growth"
+    type: match
+    q: "Match each piece to its job in the growth query."
+    pairs:
+      - ["list of all months", "a month without orders still gets a row"]
+      - ["LAG()", "gives the value of the previous row"]
+      - ["NULLIF(prev, 0)", "prevents a division by zero"]
+    explain: "Without the list of months, April would be missing and May would be compared with March."
+  - after: "\"Design a schema\": URL shortener in five steps"
+    type: order
+    q: "Put the first steps of a schema design in order."
+    options: ["Name the query that runs most often and its index", "Draw the tables with their keys", "Ask what it must do and how often"]
+    answer: [2, 1, 0]
+    explain: "The numbers decide the tables, and then you check that the most common query is cheap."

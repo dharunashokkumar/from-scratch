@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/coach"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
@@ -64,6 +65,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if d.Game == nil {
 		d.Game = game.New(d.Store, d.Learn, d.Lib)
+	}
+	if d.Coach == nil {
+		d.Coach = coach.New(d.Store, d.Jobs, d.Game, d.Lib, nil)
 	}
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
 	s := &Server{d: d, log: slog.Default().With("pkg", "web"), now: time.Now}
@@ -177,7 +181,7 @@ func navOf(p string) string {
 	switch first {
 	case "", "lessons":
 		return "learn"
-	case "tracks", "review", "interview", "me", "connect", "settings":
+	case "tracks", "review", "interview", "me", "connect", "settings", "plan":
 		return first
 	case "review-queue":
 		return "queue"
@@ -318,12 +322,38 @@ func (s *Server) lib() *content.Library {
 	return &content.Library{Lessons: map[string]*content.Lesson{}}
 }
 
-func (s *Server) lesson(id string) *content.Lesson {
-	return s.lib().Lessons[id]
+type libKey struct{}
+
+// libFor is the library as the signed-in learner sees it: with their own
+// lessons and plan. It is read once per request (see chain).
+func (s *Server) libFor(r *http.Request) *content.Library {
+	u := auth.UserFrom(r.Context())
+	if u == nil {
+		return s.lib()
+	}
+	memo, _ := r.Context().Value(libKey{}).(*libMemo)
+	if memo != nil && memo.lib != nil {
+		return memo.lib
+	}
+	lib, err := s.d.Game.LibFor(r.Context(), u.ID)
+	if err != nil {
+		s.log.Error("personal library", "err", err)
+		return s.lib()
+	}
+	if memo != nil {
+		memo.lib = lib
+	}
+	return lib
 }
 
-func (s *Server) track(id string) *content.Track {
-	for _, t := range s.lib().Tracks {
+type libMemo struct{ lib *content.Library }
+
+func (s *Server) lesson(r *http.Request, id string) *content.Lesson {
+	return s.libFor(r).Lessons[id]
+}
+
+func (s *Server) track(r *http.Request, id string) *content.Track {
+	for _, t := range s.libFor(r).Tracks {
 		if t.ID == id {
 			return t
 		}

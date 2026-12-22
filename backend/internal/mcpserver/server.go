@@ -163,6 +163,16 @@ var (
 	errNoLearn   = errors.New("learning service not configured on the server")
 )
 
+// libFor is the library with the caller's own lessons in it.
+func (t *tools) libFor(ctx context.Context) (*content.Library, error) {
+	l, err := t.lib()
+	u := auth.UserFrom(ctx)
+	if err != nil || u == nil || t.d.Game == nil {
+		return l, err
+	}
+	return t.d.Game.LibFor(ctx, u.ID)
+}
+
 func (t *tools) lib() (*content.Library, error) {
 	if t.d.Lib == nil {
 		return nil, errNoLibrary
