@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each statement to its drawing."
+    pairs:
+      - ["All A are B", "A fully inside B"]
+      - ["Some A are B", "A and B overlap"]
+      - ["No A is B", "A and B never touch"]
+      - ["Some A are not B", "part of A is outside B"]
+    explain: "Each statement is a picture of two groups. If you draw it right, the answer can be read from the picture."
+  - after: "The words you will see"
+    type: fill
+    q: "\"All cats are dogs. All dogs are birds.\" The middle term is ___."
+    options: ["cats", "dogs", "birds"]
+    answer: 1
+    explain: "The middle term is the group in both statements. It links the other two."
+  - after: "Drawing the four statement types"
+    type: truefalse
+    q: "\"Only A are B\" means the same as \"All A are B\"."
+    answer: false
+    explain: "It means that nobody except A can be B, so all B are A. The circle goes the other way round."
+  - after: "The slow safe method (works for every question)"
+    type: mcq
+    q: "You find one legal drawing where a conclusion is false. What does that tell you?"
+    options: ["The conclusion follows", "The statements are wrong", "You need more statements", "The conclusion does not definitely follow"]
+    answer: 3
+    explain: "A conclusion must be true in every legal drawing. One drawing against it is enough to reject it."
+  - after: "Free conversions (one statement alone)"
+    type: mcq
+    q: "Statement: Some singers are doctors. Which conclusion always follows?"
+    options: ["All singers are doctors", "Some singers are not doctors", "Some doctors are singers", "No doctor is a singer"]
+    answer: 2
+    explain: "The people in the overlap are both, so you can turn \"some\" around. It says nothing about the other singers."
+  - after: "The fast OA shortcut: combine through the middle term"
+    type: mcq
+    q: "All buses are trucks. No truck is a ship. What follows?"
+    options: ["No bus is a ship", "Some buses are ships", "All trucks are buses", "Nothing definite"]
+    answer: 0
+    explain: "Every bus sits inside the truck circle, and that circle never touches ships. So no bus can be a ship."
+  - after: "Either-or (complementary pairs)"
+    type: fill
+    q: "The true opposite of \"Some A are B\" is \"___ A is B\"."
+    options: ["Every", "No", "Only"]
+    answer: 1
+    explain: "If not even one A is B, then no A is B. Exactly one of these two is true in every drawing."
+  - after: "Possibility conclusions"
+    type: mcq
+    q: "\"Some pens being red is a possibility.\" In how many legal drawings must it be true?"
+    options: ["Every drawing", "At least two", "At least one", "None"]
+    answer: 2
+    explain: "Possible means it can happen, so one legal drawing is enough. A plain conclusion needs all of them."
+  - after: "Three or four statements"
+    type: mcq
+    q: "All rings are gold things. All gold things are metal things. No metal thing is wood. What follows?"
+    options: ["Some rings are wood", "All metal things are rings", "No ring is wood", "Nothing definite"]
+    answer: 2
+    explain: "Rings sit inside gold, and gold sits inside metal. Metal never touches wood, so rings cannot either."
