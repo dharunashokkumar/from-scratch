@@ -1,0 +1,77 @@
+id: oop-classes-objects-lab
+title: Cricket scorecard
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Complete Player::play(r): add the runs, count the ball, and count a four or a six when r is 4 or 6."
+    hint: "fours and sixes are private members. A member function may change them."
+  - prompt: "Complete Player::strikeRate(): runs per 100 balls, rounded down to a whole number. Return 0 when no ball was played."
+    hint: "Multiply before you divide: runs * 100 / balls. Check balls first."
+  - prompt: "Complete Player::boundaries(): how many fours and sixes together."
+    hint: "Outside code cannot read fours or sixes, so this function does it."
+  - prompt: "Complete better(a, b) with pointers: return the player with more runs. When runs are equal, the one with fewer balls. When both are equal, return a."
+    hint: "a and b are addresses, so use the arrow."
+io: |
+  Input: two player names, then q, then q lines "<name> <runs on this ball>".
+  Output: one line per player
+    <name>: <runs> off <balls>, SR <strike rate>, boundaries <count>
+  and then
+    Best: <name>
+tests:
+  - name: sample
+    input: |
+      Kohli Rohit
+      4
+      Kohli 4
+      Kohli 6
+      Rohit 1
+      Kohli 0
+    expected: |
+      Kohli: 10 off 3, SR 333, boundaries 2
+      Rohit: 1 off 1, SR 100, boundaries 0
+      Best: Kohli
+  - name: nobody has batted
+    input: |
+      Gill Rahul
+      0
+    expected: |
+      Gill: 0 off 0, SR 0, boundaries 0
+      Rahul: 0 off 0, SR 0, boundaries 0
+      Best: Gill
+  - name: second player is better
+    input: |
+      Gill Rahul
+      3
+      Gill 2
+      Rahul 6
+      Rahul 0
+    expected: |
+      Gill: 2 off 1, SR 200, boundaries 0
+      Rahul: 6 off 2, SR 300, boundaries 1
+      Best: Rahul
+  - name: same runs, fewer balls wins
+    input: |
+      Smriti Harman
+      5
+      Smriti 2
+      Smriti 2
+      Smriti 0
+      Harman 4
+      Harman 0
+    expected: |
+      Smriti: 4 off 3, SR 133, boundaries 0
+      Harman: 4 off 2, SR 200, boundaries 1
+      Best: Harman
+  - name: dot balls only
+    input: |
+      Smriti Harman
+      3
+      Harman 0
+      Harman 0
+      Smriti 0
+    expected: |
+      Smriti: 0 off 1, SR 0, boundaries 0
+      Harman: 0 off 2, SR 0, boundaries 0
+      Best: Smriti

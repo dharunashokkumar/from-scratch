@@ -1,0 +1,58 @@
+questions:
+  - type: mcq
+    q: "What is the real difference between struct and class in C++?"
+    options:
+      - "A struct cannot have functions"
+      - "A struct lives on the stack and a class on the heap"
+      - "Default access: public in a struct, private in a class"
+      - "A class is always bigger in memory"
+    answer: 2
+    explain: "Everything else is the same. The default for inheritance follows the same rule."
+  - type: mcq
+    q: "What is sizeof an empty class in C++?"
+    options: ["1", "0", "4", "It is a compile error"]
+    answer: 0
+    explain: "One byte, so that two different objects always have two different addresses."
+  - type: short
+    q: |
+      What does this print?
+      class T { public: int n = 5; void up() { n++; } };
+      int main() {
+          T a;
+          T* p = &a;
+          p->up();
+          a.up();
+          cout << p->n;
+      }
+    answer: "7"
+    explain: "p points at a, so both calls change the same object: 5, 6, 7."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class A { int x = 3; };
+      int main() {
+          A a;
+          cout << a.x;
+      }
+    options:
+      - "It prints 3"
+      - "It prints a random number"
+      - "It crashes when it runs"
+      - "It does not compile: x is private"
+    answer: 3
+    explain: "There is no access word, so in a class x is private, and that is checked at compile time."
+  - type: mcq
+    q: "p is a pointer to an object. Which is the same as p->run()?"
+    options: ["*p.run()", "(*p).run()", "p.run()", "&p.run()"]
+    answer: 1
+    explain: "First go to the object with *p, then use the dot. Without the brackets the dot would be applied first, to a pointer."
+  - type: mcq
+    q: "You add three ordinary member functions to a class with one int. What happens to the size of its objects?"
+    options: ["It grows by 12 bytes", "It grows by 24 bytes", "It does not change", "It doubles"]
+    answer: 2
+    explain: "Function code is stored once for the class, not inside the objects."
+  - type: mcq
+    q: "Which first line defines the function total of class Bill outside the class?"
+    options: ["int total.Bill() {", "int Bill::total() {", "Bill::int total() {", "int Bill->total() {"]
+    answer: 1
+    explain: "Return type first, then class name, ::, and the function name."

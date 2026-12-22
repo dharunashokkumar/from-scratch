@@ -1,0 +1,26 @@
+direction: right
+loose: "Loose variables" {
+  direction: down
+  names: "names: Ravi, Anu"
+  due: "due: 5000, 3000"
+  f1: "pay()"
+  f2: "print()"
+  f1 -> names
+  f1 -> due
+  f2 -> names
+  f2 -> due
+}
+objs: "Objects" {
+  direction: down
+  ravi: "object ravi" {
+    d: "name = Ravi\ndue = 5000"
+    m: "pay()  print()"
+    m -> d: "uses its own data"
+  }
+  anu: "object anu" {
+    d: "name = Anu\ndue = 3000"
+    m: "pay()  print()"
+    m -> d: "uses its own data"
+  }
+}
+loose -> objs: "keep data and functions together"
