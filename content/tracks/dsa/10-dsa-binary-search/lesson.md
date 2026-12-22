@@ -121,21 +121,20 @@ When `lo == hi`, the invariant tells us `lo` is exactly the first index with `a[
 **Safe middle**: `mid = lo + (hi - lo) / 2`, not `(lo + hi) / 2`. The sum `lo + hi` can overflow `int` when both are large; the difference cannot. Because `/ 2` rounds down, `lo <= mid < hi` whenever `lo < hi`, so `a[mid]` is always a real element.
 
 ### 5. lower_bound: first index with a[i] >= x
+You write this one in the lab (`lowerBound`). Sections 3 and 4 hold every piece you need; the first trace above shows the rounds.
 ```cpp
 int lowerBound(const vector<long long>& a, long long x) {
-    int lo = 0, hi = a.size();          // candidates: lo..hi
-    while (lo < hi) {
-        int mid = lo + (hi - lo) / 2;
-        if (a[mid] < x) lo = mid + 1;   // mid is too small, answer is right of it
-        else hi = mid;                  // mid might be the answer, keep it
-    }
-    return lo;                          // == a.size() if every element is < x
+    // 1. candidates are lo..hi: where do both start, if "not found" is a.size()?
+    // 2. while more than one candidate is left, look at the safe middle:
+    //      a[mid] too small  -> the answer is to the right, drop mid too
+    //      a[mid] big enough -> mid might be the answer, keep it
+    // 3. one candidate is left: return it
 }
 ```
 Why it always stops: in every round either `lo` grows (to `mid + 1 > lo`) or `hi` shrinks (to `mid < hi`), so the range gets smaller by at least 1. Cost: **O(log n) time, O(1) space**.
 
 ### 6. upper_bound, count, exists
-**upper_bound** (first index with `a[i] > x`) is the same loop with `a[mid] <= x` in the test: equal values are now "too small", so `lo` moves past them.
+**upper_bound** (first index with `a[i] > x`) is the same loop with one change: equal values now count as "too small", so `lo` moves past them. Which comparison does that? You decide in the lab (`upperBound`).
 - `count(x) = upperBound(x) - lowerBound(x)`: all copies of x sit between the two. For `[1, 2, 2, 2, 5, 7, 7, 9]`, count of 2 is 4 - 1 = 3.
 - `exists(x)`: `lb < n && a[lb] == x`. Check `lb < n` first, or you read past the end.
 - last index with `a[i] <= x`: `upperBound(x) - 1` (it is -1 if there is none).
@@ -153,29 +152,27 @@ The standard library has the same: `std::lower_bound(v.begin(), v.end(), x)` ret
 ### 7. Binary search on the answer
 Sometimes there is no array, but the answer is a number with a **monotonic** yes/no test: if capacity C works, every bigger capacity works too. The answers look like `no no no yes yes yes`, and we want the first yes. That is lower_bound on a range of numbers.
 
-Example (the lab's `ship`): packages must go in the given order within D days; each day carries consecutive packages with total weight at most C.
+Example: you write this one in the lab (`canShip` and `shipCapacity`). Packages must go in the given order within D days; each day carries consecutive packages with total weight at most C.
 1. Smallest possible C: the heaviest package (it must fit on some day).
 2. Largest needed C: the sum of all weights (everything in one day).
 3. Test `canShip(C)`: walk the packages, add each to today's load; if it does not fit, start a new day. Yes if the days used are `<= D`. One pass: O(m) for m packages.
 ```cpp
 bool canShip(const vector<long long>& w, int D, long long cap) {
-    int days = 1; long long load = 0;
-    for (long long x : w) {
-        if (load + x > cap) { days++; load = 0; }   // start a new day
-        load += x;
-    }
-    return days <= D;
+    // 1. start on day 1 with an empty load
+    // 2. for each package: if it does not fit today, open a new day with an empty load
+    //    then put the package on the current day
+    // 3. were the days enough?
 }
 ```
-4. Binary search the first C where the test says yes:
+4. Binary search the first C where the test says yes. It is the lower_bound loop again, on capacities instead of indices:
 ```cpp
-long long lo = maxWeight, hi = totalWeight;
-while (lo < hi) {
-    long long mid = lo + (hi - lo) / 2;
-    if (canShip(w, D, mid)) hi = mid;   // mid works: answer is mid or smaller
-    else lo = mid + 1;                  // mid fails: answer is bigger
+long long shipCapacity(const vector<long long>& w, int D) {
+    // 1. lo = smallest possible capacity, hi = largest needed one (steps 1 and 2)
+    // 2. while more than one candidate is left, test the middle capacity:
+    //      it works -> the answer is mid or smaller
+    //      it fails -> the answer is bigger than mid
+    // 3. return the candidate that is left
 }
-return lo;
 ```
 The search does about log2(total - max) rounds, each costing O(m): **O(m log(sum of weights))** time, O(1) extra space. Same pattern: Koko eating bananas (smallest speed), smallest maximum pages per student, minimum time to finish jobs.
 
