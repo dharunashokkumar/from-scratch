@@ -1,0 +1,70 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each rule to its meaning on the reservation form."
+    pairs:
+      - ["NOT NULL", "this box must be filled"]
+      - ["DEFAULT", "a pre-filled value"]
+      - ["CHECK", "small print tested on every form"]
+      - ["IDENTITY", "a number printed by the machine"]
+    explain: "The database tests every new row against these rules. A row that breaks one is handed back and nothing is saved."
+  - after: "Why columns have types at all"
+    type: output
+    q: "Is 9 bigger than 10? See it as numbers, then as text. (t = true, f = false)"
+    code: "SELECT 9 > 10 AS as_number, '9' > '10' AS as_text;"
+    options: ["f | f", "t | t", "f | t", "t | f"]
+    answer: 2
+    explain: "As numbers, 9 is smaller. As text, the first characters are compared, and '9' comes after '1'."
+  - after: "Whole numbers: smallint, int, bigint"
+    type: mcq
+    q: "A payments table will grow past 3 billion rows. Which type fits its id?"
+    options: ["bigint", "int", "smallint", "text"]
+    answer: 0
+    explain: "int stops near 2.1 billion and then every insert fails. bigint has plenty of room."
+  - after: "Money and decimals: numeric versus float"
+    type: output
+    q: "numeric(8,2) keeps two digits after the point. What comes back?"
+    code: "SELECT 7.126::numeric(8,2);"
+    options: ["7.126", "7.12", "An error", "7.13"]
+    answer: 3
+    explain: "The value is rounded to two decimal places, not cut. You get an error only when the number is too big."
+  - after: "Text: text, varchar(n), char(n)"
+    type: truefalse
+    q: "In PostgreSQL, varchar(50) is faster than text."
+    answer: false
+    explain: "They run at the same speed. Use varchar(n) only when the maximum length is a real business rule."
+  - after: "boolean, date, time, interval, uuid"
+    type: output
+    q: "What does adding 3 to a date do?"
+    code: "SELECT '2026-12-25'::date + 3;"
+    options: ["2029-12-25", "2026-12-28", "2027-03-25", "An error"]
+    answer: 1
+    explain: "Date arithmetic counts in days, so + 3 means three days later."
+  - after: "timestamp versus timestamptz (the time zone trap)"
+    type: fill
+    q: "To save the moment an order was placed, use the type ___."
+    options: ["timestamp", "date", "timestamptz", "time"]
+    answer: 2
+    explain: "timestamptz stores a real moment, so every reader sees the right local time. A plain timestamp does not say which zone it meant."
+  - after: "NULL: \"we do not know\""
+    type: output
+    q: "What does psql show for this comparison?"
+    code: "SELECT 10 > NULL;"
+    options: ["t", "f", "An empty cell (NULL)"]
+    answer: 2
+    explain: "NULL means unknown. Nobody can say if 10 is bigger than an unknown value, so the answer is unknown too."
+  - after: "Constraints: NOT NULL, DEFAULT, CHECK"
+    type: mcq
+    q: "stock is int NOT NULL DEFAULT 0. You insert a row without stock. What is saved?"
+    options: ["NULL", "0", "Nothing, the row is refused"]
+    answer: 1
+    explain: "The column was left out, so the default 0 is used. That value is not NULL, so the row passes."
+  - after: "Changing a table: ALTER TABLE and DROP TABLE"
+    type: match
+    q: "Match each command to its result."
+    pairs:
+      - ["ADD COLUMN", "one more box on every row"]
+      - ["RENAME COLUMN", "same data, new name"]
+      - ["DROP COLUMN", "one column and its data gone"]
+      - ["DROP TABLE", "the whole table gone"]
+    explain: "ALTER TABLE changes the table and keeps the rest. DROP TABLE removes the table and every row in it."
