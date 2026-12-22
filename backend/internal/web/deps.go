@@ -7,6 +7,7 @@ package web
 
 import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/coach"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/jobs"
@@ -21,10 +22,11 @@ type Deps struct {
 	Auth    auth.Authenticator
 	Jobs    jobs.Hub
 	Learn   *learn.Service
-	Game    *game.Service // nil = built from Store, Learn and Lib
-	BaseURL string        // e.g. https://prep.dharun.dev (no trailing slash)
-	DevMode bool          // reload templates from disk on each request
-	UIDir   string        // with DevMode: path to ui/ on disk
+	Game    *game.Service  // nil = built from Store, Learn and Lib
+	Coach   *coach.Service // nil = built from the others
+	BaseURL string         // e.g. https://prep.dharun.dev (no trailing slash)
+	DevMode bool           // reload templates from disk on each request
+	UIDir   string         // with DevMode: path to ui/ on disk
 
 	DownloadDir string         // built command line tools, "" = none offered
 	OAuth       *oauth.Service // connected apps and the consent page; nil = off

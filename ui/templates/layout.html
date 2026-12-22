@@ -61,6 +61,7 @@
       <li><a href="/tracks"{{if eq .Nav "tracks"}} aria-current="page"{{end}}>{{template "icon" "library"}}<span>Library</span></a></li>
       <li><a href="/interview"{{if eq .Nav "interview"}} aria-current="page"{{end}}>{{template "icon" "interview"}}<span>Interview</span></a></li>
       <li><a href="/me"{{if eq .Nav "me"}} aria-current="page"{{end}}>{{template "icon" "me"}}<span>Me</span></a></li>
+      <li class="more"><a href="/plan"{{if eq .Nav "plan"}} aria-current="page"{{end}}>{{template "icon" "quiz"}}<span>Your plan</span></a></li>
       <li class="more"><a href="/connect"{{if eq .Nav "connect"}} aria-current="page"{{end}}>{{template "icon" "connect"}}<span>Connect AI</span></a></li>
       <li class="more"><a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{template "icon" "settings"}}<span>Settings</span></a></li>
       {{- if .IsOwner}}

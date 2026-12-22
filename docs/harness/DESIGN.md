@@ -234,6 +234,28 @@ dialog, so project `permissions.allow` rules don't apply there: the agent passes
 `--allowedTools` (read tools + read-only MCP tools) and `--permission-mode dontAsk`.
 Hooks in settings files do run under `-p`. See `docs/requests/harness.md`.
 
+### The coach: Claude Code runs the learner's path
+
+Owner's decision (2026-12-22): no AI runs on our server. The learner's own Claude
+Code does the work through the same job link; package `backend/internal/coach`.
+
+```
+/plan --job + prompt--> fromscratch agent --> claude -p (read-only tools)
+  ^                                                |
+  +-- checked, stored for this learner only <-- text with "@@@ name" blocks
+```
+
+| Job kind | What comes back | What the server does with it |
+|---|---|---|
+| `path-interview` | one question, or (after 5 to 8 answers) the plan | shows it; keeps only lesson ids that exist |
+| `coach` | a note, a plan, maybe a topic | at most every 20 h, only if the learner allowed it and learned something |
+| `write-lesson` | title, markdown, exercises | `content.BuildOwn` checks it; one repair try; then it is visible to that learner only |
+
+Learners without Claude Code answer fixed questions (`coach/general.go`). A plan and
+own lessons form the track `mine`, first on that learner's path
+(`Library.WithOwn`, `game.Service.LibFor`). They never enter `content/`; the shared
+library still changes only through proposals the owner approves.
+
 ### Workspace trust
 
 Project `permissions.allow`, `env` and `.mcp.json` approval apply only after the

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -125,8 +126,8 @@ func pathSections(p *content.Path, sum *game.Summary) []sectionCard {
 	return out
 }
 
-func (s *Server) path(id string) *content.Path {
-	ps := s.lib().Paths
+func (s *Server) path(r *http.Request, id string) *content.Path {
+	ps := s.libFor(r).Paths
 	for _, p := range ps {
 		if p.ID == id {
 			return p
@@ -151,6 +152,7 @@ type homeData struct {
 	Left      int // XP missing for today's goal
 	FirstDay  bool
 	Connected bool
+	Plan      *store.Plan // nil = none yet
 	CSRF      string
 }
 
@@ -171,13 +173,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := s.newView(r, "Learn", nil)
-	d := &homeData{S: sum, Path: s.path(sum.Prefs.PathID), GoalPct: pct(sum.XPToday, sum.Prefs.DailyXP),
+	d := &homeData{S: sum, Path: s.path(r, sum.Prefs.PathID), GoalPct: pct(sum.XPToday, sum.Prefs.DailyXP),
 		Left: max(0, sum.Prefs.DailyXP-sum.XPToday), FirstDay: sum.XPTotal == 0, CSRF: v.CSRF}
 	d.Sections = pathSections(d.Path, sum)
 
 	var t *content.Track
 	if id := r.URL.Query().Get("track"); id != "" {
-		t = s.track(id)
+		t = s.track(r, id)
 	}
 	if t == nil && sum.Next != nil {
 		t = sum.Next.Track
@@ -217,6 +219,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if d.Connected, err = s.connected(r, u.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if p, err := s.d.Store.GetPlan(ctx, u.ID); err == nil {
+		d.Plan = p
+	} else if !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, err)
 		return
 	}
@@ -300,7 +308,7 @@ func (s *Server) tracksPage(w http.ResponseWriter, r *http.Request) {
 	if want == "" {
 		want = sum.Prefs.PathID
 	}
-	d := &libraryData{Paths: s.lib().Paths, Path: s.path(want), Signed: auth.UserFrom(r.Context()) != nil}
+	d := &libraryData{Paths: s.lib().Paths, Path: s.path(r, want), Signed: auth.UserFrom(r.Context()) != nil}
 	d.Sections = pathSections(d.Path, sum)
 	on := map[string]bool{}
 	for _, sec := range d.Sections {
@@ -332,7 +340,7 @@ type trackData struct {
 }
 
 func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
-	t := s.track(r.PathValue("track"))
+	t := s.track(r, r.PathValue("track"))
 	if t == nil {
 		s.notFound(w, r)
 		return
@@ -361,7 +369,7 @@ type overviewData struct {
 }
 
 func (s *Server) lessonPage(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return
@@ -377,7 +385,7 @@ func (s *Server) lessonPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d := &overviewData{Track: s.track(l.Track), Missing: s.missingPrereqs(l, pm)}
+	d := &overviewData{Track: s.track(r, l.Track), Missing: s.missingPrereqs(r, l, pm)}
 	pos := 1
 	if d.Track != nil {
 		d.Of = len(d.Track.Lessons)

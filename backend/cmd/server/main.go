@@ -26,6 +26,7 @@ import (
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/api"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/coach"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/config"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
@@ -276,9 +277,13 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 	learnSvc := learn.New(st)
 	gameSvc := game.New(st, learnSvc, holder.Get)
 	hub := jobs.NewHub(st, log)
+	coachSvc := coach.New(st, hub, gameSvc, holder.Get, log)
+	hub.OnDone, hub.OnAgent = coachSvc.JobDone, coachSvc.AgentOnline
 	if err := hub.Start(ctx); err != nil {
 		return fail(err)
 	}
+
+	go coachSvc.Run(ctx, 30*time.Minute, hub.Online)
 
 	mux := http.NewServeMux()
 	api.New(api.Deps{
@@ -286,7 +291,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		BaseURL: cfg.BaseURL, Version: version,
 	}).Routes(mux)
 	ws, err := web.New(web.Deps{
-		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc, Game: gameSvc, OAuth: oauthSvc,
+		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc, Game: gameSvc, Coach: coachSvc, OAuth: oauthSvc,
 		BaseURL: cfg.BaseURL, DevMode: cfg.Dev, UIDir: cfg.UIDir, DownloadDir: cfg.DownloadDir,
 	})
 	if err != nil {

@@ -1,0 +1,55 @@
+{{define "content"}}{{$d := .D}}
+{{- if $d.Checks}}
+<header class="page-head">
+  <h1>A quick check</h1>
+  <p class="lede">Two questions for each topic you know. If both are right, its lessons move to the end. Not sure? Leave it empty: guessing only skips lessons you need.</p>
+</header>
+<form method="post" action="/plan/questions" class="pl-form">
+  <input type="hidden" name="csrf" value="{{$d.CSRF}}"><input type="hidden" name="checked" value="1">
+  <input type="hidden" name="when" value="{{$d.G.When}}"><input type="hidden" name="worry" value="{{$d.G.Worry}}">
+  {{- range $d.G.Known}}<input type="hidden" name="known" value="{{.}}">{{end}}
+  {{- range $c := $d.Checks}}
+  <fieldset class="set">
+    <legend><small>{{$c.Track}}</small> {{$c.Q}}</legend>
+    {{- range $i, $o := $c.Opts}}
+    <label class="choice tall"><input type="radio" name="{{$c.Name}}" value="{{$i}}"><span class="ct">{{$o}}</span></label>
+    {{- end}}
+  </fieldset>
+  {{- end}}
+  <button type="submit" class="primary big">Make my plan</button>
+</form>
+{{- else}}
+<header class="page-head">
+  <h1>Three questions</h1>
+  <p class="lede">Your answers decide which lessons come first. Nothing is ever locked.</p>
+</header>
+<form method="post" action="/plan/questions" class="pl-form">
+  <input type="hidden" name="csrf" value="{{$d.CSRF}}">
+  <fieldset class="set">
+    <legend>When is your first interview or placement drive?</legend>
+    <label class="choice tall"><input type="radio" name="when" value="month"><span class="ct"><strong>In the next month</strong><small>Start with what brings the most in a short time.</small></span></label>
+    <label class="choice tall"><input type="radio" name="when" value="quarter"><span class="ct"><strong>In one to three months</strong><small>The basics first, then what worries you.</small></span></label>
+    <label class="choice tall"><input type="radio" name="when" value="later" checked><span class="ct"><strong>Later, or I don't know yet</strong><small>Everything in order, from the ground up.</small></span></label>
+  </fieldset>
+  <fieldset class="set">
+    <legend>What do you know well already?</legend>
+    <p class="hint">Only tick what you could explain to a friend. We check it with two questions each. Nothing to tick? That is fine.</p>
+    <div class="pl-grid">
+    {{- range $d.Tracks}}
+    <label class="choice"><input type="checkbox" name="known" value="{{.ID}}"><span class="ct">{{.Title}}</span></label>
+    {{- end}}
+    </div>
+  </fieldset>
+  <fieldset class="set">
+    <legend>What worries you most?</legend>
+    <div class="pl-grid">
+    <label class="choice"><input type="radio" name="worry" value="" checked><span class="ct">Nothing special</span></label>
+    {{- range $d.Tracks}}
+    <label class="choice"><input type="radio" name="worry" value="{{.ID}}"><span class="ct">{{.Title}}</span></label>
+    {{- end}}
+    </div>
+  </fieldset>
+  <button type="submit" class="primary big">Go on</button>
+</form>
+{{- end}}
+{{end}}

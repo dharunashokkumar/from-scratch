@@ -84,6 +84,25 @@
     <p><a class="btn sun" href="/review">Review now</a></p>
   </section>
   {{- end}}
+  {{- with $d.Plan}}{{if eq .Status "asking"}}
+  <section class="side-link" aria-labelledby="plan-h">
+    <h2 id="plan-h">Your interview is open</h2>
+    <p class="small muted">Answer a few more questions and Claude makes your plan.</p>
+    <p><a class="btn" href="/plan">Go on</a></p>
+  </section>
+  {{- else if .Items}}
+  <section class="side-link" aria-labelledby="plan-h">
+    <h2 id="plan-h">Your plan</h2>
+    <p class="small muted">Made for you {{if eq .MadeBy "claude"}}by Claude{{else}}from your answers{{end}}. It comes first on your path.</p>
+    <p><a class="btn" href="/plan">See it</a></p>
+  </section>
+  {{- end}}{{else}}
+  <section class="side-link" aria-labelledby="plan-h">
+    <h2 id="plan-h">Make this path yours</h2>
+    <p class="small muted">A few questions about you, and the lessons you need most come first.</p>
+    <p><a class="btn" href="/plan">Start</a></p>
+  </section>
+  {{- end}}
   {{- if not $d.Connected}}
   <section class="side-link" aria-labelledby="conn-h">
     <h2 id="conn-h">Have Claude?</h2>

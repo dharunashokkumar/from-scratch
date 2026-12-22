@@ -104,7 +104,7 @@ type practiceRow struct {
 
 // practiceLesson returns the lesson when its lab is a practice set.
 func (s *Server) practiceLesson(r *http.Request) *content.Lesson {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil || l.Lab == nil || !l.Lab.Practice {
 		return nil
 	}

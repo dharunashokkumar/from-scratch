@@ -308,7 +308,7 @@ func (t *tools) recordResult(ctx context.Context, _ *mcp.CallToolRequest, in Rec
 	if err != nil {
 		return nil, out, err
 	}
-	lib, _ := t.lib() // prefixed ids (round:, topic:, lab:) work without the library
+	lib, _ := t.libFor(ctx) // prefixed ids (round:, topic:, lab:) work without the library
 	in.Part = strings.TrimSpace(in.Part)
 	if err := checkPart(lib, in); err != nil {
 		return nil, out, err
@@ -493,7 +493,7 @@ type MessageOut struct {
 func (t *tools) leaveMessage(ctx context.Context, _ *mcp.CallToolRequest, in MessageIn) (*mcp.CallToolResult, MessageOut, error) {
 	var out MessageOut
 	if id := strings.TrimSpace(in.LessonID); id != "" {
-		lib, err := t.lib()
+		lib, err := t.libFor(ctx)
 		if err != nil {
 			return nil, out, err
 		}
@@ -622,7 +622,7 @@ type LessonOut struct {
 
 func (t *tools) getLesson(ctx context.Context, _ *mcp.CallToolRequest, in LessonIn) (*mcp.CallToolResult, LessonOut, error) {
 	var out LessonOut
-	lib, err := t.lib()
+	lib, err := t.libFor(ctx)
 	if err != nil {
 		return nil, out, err
 	}
@@ -747,12 +747,12 @@ type SearchOut struct {
 	Hits  []SearchHit `json:"hits"`
 }
 
-func (t *tools) searchLessons(_ context.Context, _ *mcp.CallToolRequest, in SearchIn) (*mcp.CallToolResult, SearchOut, error) {
+func (t *tools) searchLessons(ctx context.Context, _ *mcp.CallToolRequest, in SearchIn) (*mcp.CallToolResult, SearchOut, error) {
 	out := SearchOut{Q: strings.TrimSpace(in.Q), Track: strings.TrimSpace(in.Track), Hits: []SearchHit{}}
 	if out.Q == "" {
 		return nil, out, errors.New("q must not be empty")
 	}
-	lib, err := t.lib()
+	lib, err := t.libFor(ctx)
 	if err != nil {
 		return nil, out, err
 	}

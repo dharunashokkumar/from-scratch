@@ -43,6 +43,7 @@ type Store struct {
 	jobs      map[int64]*store.Job
 	changelog []*store.ChangelogEntry
 	game      gameData
+	coach     coachData
 }
 
 type progressKey struct {

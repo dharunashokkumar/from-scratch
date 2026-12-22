@@ -37,13 +37,13 @@ func (m progressMap) status(id string) string {
 }
 
 // missingPrereqs lists prerequisite lessons not yet completed.
-func (s *Server) missingPrereqs(l *content.Lesson, pm progressMap) []*content.Lesson {
+func (s *Server) missingPrereqs(r *http.Request, l *content.Lesson, pm progressMap) []*content.Lesson {
 	var out []*content.Lesson
 	for _, id := range l.Prerequisites {
 		if pm.status(id) == string(store.ProgressCompleted) {
 			continue
 		}
-		if pl := s.lesson(id); pl != nil {
+		if pl := s.lesson(r, id); pl != nil {
 			out = append(out, pl)
 		} else {
 			out = append(out, &content.Lesson{ID: id, Title: id})
@@ -74,7 +74,7 @@ type lessonData struct {
 // lessonFull is the whole lesson on one page: every section, the ask panel,
 // the quiz. The bite-size overview is lessonPage (map.go).
 func (s *Server) lessonFull(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil {
 		s.notFound(w, r)
 		return
@@ -90,7 +90,7 @@ func (s *Server) lessonFull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := s.newView(r, l.Title, nil)
-	d := &lessonData{L: l, Track: s.track(l.Track), Status: pm.status(l.ID), Missing: s.missingPrereqs(l, pm),
+	d := &lessonData{L: l, Track: s.track(r, l.Track), Status: pm.status(l.ID), Missing: s.missingPrereqs(r, l, pm),
 		AgentOnline: s.d.Jobs.AgentOnline(u.ID), LabCmd: "fromscratch lab " + l.ID, CSRF: v.CSRF}
 	if d.Track != nil {
 		for i, tl := range d.Track.Lessons {
@@ -136,7 +136,7 @@ type labData struct {
 }
 
 func (s *Server) labPage(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil || l.Lab == nil {
 		s.notFound(w, r)
 		return

@@ -59,7 +59,7 @@ type quizPageData struct {
 }
 
 func (s *Server) quizPage(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil || l.Quiz == nil {
 		s.notFound(w, r)
 		return
@@ -121,7 +121,7 @@ func describeAnswer(q content.Question, raw string) string {
 }
 
 func (s *Server) quizPost(w http.ResponseWriter, r *http.Request) {
-	l := s.lesson(r.PathValue("id"))
+	l := s.lesson(r, r.PathValue("id"))
 	if l == nil || l.Quiz == nil {
 		s.notFound(w, r)
 		return
