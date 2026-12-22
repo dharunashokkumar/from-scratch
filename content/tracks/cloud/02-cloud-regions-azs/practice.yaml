@@ -1,0 +1,69 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each cloud word to the bank picture."
+    pairs:
+      - ["region", "a cluster of branches in one city"]
+      - ["Availability Zone", "one building with its own power"]
+      - ["edge location", "an ATM close to you"]
+      - ["subnet", "a room range inside one building"]
+    explain: "A region holds several zones, each zone stands alone, and edge sites only hand things out quickly."
+  - after: "see"
+    type: mcq
+    q: "Power fails in ap-south-1a. Ravi's only two app copies are both in 1a. What happens?"
+    options: ["The whole shop goes offline", "One copy keeps serving", "AWS moves both copies to 1b"]
+    answer: 0
+    explain: "Two copies in one building share the same power cut. He paid for two servers and got the safety of one."
+  - after: "Region: a geographic area you choose"
+    type: truefalse
+    q: "If you create a bucket in Mumbai, AWS also keeps a copy in Frankfurt by default."
+    answer: false
+    explain: "Regions are isolated. Data does not move to another region unless you copy it there."
+  - after: "Availability Zone: a separate building (or several) inside a region"
+    type: fill
+    q: "Each Availability Zone has independent ___, cooling and networking."
+    options: ["pricing", "passwords", "power"]
+    answer: 2
+    explain: "Separate power, cooling and networking is what stops one fault from hitting two zones."
+  - after: "AZ names vs AZ IDs"
+    type: output
+    q: "Ravi reads this list. Which zone ID is ap-south-1b?"
+    code: |-
+      |  ap-south-1a|  aps1-az1  |  available  |
+      |  ap-south-1b|  aps1-az3  |  available  |
+      |  ap-south-1c|  aps1-az2  |  available  |
+    options: ["aps1-az2", "aps1-az3", "aps1-az1"]
+    answer: 1
+    explain: "The letter does not tell you the ID number. Read the row: b is az3, so always check instead of guessing."
+  - after: "Edge locations: close to users, but not where your app runs"
+    type: mcq
+    q: "Which of these would you place at an edge location?"
+    options: ["The orders database", "The app's virtual machine", "Cached product images"]
+    answer: 2
+    explain: "Edge sites cache content and answer DNS near users. Your database and servers stay in a region."
+  - after: "Building across AZs, walked through"
+    type: order
+    q: "Put Ravi's steps for building across two zones in order."
+    options: ["Create the VPC for the whole region", "Start an app copy in each subnet", "Create one subnet in 1a and one in 1b"]
+    answer: [0, 2, 1]
+    explain: "A subnet needs a VPC to live in, and an app copy needs a subnet to run in."
+  - after: "Why multi-AZ is the default for anything important"
+    type: mcq
+    q: "What does RDS Multi-AZ do for you?"
+    options: ["Keeps a standby database in a second zone", "Makes the database twice as fast", "Copies the database to another country"]
+    answer: 0
+    explain: "The standby is kept in sync in another zone, and RDS switches to it by itself if the first one fails."
+  - after: "Picking a region: four questions, in order"
+    type: mcq
+    q: "Mumbai is a little dearer, but the law says the data must stay in India. What decides?"
+    options: ["Whichever region is newest", "The law, before price", "The price, before law"]
+    answer: 1
+    explain: "Where data may legally live comes first. A cheaper region you are not allowed to use is no choice at all."
+  - after: "RTO and RPO in one breath"
+    type: match
+    q: "Match each term to its promise."
+    pairs:
+      - ["RTO", "we are back within 15 minutes"]
+      - ["RPO", "we lose at most 5 minutes of orders"]
+      - ["Multi-region", "we survive a whole region failing"]
+    explain: "RTO is about time being down. RPO is about data lost. Only copies in another region survive a region failure."

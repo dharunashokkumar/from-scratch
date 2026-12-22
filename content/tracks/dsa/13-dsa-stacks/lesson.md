@@ -136,11 +136,13 @@ If pop also tried to "fix" `mins` by searching for the new minimum, getMin would
 
 ## Learn
 
-**Step 1: the problem.** Many jobs only ever need the MOST RECENT item: undo the last edit, return from the function called last, match the bracket opened last. If you keep items in a plain list and search for "the newest" each time, every access costs O(n).
+### 1. The problem
+Many jobs only ever need the MOST RECENT item: undo the last edit, return from the function called last, match the bracket opened last. If you keep items in a plain list and search for "the newest" each time, every access costs O(n).
 
-**Step 2: the idea.** Keep items in arrival order and only ever touch one end, the **top**. Adding and removing at the end of an array is O(1): no shifting, no searching. That structure is a **stack**, and its rule is **LIFO**: last in, first out.
+### 2. The idea
+Keep items in arrival order and only ever touch one end, the **top**. Adding and removing at the end of an array is O(1): no shifting, no searching. That structure is a **stack**, and its rule is **LIFO**: last in, first out.
 
-**Step 3: the operations.**
+### 3. The operations
 
 | Operation | Meaning | Time |
 |---|---|---|
@@ -149,7 +151,8 @@ If pop also tried to "fix" `mins` by searching for the new minimum, getMin would
 | top() | read the top without removing it | O(1) |
 | size(), empty() | how many items | O(1) |
 
-**Step 4: a stack on an array (the lab).** Keep a pointer `data` to a block of `cap` ints and a count `n`. The top is `data[n - 1]`. A **raw dynamic array** is memory you get with `new int[k]` and must give back with `delete[]`.
+### 4. A stack on an array (the lab)
+Keep a pointer `data` to a block of `cap` ints and a count `n`. The top is `data[n - 1]`. A **raw dynamic array** is memory you get with `new int[k]` and must give back with `delete[]`.
 
 push(x), one line: write at slot n, then count it.
 1. If `n == cap`, the array is full: call `grow()` first.
@@ -177,7 +180,7 @@ bool top(int& out) const {
 ```
 Cost: O(1) each.
 
-**Step 5: grow() and what "amortized" means.**
+### 5. grow() and what "amortized" means
 1. Allocate a new block of `cap * 2`.
 2. Copy the `n` values across.
 3. `delete[]` the old block.
@@ -193,9 +196,10 @@ void grow() {
 ```
 One grow costs O(n). But with doubling, starting from 2, grows happen only when n is 2, 4, 8, 16 ..., and the copies add up to 2 + 4 + 8 + ... which is less than 2n for n pushes. So the AVERAGE cost per push is O(1). **Amortized O(1)** means exactly this: a rare expensive step, paid for by many cheap ones. If you grow by +1 slot instead, every push copies everything: O(n) per push, O(n^2) total.
 
-**Step 6: a stack on a linked list.** push is `push_front`, pop is `pop_front` from lesson 11. Always O(1) with no copying, but one `new` per push and nodes scattered in memory, so arrays are usually faster. `std::stack` sits on a `std::deque` by default, which is a chain of fixed-size array blocks.
+### 6. A stack on a linked list
+Push is `push_front`, pop is `pop_front` from lesson 11. Always O(1) with no copying, but one `new` per push and nodes scattered in memory, so arrays are usually faster. `std::stack` sits on a `std::deque` by default, which is a chain of fixed-size array blocks.
 
-**Step 7: std::stack, the library version.**
+### 7. std::stack, the library version
 ```cpp
 std::stack<int> s;
 s.push(4); s.push(9);
@@ -205,9 +209,11 @@ bool e = s.empty();
 ```
 Calling `top()` or `pop()` on an empty `std::stack` is undefined behaviour. Always check `empty()` first.
 
-**Step 8: the call stack.** Every function call pushes a **frame** (its local variables and the address to return to); returning pops it. Infinite or very deep recursion keeps pushing frames until the stack memory (often 8 MB on Linux) runs out: a **stack overflow**, usually a crash with "Segmentation fault".
+### 8. The call stack
+Every function call pushes a **frame** (its local variables and the address to return to); returning pops it. Infinite or very deep recursion keeps pushing frames until the stack memory (often 8 MB on Linux) runs out: a **stack overflow**, usually a crash with "Segmentation fault".
 
-**Step 9: min stack, getMin in O(1).** Problem: also answer "what is the smallest value on the stack?" instantly. Naive: scan `data[0..n-1]`, O(n). Better: a second array `mins` where `mins[i]` is the smallest of `data[0..i]`.
+### 9. Min stack, getMin in O(1)
+Problem: also answer "what is the smallest value on the stack?" instantly. Naive: scan `data[0..n-1]`, O(n). Better: a second array `mins` where `mins[i]` is the smallest of `data[0..i]`.
 1. On push, `mins[n] = (n == 0) ? x : std::min(x, mins[n - 1]);` before `n++`.
 2. getMin reads `mins[n - 1]`.
 3. pop needs nothing extra: the minimum of the levels below is already stored in their own slots.
@@ -226,7 +232,7 @@ bool getMin(int& out) const {
 ```
 Cost: O(1) amortized push, O(1) everything else, O(n) extra space. A space-saving variant pushes to a separate min stack only when `x <= current min`, and pops it when the popped value equals the min. The `<=` matters: with `<`, pushing 3 twice stores the min once, and popping one 3 loses the other.
 
-**Step 10: balanced brackets.**
+### 10. Balanced brackets
 1. For each character: an opener `( [ {` is pushed.
 2. A closer must find a non-empty stack whose top is its partner; pop it. Otherwise answer NO at once.
 3. After the last character, the stack must be empty, or some opener was never closed.
@@ -244,9 +250,11 @@ bool balanced(const std::string& s) {
 ```
 Cost: O(n) time, O(n) space (all openers in the worst case). Dry run: Trace 2.
 
-**Step 11: evaluate postfix.** `3 4 + 2 *` means (3 + 4) * 2. Push numbers; on an operator pop two (the first popped is the RIGHT operand), apply, push the result. Dry run: push 3, push 4, `+` pops 4 then 3 and pushes 7, push 2, `*` pops 2 then 7 and pushes 14. Answer 14. O(n).
+### 11. Evaluate postfix
+`3 4 + 2 *` means (3 + 4) * 2. Push numbers; on an operator pop two (the first popped is the RIGHT operand), apply, push the result. Dry run: push 3, push 4, `+` pops 4 then 3 and pushes 7, push 2, `*` pops 2 then 7 and pushes 14. Answer 14. O(n).
 
-**Step 12: monotonic stack, next greater element.** For each `a[i]`, find the first value to its right that is strictly bigger, or -1. Naive: for each i scan right, O(n^2). Better: scan left to right and keep a stack of INDICES still waiting for an answer. Their values never increase from bottom to top, so it is called **monotonic**.
+### 12. Monotonic stack, next greater element
+For each `a[i]`, find the first value to its right that is strictly bigger, or -1. Naive: for each i scan right, O(n^2). Better: scan left to right and keep a stack of INDICES still waiting for an answer. Their values never increase from bottom to top, so it is called **monotonic**.
 ```cpp
 std::vector<int> nextGreater(const std::vector<int>& a) {
     int n = (int)a.size();
@@ -272,7 +280,7 @@ i=5: i == n -> loop stops; indices 3 and 4 keep -1. Answer: 4 2 4 -1 -1
 ```
 It looks nested, but each index is pushed once and popped at most once, so the total is O(n) time, O(n) space. "Daily temperatures" is the same loop with `i - st.back()` as the answer.
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty stack: pop, top and getMin return false, printed as "error". size is 0.
 - One element: it is both top and min.
 - Duplicates: the min stack stores a chit per level, so popping one copy of the minimum leaves the other's chit intact.
@@ -280,7 +288,7 @@ It looks nested, but each index is pushed once and popped at most once, so the t
 - Overflow: values are `int`; the stack only stores them, it never adds them.
 - Brackets: a closer first (`)(`) fails at round 1 on the empty check.
 
-**Common mistakes**
+### Common mistakes
 - Popping or reading the top of an empty stack.
 - Expecting `std::stack::pop()` to return the value.
 - Forgetting the final "stack must be empty" check in brackets.
@@ -289,7 +297,7 @@ It looks nested, but each index is pushed once and popped at most once, so the t
 - In the space-saving min stack, using `<` instead of `<=` for duplicates.
 - In next greater, comparing with `<=` when the problem says "strictly greater".
 
-**Cheat sheet**
+### Cheat sheet
 ```
 array stack   data[], n, cap; top = data[n-1]
 push          if (n == cap) grow(); data[n++] = x          O(1) amortized
@@ -306,11 +314,11 @@ Lab: **Build a min stack**. Implement-it-yourself drill: build `MinStack` on raw
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Min stack, valid parentheses and next greater element are classic warm-ups in campus OAs and phone screens.
 - For monotonic stack answers, the interviewer wants the O(n) argument: each element is pushed once and popped once.
 - Say the empty-stack cases out loud before coding.
 - AI-pair: assistants often forget the final empty check in bracket matching, or use `<` instead of `<=` in the min stack. Test `((` and duplicate minimums.
-- Know the call stack link: "why did my recursive DFS crash on a deep input?" See interview.md.
+- Know the call stack link: "why did my recursive DFS crash on a deep input?"

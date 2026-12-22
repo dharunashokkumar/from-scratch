@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: order
+    q: "The room is dark, and so is your program. Put the search steps in order."
+    options: ["make the failing input as small as possible", "change one thing and run all tests again", "find an input that gives a wrong answer", "look at the values, line by line"]
+    answer: [2, 0, 3, 1]
+    explain: "Without a failing input you have nothing to look at, and without looking you can only guess."
+  - after: "Compile errors: the first one counts"
+    type: mcq
+    q: "The compiler shows 8 errors. What do you do?"
+    options: ["Fix the last one first", "Fix the first one and compile again", "Fix all 8 before you compile"]
+    answer: 1
+    explain: "The first mistake often causes the others. Many of them disappear with it."
+  - after: "Warnings are free help"
+    type: truefalse
+    q: "A program with a warning cannot be started."
+    answer: false
+    explain: "Only errors stop the build. But read the warning, because it often points at a real bug."
+  - after: "A test case has a right answer"
+    type: mcq
+    q: "Your program finds the larger of two numbers. Which input is an edge case?"
+    options: ["3 and 8", "20 and 10", "5 and 5"]
+    answer: 2
+    explain: "Equal numbers are allowed but unusual. They show if your comparison handles that case."
+  - after: "The dry run: play the computer"
+    type: output
+    q: "Do the dry run on paper. What is really shown?"
+    code: |
+      int sum = 0;
+      for (int i = 1; i <= 3; i++) {
+          sum = i;
+      }
+      cout << sum;
+    options: ["6", "3", "0"]
+    answer: 1
+    explain: "sum = i replaces the old value in every round. Adding needs +=."
+  - after: "Debug prints: look inside"
+    type: mcq
+    q: "The value in the middle of your program is right, but the result at the end is wrong. Where is the bug?"
+    options: ["In the second half", "In the first half", "In the compiler"]
+    answer: 0
+    explain: "Up to the middle all was fine, so you only need to search below it."
+  - after: "Crashes: find the last line that ran"
+    type: fill
+    q: "The options -fsanitize=address,undefined make the program ___ at the first bad action."
+    options: ["continue", "ask you", "stop and show the line"]
+    answer: 2
+    explain: "The sanitizer adds checks to your program, so silent mistakes become visible."
+  - after: "The list to check first"
+    type: match
+    q: "Match the sign to its usual reason."
+    pairs:
+      - ["the result is always 0", "whole-number division"]
+      - ["the result is one off", "< and <= mixed up"]
+      - ["the program never ends", "a loop without a step"]
+      - ["the block always runs", "a semicolon after if ( )"]
+    explain: "These four cover a large part of all beginner bugs, so check them first."

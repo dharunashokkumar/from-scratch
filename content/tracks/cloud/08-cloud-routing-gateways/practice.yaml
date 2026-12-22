@@ -1,0 +1,61 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each piece to the township picture."
+    pairs:
+      - ["route table", "the signboard at a block's exit"]
+      - ["internet gateway", "the main gate to the highway"]
+      - ["NAT gateway", "the courier office, outgoing only"]
+      - ["gateway endpoint", "a private tunnel to S3"]
+    explain: "The signboard only points the way. The gate, the courier and the tunnel are the ways out."
+  - after: "Route tables and the local route"
+    type: mcq
+    q: "A new subnet has no route table of its own. Which one does it use?"
+    options: ["None, its packets are dropped", "The VPC's main table", "The table of the nearest subnet"]
+    answer: 1
+    explain: "The main table is the fallback. Keep it private, so a forgotten subnet is not open by accident."
+  - after: "Internet gateway: the door to the internet"
+    type: truefalse
+    q: "Your server's operating system can see its own public IP on its network card."
+    answer: false
+    explain: "It only sees the private one. The internet gateway swaps the addresses on the way in and out."
+  - after: "Making public-a and public-b public"
+    type: mcq
+    q: "You associate shop-public-rt with public-a and public-b only. What can private-a reach?"
+    options: ["The internet, through public-a", "Nothing, not even public-a", "Only things inside the VPC"]
+    answer: 2
+    explain: "It stays on the main table, which has just the local route: inside yes, internet no."
+  - after: "NAT gateway: out, but never in"
+    type: fill
+    q: "A NAT gateway must sit in a ___ subnet."
+    options: ["public", "private", "database"]
+    answer: 0
+    explain: "It sends traffic on through that subnet's own route to the internet gateway. A private subnet has no such route."
+  - after: "What interviewers ask about NAT gateways"
+    type: mcq
+    q: "A stranger tries to open a connection to a private server through the NAT gateway. What happens?"
+    options: ["It reaches the server", "It reaches the server on port 443 only", "It is dropped"]
+    answer: 2
+    explain: "NAT remembers only connections started from inside. A stranger has no line in its register."
+  - after: "VPC endpoints: reach AWS services without the internet"
+    type: mcq
+    q: "Which traffic does a free gateway endpoint take away from the NAT gateway?"
+    options: ["Every AWS service", "S3 and DynamoDB", "All internet traffic"]
+    answer: 1
+    explain: "Gateway endpoints exist only for these two. Other services need a paid interface endpoint."
+  - after: "Longest prefix match, worked"
+    type: output
+    q: "A packet goes to 10.0.12.40. Which target wins?"
+    code: |-
+      10.0.0.0/16  -> local
+      0.0.0.0/0    -> nat
+      S3 list      -> vpce
+    options: ["local", "vpce", "nat"]
+    answer: 0
+    explain: "Two lines fit, /16 and /0. The longer prefix is the more exact one, so the packet stays inside."
+  - after: "Connecting VPCs: peering vs Transit Gateway"
+    type: mcq
+    q: "A is peered with B, and B with C. A needs to reach C. What must you do?"
+    options: ["Nothing, it goes through B", "Give B a bigger range", "Peer A with C as well"]
+    answer: 2
+    explain: "Peering is not passed on. With many VPCs, a Transit Gateway hub is simpler than all those pairs."

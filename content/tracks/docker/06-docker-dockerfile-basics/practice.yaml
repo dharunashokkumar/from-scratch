@@ -1,0 +1,65 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each instruction to its step on the recipe card."
+    pairs:
+      - ["FROM", "the box you start with"]
+      - ["COPY", "put an ingredient into the box"]
+      - ["RUN", "do some cooking now"]
+      - ["CMD", "the sticky note on the lid"]
+    explain: "FROM, COPY and RUN fill the box while building. CMD is only read later, when someone opens it."
+  - after: see
+    type: truefalse
+    q: "`docker build` starts your app and leaves it running."
+    answer: false
+    explain: "The build only makes an image. The app starts later, when you use `docker run`."
+  - after: "What a Dockerfile is"
+    type: mcq
+    q: "Which of these lines adds files to the image?"
+    options: ["ENV PORT=8080", "EXPOSE 8080", "COPY app.py ."]
+    answer: 2
+    explain: "COPY puts a file in, so it makes a layer. ENV and EXPOSE only change the image's settings."
+  - after: "The build context: what the daemon can see"
+    type: output
+    q: "What does the dot at the end mean?"
+    code: "$ docker build -t shop:1.0 ."
+    options: ["The folder whose files Docker may use", "The end of the command", "The place where the image is saved"]
+    answer: 0
+    explain: "The dot is this folder, the build context. COPY can only take files from inside it."
+  - after: "The instructions, one by one"
+    type: match
+    q: "Match each instruction to what it does."
+    pairs:
+      - ["WORKDIR", "sets the folder for later lines"]
+      - ["ENV", "variable for build and running container"]
+      - ["ARG", "variable for the build only"]
+      - ["USER", "chooses who later lines run as"]
+    explain: "ENV stays in the image, ARG is gone after the build. WORKDIR and USER change how later lines run."
+  - after: "Worked example: package Ravi's shop server"
+    type: order
+    q: "Put Ravi's steps in order."
+    options: ["docker build -t shop:1.0 .", "curl localhost:8080", "Write the Dockerfile", "docker run -d -p 8080:8080 shop:1.0"]
+    answer: [2, 0, 3, 1]
+    explain: "The Dockerfile becomes an image, the image becomes a container, and only then can something answer."
+  - after: "Build time vs run time"
+    type: fill
+    q: "Install things with RUN, start things with ___."
+    options: ["COPY", "CMD", "FROM"]
+    answer: 1
+    explain: "RUN happens once while building. CMD happens each time a container starts."
+  - after: "Rebuild after a change"
+    type: output
+    q: "You edited only `app.py`. What does CACHED mean here?"
+    code: |
+      [1/3] FROM python:3.12-alpine    CACHED
+      [2/3] WORKDIR /app               CACHED
+      [3/3] COPY app.py .              DONE
+    options: ["These lines failed", "Docker reused the earlier result", "These lines were deleted"]
+    answer: 1
+    explain: "Their input did not change, so Docker reused those layers. It only redid the line that copies the edited file."
+  - after: "Common first-Dockerfile mistakes"
+    type: mcq
+    q: "Ravi writes `RUN python app.py` to start his server. What happens?"
+    options: ["The server starts with each container", "The image becomes smaller", "The build hangs"]
+    answer: 2
+    explain: "RUN waits for the command to finish, and a server never finishes. Use CMD to start it."

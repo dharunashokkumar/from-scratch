@@ -227,6 +227,9 @@ func newEnv(t *testing.T) *env {
 		if err := st.CreateUser(ctx, u); err != nil {
 			t.Fatal(err)
 		}
+		if err := st.SavePrefs(ctx, &store.Prefs{UserID: u.ID, PathID: "placement", DailyXP: 20, Timezone: "Asia/Kolkata", Onboarded: true}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	e.srv, err = New(Deps{Store: st, Lib: func() *content.Library { return e.lib }, Auth: e.auth, Jobs: e.hub, Learn: learn.New(st), BaseURL: "https://prep.example.com"})
 	if err != nil {
@@ -242,6 +245,7 @@ type reqOpt struct {
 	user   *store.User
 	form   url.Values
 	hx     bool
+	json   bool
 	noCSRF bool
 	csrf   string
 	header map[string]string
@@ -269,6 +273,9 @@ func (e *env) do(method, path string, o reqOpt) *httptest.ResponseRecorder {
 	}
 	if o.hx {
 		r.Header.Set("HX-Request", "true")
+	}
+	if o.json {
+		r.Header.Set("Accept", "application/json")
 	}
 	for k, v := range o.header {
 		r.Header.Set(k, v)
@@ -338,7 +345,8 @@ func TestPagesRenderSignedIn(t *testing.T) {
 		"/interview", "/interview?mode=ai-pair",
 		"/lessons/linux-files/interview", "/lessons/linux-files/interview?mode=ai-pair",
 		"/lessons/linux-permissions/interview",
-		"/review", "/review?status=all", "/review?status=approved",
+		"/review", "/review-queue", "/review-queue?status=all", "/review-queue?status=approved",
+		"/tracks", "/me", "/settings", "/connect", "/welcome", "/lessons/linux-files/full", "/lessons/linux-files/p/see", "/lessons/linux-files/p/quiz",
 		"/settings/tokens", "/device", "/device?code=ABCD-EFGH", "/device?code=NOPE-NOPE",
 		"/changelog",
 		fmt.Sprintf("/jobs/%d", j1.ID), fmt.Sprintf("/jobs/%d", j2.ID),
@@ -359,24 +367,18 @@ func TestPagesRenderSignedIn(t *testing.T) {
 	if b := e.do("GET", "/lessons/linux-permissions", reqOpt{user: e.learner}).Body.String(); !strings.Contains(b, "This builds on") {
 		t.Error("missing prerequisite notice")
 	}
-	if b := e.do("GET", "/tracks/linux", reqOpt{user: e.learner}).Body.String(); !strings.Contains(b, "Before this") {
-		t.Error("track map missing prerequisite note")
-	}
-	if b := e.do("GET", "/tracks/linux", reqOpt{user: e.owner}).Body.String(); !strings.Contains(b, "Prerequisites met") {
-		t.Error("track map missing prerequisites met")
-	}
-	// dashboard pieces
+	// the path
 	home := e.do("GET", "/", reqOpt{user: e.owner}).Body.String()
-	for _, want := range []string{"Continue where you left off", "Skills map", "can implement", "fromscratch agent", `class="pips"`, "Review"} {
+	for _, want := range []string{"first step", `data-now`, "Today", "in a row", "Your path", "Linux from zero"} {
 		if !strings.Contains(home, want) {
-			t.Errorf("dashboard missing %q", want)
+			t.Errorf("home missing %q", want)
 		}
 	}
 	if !strings.Contains(home, `hx-headers="{&#34;X-CSRF-Token&#34;:&#34;csrf-`) {
 		t.Errorf("body hx-headers missing csrf")
 	}
 	// lesson: picture first
-	les := e.do("GET", "/lessons/linux-permissions", reqOpt{user: e.owner}).Body.String()
+	les := e.do("GET", "/lessons/linux-permissions/full", reqOpt{user: e.owner}).Body.String()
 	pi, wi := strings.Index(les, `id="picture"`), strings.Index(les, `id="why"`)
 	if pi < 0 || wi < 0 || pi > wi {
 		t.Errorf("picture section must come before why (%d, %d)", pi, wi)
@@ -393,7 +395,7 @@ func TestPagesRenderSignedOut(t *testing.T) {
 	for _, p := range []string{"/", "/login", "/register", "/tracks/linux", "/login?next=/lessons/linux-files"} {
 		checkPage(t, p, e.do("GET", p, reqOpt{}), 200)
 	}
-	if b := e.do("GET", "/", reqOpt{}).Body.String(); !strings.Contains(b, "Linux from zero") || !strings.Contains(b, "Create account") {
+	if b := e.do("GET", "/", reqOpt{}).Body.String(); !strings.Contains(b, "Linux from zero") || !strings.Contains(b, "Create a free account") {
 		t.Errorf("landing missing tracks or register link")
 	}
 	w := e.do("GET", "/lessons/linux-files", reqOpt{})
@@ -671,7 +673,7 @@ func TestCSRF(t *testing.T) {
 func TestReviewOwnerOnly(t *testing.T) {
 	e := newEnv(t)
 	e.seed()
-	if w := e.do("GET", "/review", reqOpt{user: e.learner}); w.Code != 403 {
+	if w := e.do("GET", "/review-queue", reqOpt{user: e.learner}); w.Code != 403 {
 		t.Fatalf("learner /review: %d", w.Code)
 	}
 	if w := e.do("POST", "/review/1", reqOpt{user: e.learner, form: url.Values{"decision": {"approve"}}}); w.Code != 403 {
@@ -681,7 +683,7 @@ func TestReviewOwnerOnly(t *testing.T) {
 	if len(ps) != 2 {
 		t.Fatalf("proposals: %d", len(ps))
 	}
-	page := e.do("GET", "/review", reqOpt{user: e.owner}).Body.String()
+	page := e.do("GET", "/review-queue", reqOpt{user: e.owner}).Body.String()
 	if !strings.Contains(page, `<span class="add">&#43;new &lt;b&gt;line&lt;/b&gt;</span>`) || !strings.Contains(page, `<span class="del">-old line</span>`) {
 		t.Errorf("diff not colored/escaped:\n%s", page)
 	}
@@ -923,7 +925,7 @@ func TestLessonSimplyAndDiagramWidth(t *testing.T) {
 	old := l.Sections["simply"]
 	l.Sections["simply"] = template.HTML("<p>🏠 <strong>Real-life picture.</strong> A file is a notebook.</p><pre><code>ios::app  add at the end</code></pre>")
 	defer func() { l.Sections["simply"] = old }()
-	les := e.do("GET", "/lessons/linux-permissions", reqOpt{user: e.owner}).Body.String()
+	les := e.do("GET", "/lessons/linux-permissions/full", reqOpt{user: e.owner}).Body.String()
 	pi, si, wi := strings.Index(les, `id="picture"`), strings.Index(les, `id="simply"`), strings.Index(les, `id="why"`)
 	if pi < 0 || si < 0 || wi < 0 || !(pi < si && si < wi) {
 		t.Errorf("want picture < simply < why, got %d %d %d", pi, si, wi)

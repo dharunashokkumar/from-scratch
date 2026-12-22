@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its part in the housing story."
+    pairs:
+      - ["virtual machine", "a separate house with its own foundation"]
+      - ["container", "a flat in a shared building"]
+      - ["host kernel", "the building's one foundation"]
+      - ["cgroups", "the sub-meter that limits power"]
+    explain: "Each house has its own foundation (a kernel). All flats stand on one shared foundation."
+  - after: see
+    type: fill
+    q: "A container starts fast because no second ___ has to boot."
+    options: ["kernel", "image", "app"]
+    answer: 0
+    explain: "The host's kernel is already running, so only the app has to start."
+  - after: "What a virtual machine is"
+    type: mcq
+    q: "Why can a Windows VM and a Linux VM run side by side on one machine?"
+    options: ["They share the host's kernel", "Each VM boots its own kernel", "The hypervisor translates Windows into Linux"]
+    answer: 1
+    explain: "The hypervisor gives each VM virtual hardware. On it the VM boots a full operating system, kernel included."
+  - after: "What a container is"
+    type: match
+    q: "Match each piece to what it gives a container."
+    pairs:
+      - ["namespaces", "its own private view"]
+      - ["cgroups", "limits on memory and CPU"]
+      - ["image", "its files, libraries and app"]
+    explain: "Namespaces decide what a process sees, cgroups how much it uses, and the image supplies its files."
+  - after: "Proof 1: same kernel, different userland"
+    type: output
+    q: "The host is Ubuntu. Why does this print Alpine?"
+    code: |
+      $ docker run --rm alpine:3.20 grep PRETTY_NAME /etc/os-release
+      PRETTY_NAME="Alpine Linux v3.20"
+    options: ["The container booted an Alpine kernel", "Docker changed the host to Alpine", "It read a file that came from the image"]
+    answer: 2
+    explain: "/etc/os-release is a plain file, and the container sees its image's files. The kernel is still the host's."
+  - after: "Proof 2: a container is a process the host can see"
+    type: truefalse
+    q: "The host can see a container's program with the ordinary `ps` command."
+    answer: true
+    explain: "A container is a normal Linux process. The host sees it too, just with a different process number."
+  - after: "Proof 3: start time"
+    type: mcq
+    q: "The whole `docker run` took about 290 ms. Where did most of that time go?"
+    options: ["Docker's own bookkeeping", "Booting a small kernel", "Starting system services"]
+    answer: 0
+    explain: "The process itself starts in a few milliseconds. No kernel or system service boots at all."
+  - after: "Proof 4: own hostname, shared hardware"
+    type: output
+    q: "The host has 4 CPUs. What does the container print?"
+    code: "$ docker run --rm alpine:3.20 nproc"
+    options: ["1", "0", "4"]
+    answer: 2
+    explain: "Container CPUs are not virtual. The container sees the host's real 4 CPUs."
+  - after: "Side by side"
+    type: truefalse
+    q: "One host can usually hold more VMs than containers."
+    answer: false
+    explain: "It is the other way round. Containers carry no kernel or full system, so hundreds fit where only tens of VMs do."
+  - after: "Not either-or"
+    type: mcq
+    q: "In a cloud, where do your containers usually run?"
+    options: ["Directly on bare hardware", "Inside virtual machines", "Inside the registry"]
+    answer: 1
+    explain: "The VM gives a strong wall between customers. Containers then pack your own apps tightly inside it."

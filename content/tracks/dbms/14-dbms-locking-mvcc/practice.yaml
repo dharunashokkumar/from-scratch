@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to its place in the ink ledger."
+    pairs:
+      - ["xmin", "written by job N"]
+      - ["xmax", "crossed out by job N"]
+      - ["dead tuple", "a crossed-out line nobody needs"]
+      - ["VACUUM", "the cleaner"]
+      - ["row lock", "a clip on one line"]
+    explain: "Old lines are never rubbed out right away. That is how readers and writers can work together."
+  - after: "The problem MVCC solves"
+    type: truefalse
+    q: "A long report (SELECT) makes every payment (UPDATE) on that table wait."
+    answer: false
+    explain: "Readers never block writers. The report keeps reading the old versions while new ones are written."
+  - after: "Every UPDATE writes a new row version"
+    type: fill
+    q: "An UPDATE writes a new version of the row and sets ___ on the old one."
+    options: ["xmin", "ctid", "xmax"]
+    answer: 2
+    explain: "xmax marks the old version as ended. The new version gets its own xmin and its own place."
+  - after: "Visibility in one paragraph"
+    type: truefalse
+    q: "A row's xmin committed before your snapshot and its xmax is 0. You can see this row."
+    answer: true
+    explain: "It was written before you looked, and nobody has ended it. Both parts of the rule are met."
+  - after: "Dead tuples and VACUUM"
+    type: match
+    q: "Match each cleaner to what it does."
+    pairs:
+      - ["VACUUM", "frees dead rows while others work"]
+      - ["autovacuum", "starts by itself after many changes"]
+      - ["VACUUM FULL", "rewrites the table and blocks everyone"]
+    explain: "Plain VACUUM is safe on a live system. VACUUM FULL gives disk space back, but locks the table completely."
+  - after: "Row locks"
+    type: fill
+    q: "You read a row and will change it next. Lock it with SELECT ... ___."
+    options: ["FOR UPDATE", "FOR SHARE", "FOR KEY SHARE"]
+    answer: 0
+    explain: "FOR UPDATE tells others you will change this row. The next writer of the row waits for you."
+  - after: "Job queues: SKIP LOCKED and NOWAIT"
+    type: match
+    q: "Job 1 is locked by another worker. Match each query ending to what happens."
+    pairs:
+      - ["FOR UPDATE", "waits for the lock"]
+      - ["FOR UPDATE NOWAIT", "fails at once"]
+      - ["FOR UPDATE SKIP LOCKED", "takes the next free job"]
+    explain: "For a job queue you want the last one: no waiting and no job done twice."
+  - after: "Finding who blocks whom"
+    type: output
+    q: "Which session must end so that the teller can go on?"
+    code: " pid | application_name | wait_event_type | blocked_by\n-----+------------------+-----------------+------------\n 414 | teller           | Lock            | {394}"
+    options: ["414", "394", "Both of them"]
+    answer: 1
+    explain: "blocked_by names the session that holds the lock. 414 is only the one that waits."
+  - after: "Table locks and the ALTER TABLE queue"
+    type: fill
+    q: "To make a migration give up after 2 seconds of waiting for a lock, set ___."
+    options: ["deadlock_timeout", "statement_timeout", "work_mem", "lock_timeout"]
+    answer: 3
+    explain: "While the ALTER waits, every new query queues behind it. Giving up quickly keeps the site alive."
+  - after: "Deadlocks in one section"
+    type: mcq
+    q: "What is the best way to avoid deadlocks?"
+    options: ["Always lock rows in the same order", "Use longer transactions", "Lock rows in random order"]
+    answer: 0
+    explain: "If everybody takes the lowest id first, two sessions can never hold what the other one needs."

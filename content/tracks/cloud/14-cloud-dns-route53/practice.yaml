@@ -1,0 +1,60 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each DNS word to the city picture."
+    pairs:
+      - ["resolver", "the society watchman you ask"]
+      - ["TTL", "how long his note stays valid"]
+      - ["hosted zone", "Ravi's own address book"]
+      - ["registrar", "the office where he bought the name"]
+    explain: "The watchman asks around for you and writes the answer in his notebook until it expires."
+  - after: "see"
+    type: order
+    q: "The watchman's notebook is empty. Whom does he ask, in order?"
+    options: ["Route 53", "The root server", "The .in server"]
+    answer: [1, 2, 0]
+    explain: "Each one only points to the next. Only Route 53 holds the real address."
+  - after: "DNS recap in cloud words"
+    type: mcq
+    q: "You made perfect records in Route 53, but bought the name elsewhere. What is still needed?"
+    options: ["Buy the name again in Route 53", "Wait one day, it links by itself", "Put Route 53's name servers at the registrar"]
+    answer: 2
+    explain: "The .in office only knows what the registrar tells it. Without that step nobody asks Route 53."
+  - after: "Hosted zones: public and private"
+    type: truefalse
+    q: "Anyone on the internet can look up names in a private hosted zone."
+    answer: false
+    explain: "It answers only inside the VPCs you attach, so a name like db.shop.internal stays inside."
+  - after: "Records: changing them with a change batch"
+    type: mcq
+    q: "You send CREATE for a record that already exists. What happens?"
+    options: ["It fails and changes nothing", "It adds a second copy", "It replaces the old value"]
+    answer: 0
+    explain: "CREATE protects you from overwriting by accident. UPSERT is the action that replaces."
+  - after: "CNAME, the apex problem and alias records"
+    type: mcq
+    q: "The bare name shop.example.in must point to a load balancer. Which record?"
+    options: ["An A record with today's IP", "An alias record", "A CNAME record"]
+    answer: 1
+    explain: "A CNAME is not allowed at the top name, and the load balancer's IPs change. Alias solves both."
+  - after: "TTL: the caching trade-off"
+    type: order
+    q: "You will move the server. Put the steps in order."
+    options: ["Change the record to the new server", "Keep the old server up a while", "Lower the TTL to 60 seconds", "Wait until the old TTL has passed"]
+    answer: [2, 3, 0, 1]
+    explain: "Old answers live in caches for the old TTL. Lower it early, or users stay on the old server."
+  - after: "Routing policies and health checks"
+    type: match
+    q: "Match each need to its routing policy."
+    pairs:
+      - ["send 10% to a new version", "weighted"]
+      - ["switch to a backup page when the shop is down", "failover"]
+      - ["send users to the quickest region", "latency"]
+      - ["different answer for each country", "geolocation"]
+    explain: "The policy is the rule Route 53 follows when one name has several answers."
+  - after: "Why DNS is a blunt tool for traffic shifting"
+    type: fill
+    q: "DNS decides once per ___, not once per request, so a 90/10 split is only rough."
+    options: ["resolver", "browser tab", "server"]
+    answer: 0
+    explain: "One big provider's resolver may give the same saved answer to thousands of users."

@@ -227,6 +227,8 @@ Linux does this through its routing table: the line `192.168.1.0/26 dev eth0 ...
 
 Two traps in the table. In row 7, 10.255.3.200/29 is the network address itself, so you cannot give it to a host. And with bigger subnets an address ending in .0 or .255 can be a normal host: 10.50.101.0/22 is a valid host address, because its network is 10.50.100.0.
 
+### How big a subnet do you need?
+
 How many hosts do you need, and which prefix fits (classic count, minus 2)?
 
 | Hosts needed | 2 | 6 | 14 | 30 | 62 | 126 | 254 | 1,022 | 2,046 |

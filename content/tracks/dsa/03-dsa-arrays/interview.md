@@ -5,16 +5,7 @@
 
 Brute force checks every (start, end) pair: O(n^2) with a running sum, O(n^3) without. Kadane does it in one pass. Keep `cur`, the best sum of a subarray that ends at the current index. For each x, either extend the previous run (`cur + x`) or start fresh (`x`), whichever is bigger. Track the best `cur` ever seen. It works because a run with a negative sum never helps whatever comes after it. Time O(n), space O(1). Start from `a[0]`, not 0, so all-negative arrays return their largest element.
 
-```cpp
-long long maxSubarray(const std::vector<long long>& a) {
-    long long cur = a[0], best = a[0];
-    for (size_t i = 1; i < a.size(); i++) {
-        cur = std::max(a[i], cur + a[i]);
-        best = std::max(best, cur);
-    }
-    return best;
-}
-```
+In the interview, write the code you wrote for `maxSubarray` in the lab. Then dry-run [-2, 1, -3, 4, -1, 2, 1]: `cur` goes -2, 1, -2, 4, 3, 5, 6 and the answer is 6.
 
 **Follow-ups:**
 - Return the start and end indices too. (Remember where the current run started when you reset.)
@@ -25,11 +16,7 @@ long long maxSubarray(const std::vector<long long>& a) {
 
 Build a prefix array `p` of size n + 1 with `p[0] = 0` and `p[i + 1] = p[i] + a[i]`. Then the sum of `a[l..r]` is `p[r + 1] - p[l]`. Building is O(n) time and O(n) space, each query is O(1). Use `long long`. The extra 0 at the front removes the special case for l = 0.
 
-```cpp
-std::vector<long long> p(n + 1, 0);
-for (int i = 0; i < n; i++) p[i + 1] = p[i] + a[i];
-auto query = [&](int l, int r) { return p[r + 1] - p[l]; };
-```
+In the interview, write the two functions you wrote in the lab, `buildPrefix` and `rangeSum`. Then check them on a = [3, 1, 4, 1, 5]: p = [0, 3, 4, 8, 9, 14], and the sum of a[1..3] is 9 - 3 = 6.
 
 **Follow-ups:**
 - What if values change between queries? (Prefix sums break: each update is O(n). Use a Fenwick tree or segment tree for O(log n).)

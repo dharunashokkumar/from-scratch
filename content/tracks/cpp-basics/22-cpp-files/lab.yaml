@@ -1,0 +1,69 @@
+id: cpp-files-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The marks file"
+steps:
+  - prompt: "Complete save(file, all): write every student on one line, name, space, marks. The old content is replaced. Return false if the file cannot be opened."
+    hint: "ofstream, then the check, then one loop. The file is closed at the end of the function by itself."
+  - prompt: "Complete load(file): read all students from the file and return them. If the file is missing, return an empty list."
+    hint: "Read into a fresh Student in each round, with the read as the condition of the loop."
+  - prompt: "Complete addLine(file, line): add one line at the end of the file and keep everything that is there."
+    hint: "Look at the way in which the file is opened."
+  - prompt: "Complete countLines(file, word): how many lines contain the word? Give back -1 if the file cannot be opened."
+    hint: "Use getline for each line, and find with string::npos for the word."
+io: |
+  Input: commands, one per line. The program uses the files lab_marks.txt and lab_log.txt.
+    save N, then N lines with name and marks     prints saved
+    load                                         prints all students and how many there are
+    log TEXT                                     adds the text to the log file
+    count WORD                                   prints how many log lines contain the word
+  Output: as shown above.
+tests:
+  - name: "save and load"
+    input: |
+      save 2
+      Ravi 85
+      Anu 92
+      load
+    expected: |
+      saved
+      Ravi 85
+      Anu 92
+      2 students
+  - name: "a second save replaces the first"
+    input: |
+      save 2
+      Ravi 85
+      Anu 92
+      save 1
+      Kumar 78
+      load
+    expected: |
+      saved
+      saved
+      Kumar 78
+      1 students
+  - name: "load without a file"
+    input: |
+      load
+    expected: |
+      0 students
+  - name: "the log grows"
+    input: |
+      log login ravi ok
+      log login anu failed
+      log logout ravi ok
+      count ravi
+      count login
+      count error
+    expected: |
+      2
+      2
+      0
+  - name: "count without a log file"
+    input: |
+      count ravi
+    expected: |
+      -1

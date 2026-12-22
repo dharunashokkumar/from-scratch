@@ -1,0 +1,24 @@
+{{define "track-row"}}<li class="tr{{if .Now}} now{{end}}"><a href="/tracks/{{.Track.ID}}"><strong>{{.Track.Title}}</strong>{{with .Track.Summary}}<span class="tr-s">{{.}}</span>{{end}}</a>
+  <span class="tr-n">{{if .Done}}{{.Done}} of {{end}}{{.Total}} {{plural .Total "unit" "units"}}{{if .Done}} done{{end}}{{if .Now}}, you are here{{end}}</span>
+  {{- if .Done}}<div class="meter"><span style="transform:scaleX({{frac .Pct}})"></span></div>{{end}}</li>{{end}}
+{{define "content"}}{{$d := .D}}
+<header class="page-head">
+  <h1>{{if $d.Signed}}Library{{else}}What you learn{{end}}</h1>
+  <p class="lede">Pick a goal to see its tracks in order. A track is one subject; it has units, and each unit has short parts.</p>
+  <nav class="segmented" aria-label="Goals">
+    {{- range $d.Paths}}<a href="/tracks?path={{.ID}}"{{if eq .ID $d.Path.ID}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+  </nav>
+  {{- with $d.Path}}<p>{{.Summary}}{{if $d.Mine}} This is your goal.{{else if $d.Signed}} <a href="/settings">Make this my goal</a>{{end}}</p>{{end}}
+</header>
+<ol class="stages big">
+  {{- range $i, $s := $d.Sections}}
+  <li><h2><span class="stage-n">{{add $i 1}}</span>{{$s.Title}}</h2><ul class="trs">{{range $s.Tracks}}{{template "track-row" .}}{{end}}</ul></li>
+  {{- else}}
+  <li><p class="empty">The library is empty right now.</p></li>
+  {{- end}}
+</ol>
+{{- with $d.Others}}
+<section class="sec" aria-labelledby="oth-h"><h2 id="oth-h">Not on this path, still useful</h2><ul class="trs">{{range .}}{{template "track-row" .}}{{end}}</ul></section>
+{{- end}}
+{{- if not $d.Signed}}<p class="end-go last"><a class="btn primary big" href="/try">Try the first part</a></p>{{end}}
+{{end}}

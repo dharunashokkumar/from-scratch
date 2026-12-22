@@ -1,0 +1,65 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each ECS word to the food court."
+    pairs:
+      - ["task definition", "the setup sheet for a stall"]
+      - ["task", "one running stall"]
+      - ["service", "the manager who keeps 2 stalls open"]
+      - ["cluster", "the food court itself"]
+    explain: "The sheet describes, the task runs, and the service makes sure enough tasks are running."
+  - after: "ECR: a private registry next to your tasks"
+    type: truefalse
+    q: "With immutable tags you can push new code under the old tag shop:1.0."
+    answer: false
+    explain: "An immutable tag can never be overwritten. So 1.0 always means the same image, and going back is safe."
+  - after: "ECS words in one table"
+    type: fill
+    q: "A task definition is like a written-down `docker ___` command."
+    options: ["login", "push", "run"]
+    answer: 2
+    explain: "It holds what you would type for docker run: image, ports, memory, settings. Each change makes a new revision."
+  - after: "Writing the task definition"
+    type: mcq
+    q: "In a task definition, `cpu` is \"256\". How much CPU is that?"
+    options: ["256 vCPUs", "A quarter of a vCPU", "2.56 vCPUs"]
+    answer: 1
+    explain: "1024 units are one vCPU, so 256 is 0.25. The value counts for the whole task."
+  - after: "Services: desired state"
+    type: mcq
+    q: "One of 3 tasks crashes at night. What brings it back?"
+    options: ["The service, it wants 3 running", "An engineer must restart it", "The image registry"]
+    answer: 0
+    explain: "The service compares desired with running all the time and starts what is missing."
+  - after: "Task role vs execution role (asked in almost every interview)"
+    type: mcq
+    q: "The app starts fine, but reading from S3 gives AccessDenied. Which role do you fix?"
+    options: ["The execution role", "Your own user's role", "The task role"]
+    answer: 2
+    explain: "Your code uses the task role. The execution role only helps ECS pull the image and write logs."
+  - after: "Task role vs execution role (asked in almost every interview)"
+    type: mcq
+    q: "The task never starts: \"CannotPullContainerError\". Which role do you check?"
+    options: ["The task role", "The execution role", "The database user"]
+    answer: 1
+    explain: "Pulling the image happens before your code runs, so it is the delivery staff's badge, not the cook's."
+  - after: "EC2 launch type vs Fargate"
+    type: mcq
+    q: "A team has two small web services and nobody to patch servers. Which launch type fits?"
+    options: ["Fargate", "EC2", "Both are the same work"]
+    answer: 0
+    explain: "With Fargate there are no servers to patch or scale. With EC2 that work is yours."
+  - after: "EKS overview: Kubernetes, managed"
+    type: mcq
+    q: "In EKS, which part does AWS run for you?"
+    options: ["Your pods' code", "The Kubernetes control plane", "Your container images"]
+    answer: 1
+    explain: "AWS keeps the API server and etcd alive. You still bring the pods and choose where they run."
+  - after: "Choosing: ECS vs EKS vs Lambda vs App Runner"
+    type: match
+    q: "Match each need to a good choice."
+    pairs:
+      - ["short work when an event arrives", "Lambda"]
+      - ["a few web services, small team", "ECS on Fargate"]
+      - ["many services, team knows Kubernetes", "EKS"]
+    explain: "Choose the smallest thing that does the job. More power also means more to run."

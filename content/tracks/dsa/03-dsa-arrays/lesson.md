@@ -76,8 +76,7 @@ no more marks   -> loop stops: 6 pushes, 4 blocks booked, 1 + 2 + 4 = 7 values m
 Trace 2: build prefix sums for a = [3, 1, 4, 1, 5], then answer ranges.
 
 ```
-vector<long long> p(n + 1, 0);
-for (int i = 0; i < n; i++) p[i + 1] = p[i] + a[i];
+p has n + 1 cards, all 0. Each round writes one card: the card before it plus a[i].
 
 ROUND    a[i]    p AFTER THIS ROUND
 start            [0, 0, 0, 0, 0, 0]
@@ -96,8 +95,9 @@ query l=2 r=2:  p[3] - p[2] = 8 - 4  = 4    (just a[2])
 Trace 3: Kadane on a = [-2, 1, -3, 4, -1, 2, 1].
 
 ```
-long long cur = a[0], best = a[0];
-for (int i = 1; i < n; i++) { cur = max(a[i], cur + a[i]); best = max(best, cur); }
+cur  = the bag: best total of a run that ends exactly here
+best = the biggest bag seen so far
+each round: keep the bigger of "x alone" and "bag + x", then compare the bag with best
 
 ROUND    x = a[i]   cur + x   max(x, cur + x)  -> cur   best   MEANING
 start    -2         -         -                  -2     -2     the run [-2]
@@ -117,7 +117,7 @@ What if you keep `int* first = &v[0];` and then push 63? The vector moves to 0xD
 ## Learn
 We go from "a row of boxes" to two of the most useful array tricks in interviews: prefix sums and Kadane's algorithm.
 
-**Step 1. Static array vs vector.**
+### 1. Static array vs vector
 `int a[5];` has a fixed size known at compile time. `std::vector<int> v;` can grow and shrink. Both store elements **contiguously** (side by side, no gaps), so `v[i]` is O(1): address = base + i * sizeof(int). Indices are 0-based: a vector of size n has valid indices 0 to n - 1.
 
 ```cpp
@@ -127,7 +127,7 @@ int last = v.back();                 // 91, O(1)
 v.at(5);                             // throws std::out_of_range: a safe check while debugging
 ```
 
-**Step 2. Size and capacity.**
+### 2. Size and capacity
 A vector object is small (a data pointer, a size and a capacity) and its elements live in one heap block. `v.size()` is how many elements you have. `v.capacity()` is how many fit before the vector must grow.
 
 `push_back(x)` works like this:
@@ -148,65 +148,70 @@ Because the moves get rarer as the vector doubles, n pushes cost under 3n steps 
 | `find` (linear search) | O(n) |
 | `reserve(n)` | up to O(size) once (it may move the elements), then no growth until n |
 
-**Step 3. Why insert in the middle is slow.**
+### 3. Why insert in the middle is slow
 To insert at index 2, every element from index 2 to the end moves one cell right first, starting from the last one so nothing is overwritten. With n elements that is n - 2 moves. Erase does the opposite shift. This is why `v.erase(v.begin())` inside a loop turns an O(n) job into O(n^2).
 
-**Step 4. 2D vectors.**
+### 4. 2D vectors
 `vector<vector<int>> g(rows, vector<int>(cols, 0));` makes a grid. Access `g[r][c]` in O(1). Each row is its own heap block, so rows are not next to each other in memory. Building the grid is O(rows * cols) time and space.
 
-**Step 5. Range sums: the problem.**
+### 5. Range sums with a prefix array
 You get an array and q questions "what is the sum of a[l..r]?" (inclusive).
 
 1. **Naive way.** For each query, loop from l to r. One query is O(n), q queries are O(n * q). With n = q = 10^5 that is 10^10 steps: too slow.
 2. **Better idea.** Pre-compute running totals once. Let `p[i]` be the sum of the first i elements (a[0] to a[i-1]), with `p[0] = 0`. Then the sum of a[l..r] is "total up to r" minus "total before l".
-3. **Code.**
-
-```cpp
-std::vector<long long> buildPrefix(const std::vector<long long>& a) {
-    int n = (int)a.size();
-    std::vector<long long> p(n + 1, 0);
-    for (int i = 0; i < n; i++) p[i + 1] = p[i] + a[i];
-    return p;
-}
-// sum of a[l..r] (inclusive) = p[r + 1] - p[l]
-```
-
+3. **The rule.** Every new card is the card before it plus one more value: `p[i + 1] = p[i] + a[i]`. Then the sum of a[l..r] (inclusive) is `p[r + 1] - p[l]`.
 4. **Dry run.** a = [3, 1, 4, 1, 5], p = [0, 3, 4, 8, 9, 14]; sum of a[1..3] = p[4] - p[1] = 9 - 3 = 6 (1 + 4 + 1).
 5. **Cost.** Building is O(n) time and O(n) extra space. Each range-sum query is then O(1). Total O(n + q) instead of O(n * q).
 
 Why n + 1 entries? The extra `p[0] = 0` means a range starting at l = 0 needs no special case: `p[r + 1] - p[0]`.
 
-**Step 6. Maximum subarray: the problem.**
+The same trick answers "how many" questions. Here is the code for "how many marks in a[l..r] are 60 or more?":
+
+```cpp
+std::vector<int> passCounts(const std::vector<int>& marks) {
+    std::vector<int> p(marks.size() + 1, 0);
+    for (size_t i = 0; i < marks.size(); i++)
+        p[i + 1] = p[i] + (marks[i] >= 60 ? 1 : 0);   // passes among the first i + 1 marks
+    return p;
+}
+// passes in marks[l..r] = p[r + 1] - p[l]
+```
+
+For marks [40, 72, 91, 55, 63] it returns [0, 0, 1, 2, 2, 3], so seats 1 to 3 hold 2 - 0 = 2 passes. In the lab you build the version that adds the values themselves.
+
+### 6. Maximum subarray: one walk (Kadane)
 A **subarray** is a non-empty run of consecutive elements. Find the largest sum of any subarray. Example: [-2, 1, -3, 4, -1, 2, 1] has best run [4, -1, 2, 1] with sum 6.
 
 1. **Naive way.** Try every start l and every end r: about n^2 / 2 runs. With a running sum per start that is O(n^2).
 2. **Better idea (Kadane's algorithm).** Walk once and keep `cur`, the best sum of a subarray that ends exactly at the current index. A run ending at i either continues the best run ending at i - 1, or starts fresh at i. If the best run ending at i - 1 has a negative sum, adding it only hurts, so start fresh.
 3. **Steps.**
    1. Start with `cur = best = a[0]`.
-   2. For each next x: `cur = max(x, cur + x)`. Either extend the previous run or start fresh at x.
-   3. `best = max(best, cur)`.
-4. **Code.**
+   2. For each next x: `cur` becomes the bigger of `x` (start fresh) and `cur + x` (extend the run).
+   3. If `cur` is now bigger than `best`, copy it to `best`.
+4. **Dry run.** See trace 3 above: cur goes -2, 1, -2, 4, 3, 5, 6 and best ends at 6.
+5. **Cost.** O(n) time, O(1) extra space. Starting from `a[0]` (not 0) makes all-negative arrays return the largest element.
+
+To also return where the run is, remember the index where you last started fresh, and copy it to the answer whenever `best` improves.
+
+You write Kadane yourself in the lab. Here is its cousin, so you can see the shape "one walk, two small variables". Problem: buy a share on one day and sell it on a later day, what is the best profit?
 
 ```cpp
-long long maxSubarray(const std::vector<long long>& a) {   // a is non-empty
-    long long cur = a[0], best = a[0];
-    for (int i = 1; i < (int)a.size(); i++) {
-        cur = std::max(a[i], cur + a[i]);
-        best = std::max(best, cur);
+int bestProfit(const std::vector<int>& price) {     // price is non-empty
+    int lowest = price[0], best = 0;
+    for (size_t i = 1; i < price.size(); i++) {
+        best = std::max(best, price[i] - lowest);   // sell today
+        lowest = std::min(lowest, price[i]);        // or remember a cheaper day
     }
     return best;
 }
 ```
 
-5. **Dry run.** See trace 3 above: cur goes -2, 1, -2, 4, 3, 5, 6 and best ends at 6.
-6. **Cost.** O(n) time, O(1) extra space. Starting from `a[0]` (not 0) makes all-negative arrays return the largest element.
+For prices [7, 1, 5, 3, 6, 4]: `lowest` drops to 1 on day 1, and `best` grows 0, 4, 4, 5, 5. The answer is 5 (buy at 1, sell at 6). Here `best` starts at 0 because not trading is allowed. In Kadane a run must hold at least one value, so there you start at `a[0]`.
 
-To also return where the run is, remember the index where you last started fresh, and copy it to the answer whenever `best` improves.
-
-**Step 7. In-place tricks.**
+### 7. In-place tricks
 "In place" means O(1) extra space: you change the input array itself. Examples: reverse with two indices swapping inwards, rotate right by k with three reverses (reverse all, reverse the first k, reverse the rest), or overwrite while reading with a write index (you will see more in Two pointers).
 
-**Edge cases and what happens**
+### Edge cases
 - n = 1: the prefix array is [0, a[0]]; Kadane's loop never runs and returns a[0].
 - All negative: Kadane returns the largest single value, for example -1 for [-3, -1, -4, -2].
 - All zeros: every range sum is 0, the best subarray is 0.
@@ -215,7 +220,7 @@ To also return where the run is, remember the index where you last started fresh
 - No queries (q = 0): only the Kadane line is printed.
 - Empty array: Kadane needs at least one element (`a[0]`); the lab guarantees n >= 1, but in your own code check `a.empty()` first.
 
-**Common mistakes**
+### Common mistakes
 - Off by one in prefix sums: the range a[l..r] is `p[r + 1] - p[l]`, not `p[r] - p[l]`.
 - Using `int` for sums: 10^5 values of 10^9 overflow. Use `long long`.
 - Kadane starting `best = 0`: wrong when every number is negative.
@@ -224,7 +229,7 @@ To also return where the run is, remember the index where you last started fresh
 - Keeping a pointer or iterator into a vector across `push_back` or `insert`.
 - Writing `for (int i = 0; i <= v.size(); i++)`: one step too far.
 
-**Cheat sheet**
+### Cheat sheet
 
 ```
 v[i], size, back              O(1)
@@ -250,4 +255,4 @@ Take the 7-question quiz. Aim for 6/7 before moving on.
 - Interviewers listen for: the brute force complexity, why prefix sums make queries O(1), and why Kadane's reset rule is correct.
 - They test edge cases: all negative, a single element, empty ranges, overflow.
 - AI-pair angle: AI code for Kadane often starts at 0 or uses `int`; spot it with an all-negative test.
-- See interview.md for model answers.
+- The interview questions of this lesson have model answers.

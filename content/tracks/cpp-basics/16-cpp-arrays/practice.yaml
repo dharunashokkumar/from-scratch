@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the array words to the lockers."
+    pairs:
+      - ["array", "the whole row with one name"]
+      - ["element", "one locker with a value"]
+      - ["index", "the number on the door"]
+      - ["out of range", "a door number that does not exist"]
+    explain: "One name for the row, one number for the door. The numbers start at 0."
+  - after: "One name, many boxes"
+    type: output
+    q: "Count from zero. What appears?"
+    code: |
+      int a[4] = {10, 20, 30, 40};
+      cout << a[1];
+    options: ["10", "20", "30"]
+    answer: 1
+    explain: "The first element has the index 0, so index 1 is the second element."
+  - after: "Walk through it with a loop"
+    type: fill
+    q: "To visit all n elements, write for (int i = 0; i ___ n; i++)."
+    options: ["<=", "==", "<"]
+    answer: 2
+    explain: "The last valid index is n - 1, so the loop stops before n."
+  - after: "Outside the row: the silent mistake"
+    type: truefalse
+    q: "If you read a[10] in an array of size 5, the compiler always stops you."
+    answer: false
+    explain: "C++ does not check the index. You get junk, a crash or a wrong result later."
+  - after: "Search: where is it?"
+    type: mcq
+    q: "Why does the search function give back -1 when nothing is found?"
+    options: ["No element can have the index -1", "-1 means the last element", "C++ requires it"]
+    answer: 0
+    explain: "A result that can never be a real index is a clear sign for \"not there\"."
+  - after: "Arrays and functions"
+    type: output
+    q: "The function has no & sign. What is shown?"
+    code: |
+      #include <iostream>
+      using namespace std;
+
+      void clear(int a[], int n) {
+          for (int i = 0; i < n; i++) { a[i] = 0; }
+      }
+
+      int main() {
+          int x[2] = {7, 8};
+          clear(x, 2);
+          cout << x[0] << x[1];
+      }
+    options: ["78", "70", "00"]
+    answer: 2
+    explain: "An array is not copied. The function works on the original row."
+  - after: "Turn it around in place"
+    type: mcq
+    q: "You reverse by swapping a[i] with a[n - 1 - i] for every i from 0 to n - 1. What is the result?"
+    options: ["The reversed array", "The same array as before", "An array full of zeros"]
+    answer: 1
+    explain: "Every pair is swapped twice. Stop in the middle."
+  - after: "Count with an array"
+    type: order
+    q: "You want to count how often each mark from 0 to 9 appears. Put the steps in order."
+    options: ["go through all marks with a loop", "make int count[10] = {};", "print the counts", "add 1 to the box with the number of the mark"]
+    answer: [1, 0, 3, 2]
+    explain: "The counting boxes must be zero first, then each mark raises its own box."

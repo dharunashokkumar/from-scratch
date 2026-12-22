@@ -1,0 +1,58 @@
+id: cpp-variables-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: The two-cup swap
+steps:
+  - prompt: "Task 1: swap the values of a and b, so that a holds the old b and b holds the old a."
+    hint: "Make a third box first and save one value in it. Then you can safely overwrite that variable."
+  - prompt: "Task 2: a player starts with score a and wins b points three times. Change score three times with score = score + ..."
+    hint: "Write the same line three times. The right side looks into score and into b."
+  - prompt: "Task 3: make a constant DAYS with the value 7 and print a + DAYS, the date one week after day a."
+    hint: "const, then the type, then the name, then the value. Use the name in the cout line, not the number 7."
+  - prompt: "Task 4: rotate three boxes: a gets the old b, b gets the old c, and c gets the old a."
+    hint: "Only one value gets lost if you start with a = b. Save that one first."
+io: |
+  Input: the task number (1 to 4), then three whole numbers a, b and c. The file already reads them.
+  Output:
+    task 1: a and b after the swap, with a space between
+    task 2: the final score
+    task 3: a plus one week
+    task 4: a, b and c after the rotation, with spaces between
+tests:
+  - name: "task 1: swap 5 and 8"
+    input: |
+      1 5 8 0
+    expected: |
+      8 5
+  - name: "task 1: swap with a negative number"
+    input: |
+      1 -3 40 0
+    expected: |
+      40 -3
+  - name: "task 2: three wins"
+    input: |
+      2 10 5 0
+    expected: |
+      25
+  - name: "task 2: start from zero"
+    input: |
+      2 0 7 0
+    expected: |
+      21
+  - name: "task 3: one week later"
+    input: |
+      3 12 0 0
+    expected: |
+      19
+  - name: "task 4: rotate three boxes"
+    input: |
+      4 1 2 3
+    expected: |
+      2 3 1
+  - name: "task 4: rotate bigger numbers"
+    input: |
+      4 100 20 -5
+    expected: |
+      20 -5 100

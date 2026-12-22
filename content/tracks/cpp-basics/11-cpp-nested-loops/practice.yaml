@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the loops to the clock."
+    pairs:
+      - ["outer loop", "the hour hand, one slow step"]
+      - ["inner loop", "the minute hand, a full round each time"]
+      - ["new line after the inner loop", "turn to the next line of the page"]
+    explain: "For every step of the outer loop, the inner loop runs completely."
+  - after: "The inner loop starts again each time"
+    type: output
+    q: "Follow both counters."
+    code: |
+      for (int a = 1; a <= 2; a++) {
+          for (int b = 1; b <= 2; b++) {
+              cout << a << b << " ";
+          }
+      }
+    options: ["11 22", "11 21 12 22", "11 12 21 22"]
+    answer: 2
+    explain: "a stays at 1 until b has finished its round. Then a becomes 2 and b starts again."
+  - after: "Rows and columns"
+    type: order
+    q: "Put the plan for a filled rectangle in order."
+    options: ["print a new line", "for each row", "print all signs of this row"]
+    answer: [1, 2, 0]
+    explain: "The new line comes after the whole row, so it stands after the inner loop."
+  - after: "How many signs are in row r?"
+    type: mcq
+    q: "n is 5. How many stars are in row 2 of the upside-down triangle?"
+    options: ["2", "4", "3"]
+    answer: 1
+    explain: "The formula n - r + 1 gives 5 - 2 + 1 = 4."
+  - after: "First spaces, then stars"
+    type: mcq
+    q: "A right-aligned triangle has 6 rows. How many spaces stand in front of the stars in row 6?"
+    options: ["0", "6", "1"]
+    answer: 0
+    explain: "The last row is the widest, so it needs n - r = 0 spaces."
+  - after: "Numbers in the pattern"
+    type: output
+    q: "What stands in the rows?"
+    code: |
+      for (int r = 1; r <= 3; r++) {
+          for (int c = 1; c <= r; c++) {
+              cout << c;
+          }
+          cout << " ";
+      }
+    options: ["1 22 333", "123 123 123", "1 12 123"]
+    answer: 2
+    explain: "c counts from 1 in every row. Printing r would give equal numbers in a row."
+  - after: "How much work is it?"
+    type: fill
+    q: "Two nested loops with 1000 rounds each run the inner body ___ times."
+    options: ["2000", "1000000", "1000"]
+    answer: 1
+    explain: "The rounds are multiplied, not added."
+  - after: "break leaves only one loop"
+    type: truefalse
+    q: "A break in the inner loop also ends the outer loop."
+    answer: false
+    explain: "break leaves only the loop in which it stands. The outer loop goes on with its next round."

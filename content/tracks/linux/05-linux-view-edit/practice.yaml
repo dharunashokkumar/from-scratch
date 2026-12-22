@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each tool to how it reads the shop's register book."
+    pairs: [["cat", "every page at once"], ["less", "page by page"], ["head", "the first entries"], ["tail", "the newest entries"]]
+    explain: "New lines are added at the end of a log, so tail shows the newest ones."
+  - after: "Print a whole file: `cat`"
+    type: mcq
+    q: "Why should you not cat a 2 GB log file?"
+    options: ["cat deletes the file after reading", "It floods your terminal for minutes", "cat only opens .txt files", "It changes the log"]
+    answer: 1
+    explain: "cat dumps every line to the screen without stopping. For big files use less, head or tail."
+  - after: "Read a big file page by page: `less`"
+    type: match
+    q: "You are inside less. What does each key do?"
+    pairs: [["Space", "next page"], ["/word", "search forward"], ["n", "next match"], ["q", "quit"]]
+    explain: "less is safe to explore in: it never changes the file."
+  - after: "The start and the end: `head` and `tail`"
+    type: fill
+    q: "With no -n option, head and tail print ___ lines."
+    options: ["1", "5", "10", "100"]
+    answer: 2
+    explain: "Ten is the default for both. Use -n 50 to ask for another number."
+  - after: "Count: `wc`"
+    type: output
+    q: "What does the first number count?"
+    code: "$ wc app.log\n 20 105 981 app.log"
+    options: ["Lines", "Words", "Bytes", "Files"]
+    answer: 0
+    explain: "wc prints lines, then words, then bytes, then the file name."
+  - after: "What is it really: `file`"
+    type: truefalse
+    q: "The file command decides the type from the end of the name, like .txt."
+    answer: false
+    explain: "It reads the first bytes of the content. The name is only a label and may be wrong."
+  - after: "Compare two files: `diff`"
+    type: output
+    q: "Which value is in new.conf?"
+    code: "$ diff old.conf new.conf\n3c3\n< port=80\n---\n> port=8080"
+    options: ["port=80", "both lines", "port=3", "port=8080"]
+    answer: 3
+    explain: "Lines with > come from the second file. Lines with < come from the first."
+  - after: "Edit by hand with `vi` / `vim`"
+    type: order
+    q: "Change a file in vi and save it. Put the keys in order."
+    options: ["Esc", "i", "type the new text", ":wq then Enter", "vi app.conf"]
+    answer: [4, 1, 2, 0, 3]
+    explain: "vi starts in Normal mode. i lets you type, Esc goes back, and only then does :wq save and quit."
+  - after: "Edit by script: `>`, `>>`, heredoc, `sed -i`"
+    type: mcq
+    q: "Which line adds debug=on to app.conf and keeps the old lines?"
+    options: ["echo debug=on > app.conf", "cat app.conf > debug=on", "echo debug=on >> app.conf", "echo app.conf >> debug=on"]
+    answer: 2
+    explain: ">> adds at the end. A single > would empty app.conf first."
+  - after: "The safe-edit habit"
+    type: mcq
+    q: "What is the first thing to do before you change a live config?"
+    options: ["Copy it to app.conf.bak", "Reload the service", "Delete the old file", "Run diff"]
+    answer: 0
+    explain: "With a copy in the drawer you can undo a bad change in one second."

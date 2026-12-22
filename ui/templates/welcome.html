@@ -1,0 +1,41 @@
+{{define "scripts"}}
+<script src="{{asset "welcome.js"}}" defer></script>
+{{- end}}
+{{define "content"}}{{$d := .D}}{{$p := $d.P}}
+<form class="welcome" method="post" action="/welcome" data-steps>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="timezone" value="{{$p.Timezone}}" data-tz>
+  <header class="p-top"><div class="meter" data-bar><span></span></div></header>
+  {{- with $d.Error}}<p class="notice no" role="alert">{{.}}</p>{{end}}
+  <section class="step" data-step tabindex="-1" aria-labelledby="w0">
+    {{template "mascot" "hello"}}
+    <h1 id="w0">Hi{{with .First}} {{.}}{{end}}, I'm Bit</h1>
+    <p class="end-sub">I'll take you from zero, one small part at a time. Three quick questions, then your first part.</p>
+  </section>
+  <fieldset class="step" data-step tabindex="-1">
+    <legend>What do you want to be ready for?</legend>
+    {{- range $d.Paths}}
+    <label class="choice tall"><input type="radio" name="path" value="{{.ID}}"{{if eq .ID $p.PathID}} checked{{end}}><span class="ct"><strong>{{.Title}}</strong><small>{{.Summary}}</small></span></label>
+    {{- end}}
+    <p class="hint">Not sure? Take the first one. You can change it any time.</p>
+  </fieldset>
+  <fieldset class="step" data-step tabindex="-1">
+    <legend>How much do you know already?</legend>
+    <label class="choice tall"><input type="radio" name="experience" value="new"{{if or (eq $p.Experience "") (eq $p.Experience "new")}} checked{{end}}><span class="ct"><strong>Nothing yet</strong><small>I have never written code, or almost never.</small></span></label>
+    <label class="choice tall"><input type="radio" name="experience" value="some"{{if eq $p.Experience "some"}} checked{{end}}><span class="ct"><strong>A bit</strong><small>I did some classes or videos and forgot half of it.</small></span></label>
+    <label class="choice tall"><input type="radio" name="experience" value="revising"{{if eq $p.Experience "revising"}} checked{{end}}><span class="ct"><strong>I'm revising</strong><small>I know the basics and have interviews coming.</small></span></label>
+  </fieldset>
+  <fieldset class="step" data-step tabindex="-1">
+    <legend>How much a day?</legend>
+    {{- range $d.Goals}}
+    <label class="choice tall"><input type="radio" name="goal" value="{{.XP}}"{{if eq .XP $p.DailyXP}} checked{{end}}><span class="ct"><strong>{{.Name}}</strong><small>{{.Means}}</small></span></label>
+    {{- end}}
+    <p class="hint">Small and daily beats long and rare.</p>
+  </fieldset>
+  <div class="p-bottom"><div class="p-actions">
+    <button type="button" class="p-back" data-back hidden>{{template "icon" "back"}}<span>Back</span></button>
+    <button type="button" class="primary big" data-next hidden>Continue</button>
+    <button type="submit" class="primary big" data-submit>Start my first part</button>
+  </div></div>
+</form>
+{{end}}

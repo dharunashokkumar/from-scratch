@@ -1,0 +1,34 @@
+direction: down
+title: "int a[3][4]: first the row, then the column" {shape: text; near: top-center; style.font-size: 22}
+classes: {
+  head: {style: {fill: "#ffffff"; stroke-dash: 3}}
+  box: {style: {fill: "#e8f4ff"}}
+  hit: {style: {fill: "#fff3e0"; bold: true}}
+}
+t: "" {
+  grid-rows: 4
+  grid-columns: 5
+  grid-gap: 6
+  style.fill: transparent
+  style.stroke: transparent
+  h0: "" {class: head}
+  h1: "column 0" {class: head}
+  h2: "column 1" {class: head}
+  h3: "column 2" {class: head}
+  h4: "column 3" {class: head}
+  r0: "row 0" {class: head}
+  a0: "a[0][0]" {class: box}
+  a1: "a[0][1]" {class: box}
+  a2: "a[0][2]" {class: box}
+  a3: "a[0][3]" {class: box}
+  r1: "row 1" {class: head}
+  b0: "a[1][0]" {class: box}
+  b1: "a[1][1]" {class: box}
+  b2: "a[1][2]\nrow 1, seat 2" {class: hit}
+  b3: "a[1][3]" {class: box}
+  r2: "row 2" {class: head}
+  c0: "a[2][0]" {class: box}
+  c1: "a[2][1]" {class: box}
+  c2: "a[2][2]" {class: box}
+  c3: "a[2][3]" {class: box}
+}

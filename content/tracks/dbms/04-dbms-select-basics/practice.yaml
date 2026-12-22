@@ -1,0 +1,69 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each part of a request to what the shopkeeper does."
+    pairs:
+      - ["WHERE", "tests each line"]
+      - ["DISTINCT", "crosses out repeated lines"]
+      - ["ORDER BY", "sorts the answer sheet"]
+      - ["LIMIT", "keeps only the first lines"]
+    explain: "The register itself never changes. Every step only shapes the answer sheet."
+  - after: "The shape of a SELECT"
+    type: order
+    q: "Put the clauses in the order you write them."
+    options: ["WHERE", "LIMIT", "SELECT", "ORDER BY", "FROM"]
+    answer: [2, 4, 0, 3, 1]
+    explain: "SQL has a fixed written order. Clauses you do not need are left out, but the order stays."
+  - after: "Columns, expressions and aliases"
+    type: truefalse
+    q: "SELECT price * 2 FROM products doubles the prices saved in the table."
+    answer: false
+    explain: "SELECT only reads. The doubled price exists in the result, not in the table."
+  - after: "WHERE: keep only rows where the condition is true"
+    type: output
+    q: "Is this comparison true? (t = true, f = false)"
+    code: "SELECT 'Pen' = 'pen';"
+    options: ["t", "f", "An error"]
+    answer: 1
+    explain: "Text comparison is case sensitive. A capital P and a small p are different characters."
+  - after: "AND before OR: the precedence trap"
+    type: output
+    q: "What is the result?"
+    code: "SELECT true OR false AND false;"
+    options: ["t", "f", "An error, brackets are needed"]
+    answer: 0
+    explain: "AND goes first: false AND false is false. Then true OR false is true."
+  - after: "IN, BETWEEN, LIKE and ILIKE"
+    type: output
+    q: "The names are Pen, Pencil Box and Open. Which ones match?"
+    code: "SELECT name FROM products\nWHERE name LIKE 'Pen%';"
+    options: ["Pen only", "Pen, Pencil Box and Open", "Pen and Pencil Box", "None of them"]
+    answer: 2
+    explain: "The pattern means: starts with Pen, then any text, even none. Open does not start with Pen."
+  - after: "NULL and three-valued logic"
+    type: mcq
+    q: "When does WHERE keep a row?"
+    options: ["When the condition is not false", "When the condition is true or unknown", "Only when the condition is true"]
+    answer: 2
+    explain: "False and unknown are both dropped. That is why rows with NULL can disappear without an error."
+  - after: "ORDER BY, NULLS FIRST/LAST, LIMIT and OFFSET"
+    type: output
+    q: "The prices are 10, 40, 20 and 30. Which price comes back?"
+    code: "SELECT price FROM products\nORDER BY price DESC\nLIMIT 1 OFFSET 1;"
+    options: ["40", "30", "20", "10"]
+    answer: 1
+    explain: "DESC gives 40, 30, 20, 10. OFFSET 1 skips the 40 and LIMIT 1 keeps the next one."
+  - after: "DISTINCT"
+    type: output
+    q: "The cities are Chennai, Salem, Chennai, NULL and NULL. How many rows come back?"
+    code: "SELECT DISTINCT city FROM customers;"
+    options: ["2", "5", "4", "3"]
+    answer: 3
+    explain: "Chennai, Salem and one NULL. DISTINCT treats all NULLs as one value."
+  - after: "CASE: if-else inside a query"
+    type: output
+    q: "Two of these tests are true. What comes back?"
+    code: "SELECT CASE\n  WHEN 5 > 3 THEN 'A'\n  WHEN 5 > 1 THEN 'B'\n  ELSE 'C'\nEND;"
+    options: ["A", "B", "A and B", "C"]
+    answer: 0
+    explain: "The tests run from top to bottom and the first true one wins. The rest are not used."

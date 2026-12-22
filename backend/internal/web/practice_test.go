@@ -100,7 +100,7 @@ func (e *practiceEnv) answer(a string, n int, v string, hx bool) (int, string) {
 
 func TestPracticeLinksAndDetection(t *testing.T) {
 	e := newPracticeEnv(t)
-	for _, p := range []string{"/lessons/" + pLesson + "/lab", "/lessons/" + pLesson} {
+	for _, p := range []string{"/lessons/" + pLesson + "/lab", "/lessons/" + pLesson + "/full"} {
 		b := e.do("GET", p, reqOpt{user: e.learner}).Body.String()
 		if !strings.Contains(b, `href="/lessons/`+pLesson+`/practice"`) || !strings.Contains(b, "Practice in the browser") {
 			t.Errorf("%s: no practice link", p)
@@ -164,7 +164,7 @@ func TestPracticeFlowNoAIAndScoring(t *testing.T) {
 			t.Errorf("running page shows %q", bad)
 		}
 	}
-	les := e.do("GET", "/lessons/"+pLesson, reqOpt{user: e.learner}).Body.String()
+	les := e.do("GET", "/lessons/"+pLesson+"/full", reqOpt{user: e.learner}).Body.String()
 	if !strings.Contains(les, "Tutor paused") || strings.Contains(les, "Explain deeper") || strings.Contains(les, "Full lab with hints") {
 		t.Error("lesson page must pause the tutor while the set runs")
 	}
@@ -233,7 +233,7 @@ func TestPracticeFlowNoAIAndScoring(t *testing.T) {
 		t.Fatalf("lab result: %+v", lrs)
 	}
 	// after submit the tutor is back
-	if les := e.do("GET", "/lessons/"+pLesson, reqOpt{user: e.learner}).Body.String(); !strings.Contains(les, "Explain deeper") {
+	if les := e.do("GET", "/lessons/"+pLesson+"/full", reqOpt{user: e.learner}).Body.String(); !strings.Contains(les, "Explain deeper") {
 		t.Error("tutor not back after submit")
 	}
 	if code, _ := e.answer(a, 4, "1/4", true); code != 409 {
@@ -370,7 +370,7 @@ func TestPracticeSurvivesServerRestart(t *testing.T) {
 			t.Errorf("after a restart the page misses %q", want)
 		}
 	}
-	if les := e.do("GET", "/lessons/"+pLesson, reqOpt{user: e.learner}).Body.String(); !strings.Contains(les, "Tutor paused") {
+	if les := e.do("GET", "/lessons/"+pLesson+"/full", reqOpt{user: e.learner}).Body.String(); !strings.Contains(les, "Tutor paused") {
 		t.Error("the tutor must stay paused after a restart")
 	}
 	if w := e.do("GET", "/lessons/"+pLesson+"/practice", reqOpt{user: e.owner}); strings.Contains(w.Body.String(), `value="42"`) {

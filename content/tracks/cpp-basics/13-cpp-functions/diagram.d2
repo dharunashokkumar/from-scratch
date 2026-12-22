@@ -1,0 +1,25 @@
+direction: right
+title: "main calls square(4) and waits for the answer" {shape: text; near: top-center}
+
+main: {
+  label: "main"
+  style.fill: "#e8f4ff"
+  direction: down
+  a: "int a = 4;"
+  b: "int b = square(a);"
+  c: "b is now 16"
+  a -> b -> c
+}
+
+square: {
+  label: "square(int n)   gives back an int"
+  style.fill: "#e8ffe8"
+  direction: down
+  n: "n = 4"
+  w: "answer = n * n = 16"
+  r: "return answer;"
+  n -> w -> r
+}
+
+main.b -> square.n: "1. call: send 4 in"
+square.r -> main.c: "2. return: send 16 back"

@@ -1,0 +1,40 @@
+{{define "content"}}{{$d := .D}}{{$p := $d.P}}
+<header class="page-head"><h1>Settings</h1></header>
+{{- if $d.Saved}}<p class="notice ok" role="status">Saved.</p>{{end}}
+{{- with $d.Error}}<p class="notice no" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/settings" class="set">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <fieldset><legend>My goal</legend>
+    {{- range $d.Paths}}
+    <label class="choice tall"><input type="radio" name="path" value="{{.ID}}"{{if eq .ID $p.PathID}} checked{{end}}><span class="ct"><strong>{{.Title}}</strong><small>{{.Summary}}</small></span></label>
+    {{- end}}
+    <p class="hint">Changing it keeps everything you finished.</p>
+  </fieldset>
+  <fieldset><legend>Each day</legend>
+    {{- range $d.Goals}}
+    <label class="choice tall"><input type="radio" name="goal" value="{{.XP}}"{{if eq .XP $p.DailyXP}} checked{{end}}><span class="ct"><strong>{{.Name}}, {{.XP}} XP</strong><small>{{.Means}}</small></span></label>
+    {{- end}}
+  </fieldset>
+  <fieldset><legend>Reminder</legend>
+    <label for="remind">Time of day <span class="hint">leave empty for no reminder</span></label>
+    <input id="remind" name="remind" type="time" value="{{$p.RemindAt}}">
+    <label for="timezone">Your time zone</label>
+    <input id="timezone" name="timezone" value="{{$p.Timezone}}" autocomplete="off" spellcheck="false">
+    <p class="hint">Your day starts at midnight in this zone. Example: Asia/Kolkata.</p>
+  </fieldset>
+  <p><button type="submit" class="primary big">Save</button></p>
+</form>
+{{- if $p.RemindAt}}
+<p class="notice info">Your reminder is {{$p.RemindAt}}. <a href="/reminder.ics">Add it to my calendar</a>, and your phone tells you every day.</p>
+{{- end}}
+<section class="sec" aria-labelledby="acc-h">
+  <h2 id="acc-h">Account</h2>
+  <p>{{.User.Name}}, {{.User.Email}}</p>
+  <ul class="ways">
+    <li><a href="/connect">Connect your AI</a><span>Claude on the web, Claude Code, and the lab tool.</span></li>
+    <li><a href="/settings/password">Change password</a></li>
+    <li><a href="/settings/tokens">Access keys</a><span>See and remove what can act as you.</span></li>
+  </ul>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>
+</section>
+{{end}}

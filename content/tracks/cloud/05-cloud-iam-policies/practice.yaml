@@ -1,0 +1,61 @@
+exercises:
+  - after: "see"
+    type: order
+    q: "Put the guard's decision steps in order."
+    options: ["Read every card", "Look for a red Deny line that matches", "Nothing matched, so say no", "Look for a green Allow line that matches"]
+    answer: [0, 1, 3, 2]
+    explain: "Deny is checked before Allow, so a red line always wins. No match at all also means no."
+  - after: "The shape of a policy document"
+    type: mcq
+    q: "In a policy, what does `\"Version\": \"2012-10-17\"` tell you?"
+    options: ["The day the policy expires", "Which policy language is used", "The day the policy was written"]
+    answer: 1
+    explain: "It is a fixed value, not your own date. The older version does not understand variables like ${aws:username}."
+  - after: "ARNs: the full address of everything"
+    type: mcq
+    q: "Which ARN means \"every object in the bucket\", not the bucket itself?"
+    options: ["arn:aws:s3:::shop-assets/*", "arn:aws:s3:::*", "arn:aws:s3:::shop-assets"]
+    answer: 0
+    explain: "The bucket and the objects in it have different ARNs. The /* at the end means the things inside."
+  - after: "Actions and wildcards"
+    type: truefalse
+    q: "`s3:*` also allows deleting the whole bucket."
+    answer: true
+    explain: "The star covers every S3 action, DeleteBucket included. That is why listing exact verbs is safer."
+  - after: "The evaluation logic, proven with policy-eval"
+    type: match
+    q: "Match each decision to what you do next."
+    pairs:
+      - ["ALLOW", "nothing, the call works"]
+      - ["IMPLICIT_DENY", "add an Allow"]
+      - ["EXPLICIT_DENY", "find and change the Deny"]
+    explain: "Adding an Allow never beats a Deny, so knowing which kind of \"no\" you got saves hours."
+  - after: "Identity policies vs resource policies"
+    type: mcq
+    q: "How do you recognise a resource policy in one look?"
+    options: ["It has an Effect", "It has a Resource", "It has a Principal"]
+    answer: 2
+    explain: "A card stuck on the locker must say who it is about. A card in Ravi's own file does not need to."
+  - after: "Conditions: \"but only if\""
+    type: mcq
+    q: "A Condition lists two different keys. When does the line apply?"
+    options: ["When both are true", "When at least one is true", "When the first one is true"]
+    answer: 0
+    explain: "Different keys are joined with AND. Only several values for one key work as OR."
+  - after: "Policy variables: one policy for many users"
+    type: fill
+    q: "`home/${aws:username}/*` gives each user a private folder because AWS fills in the caller's ___."
+    options: ["password", "user name", "IP address"]
+    answer: 1
+    explain: "AWS puts in the name at request time, so one policy serves every member of the group."
+  - after: "NotAction: the \"everything except\" pattern"
+    type: truefalse
+    q: "Allow with NotAction iam:* is a safe way to block IAM and nothing more."
+    answer: false
+    explain: "It allows every other action in AWS, even deleting databases. Use NotAction with Deny as a safety net instead."
+  - after: "Least privilege, worked: from need to policy to user"
+    type: order
+    q: "Turn a need into a policy. Put the steps in order."
+    options: ["Test allowed and refused cases", "Write the need in plain words", "Create it and attach it", "Turn the verbs into actions", "Pick the narrowest resources"]
+    answer: [1, 3, 4, 0, 2]
+    explain: "Test before you attach: a policy that is too wide works perfectly, so nobody notices it later."

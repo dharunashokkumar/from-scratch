@@ -1,0 +1,73 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each flag to its rule in the hostel."
+    pairs:
+      - ["--memory 64m", "how much water the room may hold"]
+      - ["--cpus 0.5", "half a cook's time at most"]
+      - ["--cpu-shares 512", "a priority ticket when cooks are busy"]
+      - ["--pids-limit 10", "only 10 beds in the room"]
+    explain: "Each room gets its own ration card. The warden, the kernel's cgroups, enforces it."
+  - after: "Where limits live: cgroups in one paragraph"
+    type: fill
+    q: "In `docker inspect`, a memory limit of 0 means ___."
+    options: ["no memory", "no limit", "an error"]
+    answer: 1
+    explain: "0 says that nobody set a limit. The container may then use all the memory of the host."
+  - after: "Memory limits and the OOM kill"
+    type: output
+    q: "What ended this container?"
+    code: |
+      $ docker inspect -f 'exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' hog
+      exit=137 oom=true
+    options: ["Someone ran docker kill", "The app raised an error", "It went over its memory limit"]
+    answer: 2
+    explain: "137 only says killed by SIGKILL. oom=true adds the reason: out of memory."
+  - after: "Swap: why `--memory-swap` confuses everyone"
+    type: output
+    q: "How much swap may this container use?"
+    code: "docker run -m 64m --memory-swap 64m hog:1.0"
+    options: ["None", "64 MB", "128 MB"]
+    answer: 0
+    explain: "--memory-swap is the total of memory plus swap. 64 minus 64 leaves nothing for swap."
+  - after: "CPU: hard cap vs weight"
+    type: truefalse
+    q: "On an idle host, a container with `--cpus 0.5` may still use a whole core."
+    answer: false
+    explain: "--cpus is a hard cap and always applies. Only --cpu-shares lets a container use spare CPU freely."
+  - after: "Process limit: stopping fork bombs"
+    type: mcq
+    q: "A container with `--pids-limit 10` tries to start 20 processes. What happens?"
+    options: ["The container is killed", "The limit grows to 20", "The extra processes fail to start"]
+    answer: 2
+    explain: "The system answers \"can't fork\". Processes that already run are left alone."
+  - after: "Watching usage: `docker stats`"
+    type: output
+    q: "The host has about 16 GB of memory. Which container has no memory limit?"
+    code: |
+      NAME     MEM USAGE / LIMIT
+      shop     12.59MiB / 128MiB
+      burner   3.602MiB / 15.71GiB
+    options: ["burner", "shop", "both"]
+    answer: 0
+    explain: "When no limit is set, docker stats shows the host's whole memory as the limit."
+  - after: "Changing limits live: `docker update`"
+    type: truefalse
+    q: "`docker update` can change a memory limit while the container keeps running."
+    answer: true
+    explain: "It keeps the same ID and needs no restart. Just do not go below what the app already uses."
+  - after: "Restart policies, precisely"
+    type: match
+    q: "Match each restart policy to its behaviour."
+    pairs:
+      - ["no", "never comes back by itself"]
+      - ["on-failure:3", "at most 3 tries after a crash"]
+      - ["always", "back after a reboot, even if stopped"]
+      - ["unless-stopped", "remembers that you stopped it"]
+    explain: "always and unless-stopped differ only after you stop a container by hand and Docker itself starts again."
+  - after: "Choosing values"
+    type: order
+    q: "Put the steps to choose a memory limit in order."
+    options: ["Add 25 to 50 % headroom", "Find the peak in docker stats", "Run the app under normal load"]
+    answer: [2, 1, 0]
+    explain: "Measure first, then decide. A guessed limit is either wasted memory or the next crash."

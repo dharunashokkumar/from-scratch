@@ -10,8 +10,8 @@ import (
 // "path: severity: msg" line per problem and a summary line, and returns
 // the process exit code: 1 if there are errors (or root cannot be read),
 // else 0. Used by `fromscratch-server validate-content [dir]`.
-func RunValidate(root string, d2Path string, w io.Writer) int {
-	opts := Options{D2Path: d2Path}
+func RunValidate(root string, opts Options, w io.Writer) int {
+	d2Path := opts.D2Path
 	r := newD2Renderer(opts)
 	if !r.available() {
 		if d2Path != "" {

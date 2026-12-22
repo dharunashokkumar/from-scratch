@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each question type to what it wants."
+    pairs:
+      - ["main idea", "what the whole passage says"]
+      - ["detail", "what one exact line says"]
+      - ["inference", "what must be true from the text"]
+      - ["tone", "how the author sounds"]
+    explain: "If you know the type, you know where to look: your notes for the main idea, one line for a detail."
+  - after: "Kinds of passages"
+    type: mcq
+    q: "A passage explains, step by step, how a bridge is built. What kind of passage is it?"
+    options: ["Argument", "Factual", "Story"]
+    answer: 1
+    explain: "It explains how something works and does not try to change your mind. That makes it factual."
+  - after: "How to read (the one-pass method)"
+    type: fill
+    q: "The phone is cheap, ___ its battery is weak."
+    options: ["so", "for example", "but"]
+    answer: 2
+    explain: "The second part goes against the first, so you need a turn word. After a turn word, read with extra care."
+  - after: "Main idea, purpose and title"
+    type: mcq
+    q: "A passage covers the cost, safety and comfort of electric buses. Which title fits best?"
+    options: ["Electric Buses: Cost, Safety and Comfort", "Cheap Rides at Last", "Why All Old Buses Must Go", "The Softest Seats in Town"]
+    answer: 0
+    explain: "A title must cover the whole passage. The others name one part or say more than the passage does."
+  - after: "Detail and NOT/EXCEPT questions"
+    type: truefalse
+    q: "For a detail question, answering from memory is the best way to save time."
+    answer: false
+    explain: "Memory mixes up lines. Going back to the exact line takes seconds and is much safer."
+  - after: "Inference questions"
+    type: mcq
+    q: "\"The shop opened at 9:00. Ravi came at 8:30 and waited.\" What must be true?"
+    options: ["Ravi was angry", "The shop opened late", "Ravi lives nearby", "Ravi came before the shop opened"]
+    answer: 3
+    explain: "8:30 is before 9:00, so this is certain. The other options could be true, but the text does not say so."
+  - after: "Tone and attitude"
+    type: mcq
+    q: "\"Unfortunately, the careless repair made the leak worse.\" How does the author sound?"
+    options: ["Neutral", "Critical", "Delighted"]
+    answer: 1
+    explain: "\"Unfortunately\" and \"careless\" are words of blame. A neutral writer would only report the leak."
+  - after: "Vocabulary in context"
+    type: mcq
+    q: "\"The guard gave us a cold look.\" What does \"cold\" mean here?"
+    options: ["low in temperature", "ill", "unfriendly", "sleepy"]
+    answer: 2
+    explain: "A look has no temperature. The sentence is about how the guard feels towards us."
+  - after: "Assumption questions (argument passages)"
+    type: mcq
+    q: "\"Buy this pen, because it is cheap.\" What does the speaker assume?"
+    options: ["A low price is a good reason to buy", "The pen is blue", "All pens are cheap"]
+    answer: 0
+    explain: "If a low price were no reason to buy, the argument would fall apart. That is the negation test."
+  - after: "How to eliminate options"
+    type: mcq
+    q: "A passage is only about trains. One option talks about aeroplanes. Why do you cross it out?"
+    options: ["It is too narrow", "It is out of scope", "It uses extreme words", "It says the opposite"]
+    answer: 1
+    explain: "The passage never discusses aeroplanes, so it cannot support that option."

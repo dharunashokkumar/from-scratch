@@ -98,11 +98,12 @@ func (h *Holder) Watch(ctx context.Context, every time.Duration, log *slog.Logge
 	}
 }
 
-// fingerprint hashes path, size and mtime of every file under root/tracks.
+// fingerprint hashes path, size and mtime of every file under root/tracks,
+// and paths.yaml.
 func fingerprint(root string) ([32]byte, error) {
 	hs := sha256.New()
 	var b [16]byte
-	err := filepath.WalkDir(filepath.Join(root, "tracks"), func(p string, d fs.DirEntry, err error) error {
+	add := func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
@@ -118,7 +119,8 @@ func fingerprint(root string) ([32]byte, error) {
 		binary.LittleEndian.PutUint64(b[8:], uint64(info.ModTime().UnixNano()))
 		hs.Write(b[:])
 		return nil
-	})
+	}
+	err := errors.Join(filepath.WalkDir(filepath.Join(root, "tracks"), add), filepath.WalkDir(filepath.Join(root, "paths.yaml"), add))
 	var out [32]byte
 	copy(out[:], hs.Sum(nil))
 	return out, err

@@ -2,7 +2,7 @@ id: dbms
 title: Databases and SQL from zero
 summary: >-
   From "what is a table?" to fixing a slow query and a deadlock on a real
-  PostgreSQL 17 server. Every lesson starts with a picture and a caveman
+  PostgreSQL 17 server. Every lesson starts with a picture and an everyday
   explanation with a full step-by-step trace, then you write real SQL in a
   throwaway Postgres container with automatic checks, then a quiz and the
   interview questions backend and DevOps roles ask: joins, indexes, ACID,

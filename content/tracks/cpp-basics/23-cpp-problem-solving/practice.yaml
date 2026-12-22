@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: order
+    q: "Put the steps from the problem to the program in order."
+    options: ["write the steps in words", "read: input, output, limits", "test the sample and the edge cases", "solve one example by hand", "write the code"]
+    answer: [1, 3, 0, 4, 2]
+    explain: "Code comes late. First you must know what to do, and then you say it in C++."
+  - after: "Read it twice, then say it back"
+    type: mcq
+    q: "The text says \"more than 3 visits\". Which condition is right?"
+    options: ["visits >= 3", "visits > 3", "visits == 3"]
+    answer: 1
+    explain: "\"More than 3\" does not include 3. \"At least 3\" would include it."
+  - after: "Solve one example by hand"
+    type: truefalse
+    q: "The best example for the first try is the easiest input that you can find."
+    answer: false
+    explain: "The easiest input hides the problem. Take a small one that contains something unusual."
+  - after: "Write the steps in words"
+    type: fill
+    q: "Steps written in plain words, almost like code, are called ___."
+    options: ["comments", "a compiler", "pseudocode"]
+    answer: 2
+    explain: "It lets you check the idea before you fight with the rules of the language."
+  - after: "Turn the steps into code"
+    type: output
+    q: "The recipe: count the days that are hotter than the day before."
+    code: |
+      vector<int> t = {30, 32, 31, 35};
+      int count = 0;
+      for (int i = 1; i < 4; i++) {
+          if (t[i] > t[i - 1]) { count++; }
+      }
+      cout << count;
+    options: ["2", "3", "1"]
+    answer: 0
+    explain: "32 is above 30 and 35 is above 31. The loop starts at 1, because day 0 has no day before."
+  - after: "Test like an enemy"
+    type: mcq
+    q: "Which test finds the bug \"a row that runs to the last day is not counted\"?"
+    options: ["60 20 10", "10 60 20", "20 60 60"]
+    answer: 2
+    explain: "Only there the longest row touches the end of the list."
+  - after: "Let the limits choose the method"
+    type: match
+    q: "Match the largest n to a method that is fast enough."
+    pairs:
+      - ["n up to 300", "three nested loops"]
+      - ["n up to 5000", "two nested loops"]
+      - ["n up to 1,000,000", "one loop or sorting"]
+    explain: "About 100 million simple steps fit into a second, so multiply the rounds and compare."
+  - after: "When you are stuck"
+    type: mcq
+    q: "You have no idea for the full task. What is a good next step?"
+    options: ["Type something and hope", "Solve it for n = 1, 2 and 3 and look at what changes", "Read the text a tenth time"]
+    answer: 1
+    explain: "Small cases show the pattern, and the pattern is often the method."

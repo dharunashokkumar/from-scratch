@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each idea to painting the wall."
+    pairs:
+      - ["total work", "all the tiles on the wall"]
+      - ["rate", "tiles painted in one day"]
+      - ["someone leaves", "only the others' tiles count now"]
+      - ["leak", "someone scraping paint off"]
+    explain: "Count tiles and every question becomes adding and dividing whole numbers."
+  - after: "The one idea: work = rate x time"
+    type: fill
+    q: "Ravi paints a wall alone in 10 days. In one day Ravi paints ___ of it."
+    options: ["1/5", "10", "1/10"]
+    answer: 2
+    explain: "Ten equal days make the whole wall, so one day is 1/10. This part per day is the rate."
+  - after: "Two or three people together"
+    type: mcq
+    q: "A does a job in 12 days and B in 6 days. How long do they take together?"
+    options: ["18 days", "4 days", "9 days", "6 days"]
+    answer: 1
+    explain: "Use 12 units: A does 1 a day and B does 2, so 3 a day, and 12 / 3 = 4. The answer must be less than 6, B's time alone."
+  - after: "Together time known, one person's time known"
+    type: mcq
+    q: "A and B finish a job together in 6 days. A alone takes 9 days. How long does B alone take?"
+    options: ["3 days", "15 days", "7.5 days", "18 days"]
+    answer: 3
+    explain: "Use 18 units: together 3 a day, A 2 a day, so B does 1 a day. You subtract rates, never days."
+  - after: "Efficiency ratios"
+    type: truefalse
+    q: "A is twice as efficient as B, so A needs twice as many days."
+    answer: false
+    explain: "A does double the work each day, so A needs half the days. Time and efficiency go opposite ways."
+  - after: "Man-days (M1 D1 H1 / W1 = M2 D2 H2 / W2)"
+    type: mcq
+    q: "6 men finish a job in 10 days. How many days do 15 men take?"
+    options: ["4 days", "25 days", "6 days", "12 days"]
+    answer: 0
+    explain: "The job needs 6 x 10 = 60 man-days, and 60 / 15 = 4. More people means fewer days."
+  - after: "Wages: pay for work, not for presence"
+    type: mcq
+    q: "A did 3 units of a job and B did 2 units. They are paid Rs 1,000 in all. What does A get?"
+    options: ["Rs 500", "Rs 400", "Rs 600", "Rs 300"]
+    answer: 2
+    explain: "Pay follows the work done. A did 3 of the 5 units, so A gets 3/5 of 1,000 = Rs 600."
+  - after: "Pipes and cisterns"
+    type: mcq
+    q: "A tank holds 24 units. A tap adds 6 units an hour and a leak removes 2. How long does it take to fill?"
+    options: ["3 hours", "6 hours", "4 hours", "12 hours"]
+    answer: 1
+    explain: "The tank gains 6 - 2 = 4 units an hour, and 24 / 4 = 6. A leak is subtracted, never added."
+  - after: "Working on alternate days"
+    type: mcq
+    q: "Ravi paints 3 tiles a day and Anu 2. They paint on alternate days, Ravi first. How many tiles are done after 5 days?"
+    options: ["12.5", "15", "12", "13"]
+    answer: 3
+    explain: "The days give 3 + 2 + 3 + 2 + 3 = 13. Day 5 belongs to Ravi, so using the average of 2.5 a day is wrong."
+  - after: "Only part of the job is given"
+    type: mcq
+    q: "Kumar does 1/3 of a job in 4 days. How long does the whole job take Kumar alone?"
+    options: ["12 days", "7 days", "8 days", "16 days"]
+    answer: 0
+    explain: "Three thirds make the whole job, and 3 x 4 = 12. 8 days is only the part that is left."

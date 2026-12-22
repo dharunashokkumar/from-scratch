@@ -1,0 +1,98 @@
+id: cpp-for-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Classic loops"
+steps:
+  - prompt: "Task 1: read n and print its multiplication table from 1 to 10, one line each, such as 7 x 3 = 21."
+    hint: "One loop from 1 to 10. Each line has two numbers, two signs and the result."
+  - prompt: "Task 2: FizzBuzz. Read n. For each number from 1 to n print one line: FizzBuzz if it is divisible by 3 and by 5, Fizz if only by 3, Buzz if only by 5, otherwise the number."
+    hint: "Check the case with both first."
+  - prompt: "Task 3: read n and print all numbers that divide it, from small to large, with a space after each."
+    hint: "Try every number from 1 to n and look at the remainder."
+  - prompt: "Task 4: read n and print how many prime numbers there are from 1 to n."
+    hint: "You need a prime check for each number, so put one loop inside another. Start the flag new for every number."
+  - prompt: "Task 5: read n and print the first n Fibonacci numbers with a space after each. They start with 0 1, and each next number is the sum of the two before it."
+    hint: "Keep two boxes for the last two numbers. Move them one place in every round. Big values need long long."
+io: |
+  Input: the task number (1 to 5), then n.
+  Output: as the task says.
+tests:
+  - name: "task 1: table of 7"
+    input: |
+      1 7
+    expected: |
+      7 x 1 = 7
+      7 x 2 = 14
+      7 x 3 = 21
+      7 x 4 = 28
+      7 x 5 = 35
+      7 x 6 = 42
+      7 x 7 = 49
+      7 x 8 = 56
+      7 x 9 = 63
+      7 x 10 = 70
+  - name: "task 2: up to 5"
+    input: |
+      2 5
+    expected: |
+      1
+      2
+      Fizz
+      4
+      Buzz
+  - name: "task 2: up to 15"
+    input: |
+      2 15
+    expected: |
+      1
+      2
+      Fizz
+      4
+      Buzz
+      Fizz
+      7
+      8
+      Fizz
+      Buzz
+      11
+      Fizz
+      13
+      14
+      FizzBuzz
+  - name: "task 3: divisors of 12"
+    input: |
+      3 12
+    expected: |
+      1 2 3 4 6 12
+  - name: "task 3: a prime has two"
+    input: |
+      3 13
+    expected: |
+      1 13
+  - name: "task 4: up to 20"
+    input: |
+      4 20
+    expected: |
+      8
+  - name: "task 4: 1 is not prime"
+    input: |
+      4 1
+    expected: |
+      0
+  - name: "task 5: the first seven"
+    input: |
+      5 7
+    expected: |
+      0 1 1 2 3 5 8
+  - name: "task 5: only one"
+    input: |
+      5 1
+    expected: |
+      0
+  - name: "task 5: the 50th is too big for an int"
+    input: |
+      5 50
+    expected: |
+      0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 2584 4181 6765 10946 17711 28657 46368 75025 121393 196418 317811 514229 832040 1346269 2178309 3524578 5702887 9227465 14930352 24157817 39088169 63245986 102334155 165580141 267914296 433494437 701408733 1134903170 1836311903 2971215073 4807526976 7778742049

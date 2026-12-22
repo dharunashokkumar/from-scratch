@@ -1,0 +1,67 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each role word to the railway station."
+    pairs:
+      - ["role", "a duty jacket nobody owns"]
+      - ["trust policy", "the list of who may wear it"]
+      - ["permissions policy", "the gates the jacket opens"]
+      - ["temporary credentials", "a slip stamped valid till 16:15"]
+    explain: "One list says who may wear the jacket, another says what it opens. You need both."
+  - after: "see"
+    type: mcq
+    q: "Ravi wears deploy-role. Which permissions count now?"
+    options: ["Both added together", "Ravi's own permissions", "The role's permissions"]
+    answer: 2
+    explain: "Gates open for what the jacket allows, not for what Ravi could do without it."
+  - after: "Users vs roles, in one table"
+    type: truefalse
+    q: "An IAM role has its own password and permanent access key."
+    answer: false
+    explain: "A role stores no keys at all. STS hands out temporary ones when somebody allowed asks for them."
+  - after: "Anatomy of a trust policy"
+    type: output
+    q: "Who may assume the role with this trust policy?"
+    code: |-
+      {"Effect": "Allow",
+       "Principal": {"Service": "ec2.amazonaws.com"},
+       "Action": "sts:AssumeRole"}
+    options: ["Lambda functions", "EC2 servers", "Every user in the account"]
+    answer: 1
+    explain: "Principal names who may wear the role. Here it is only the EC2 service, so Lambda would be refused."
+  - after: "Walkthrough: a service role for the shop app on EC2"
+    type: mcq
+    q: "shop-app-role may get and put images. The app tries to delete one. What happens?"
+    options: ["Refused, nothing allows delete", "Allowed, put includes delete", "Allowed, the app made the image"]
+    answer: 0
+    explain: "Each action must be allowed by name. Leaving delete out is least privilege doing its job."
+  - after: "Instance profiles: how a server wears a role"
+    type: fill
+    q: "An EC2 server cannot point at a role directly. It points at an instance ___, which holds the role."
+    options: ["password", "profile", "policy"]
+    answer: 1
+    explain: "The profile is a small box holding exactly one role. The server then gets temporary keys from it."
+  - after: "A role for a person: assume-role step by step"
+    type: order
+    q: "Put Ravi's steps for using deploy-role in order."
+    options: ["STS checks the trust policy", "Ravi asks STS for the role", "Ravi's calls use the role's permissions", "STS returns three temporary values"]
+    answer: [1, 0, 3, 2]
+    explain: "STS checks who you are before giving anything. The key ID, secret and session token are all needed."
+  - after: "Cross-account access in one paragraph"
+    type: mcq
+    q: "Ravi, in the dev account, must deploy into prod. What is the clean way?"
+    options: ["Share the prod root password", "Create a second Ravi user in prod", "Assume a role that lives in prod"]
+    answer: 2
+    explain: "Prod trusts dev, and dev allows Ravi. No extra user and no shared password is needed."
+  - after: "Permissions boundaries: a ceiling, not a grant"
+    type: mcq
+    q: "The role allows ec2:*, the boundary allows only ec2:Describe*. What can the role do?"
+    options: ["Only look at servers", "Nothing at all", "Everything in EC2"]
+    answer: 0
+    explain: "A boundary is a ceiling. Only what both the policy and the boundary allow will work."
+  - after: "Why apps must never hold long-lived keys"
+    type: mcq
+    q: "Why is a leaked access key of a user worse than a leaked role key?"
+    options: ["It is longer", "It works only from one laptop", "It works until a person deletes it"]
+    answer: 2
+    explain: "Role keys die by themselves in minutes or hours. A user key never expires."

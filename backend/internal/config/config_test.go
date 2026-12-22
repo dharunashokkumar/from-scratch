@@ -19,7 +19,7 @@ func TestDefaults(t *testing.T) {
 	if c.CookieSecure {
 		t.Fatal("http base URL must default to insecure cookies")
 	}
-	if c.Registration != RegistrationFirstOnly || c.LogLevel != slog.LevelInfo || c.Secret != nil {
+	if c.Registration != RegistrationFirstOnly || c.LogLevel != slog.LevelInfo || c.Secret != nil || c.OwnerSignup {
 		t.Fatalf("defaults: %+v", c)
 	}
 	if c.RequireDatabase() == nil {
@@ -34,12 +34,15 @@ func TestValues(t *testing.T) {
 		"FS_REGISTRATION": "open",
 		"FS_LOG_LEVEL":    "debug",
 		"FS_DEV":          "1",
-		"FS_SECRET":       strings.Repeat("ab", 32),
+
+		"FS_ALLOW_OWNER_SIGNUP": "true",
+
+		"FS_SECRET": strings.Repeat("ab", 32),
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.BaseURL != "https://prep.example.com" || !c.CookieSecure || !c.Dev || c.Registration != "open" || c.LogLevel != slog.LevelDebug || len(c.Secret) != 32 {
+	if c.BaseURL != "https://prep.example.com" || !c.CookieSecure || !c.Dev || !c.OwnerSignup || c.Registration != "open" || c.LogLevel != slog.LevelDebug || len(c.Secret) != 32 {
 		t.Fatalf("got %+v", c)
 	}
 	if c.RequireDatabase() != nil {
@@ -59,6 +62,7 @@ func TestErrors(t *testing.T) {
 		{"FS_SECRET": "abcd"},
 		{"FS_BASE_URL": "ftp://x"},
 		{"FS_DEV": "maybe"},
+		{"FS_ALLOW_OWNER_SIGNUP": "maybe"},
 	} {
 		if _, err := load(env(m)); err == nil {
 			t.Errorf("%v: want error", m)

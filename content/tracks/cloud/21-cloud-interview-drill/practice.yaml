@@ -1,0 +1,65 @@
+exercises:
+  - after: "see"
+    type: order
+    q: "Put the first stages of a design round in order."
+    options: ["Ask about users, peaks and budget", "Walk one request through them", "Say what happens when a box fails", "Draw the boxes"]
+    answer: [0, 3, 1, 2]
+    explain: "Asking first stops you from designing a palace for a family of three."
+  - after: "The answer framework (say it out loud)"
+    type: output
+    q: "About how many visits per second is this on average?"
+    code: |-
+      50,000 visits a day
+      86,400 seconds a day
+    options: ["6", "60", "0.6"]
+    answer: 2
+    explain: "50,000 / 86,400 is about 0.6. Numbers like this show that two small servers can be enough."
+  - after: "The worked design for Ravi's shop"
+    type: mcq
+    q: "\"Why not one bigger server?\" Which answer is stronger?"
+    options: ["AWS does not sell big ones", "If it dies, the whole shop is down", "Big servers are always slower"]
+    answer: 1
+    explain: "One server is a single point of failure. Two smaller ones in two zones survive losing one."
+  - after: "The security group chain"
+    type: match
+    q: "In the chain, who may talk to whom?"
+    pairs:
+      - ["shop-alb-sg", "accepts the internet"]
+      - ["shop-app-sg", "accepts only the load balancer"]
+      - ["shop-db-sg", "accepts only the app servers"]
+    explain: "Each tier names the group in front of it, so nobody can jump straight to the database."
+  - after: "Failure modes, one box at a time"
+    type: mcq
+    q: "You kept one NAT gateway to save money. What do you tell the interviewer?"
+    options: ["Name the risk and why you accept it", "Say the design has zero downtime", "Hide it and hope nobody asks"]
+    answer: 0
+    explain: "Naming a weak point yourself shows judgement. Hiding it looks like you did not see it."
+  - after: "Security, in the order the interviewer listens for it"
+    type: fill
+    q: "App servers get their AWS rights from an IAM ___, never from keys on disk."
+    options: ["group", "role", "user"]
+    answer: 1
+    explain: "A role gives short-lived keys by itself, so there is nothing on the disk to steal."
+  - after: "Cost: name the drivers, not invented prices"
+    type: mcq
+    q: "You are not sure of a price. Which answer is stronger?"
+    options: ["\"I would check the pricing page\"", "\"Cost does not matter here\"", "\"It is exactly 32 dollars\""]
+    answer: 0
+    explain: "A made-up number can be proven wrong. Naming what drives the cost shows real knowledge."
+  - after: "Troubleshooting questions inside a design round"
+    type: mcq
+    q: "Users see 502 Bad Gateway. Where do you look first?"
+    options: ["At the DNS record", "At the monthly bill", "At the health of the targets"]
+    answer: 2
+    explain: "The load balancer answered, so DNS works. It could not get a good reply from the servers behind it."
+  - after: "The AI-pair part: review, do not trust"
+    type: mcq
+    q: "An AI wrote `s3:*` on `*` for your app and says \"ship it\". What do you do?"
+    options: ["Allow only the two actions needed, then test", "Add a comment and ship it", "Ship it, the app works with it"]
+    answer: 0
+    explain: "A broken-into app could delete every bucket. Shrink the policy and prove it with a check."
+  - after: "Mistakes that sink candidates"
+    type: truefalse
+    q: "Saying \"zero downtime\" about everything makes a design answer stronger."
+    answer: false
+    explain: "A database failover takes a minute or two. Honest numbers win more trust than big promises."

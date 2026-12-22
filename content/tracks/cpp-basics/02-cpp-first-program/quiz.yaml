@@ -1,0 +1,41 @@
+questions:
+  - type: mcq
+    q: "Where does a C++ program start running?"
+    options: ["At the first line of the file", "At the first cout", "At the start of main", "At the last line"]
+    answer: 2
+    explain: "The computer always enters through main, wherever it stands in the file."
+  - type: short
+    q: |
+      What does this print?
+      cout << "3 + 4 = " << 3 + 4;
+    answer: "3 + 4 = 7"
+    explain: "The part in quotes is shown as it is. The part without quotes is worked out: 7."
+  - type: mcq
+    q: "What does #include <iostream> do?"
+    options: ["Starts the program", "Brings in the library that has cout", "Prints an empty line", "Connects to the internet"]
+    answer: 1
+    explain: "iostream is the input and output library. Without it the compiler does not know the name cout."
+  - type: mcq
+    q: "Which line is correct C++?"
+    options: ["cout << \"Hello\\n\";", "cout >> \"Hello\\n\";", "cout << Hello\\n;", "Cout << \"Hello\\n\";"]
+    answer: 0
+    explain: "Small letters, arrows that point to cout, quotes around the text, and a semicolon at the end."
+  - type: mcq
+    q: "The compiler shows 12 errors. What is the best plan?"
+    options: ["Fix the last one first", "Start the whole file again", "Fix all 12 before you compile", "Fix the first one, then compile again"]
+    answer: 3
+    explain: "One missing symbol can confuse the compiler for many lines, so later messages often vanish with the first fix."
+  - type: short
+    q: |
+      What does this print? (two lines, write them with a space between)
+      cout << "Red";
+      cout << "Blue\n";
+      cout << "Green\n";
+    answer: "RedBlue Green"
+    accept: ["RedBlue\nGreen"]
+    explain: "There is no new line after Red, so Blue sticks to it. After Blue there is one, so Green is on the next line."
+  - type: mcq
+    q: "What does the 0 in return 0; mean?"
+    options: ["The program printed nothing", "The program ended without a problem", "Zero errors in the source code", "Start again from line 0"]
+    answer: 1
+    explain: "main hands a number back to the operating system. By agreement 0 means success."

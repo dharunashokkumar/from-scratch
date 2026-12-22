@@ -313,6 +313,9 @@ type Store interface {
 	AddChangelog(ctx context.Context, c *ChangelogEntry) error
 	ListChangelog(ctx context.Context, limit int) ([]ChangelogEntry, error)
 
+	// Preferences, XP, finished parts, reviews and tutor messages (game.go).
+	GameStore
+
 	Ping(ctx context.Context) error
 	Close()
 }

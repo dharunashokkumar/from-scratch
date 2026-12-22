@@ -1,0 +1,26 @@
+direction: down
+title: "One & sign decides: copy or original" {shape: text; near: top-center}
+
+value: {
+  label: "void byValue(int m)      a copy"
+  style.fill: "#fff3e0"
+  direction: right
+  main: "main\nmarks = 60"
+  func: "byValue\nm = 60, then 65"
+  after: "after the call\nmarks is still 60"
+  main -> func: "copies 60"
+  func -> after: "m is thrown away"
+}
+
+ref: {
+  label: "void byReference(int& m)      the original"
+  style.fill: "#e8ffe8"
+  direction: right
+  main: "main\nmarks = 60"
+  func: "byReference\nm is another name for marks"
+  after: "after the call\nmarks is 65"
+  main -> func: "lends the box itself"
+  func -> after: "the change stays"
+}
+
+value -> ref: "add & after the type"

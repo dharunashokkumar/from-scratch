@@ -2,54 +2,71 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>{{if .Title}}{{.Title}} · {{end}}from-scratch</title>
+<meta name="description" content="Learn programming, computer science and DevOps from zero, in five-minute parts, up to the placement interview.">
 <script src="{{asset "theme.js"}}"></script>
 <link rel="icon" type="image/svg+xml" href="{{asset "favicon.svg"}}">
+<link rel="preload" href="{{asset "fonts/nunito.woff2"}}" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:"Nunito";src:url("{{asset "fonts/nunito.woff2"}}") format("woff2");font-weight:200 1000;font-display:swap}</style>
 <link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="stylesheet" href="{{asset "play.css"}}">
 <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
 <script src="{{asset "htmx.min.js"}}" defer></script>
 <script src="{{asset "sse.js"}}" defer></script>
 <script src="{{asset "app.js"}}" defer></script>
 {{- block "scripts" .}}{{end}}
 </head>
-<body hx-headers="{{csrfHeaders .CSRF}}">
+<body class="shell-{{.Shell}}" hx-headers="{{csrfHeaders .CSRF}}">
 <a class="skip" href="#main">Skip to content</a>
+{{- if eq .Shell "app"}}
+{{template "app-nav" .}}
+{{- else if eq .Shell "plain"}}
 <header class="site">
   <nav class="bar" aria-label="Main">
-    <a class="brand" href="/"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><rect width="18" height="18" rx="2"/><rect class="hole" x="3" y="3" width="6" height="6"/><rect class="hole" x="9" y="9" width="6" height="6"/></svg>from-scratch</a>
+    {{template "brand"}}
     <ul>
-    {{- if .User}}
-      <li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Dashboard</a></li>
-      <li><a href="/interview"{{if eq .Path "/interview"}} aria-current="page"{{end}}>Interview</a></li>
-      {{- if .IsOwner}}
-      <li><a href="/review"{{if eq .Path "/review"}} aria-current="page"{{end}}>Review</a></li>
-      {{- end}}
-      <li><a href="/settings/tokens"{{if eq .Path "/settings/tokens"}} aria-current="page"{{end}}>Settings</a></li>
-      <li>
-        <form method="post" action="/logout" class="inline">
-          <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <button type="submit" class="linkish">Sign out</button>
-        </form>
-      </li>
-    {{- else}}
+      <li><a href="/tracks"{{if eq .Nav "tracks"}} aria-current="page"{{end}}>What you learn</a></li>
       <li><a href="/login"{{if eq .Path "/login"}} aria-current="page"{{end}}>Sign in</a></li>
-      <li><a class="btn" href="/register">Create account</a></li>
-    {{- end}}
     </ul>
   </nav>
 </header>
+{{- end}}
 <main id="main" class="{{if .Wide}}wide{{else}}narrow{{end}}">
 {{template "content" .}}
 </main>
+{{- if ne .Shell "focus"}}
 <footer class="site">
   <div class="foot">
-    <p>from-scratch: backend, DevOps and interview prep, from zero.</p>
-    {{- if .User}}<p><a href="/changelog">Changelog</a></p>{{end}}
+    <p>from-scratch: from zero to the placement interview.</p>
+    {{- if .User}}<p><a href="/changelog">What changed</a></p>{{end}}
     <p class="theme"><button type="button" class="linkish" data-theme-toggle>Theme: system</button></p>
   </div>
 </footer>
+{{- end}}
 </body>
 </html>
+{{end}}
+
+{{define "brand"}}<a class="brand" href="/"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path class="b-leaf" d="M12 8C11 3.500 7 1.500 3 2.500 3.500 6.500 7.500 9 12 8zM12 7.500C12.800 4 16 2.300 20 3c-.3 3.600-4 5.700-8 4.500z"/><rect class="b-block" x="4" y="9" width="16" height="14" rx="4.500"/><rect class="b-face" x="7" y="12" width="10" height="7" rx="3"/></svg><span>from-scratch</span></a>{{end}}
+
+{{define "app-nav"}}
+<header class="side">
+  {{template "brand"}}
+  <nav aria-label="Main">
+    <ul class="menu">
+      <li><a href="/"{{if eq .Nav "learn"}} aria-current="page"{{end}}>{{template "icon" "home"}}<span>Learn</span></a></li>
+      <li><a href="/review"{{if eq .Nav "review"}} aria-current="page"{{end}}>{{template "icon" "review"}}<span>Review</span></a></li>
+      <li><a href="/tracks"{{if eq .Nav "tracks"}} aria-current="page"{{end}}>{{template "icon" "library"}}<span>Library</span></a></li>
+      <li><a href="/interview"{{if eq .Nav "interview"}} aria-current="page"{{end}}>{{template "icon" "interview"}}<span>Interview</span></a></li>
+      <li><a href="/me"{{if eq .Nav "me"}} aria-current="page"{{end}}>{{template "icon" "me"}}<span>Me</span></a></li>
+      <li class="more"><a href="/connect"{{if eq .Nav "connect"}} aria-current="page"{{end}}>{{template "icon" "connect"}}<span>Connect AI</span></a></li>
+      <li class="more"><a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{template "icon" "settings"}}<span>Settings</span></a></li>
+      {{- if .IsOwner}}
+      <li class="more"><a href="/review-queue"{{if eq .Nav "queue"}} aria-current="page"{{end}}>{{template "icon" "queue"}}<span>Proposals</span></a></li>
+      {{- end}}
+    </ul>
+  </nav>
+</header>
 {{end}}

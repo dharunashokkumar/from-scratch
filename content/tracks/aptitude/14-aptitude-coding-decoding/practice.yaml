@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to what it means."
+    pairs:
+      - ["encoding", "plain word to code"]
+      - ["decoding", "code to plain word"]
+      - ["shift", "each letter walks along the alphabet"]
+      - ["wrap-around", "after Z comes A"]
+    explain: "Encoding uses the rule forwards and decoding uses the same rule backwards."
+  - after: "Same-shift codes"
+    type: mcq
+    q: "Every letter moves +1. How is SKY written?"
+    options: ["RJX", "TKZ", "TLX", "TLZ"]
+    answer: 3
+    explain: "S becomes T, K becomes L, Y becomes Z. RJX moves the letters back instead of forward."
+  - after: "Changing shifts"
+    type: mcq
+    q: "The moves are +1, +2, +3 by place. How is BAD written?"
+    options: ["CBE", "CCG", "CCF", "DCG"]
+    answer: 1
+    explain: "B + 1 = C, A + 2 = C, D + 3 = G. CBE uses +1 for every letter."
+  - after: "Reverse-alphabet codes"
+    type: fill
+    q: "In the reverse alphabet, A is Z and B is Y. So M is written as ___."
+    options: ["N", "L", "Z"]
+    answer: 0
+    explain: "A letter and its mirror add up to 27. M is 13, so its mirror is 14, which is N."
+  - after: "Rearrangement codes"
+    type: mcq
+    q: "PENCIL is written as EPCNLI. How is CODE written?"
+    options: ["EDOC", "DECO", "OCED", "OCDE"]
+    answer: 2
+    explain: "The rule swaps letters in pairs: CO becomes OC and DE becomes ED. EDOC reverses the whole word."
+  - after: "Letters to numbers"
+    type: mcq
+    q: "CAB is written as 312. How is FED written?"
+    options: ["456", "654", "15", "543"]
+    answer: 1
+    explain: "Each letter becomes its position: F = 6, E = 5, D = 4. You keep the order of the word."
+  - after: "Decoding: running the rule backwards"
+    type: truefalse
+    q: "The code moves letters +3. To read a chit you move every letter 3 places back."
+    answer: true
+    explain: "Decoding undoes the rule, so plus becomes minus."
+  - after: "Word substitution"
+    type: mcq
+    q: "Cup is called plate, plate is called spoon, spoon is called bowl. In this language, what do you drink tea from?"
+    options: ["cup", "spoon", "bowl", "plate"]
+    answer: 3
+    explain: "In real life it is a cup, and a cup is called plate here. Translate only once, then stop."
+  - after: "Sentence codes"
+    type: mcq
+    q: "\"ra ti\" means \"good tea\" and \"ti mo\" means \"tea please\". What is the code for \"please\"?"
+    options: ["ra", "ti", "mo", "cannot tell"]
+    answer: 2
+    explain: "\"tea\" and \"ti\" are in both sentences, so tea = ti. The code left in the second sentence is mo."
+  - after: "Symbol codes with conditions"
+    type: mcq
+    q: "A rule says: if the first digit is odd, swap the first and last symbols. The number is 4183. What do you write?"
+    options: ["The plain symbols, with no swap", "The first and last symbols swapped", "All symbols in reverse"]
+    answer: 0
+    explain: "The first digit, 4, is even, so the condition does not match. Then the plain coding is the answer."

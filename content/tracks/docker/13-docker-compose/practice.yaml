@@ -1,0 +1,74 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each compose word to its part in the party plan."
+    pairs:
+      - ["service", "one guest role"]
+      - ["named volume", "a locked cupboard"]
+      - ["ports", "a street phone line to a table"]
+      - ["depends_on", "who must arrive first"]
+    explain: "The file describes the whole party once. The event manager, docker compose, then sets it all up."
+  - after: see
+    type: mcq
+    q: "You want to end the party but keep the database's data. What do you run?"
+    options: ["docker compose down -v", "docker compose down", "docker compose config"]
+    answer: 1
+    explain: "Plain down removes containers and the network. Adding -v also empties the cupboards, so the data is gone."
+  - after: "The compose file, line by line"
+    type: output
+    q: "What does this part of the file do?"
+    code: |
+      services:
+        web:
+          build: .
+          image: shop:1.0
+    options: ["Downloads shop:1.0 from Docker Hub", "Starts two different containers", "Builds this folder and names the result shop:1.0"]
+    answer: 2
+    explain: "build says where the image comes from. With both lines present, image gives the built result its name."
+  - after: "Bring it up and look at it"
+    type: output
+    q: "Which service can you open from the host?"
+    code: |
+      NAME           PORTS
+      shop-redis-1   6379/tcp
+      shop-web-1     0.0.0.0:8080->8080/tcp
+    options: ["web, on port 8080", "redis, on port 6379", "both"]
+    answer: 0
+    explain: "Only the line with an arrow is published. Redis can be reached only from inside the project's network."
+  - after: "The project name and the default network"
+    type: fill
+    q: "Your file is in the folder /lab/notes. Compose names the network ___."
+    options: ["default", "lab_notes", "notes_default"]
+    answer: 2
+    explain: "The project name is the folder's name, and Compose puts it in front of everything it creates."
+  - after: "`depends_on`: order, not readiness"
+    type: truefalse
+    q: "With a plain `depends_on`, web waits until the database accepts connections."
+    answer: false
+    explain: "It only waits until the database container has been started. Let the app retry, or wait for a healthcheck."
+  - after: "Named volumes survive `down`"
+    type: order
+    q: "The counter shows 3. What happens next? Put it in order."
+    options: ["up creates new containers", "down removes the containers, the volume stays", "The counter shows 4", "The same volume is mounted again"]
+    answer: [1, 0, 3, 2]
+    explain: "The number lives in the volume. New containers with the old volume simply carry on counting."
+  - after: "Change the file, run `up -d` again"
+    type: mcq
+    q: "You changed the app's code. How do you get it into the running stack?"
+    options: ["docker compose up -d --build", "docker compose logs", "docker compose restart"]
+    answer: 0
+    explain: "The code sits inside the image, so the image must be rebuilt first. A restart would run the old code again."
+  - after: "Worked example: fixing Anu's broken notes stack"
+    type: match
+    q: "Match each problem to its fix."
+    pairs:
+      - ["port maps to 8000, app listens on 5000", "change ports to 5000:5000"]
+      - ["REDIS_HOST=localhost", "use the service name cache"]
+      - ["not sure what Compose really reads", "run docker compose config"]
+    explain: "The right-hand port must be the app's own port, and services find each other by service name."
+  - after: "Scaling a service"
+    type: mcq
+    q: "Three web containers start, and each needs its own host port. What do you write under ports?"
+    options: ["\"8080:8080\"", "\"8080-8082:8080\"", "\"8080:8080-8082\""]
+    answer: 1
+    explain: "The range is on the host side, because one host port can be taken only once. Inside, every copy uses 8080."

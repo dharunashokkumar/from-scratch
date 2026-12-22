@@ -1,43 +1,24 @@
-{{define "content"}}
-<div class="track-head">
-  <header class="page-head">
-    <p class="crumbs"><a href="/#tracks">Tracks</a></p>
-    <h1>{{.D.Track.Title}}</h1>
-    <p class="lede">{{.D.Track.Summary}}</p>
-  </header>
-  {{- if .D.Signed}}
-  <div class="track-progress">
-    <span class="big num">{{.D.Done}} / {{len .D.Rows}}</span>
-    <div class="bar-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.D.Pct}}" aria-label="Track progress"><span style="width: {{.D.Pct}}%"></span></div>
-    <span class="muted">{{.D.Done}} of {{len .D.Rows}} lessons completed</span>
-  </div>
+{{define "content"}}{{$d := .D}}
+<header class="page-head">
+  <p class="crumbs"><a href="/tracks">{{if $d.Signed}}Library{{else}}What you learn{{end}}</a></p>
+  <h1>{{$d.T.Track.Title}}</h1>
+  <p class="lede">{{$d.T.Track.Summary}}</p>
+  {{- if $d.Signed}}
+  <p>{{$d.T.Done}} of {{$d.T.Total}} units done</p>
+  <div class="meter"><span style="transform:scaleX({{frac $d.T.Pct}})"></span></div>
+  <p class="actions"><a class="btn primary" href="/?track={{$d.T.Track.ID}}">Show it as a path</a></p>
   {{- else}}
-  <p class="notice info"><a href="/login?next=/tracks/{{.D.Track.ID}}">Sign in</a> to open lessons and keep your progress.</p>
+  <p class="notice info"><a href="/register">Create a free account</a> to open the units, or <a href="/try">try the first part</a> without one.</p>
   {{- end}}
-</div>
-
-<ol class="path">
-  {{- range .D.Rows}}
-  <li class="stop st-{{.Status}}">
-    <span class="node" aria-hidden="true">{{if eq .Status "completed"}}{{template "icon-check"}}{{else}}{{.N}}{{end}}</span>
-    <div class="stop-body">
-      <h2><a href="/lessons/{{.L.ID}}">{{.L.Title}}</a></h2>
-      <p class="meta">
-        <span class="badge st-{{.Status}}">{{if eq .Status "completed"}}completed{{else if eq .Status "started"}}started{{else}}not started{{end}}</span>
-        <span>Level {{.L.Level}}</span>
-        <span>{{.L.Minutes}} min</span>
-        {{- if .HasLab}}<span>lab</span>{{end}}
-        {{- if .HasQuiz}}<span>quiz</span>{{end}}
-      </p>
-      {{- if .Missing}}
-      <p class="pre muted">Before this: {{range $i, $m := .Missing}}{{if $i}}, {{end}}<a href="/lessons/{{$m.ID}}">{{$m.Title}}</a>{{end}}</p>
-      {{- else if and $.D.Signed .L.Prerequisites}}
-      <p class="pre ok-text">Prerequisites met</p>
-      {{- end}}
-    </div>
-  </li>
+</header>
+<ol class="parts">
+  {{- range $d.Units}}
+  <li class="pt-{{.State}}"><a href="/lessons/{{.L.ID}}">
+    <span class="pt-ic">{{if eq .State "done"}}{{template "icon" "check"}}{{else}}{{.N}}{{end}}</span>
+    <span class="pt-t"><strong>{{.L.Title}}</strong><small>{{if eq .State "done"}}Done{{else if eq .State "now"}}You are here{{else if .Done}}{{.Done}} of {{.Total}} parts done{{else}}{{len .Nodes}} parts{{end}}{{if .L.Lab}}, with a lab{{end}}</small></span>
+    {{- if .Crown}}<span class="u-crown">{{template "icon" "crown"}}<span class="sr-only">Lab passed</span></span>{{end}}</a></li>
   {{- else}}
-  <li class="empty">This track has no lessons yet.</li>
+  <li class="empty">This track has no units yet.</li>
   {{- end}}
 </ol>
 {{end}}

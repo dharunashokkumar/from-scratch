@@ -1,0 +1,62 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each phrase to how you place X."
+    pairs:
+      - ["immediate left of Y", "the very next seat on Y's left"]
+      - ["second to the right of Y", "skip one seat, then X"]
+      - ["next to Y", "touching Y, on either side"]
+      - ["at an end", "first or last seat"]
+    explain: "\"Second\" means you skip one seat. \"Next to\" and \"at an end\" give two choices, so you try both."
+  - after: "Reading the position words exactly"
+    type: fill
+    q: "X is third to the left of Y. There are ___ seats between them."
+    options: ["3", "1", "2"]
+    answer: 2
+    explain: "Third means skip two seats and take the next one: X _ _ Y."
+  - after: "Draw first, always"
+    type: truefalse
+    q: "In a circle puzzle you may put the first sure person at the top."
+    answer: true
+    explain: "A circle has no first seat. Only who sits next to whom matters, so any starting seat is fine."
+  - after: "Which clue to use when"
+    type: order
+    q: "In which order should you use the clues?"
+    options: ["Clues that only forbid a seat", "Clues that fix a seat", "Clues about people already placed"]
+    answer: [1, 2, 0]
+    explain: "A fixed seat starts the drawing and linked clues grow it. Clues that only forbid are best for killing cases at the end."
+  - after: "Linear row facing North (worked)"
+    type: mcq
+    q: "Five friends sit in seats 1 to 5, facing North. Indu is in the middle. Gopi is second to the right of Indu. Which seat is Gopi's?"
+    options: ["Seat 4", "Seat 5", "Seat 1", "Seat 2"]
+    answer: 1
+    explain: "The middle is seat 3. Skip seat 4 and take seat 5. Seat 4 is only the immediate right."
+  - after: "Row facing South: the flip"
+    type: mcq
+    q: "People in a row face South. At which end is their own leftmost person?"
+    options: ["The East end", "The West end", "The North end"]
+    answer: 0
+    explain: "When you face South your left hand points East. This is the opposite of a North-facing row."
+  - after: "Circle facing the centre"
+    type: mcq
+    q: "Going clockwise around a table: Ravi, Anu, Kumar, Priya. All face the centre. Who is on Ravi's immediate right?"
+    options: ["Anu", "Kumar", "Nobody", "Priya"]
+    answer: 3
+    explain: "Facing the centre, right is anticlockwise. One step back from Ravi is Priya. Anu is on the left."
+  - after: "Circle facing outward, and mixed facing"
+    type: truefalse
+    q: "People who face outward have their left side clockwise."
+    answer: false
+    explain: "That is the rule for facing the centre. Facing outward flips it, so left is anticlockwise."
+  - after: "Floor puzzles"
+    type: mcq
+    q: "A building has 3 floors. Anu lives immediately above Ravi. Ravi is not on floor 1. Where does Anu live?"
+    options: ["Floor 1", "Floor 2", "Floor 3"]
+    answer: 2
+    explain: "Ravi cannot be on 1, and not on 3 because Anu is above him. So Ravi is on 2 and Anu on 3."
+  - after: "Scheduling with a grid"
+    type: mcq
+    q: "One interview is held on each of Monday, Tuesday and Wednesday. Priya's is on Monday. Anu's is the day after Kumar's. Whose is on Wednesday?"
+    options: ["Kumar's", "Anu's", "Priya's", "You cannot tell"]
+    answer: 1
+    explain: "Tuesday and Wednesday are left, and Anu must come right after Kumar. So Kumar is Tuesday and Anu is Wednesday."

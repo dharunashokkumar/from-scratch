@@ -1,0 +1,62 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each job to its counting tool."
+    pairs:
+      - ["captain and vice-captain", "order matters: nPr"]
+      - ["a 2-person team", "order does not matter: nCr"]
+      - ["line up all n players", "n!"]
+    explain: "Ask one thing first: does swapping two people give a new result? For two different posts it does, for a team it does not."
+  - after: "The two rules everything is built on"
+    type: mcq
+    q: "You can go home by one of 4 buses OR one of 3 trains. How many ways are there?"
+    options: ["12", "7", "1", "4"]
+    answer: 1
+    explain: "You take only one vehicle, so you add: 4 + 3 = 7. You multiply only when you do both jobs."
+  - after: "Factorial: lining everyone up"
+    type: fill
+    q: "4! = 4 x 3 x 2 x 1 = ___"
+    options: ["10", "16", "24"]
+    answer: 2
+    explain: "A factorial multiplies all the numbers down to 1. Adding them gives the wrong 10."
+  - after: "Permutations (nPr): order matters"
+    type: mcq
+    q: "6 runners race. In how many ways can gold and silver be won?"
+    options: ["15", "12", "36", "30"]
+    answer: 3
+    explain: "Gold has 6 choices and then silver has 5, so 6 x 5 = 30. Gold and silver are different, so order matters."
+  - after: "Combinations (nCr): order does not matter"
+    type: mcq
+    q: "You pick 2 pizza toppings out of 6. How many different choices are there?"
+    options: ["15", "30", "12", "3"]
+    answer: 0
+    explain: "6 x 5 / 2 = 15. Onion + corn is the same pizza as corn + onion, so you divide by 2."
+  - after: "Letters with repeats (word arrangements)"
+    type: mcq
+    q: "How many different words can you make with all the letters of NOON?"
+    options: ["24", "12", "6", "4"]
+    answer: 2
+    explain: "4! = 24, divided by 2! for the two Ns and 2! for the two Os, gives 6. Swapping equal letters makes nothing new."
+  - after: "Restrictions: together, apart, fixed places"
+    type: mcq
+    q: "4 friends stand in a row. Ravi and Anu must stand together. How many ways are there?"
+    options: ["6", "12", "24", "8"]
+    answer: 1
+    explain: "Tie them into one bundle: 3 units give 3! = 6 ways. Inside the bundle there are 2 orders, so 6 x 2 = 12."
+  - after: "Circular arrangements"
+    type: mcq
+    q: "In how many ways can 5 people sit around a round table?"
+    options: ["120", "12", "60", "24"]
+    answer: 3
+    explain: "A circle has no first seat, so fix one person and arrange the other 4: 4! = 24. Using 5! counts every seating five times."
+  - after: "\"At least\" selections"
+    type: mcq
+    q: "You have 4 different fruits and take at least one. How many different choices are there?"
+    options: ["15", "16", "4", "8"]
+    answer: 0
+    explain: "Each fruit is in or out: 2 x 2 x 2 x 2 = 16. Take away the one choice with no fruit and 15 are left."
+  - after: "Distributing things"
+    type: truefalse
+    q: "3 different letters go into 2 post boxes in 2 x 2 x 2 = 8 ways."
+    answer: true
+    explain: "Each letter chooses one of 2 boxes, so you multiply 2 three times. The letters do the choosing, not the boxes."

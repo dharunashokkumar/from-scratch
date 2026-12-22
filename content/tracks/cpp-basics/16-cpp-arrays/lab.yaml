@@ -1,0 +1,63 @@
+id: cpp-arrays-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Lockers"
+steps:
+  - prompt: "Complete sumOf(a, n): give back the sum of the first n elements."
+    hint: "A box that starts at 0, and one loop from 0 to below n."
+  - prompt: "Complete secondLargest(a, n): give back the largest value that is smaller than the maximum. If there is none, give back -1. All values are 0 or larger."
+    hint: "Find the largest first. Then go through the array again, and skip all values that are equal to it."
+  - prompt: "Complete reverseArray(a, n): turn the array around in place."
+    hint: "One counter at the left end, one at the right end, and swap while left is smaller than right."
+  - prompt: "Complete rotateLeft(a, n): move each element one place to the left. The first one goes to the end."
+    hint: "Save the first element before you overwrite it."
+io: |
+  Input: commands. Each one has a word, then n (0 to 100), then n numbers.
+    sum, second, reverse, rotate
+  Output: one line per command.
+tests:
+  - name: "sample"
+    input: |
+      sum 3 5 6 7
+      second 5 3 9 2 9 7
+      reverse 4 1 2 3 4
+      rotate 4 1 2 3 4
+    expected: |
+      18
+      7
+      4 3 2 1
+      2 3 4 1
+  - name: "second largest needs care"
+    input: |
+      second 3 5 5 5
+      second 2 8 1
+      second 1 4
+      second 4 1 2 3 4
+    expected: |
+      -1
+      1
+      -1
+      3
+  - name: "reverse with an odd size and one element"
+    input: |
+      reverse 5 1 2 3 4 5
+      reverse 1 9
+    expected: |
+      5 4 3 2 1
+      9
+  - name: "sum of nothing and negative values"
+    input: |
+      sum 0
+      sum 2 -4 1
+    expected: |
+      0
+      -3
+  - name: "rotate small arrays"
+    input: |
+      rotate 1 7
+      rotate 2 7 8
+    expected: |
+      7
+      8 7

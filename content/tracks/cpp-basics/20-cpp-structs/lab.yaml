@@ -1,0 +1,78 @@
+id: cpp-structs-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "The class register"
+steps:
+  - prompt: "Complete average(all): the average of all marks. For an empty list, give back 0."
+    hint: "Add in a loop, then divide as a decimal number. Check for the empty list first."
+  - prompt: "Complete best(all): give back the whole student with the highest marks. If several have the same marks, take the one that comes first in the list."
+    hint: "Start with the first student. Use > and not >=, so that the first one stays."
+  - prompt: "Complete setMarks(all, name, marks): change the marks of the student with this name and return true. If nobody has this name, return false."
+    hint: "Look at the loop variable: a copy of a student does not help."
+  - prompt: "Complete before(a, b) for sorting: higher marks come first, and with equal marks the names are in alphabetical order."
+    hint: "Ask first if the marks are different. Only if not, compare the names."
+io: |
+  Input: commands, one per line.
+    add NAME MARKS     puts a student at the end of the list
+    average            prints the average with 2 decimals
+    best               prints the name and marks of the best student
+    set NAME MARKS     prints changed or not found
+    list               prints all students in sorted order
+  Output: as shown above.
+tests:
+  - name: "sample"
+    input: |
+      add Ravi 85
+      add Anu 92
+      add Kumar 78
+      average
+      best
+      list
+    expected: |
+      85.00
+      Anu 92
+      Anu 92
+      Ravi 85
+      Kumar 78
+  - name: "average of an empty list, and with decimals"
+    input: |
+      average
+      add Ravi 50
+      add Anu 51
+      average
+    expected: |
+      0.00
+      50.50
+  - name: "change marks"
+    input: |
+      add Ravi 40
+      add Anu 60
+      set Ravi 95
+      set Bala 10
+      best
+    expected: |
+      changed
+      not found
+      Ravi 95
+  - name: "equal marks, best is the first in the list"
+    input: |
+      add Zara 80
+      add Bala 80
+      add Mani 70
+      best
+      list
+    expected: |
+      Zara 80
+      Bala 80
+      Zara 80
+      Mani 70
+  - name: "one student with 0 marks"
+    input: |
+      add Ravi 0
+      best
+      average
+    expected: |
+      Ravi 0
+      0.00

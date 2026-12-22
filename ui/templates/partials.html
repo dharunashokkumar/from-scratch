@@ -120,7 +120,7 @@
 
 {{define "quiz-result"}}
 <div class="quiz-result {{if .Passed}}pass{{else}}fail{{end}}">
-  <p class="score"><strong>{{.Score}}%</strong> <span>{{.Correct}} of {{.Total}} correct</span> <span class="badge {{if .Passed}}ok{{else}}no{{end}}">{{if .Passed}}passed{{else}}below 80%{{end}}</span></p>
+  <p class="score"><strong>{{.Score}}%</strong> <span>{{.Correct}} of {{.Total}} correct</span> <span class="badge {{if .Passed}}ok{{else}}no{{end}}">{{if .Passed}}passed{{else}}below {{passMark}}%{{end}}</span></p>
   <ol class="qres">
     {{- range .Rows}}
     <li class="{{if .Correct}}ok{{else}}no{{end}}">
@@ -154,5 +154,7 @@
 <p class="empty">No runs yet. Run the command above in your terminal.</p>
 {{- end}}
 {{end}}
+
+{{define "copy-text"}}<span class="copy-row"><code>{{.}}</code><button type="button" class="copy small" data-copy="{{.}}">Copy</button></span>{{end}}
 
 {{define "copy-cmd"}}<div class="cmd-row"><code class="cmd">{{.}}</code><button type="button" class="copy small" data-copy="{{.}}">Copy</button></div>{{end}}

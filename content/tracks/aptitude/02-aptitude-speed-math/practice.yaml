@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: fill
+    q: "To square 35: 3 x 4 = 12, then write ___ after it."
+    options: ["15", "35", "25"]
+    answer: 2
+    explain: "Every number ending in 5 has a square ending in 25. So 35 squared is 1225."
+  - after: "Know these by heart (the price chart)"
+    type: mcq
+    q: "You forgot 17 x 6. Split it: 10 x 6 + 7 x 6. What do you get?"
+    options: ["92", "102", "112", "96"]
+    answer: 1
+    explain: "60 + 42 = 102. Splitting off the 10 turns a hard table into two easy ones."
+  - after: "Squares and cubes to remember"
+    type: mcq
+    q: "Which number is the square root of 576?"
+    options: ["23", "26", "28", "24"]
+    answer: 3
+    explain: "24 x 24 = 576. The square table read backwards gives you square roots at once."
+  - after: "The fraction to percent table"
+    type: mcq
+    q: "What is 16.67% of 300?"
+    options: ["50", "48", "30", "60"]
+    answer: 0
+    explain: "16.67% is 1/6, and 300 / 6 = 50. The fraction turns the question into one division."
+  - after: "Multiplying by 11"
+    type: match
+    q: "Match each multiplication to its shortcut."
+    pairs:
+      - ["x 5", "x 10, then halve"]
+      - ["x 25", "x 100, then divide by 4"]
+      - ["x 99", "x 100, then subtract the number"]
+      - ["34 x 11", "write 3, then 3 + 4, then 4"]
+    explain: "Each shortcut swaps a hard number for a round one: 5 is 10/2, 25 is 100/4, 99 is 100 - 1."
+  - after: "Near-base multiplication"
+    type: mcq
+    q: "Use base 100. What is 97 x 102?"
+    options: ["9906", "9994", "9894", "9904"]
+    answer: 2
+    explain: "Distances are -3 and +2. Cross: 97 + 2 = 99, so 9900. Then (-3) x (+2) = -6 gives 9894. Adding 6 is the common slip."
+  - after: "Numbers around a middle"
+    type: fill
+    q: "28 and 32 are both 2 away from 30. So 28 x 32 = 900 - ___."
+    options: ["2", "4", "8"]
+    answer: 1
+    explain: "(m + d)(m - d) = m^2 - d^2. Here d is 2, so you subtract 2 x 2 = 4 and get 896."
+  - after: "Approximation: read the options first"
+    type: truefalse
+    q: "The options are 798, 799, 800 and 801. Rounding every number is a safe way to choose."
+    answer: false
+    explain: "The options are only 1 apart, so a rounding error can push you to the wrong one. Work exactly when options are close."
+  - after: "The digit-sum check (casting out nines)"
+    type: mcq
+    q: "What is the digit sum of 5847, added until one digit is left?"
+    options: ["24", "6", "8", "4"]
+    answer: 1
+    explain: "5 + 8 + 4 + 7 = 24, and 2 + 4 = 6. Stopping at 24 is too early, because one digit must be left."
+  - after: "VBODMAS: the order of operations"
+    type: order
+    q: "Put the steps for 20 - [9 - (4 + 1)] in order."
+    options: ["20 - 4 = 16", "4 + 1 = 5", "9 - 5 = 4"]
+    answer: [1, 2, 0]
+    explain: "The innermost bracket goes first, then the outer bracket, then the subtraction outside."
