@@ -41,7 +41,13 @@ func BuildOwn(id, title, body, practice string) (l *Lesson, problems []string) {
 	if len(problems) > 0 {
 		return nil, problems
 	}
-	if n := len(parseSection(l.source["learn"], nil, newLessonIDs()).learnChunks()); n < 3 {
+	n := 0
+	for _, c := range parseSection(l.source["learn"], nil, newLessonIDs()).learnChunks() {
+		if c.head != "" { // text before the first heading is no idea
+			n++
+		}
+	}
+	if n < 3 {
 		bad("Learn has %d ### headings, it needs 3 or more", n)
 	}
 	xs, ps := parsePractice([]byte(practice), "exercises", l)
@@ -62,13 +68,13 @@ func BuildOwn(id, title, body, practice string) (l *Lesson, problems []string) {
 	}
 	l.practice = xs
 	renderLesson(l)
-	n := 0
+	words := 0
 	for i := range l.Parts {
-		n += wordsOf(l.Parts[i].Cards)
+		words += wordsOf(l.Parts[i].Cards)
 		l.Minutes += l.Parts[i].Minutes
 	}
-	if n < ownMinWords || n > ownMaxWords {
-		return nil, []string{fmt.Sprintf("the lesson has %d words, it needs %d to %d", n, ownMinWords, ownMaxWords)}
+	if words < ownMinWords || words > ownMaxWords {
+		return nil, []string{fmt.Sprintf("the lesson has %d words, it needs %d to %d", words, ownMinWords, ownMaxWords)}
 	}
 	return l, nil
 }

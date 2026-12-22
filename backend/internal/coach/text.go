@@ -238,7 +238,7 @@ func writePrompt(lib *content.Library, l *store.OwnLesson, problems []string) st
 If the topic is not about programming, computers, aptitude or getting a job, write the nearest useful lesson about those.
 Look at my_state for their level and at search_lessons for what the library already says; build on it, do not repeat it. Every fact and every output you show must be right: when you are not sure, leave it out.
 
-Rules, checked by a program:
+Rules (a program checks the format and refuses the lesson when it is wrong):
 - 600 to 1500 words in total.
 - Exactly these headings: "## Why it matters", "## 💡 Understand it simply", "## Learn".
 - "Understand it simply" has a real-life picture, what each part of it stands for, and a full step-by-step trace with the state after every step in a code block.
