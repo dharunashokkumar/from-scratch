@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each part to the cook with one dish."
+    pairs:
+      - ["your project", "the dish that you cooked yourself"]
+      - ["README", "the card beside the plate"]
+      - ["60 second talk", "what you say while they taste"]
+      - ["follow-up question", "and if the milk is sour?"]
+    explain: "A small dish that you know completely is better than a big one from the shop."
+  - after: "What a small project should show"
+    type: mcq
+    q: "Which project makes the better impression?"
+    options: ["A tiny app with tests, a deploy and a rollback that you can explain", "A big app that runs only on your laptop", "A copied Kubernetes setup that you do not understand"]
+    answer: 0
+    explain: "The way from commit to live counts here, not the size of the app."
+  - after: "The skeleton of the workflow"
+    type: output
+    q: "You open a pull request from the branch feat/menu. Which jobs run?"
+    code: "on:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n  test: {...}\n  deploy:\n    needs: test\n    if: github.event_name == 'push'"
+    options: ["test and deploy", "Only test", "None"]
+    answer: 1
+    explain: "The pull request starts the workflow. deploy is skipped, because the event is not a push."
+  - after: "A README that helps you"
+    type: fill
+    q: "The address of the badge ends with the name of the workflow file and then /___."
+    options: ["status.png", "badge.svg", "green.svg"]
+    answer: 1
+    explain: "GitHub draws the picture again for the current state, so you never change it by hand."
+  - after: "The talk of 60 seconds"
+    type: order
+    q: "Put the parts of the talk in the order from the lesson."
+    options: ["One mistake and what you changed", "What the app does", "What you would add next", "The way from pull request to live"]
+    answer: [1, 3, 0, 2]
+    explain: "What, how, a failure, and the next step. Then stop, so that the interviewer can ask."
+  - after: "Three kinds of questions"
+    type: mcq
+    q: "How do you answer: Why did you not use Jenkins?"
+    options: ["Jenkins is old and bad", "I did not know that it exists", "It would work too, but for one public repository I did not want to run a server"]
+    answer: 2
+    explain: "It names the price of the other way and shows when you would decide differently."
+  - after: "Be honest, and practise"
+    type: truefalse
+    q: "In an interview it is better to invent experience than to say: I have not used that yet."
+    answer: false
+    explain: "The follow-up question uncovers it. Say what you know and how you would start."

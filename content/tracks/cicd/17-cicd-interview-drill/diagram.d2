@@ -1,0 +1,16 @@
+direction: right
+
+pr: "Pull request"
+test: "test\n1 minute" {style.fill: "#e7f5ff"}
+main: "merge to main" {style.fill: "#fff3bf"}
+build: "build once\nversion = commit" {style.fill: "#e7f5ff"}
+deploy: "deploy\nsecret from settings" {style.fill: "#e7f5ff"}
+smoke: "smoke test" {shape: diamond; style.fill: "#fff3bf"}
+live: "live" {style.fill: "#d8f3dc"}
+back: "rollback" {style.fill: "#ffe3e3"}
+talk: "60 seconds:\nwhat, how, failure, next" {shape: page}
+
+pr -> test -> main -> build -> deploy -> smoke
+smoke -> live: "ok"
+smoke -> back: "fails"
+live -> talk: "you explain it" {style.stroke-dash: 3}

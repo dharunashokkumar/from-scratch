@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "The interviewer asks: Why does your deploy job download an artifact instead of building? Which answer is best?"
+    options:
+      - "Because GitHub does not allow a second build"
+      - "Because the tutorial did it this way"
+      - "So that exactly the files from the build job go live, and not a second, slightly different build"
+      - "Because artifacts are more modern"
+    answer: 2
+    explain: "It gives the reason and the danger that is avoided. A second build can pick up other versions of packages."
+  - type: mcq
+    q: "What is the best reaction if you are asked about a tool that you have never used?"
+    options:
+      - "Say that you have not used it, what you know about it, and how you would start"
+      - "Say that you have used it in many projects"
+      - "Change the topic"
+      - "Say that the tool is bad"
+    answer: 0
+    explain: "The next question would uncover an invented story. An honest answer with a plan shows how you learn."
+  - type: order
+    q: "Users complain right after your deploy. Put your answer in a good order."
+    options:
+      - "Find the cause in logs and in the change"
+      - "Add a test, so that it does not come back"
+      - "Roll back to the last good version"
+      - "Check quickly that the errors started with the deploy"
+    answer: [3, 2, 0, 1]
+    explain: "A quick look, then stop the damage. The search for the cause has time as soon as the users can work again."
+  - type: short
+    q: "What is the small picture in a README called that shows whether the workflow is green? One word."
+    answer: "badge"
+    explain: "GitHub makes it for each workflow file. It shows the default branch, unless you say something else."
+  - type: mcq
+    q: "Why does the workflow run for a pull request and for a push to main?"
+    options:
+      - "Because one of the two often fails to start"
+      - "To use up the free minutes"
+      - "Because Git needs two runs for a merge"
+      - "The first one checks before the merge, the second one checks and deploys the merged state"
+    answer: 3
+    explain: "Two changes can be green alone and broken together. The run on main sees the result."
+  - type: mcq
+    q: "Which sentence fits best into your talk of 60 seconds?"
+    options:
+      - "I used GitHub Actions, YAML, Bash, Python, Git and Linux"
+      - "Once the run was green although tests failed. A pipe hid the exit code, and I fixed it with pipefail"
+      - "My pipeline has never had a problem"
+      - "First I want to explain the history of DevOps"
+    answer: 1
+    explain: "A real fault with a cause and a repair shows that you have done the work."

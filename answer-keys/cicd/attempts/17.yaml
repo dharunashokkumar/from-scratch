@@ -1,0 +1,40 @@
+- step: 1
+  name: every push
+  pass: false
+  do: "cd /lab/shop; printf 'on: [push, pull_request]\\npermissions: {contents: read}\\njobs:\\n  test:\\n    runs-on: x\\n    timeout-minutes: 5\\n    steps: [{uses: actions/checkout@v7}, {run: make test}]\\n' > .github/workflows/pipeline.yml; git add .; git commit -qm x"
+- step: 1
+  name: no permissions
+  pass: false
+  do: "cd /lab/shop; printf 'on: {push: {branches: [main]}, pull_request: }\\njobs:\\n  test:\\n    runs-on: x\\n    timeout-minutes: 5\\n    steps: [{uses: actions/checkout@v7}, {run: make test}]\\n' > .github/workflows/pipeline.yml; git add .; git commit -qm x"
+- step: 1
+  name: direct call and permissions in the job
+  pass: true
+  do: "cd /lab/shop; printf 'on: {push: {branches: main}, pull_request: {branches: [main]}}\\njobs:\\n  test:\\n    permissions: {contents: read}\\n    runs-on: x\\n    timeout-minutes: 5\\n    steps: [{uses: actions/checkout@v7}, {run: make test}]\\n' > .github/workflows/pipeline.yml; git add .; git commit -qm x"
+- step: 2
+  name: deploy also for pull requests
+  pass: false
+  do: "cd /lab/shop; printf '  build:\\n    needs: test\\n    runs-on: x\\n    steps: [{uses: actions/checkout@v7}, {run: make build VERSION=$GITHUB_SHA}, {uses: actions/upload-artifact@v7, with: {name: d, path: dist}}]\\n  deploy:\\n    needs: build\\n    runs-on: x\\n    steps: [{uses: actions/checkout@v7}, {uses: actions/download-artifact@v8, with: {name: d, path: dist}}, {run: bash deploy.sh dist, env: {TOKEN: \"${{ secrets.DEPLOY_TOKEN }}\"}}]\\n' >> .github/workflows/pipeline.yml; git commit -qam x"
+- step: 2
+  name: condition with the branch
+  pass: true
+  do: "cd /lab/shop; printf '  build:\\n    needs: test\\n    runs-on: x\\n    steps: [{uses: actions/checkout@v7}, {run: \"make build VERSION=${{ github.sha }}\"}, {uses: actions/upload-artifact@v7, with: {name: d, path: dist}}]\\n  deploy:\\n    needs: [test, build]\\n    if: github.ref == %srefs/heads/main%s\\n    runs-on: x\\n    steps: [{uses: actions/checkout@v7}, {uses: actions/download-artifact@v8, with: {name: d, path: out}}, {run: bash deploy.sh out, env: {TOKEN: \"${{ secrets.DEPLOY_TOKEN }}\"}}]\\n' \"'\" \"'\" >> .github/workflows/pipeline.yml; git commit -qam x"
+- step: 3
+  name: rollback always
+  pass: false
+  do: "cd /lab/shop; printf '      - run: bash smoke.sh\\n      - if: always()\\n        run: bash rollback.sh\\n' >> .github/workflows/pipeline.yml; git commit -qam x"
+- step: 3
+  name: rollback hides the failure
+  pass: false
+  do: "cd /lab/shop; printf '      - run: bash smoke.sh || bash rollback.sh\\n' >> .github/workflows/pipeline.yml; git commit -qam x"
+- step: 3
+  name: rollback in the shell, still red
+  pass: true
+  do: "cd /lab/shop; printf '      - run: bash smoke.sh || { bash rollback.sh; exit 1; }\\n' >> .github/workflows/pipeline.yml; git commit -qam x"
+- step: 4
+  name: badge of another file
+  pass: false
+  do: "cd /lab/shop; printf '# Shop\\n![p](https://github.com/example-student/shop/actions/workflows/checks.yml/badge.svg)\\n## From commit to live\\ntest, build, deploy, smoke\\n## Roll back\\nbash rollback.sh\\n' > README.md; git commit -qam x"
+- step: 5
+  name: only the words
+  pass: false
+  do: "echo 'shop pull request test build artifact main smoke test rollback mistake next.' > /lab/talk.txt"
