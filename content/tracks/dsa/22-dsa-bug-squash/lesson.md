@@ -248,11 +248,11 @@ Build with the debug flags above, then run the tests with the lab's Run button, 
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Open with the method: "I will read the failing test, reproduce it, then narrow down." It frames everything that follows.
 - Narrate hypotheses and how you will test each one.
 - After a fix, run the whole suite and propose a regression test unprompted.
 - No-AI rounds: expect `-fsanitize`, gdb and prints to be your only help. AI-pair rounds: you are scored on catching wrong AI fixes.
-- See interview.md for practice questions with model answers.
+- The interview questions of this lesson have model answers.

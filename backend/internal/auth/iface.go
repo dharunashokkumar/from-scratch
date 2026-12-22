@@ -30,7 +30,7 @@ const SessionCookie = "fs_session"
 
 // Authenticator is what the web UI and API handlers need.
 type Authenticator interface {
-	// Register creates a user (first user ever becomes owner) and returns a
+	// Register creates a user (see Service.Register for who becomes owner) and returns a
 	// new session token for the browser cookie.
 	Register(ctx context.Context, email, name, password string) (sessionToken string, u *store.User, err error)
 	// Login checks the password and returns a new session token.

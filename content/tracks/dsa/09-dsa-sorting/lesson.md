@@ -229,11 +229,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Know the table: merge O(n log n) always and stable; quick average O(n log n), worst O(n^2), in-place; std::sort is introsort.
 - "Sort first" is often the first step of a solution: say the O(n log n) cost out loud.
 - Custom comparators are a common source of bugs in live coding. Say "strict weak ordering, never <=".
 - Count inversions and "merge k sorted lists" are classic follow-ups that test the merge step.
-- AI-pair: check comparators and merge indices first. See interview.md.
+- AI-pair: check comparators and merge indices first.

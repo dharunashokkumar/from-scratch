@@ -1,0 +1,72 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each part to the restaurant."
+    pairs:
+      - ["load balancer", "the receptionist who seats guests"]
+      - ["health check", "the manager asking \"all OK?\""]
+      - ["Auto Scaling group", "the staffing agency with a contract"]
+      - ["launch template", "the job card for each new waiter"]
+    explain: "The receptionist spreads guests, the manager finds sick waiters, and the agency sends new ones."
+  - after: "see"
+    type: order
+    q: "A server gets sick. Put what happens in order."
+    options: ["The load balancer stops sending it requests", "Its health check fails 3 times", "A new server starts and passes its checks", "The Auto Scaling group removes it"]
+    answer: [1, 0, 3, 2]
+    explain: "Three failures are needed, so one slow answer does not kill a good server."
+  - after: "The pieces and how they connect"
+    type: mcq
+    q: "You need /api/* to go to other servers than the rest. Where do you set this?"
+    options: ["In the launch template", "In a listener rule", "In the health check"]
+    answer: 1
+    explain: "The listener's rules look at the path and choose the target group."
+  - after: "Launch template: the recipe"
+    type: mcq
+    q: "New servers boot from your template but nothing runs on them. What is a likely cause?"
+    options: ["The subnet is missing in the template", "The template has only one version", "The user data was not base64-encoded"]
+    answer: 2
+    explain: "Inside template JSON nobody encodes the script for you, so plain text gives a server that runs nothing."
+  - after: "Target group and health checks"
+    type: output
+    q: "About how long until a broken server stops getting traffic?"
+    code: |-
+      health check interval:  10 s
+      healthy threshold:      2
+      unhealthy threshold:    3
+    options: ["30 seconds", "20 seconds", "10 seconds"]
+    answer: 0
+    explain: "Three failed checks, 10 seconds apart, make about 30 seconds. 20 seconds is the time to be trusted again."
+  - after: "The ALB and its listener"
+    type: mcq
+    q: "Every request in the app's log shows the same IP address. Why?"
+    options: ["Only one customer uses the shop", "The log is broken", "It is the load balancer's address"]
+    answer: 2
+    explain: "The app talks to the load balancer. The customer's real IP is in the X-Forwarded-For header."
+  - after: "The Auto Scaling group"
+    type: fill
+    q: "The Auto Scaling group tries to keep the number of servers at the ___ value."
+    options: ["desired", "maximum", "minimum"]
+    answer: 0
+    explain: "Desired is the target. Minimum and maximum are only the limits it may move between."
+  - after: "Scaling policies"
+    type: output
+    q: "How many servers will target tracking ask for?"
+    code: |-
+      servers now:   2
+      average CPU:   90%
+      target CPU:    50%
+      max:           4
+    options: ["3", "4", "2"]
+    answer: 1
+    explain: "2 x 90 / 50 = 3.6, rounded up to 4. That is still within the maximum."
+  - after: "Watch a replacement"
+    type: truefalse
+    q: "You terminate a server in the group and lower the desired number too. The group still replaces it."
+    answer: false
+    explain: "The group only fills up to the desired number. Lower that number and nothing is missing."
+  - after: "High availability, put together"
+    type: mcq
+    q: "Which habit makes servers safe to throw away?"
+    options: ["Keep sessions, files and data elsewhere", "Log in and fix each server by hand", "Use one very big server"]
+    answer: 0
+    explain: "If nothing important lives on a server, losing it costs nothing. That is what stateless means."

@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each pod word to its part in the hotel."
+    pairs:
+      - ["Pod", "one room for a group"]
+      - ["container", "one guest in the room"]
+      - ["Pod IP", "the room number they share"]
+      - ["init container", "the cleaner who leaves before guests arrive"]
+    explain: "Guests of one room share its number and its cupboard. The cleaner must be finished before they come in."
+  - after: see
+    type: mcq
+    q: "A container ends with exit code 0. When is it started again?"
+    options: ["With restartPolicy Never", "With restartPolicy OnFailure", "With restartPolicy Always"]
+    answer: 2
+    explain: "Always restarts no matter how the container ended. OnFailure only reacts to a non-zero exit code."
+  - after: "What a Pod is, and why not just a container"
+    type: truefalse
+    q: "Two containers in one pod can run on different nodes."
+    answer: false
+    explain: "A pod is always placed as a whole. Its containers share one node, one IP address and one lifecycle."
+  - after: "Your first pod from YAML"
+    type: output
+    q: "What does READY 1/1 mean?"
+    code: |
+      NAME   READY   STATUS    RESTARTS   AGE   IP          NODE
+      shop   1/1     Running   0          2s    10.42.0.9   lab
+    options: ["Pod 1 of 1 in the cluster", "1 of its 1 containers is ready", "It was restarted once"]
+    answer: 1
+    explain: "The second number counts the containers in this pod, the first how many of them are ready."
+  - after: "Getting inside: exec, logs, port-forward"
+    type: match
+    q: "Match each command to what you use it for."
+    pairs:
+      - ["kubectl logs", "read what the app printed"]
+      - ["kubectl exec", "run a command inside the container"]
+      - ["kubectl port-forward", "open the pod from your machine"]
+    explain: "All three are for looking and debugging. port-forward is not meant for real users."
+  - after: "Two containers, one localhost (sidecar)"
+    type: output
+    q: "The poller's first call failed, the second worked. Why?"
+    code: |
+      wget: can't connect to remote host (127.0.0.1): Connection refused
+      notes API up
+    options: ["The API container was not listening yet", "The two containers have different IPs", "The Service was missing"]
+    answer: 0
+    explain: "Containers in a pod do not wait for each other. A helper must be ready to try again."
+  - after: "Init containers: work that must finish first"
+    type: fill
+    q: "`Init:0/1` means that ___ init containers have finished so far."
+    options: ["one", "all", "zero"]
+    answer: 2
+    explain: "The app container starts only after every init container has ended with exit code 0."
+  - after: "Lifecycle in a real cluster: every status you will meet"
+    type: match
+    q: "Match each status to its likely cause."
+    pairs:
+      - ["ImagePullBackOff", "wrong image name or tag"]
+      - ["CrashLoopBackOff", "the app starts and dies again and again"]
+      - ["Pending, FailedScheduling", "no node has enough room"]
+      - ["Completed", "the job ended with exit code 0"]
+    explain: "The status already tells you where to look: image, app, or cluster."
+  - after: "Deleting a pod, and why bare pods are \"cattle with no farmer\""
+    type: order
+    q: "You delete a pod whose app ignores SIGTERM. Put the steps in order."
+    options: ["Kubernetes waits up to 30 seconds", "SIGKILL ends the app", "SIGTERM is sent", "The pod is gone"]
+    answer: [2, 0, 1, 3]
+    explain: "The app gets a polite request and time to finish first. A bare pod is then gone for good."

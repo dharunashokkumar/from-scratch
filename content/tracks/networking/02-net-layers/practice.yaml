@@ -1,0 +1,56 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the courier picture to the network word."
+    pairs: [["the letter", "application data"], ["envelope with departments", "segment with ports"], ["box with postal address", "IP packet"], ["sack with a sticker", "Ethernet frame"]]
+    explain: "Each layer packs what it got into a bigger cover. The box travels to the end, the sack is changed at each centre."
+  - after: "Why layers at all"
+    type: truefalse
+    q: "A browser must work differently on Wi-Fi than on a cable."
+    answer: false
+    explain: "Each layer does one job. The browser hands data down and does not care how the link carries it."
+  - after: "The two models"
+    type: match
+    q: "Match each protocol to its TCP/IP layer."
+    pairs: [["HTTP", "Application"], ["TCP", "Transport"], ["IP", "Internet"], ["Ethernet", "Link"]]
+    explain: "The internet runs these four layers. The OSI numbers are still used when people talk, like L4 and L7."
+  - after: "Encapsulation and PDU names"
+    type: match
+    q: "Match each address to the header that carries it."
+    pairs: [["port numbers", "TCP header"], ["IP addresses", "IP header"], ["MAC addresses", "Ethernet header"]]
+    explain: "The port picks the program, the IP picks the host, and the MAC picks the next device on this link."
+  - after: "Step by step: sending (going down the stack)"
+    type: order
+    q: "A request goes down the stack. Put the steps in order."
+    options: ["IP adds its header", "The card sends signals", "curl writes the request", "TCP adds its header", "Ethernet adds its header"]
+    answer: [2, 3, 0, 4, 1]
+    explain: "The data starts in the program. Each lower layer wraps it once more before the bits leave."
+  - after: "Step by step: receiving (going up the stack)"
+    type: mcq
+    q: "What does the receiving TCP use to find the right program?"
+    options: ["The source MAC", "The destination port", "The TTL", "The host name"]
+    answer: 1
+    explain: "The IP address found the machine. The port finds the program that is listening on it."
+  - after: "What changes at each hop"
+    type: truefalse
+    q: "The destination MAC stays the same from your laptop to the server."
+    answer: false
+    explain: "The MAC names only the next device, so each router writes a new one. The destination IP is the part that stays."
+  - after: "Which device works at which layer"
+    type: match
+    q: "What does each device look at?"
+    pairs: [["switch", "destination MAC"], ["router", "destination IP"], ["L7 proxy", "HTTP path and headers"]]
+    explain: "A device reads its own layer and those below. That is why a switch cannot filter by URL."
+  - after: "What \"L4 versus L7\" means in DevOps"
+    type: mcq
+    q: "You want to balance Postgres connections. Which load balancer fits?"
+    options: ["None, only HTTP can be balanced", "L7 only, it reads the path", "A switch", "L4, it works for any TCP service"]
+    answer: 3
+    explain: "An L4 balancer sees only IPs and ports, so it does not need to understand the Postgres protocol."
+  - after: "Read a capture, field by field"
+    type: output
+    q: "Which number is the port of the server?"
+    code: "127.0.0.1.48046 > 127.0.0.1.8080: Flags [P.], length 87"
+    options: ["8080", "48046", "87", "127"]
+    answer: 0
+    explain: "tcpdump writes IP.port. After > comes the destination, here port 8080. 48046 is the client's random port."

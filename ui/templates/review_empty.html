@@ -1,0 +1,10 @@
+{{define "content"}}
+<section class="blank-page">
+  {{template "mascot" "rest"}}
+  <h1>Nothing to review today</h1>
+  <p>Questions you get wrong come back here after 1, 3, 7 and 16 days, so they stick.</p>
+  {{- with .D.Next}}{{if and .Lesson .Part}}
+  <p class="end-go"><a class="btn primary big" href="/lessons/{{.Lesson.ID}}/p/{{.Part.ID}}">Go on learning</a><span class="end-next">Next: {{.Lesson.Title}}</span></p>
+  {{- end}}{{else}}<p class="end-go"><a class="btn primary big" href="/tracks">Open the library</a></p>{{end}}
+</section>
+{{end}}

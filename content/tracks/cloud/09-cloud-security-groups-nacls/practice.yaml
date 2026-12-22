@@ -1,0 +1,63 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each firewall word to the society."
+    pairs:
+      - ["security group", "a flat watchman who remembers faces"]
+      - ["network ACL", "a forgetful guard at the wing gate"]
+      - ["rule number", "a line number, lowest is read first"]
+      - ["stateless", "the reply is checked again"]
+    explain: "The watchman knows you when you leave. The gate guard checks you both ways."
+  - after: "Two firewalls, two places"
+    type: order
+    q: "A packet goes from the app subnet to the database subnet. Put the checks in order."
+    options: ["Receiver's NACL, in", "Sender's security group, out", "Receiver's security group, in", "Sender's NACL, out"]
+    answer: [1, 3, 0, 2]
+    explain: "Think of leaving home: your own door, your gate, the other gate, the other door."
+  - after: "Security groups: the rules"
+    type: truefalse
+    q: "You can write a security group rule that says \"deny 203.0.113.7\"."
+    answer: false
+    explain: "Security groups have only allow rules. To block one address you need a network ACL."
+  - after: "Security group referencing: the badge trick"
+    type: mcq
+    q: "App servers come and go with new IPs. What should db-sg allow as the source?"
+    options: ["The app-sg group", "The IP of each app server", "0.0.0.0/0, the password protects it"]
+    answer: 0
+    explain: "Any server wearing the app-sg badge gets in. You never edit the rule when servers change."
+  - after: "The classic three-tier pattern, step by step"
+    type: match
+    q: "Match each group to who may reach it."
+    pairs:
+      - ["alb-sg", "the whole internet, on 443"]
+      - ["app-sg", "only the load balancer, on 8080"]
+      - ["db-sg", "only the app servers, on 5432"]
+    explain: "Each tier accepts traffic only from the tier in front of it, so nobody can skip a step."
+  - after: "Network ACLs: numbered, stateless, allow AND deny"
+    type: output
+    q: "Which line decides for a packet from 10.0.11.66 to port 5432?"
+    code: |-
+      50   deny   all        10.0.11.66/32
+      100  allow  tcp 5432   10.0.11.0/24
+      *    deny   all        0.0.0.0/0
+    options: ["Line 100, it is allowed", "Line 50, it is denied", "Line *, it is denied"]
+    answer: 1
+    explain: "A NACL reads from the lowest number and stops at the first match. Line 100 is never read."
+  - after: "Ephemeral ports: why the outbound NACL needs 1024-65535"
+    type: mcq
+    q: "Postgres listens on 5432. To which port does its reply go?"
+    options: ["Port 5432 on the app server", "Port 443, like all replies", "The app's temporary high port"]
+    answer: 2
+    explain: "The client gets a temporary port from its own OS. The reply goes there, so a NACL must allow it."
+  - after: "Build `db-nacl`, a worked example"
+    type: fill
+    q: "A subnet has exactly one NACL, so you ___ its association."
+    options: ["replace", "add", "delete"]
+    answer: 0
+    explain: "You swap the old one for the new one. A subnet can never have two NACLs, or none."
+  - after: "When to use which"
+    type: mcq
+    q: "One IP range attacks your whole subnet. What do you use?"
+    options: ["A new route table", "A security group deny rule", "A NACL deny rule"]
+    answer: 2
+    explain: "Only a NACL can say \"deny\", and it covers the whole subnet with one rule."

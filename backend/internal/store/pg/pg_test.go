@@ -105,6 +105,48 @@ func TestMigrateDownUp(t *testing.T) {
 	}
 }
 
+// Lessons completed and labs passed before 0003 stay finished units and crowns.
+func TestGameMigrationKeepsOldProgress(t *testing.T) {
+	ctx := context.Background()
+	s := pgtest.Store(t)
+	down, err := os.ReadFile("migrations/down/0003_game.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool().Exec(ctx, string(down)); err != nil {
+		t.Fatal(err)
+	}
+	u := &store.User{Email: "old@example.com"}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	for id, st := range map[string]store.ProgressStatus{"done": store.ProgressCompleted, "open": store.ProgressStarted} {
+		if err := s.SetProgress(ctx, &store.Progress{UserID: u.ID, LessonID: id, Status: st}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []store.LabResult{{LessonID: "done", Passed: true}, {LessonID: "done", Passed: true}, {LessonID: "open"}} {
+		r.UserID = u.ID
+		if err := s.AddLabResult(ctx, &r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := s.ListParts(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, p := range ps {
+		got[p.LessonID+"/"+p.PartID] = true
+	}
+	if len(ps) != 2 || !got["done/*"] || !got["done/do"] {
+		t.Fatalf("parts after migration = %+v", ps)
+	}
+}
+
 func TestMigrateConcurrent(t *testing.T) {
 	ctx := context.Background()
 	url := pgtest.URL(t)

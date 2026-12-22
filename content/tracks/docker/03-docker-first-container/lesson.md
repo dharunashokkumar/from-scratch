@@ -73,7 +73,7 @@ command                                        state after it
 docker run -d --name web nginx:1.27-alpine     web: running, ID 9b11cec7bffc..., PID 1 = nginx master
                                                4 nginx workers; prompt returns at once (-d)
 docker logs web                                prints nginx's start-up lines ("start worker process ...")
-docker exec web ps                             a SECOND process (ps) runs inside web, prints 6 lines,
+docker exec web ps                             a SECOND process (ps) runs inside web, lists 6 processes,
                                                ends; web keeps running
 docker stop web                                SIGQUIT (nginx's stop signal) -> nginx exits cleanly
                                                web: exited (0); files kept; docker ps no longer shows it

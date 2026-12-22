@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the kitchen to the incident role or step."
+    pairs: [["head chef", "incident commander"], ["waiter who informs the tables", "comms"], ["person at the whiteboard", "scribe"], ["serve a cold menu now", "mitigate"]]
+    explain: "First the guests get food, then someone repairs the oven. Each person has one clear job."
+  - after: "What an incident is, and its shape"
+    type: order
+    q: "Put these incident phases in order."
+    options: ["Mitigate", "Confirm and scope", "Learn: write the postmortem", "Detect", "Verify"]
+    answer: [3, 1, 0, 4, 2]
+    explain: "You must know it is real before you act, and you verify before you call it over."
+  - after: "Roles"
+    type: truefalse
+    q: "If you are alone on call, you can skip the roles and just start fixing."
+    answer: false
+    explain: "You then play every role yourself. Without updates and notes, others wait in the dark and the timeline is lost."
+  - after: "Severity"
+    type: match
+    q: "Match each problem to its severity."
+    pairs: [["checkout down for everyone", "SEV1"], ["search down, buying still works", "SEV2"], ["one report page is slow", "SEV3"]]
+    explain: "Ask how many users are hit, if money or data is at risk, and if there is a workaround."
+  - after: "The first five minutes, in order"
+    type: mcq
+    q: "Why do you save status, logs and ports before a restart?"
+    options: ["The restart needs them", "It makes the restart faster", "The restart can wipe the clues", "Customers ask for them"]
+    answer: 2
+    explain: "After a restart the old process and its state are gone, and with them the proof of what was wrong."
+  - after: "Mitigate first, investigate second"
+    type: mcq
+    q: "Which of these is NOT a safe quick fix?"
+    options: ["chmod -R 777 on the app folder", "Rolling back the deploy", "Turning off a new feature flag", "Moving traffic to a healthy server"]
+    answer: 0
+    explain: "777 lets every user and program change your code. It opens a new problem to hide the old one."
+  - after: "Status updates"
+    type: mcq
+    q: "This update misses one thing: 'Shop is down for all customers. We are investigating.' What?"
+    options: ["Who is affected", "Who caused it", "What is broken", "The time of the next update"]
+    answer: 3
+    explain: "Without a time for the next news, people start asking you, and you lose time answering."
+  - after: "systemd tools for the drill"
+    type: output
+    q: "What is the service doing now?"
+    code: "Active: activating (auto-restart) (Result: exit-code)"
+    options: ["Working normally", "It died and waits for the next try", "It was stopped on purpose", "It is loading a new version"]
+    answer: 1
+    explain: "systemd waits RestartSec seconds after a failure and then tries again. Read the journal for the reason."
+  - after: "When faults stack"
+    type: mcq
+    q: "You fixed one fault and systemctl says active (running). What now?"
+    options: ["Close the incident", "Reboot to be sure", "Test with curl from the user's side", "Write the postmortem"]
+    answer: 2
+    explain: "A second fault may hide behind the first. In the drill the app was running, but on the wrong port."
+  - after: "Blameless postmortem"
+    type: truefalse
+    q: "'Ravi must be more careful with deploys' is a good follow-up."
+    answer: false
+    explain: "It changes a person, not the system. A health check after each deploy would catch the next mistake."

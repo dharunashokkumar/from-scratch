@@ -239,14 +239,15 @@ a `.env` file with `DB_PASSWORD=hunter2`. Look what happened:
 
    Anyone who can pull `shop:1.3` can read the password.
 
-A `.dockerignore` file in the root of the context lists paths to leave out,
-with the same patterns as `.gitignore`:
+A `.dockerignore` file in the root of the context lists paths to leave out.
+The patterns look like `.gitignore`, but they start at the context root: `*.log`
+matches only there, `**/*.log` matches in every folder:
 
 ```
 junk/
 .env
 .git
-*.log
+**/*.log
 ```
 
 After adding it, the rebuild shows `load .dockerignore ... transferring

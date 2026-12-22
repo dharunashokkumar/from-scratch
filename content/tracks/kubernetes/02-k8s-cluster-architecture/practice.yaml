@@ -1,0 +1,64 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each cluster part to its job in the port."
+    pairs:
+      - ["API server", "the reception desk"]
+      - ["etcd", "the ledger with every order"]
+      - ["scheduler", "the berth planner"]
+      - ["kubelet", "the dock foreman"]
+    explain: "Everyone goes through reception. The planner picks a dock, and the foreman there gets the work done."
+  - after: see
+    type: truefalse
+    q: "The scheduler starts the containers on the node it picks."
+    answer: false
+    explain: "It only writes down which node the pod belongs to. The kubelet on that node starts the containers."
+  - after: "Two halves: the control plane and the nodes"
+    type: mcq
+    q: "Where do your own app's pods normally run?"
+    options: ["Inside the API server", "Inside etcd", "On the worker nodes"]
+    answer: 2
+    explain: "The control plane decides, the nodes do the work. They meet only through the API server."
+  - after: "The control plane, part by part"
+    type: match
+    q: "Match each control plane part to what is lost without it."
+    pairs:
+      - ["etcd", "the cluster's memory"]
+      - ["scheduler", "a node for each new pod"]
+      - ["controller manager", "replacing pods that are missing"]
+      - ["API server", "the front door for every request"]
+    explain: "Each part does one job. That is why a symptom often points straight at one part."
+  - after: "A node, part by part"
+    type: fill
+    q: "The program on a node that really runs containers is ___."
+    options: ["containerd", "kube-proxy", "etcd"]
+    answer: 0
+    explain: "The kubelet tells containerd what to start. kube-proxy only looks after network rules."
+  - after: "Honest about the lab: k3s packs it into one process"
+    type: truefalse
+    q: "k3s is a toy that only imitates Kubernetes."
+    answer: false
+    explain: "It is real, certified Kubernetes. It just packs all the parts into one program."
+  - after: "Looking at the control plane from kubectl"
+    type: output
+    q: "Is this node healthy?"
+    code: |
+      MemoryPressure=False
+      DiskPressure=False
+      PIDPressure=False
+      Ready=True
+    options: ["Yes, ready and without any pressure", "No, three checks say False", "Only the memory is fine"]
+    answer: 0
+    explain: "Pressure=False is good news: nothing is running short. Ready is the one that must be True."
+  - after: "Worked example: one apply, every footprint"
+    type: order
+    q: "You apply a new Deployment. Put the events in order."
+    options: ["Scheduled: pod assigned to a node", "Started container", "ScalingReplicaSet: from 0 to 1", "SuccessfulCreate: created pod"]
+    answer: [2, 3, 0, 1]
+    explain: "Deployment controller, ReplicaSet controller, scheduler, kubelet: each one reacts to the step before."
+  - after: "What breaks when a part is down"
+    type: mcq
+    q: "`kubectl` gets no answer because the API server is down. What about your running website?"
+    options: ["It stops at once", "It restarts every minute", "It keeps running"]
+    answer: 2
+    explain: "The containers run on the nodes. You just cannot change or repair anything until the API server is back."

@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each build word to its part in the pancake story."
+    pairs:
+      - ["layer", "one pancake"]
+      - ["build cache", "the fridge of old pancakes"]
+      - ["cache key", "the label on a pancake"]
+      - ["build context", "the shopping bag for the cook"]
+    explain: "If the fridge holds a pancake with the same label, the cook reuses it. That is a cache hit."
+  - after: see
+    type: truefalse
+    q: "After the first cache miss, later unchanged lines can still be CACHED."
+    answer: false
+    explain: "Every pancake sits on the one below. Once one is fresh, all those above it must be fresh too."
+  - after: "How Docker decides \"CACHED\" or \"run it\""
+    type: mcq
+    q: "You save `app.py` again without changing a letter. What happens to its COPY line?"
+    options: ["It stays CACHED", "It runs again", "The build fails"]
+    answer: 0
+    explain: "COPY looks at the file's content, not at its time. Same bytes, same key."
+  - after: "Worked example: watch the miss chain"
+    type: output
+    q: "Only `app.py` changed. Why did the install run again?"
+    code: |
+      [2/4] WORKDIR /app              CACHED
+      [3/4] COPY . .                  DONE 0.1s
+      [4/4] RUN sh install-deps.sh    DONE 6.2s
+    options: ["The library list changed", "It comes after the line that missed", "RUN lines are never cached"]
+    answer: 1
+    explain: "COPY . . includes app.py, so it missed. Every line after a miss runs again, even with the same text."
+  - after: "Order lines from \"rarely changes\" to \"often changes\""
+    type: order
+    q: "Put these lines in the order that keeps the install cached."
+    options: ["COPY . .", "RUN pip install -r requirements.txt", "COPY requirements.txt ."]
+    answer: [2, 1, 0]
+    explain: "The install then depends only on the list. Your code changes all day, so it goes last."
+  - after: "Order lines from \"rarely changes\" to \"often changes\""
+    type: match
+    q: "Match each language to the files you copy first."
+    pairs:
+      - ["Python", "requirements.txt"]
+      - ["Go", "go.mod and go.sum"]
+      - ["Node", "package.json and package-lock.json"]
+    explain: "These files list the libraries and change rarely. Copying them first keeps the slow install cached."
+  - after: "The build context and .dockerignore"
+    type: mcq
+    q: "A folder holds `.env` with a password and no `.dockerignore`. What does `COPY . .` do?"
+    options: ["Skips files that start with a dot", "Asks before copying secrets", "Copies the password into the image"]
+    answer: 2
+    explain: "COPY . . takes everything in the folder. Anyone who can pull the image can then read the password."
+  - after: "--no-cache: when you want a clean build"
+    type: fill
+    q: "To run every line again and ignore stored layers, use `docker build ___`."
+    options: ["--no-cache", "--pull", "-t"]
+    answer: 0
+    explain: "--pull only refreshes the base image, and -t only names the result."
+  - after: "Combining RUN lines"
+    type: output
+    q: "The first RUN made a 40 MB file, the last one deleted it. Is the image smaller now?"
+    code: |
+      CREATED BY                        SIZE
+      RUN rm /tmp/notes-src.tar         8.19kB
+      RUN head -c 40000000 /dev/ur...   40MB
+    options: ["Yes, the file is gone", "Yes, by half", "No, the 40 MB layer is still there"]
+    answer: 2
+    explain: "A layer never changes after its line ends. The later rm only hides the file."

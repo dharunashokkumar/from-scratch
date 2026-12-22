@@ -1,0 +1,85 @@
+{{/* One exercise before it is answered. Data: exView (never holds the answer). */}}
+{{define "exercise"}}{{$n := .N}}{{$t := .Type}}
+<div class="ex ex-{{$t}}" data-n="{{$n}}">
+  <input type="hidden" name="x{{$n}}" value="{{.ID}}">
+  {{- if eq $t "fill"}}
+  <p class="ex-do">Tap the missing word</p>
+  <h2 class="ex-q" id="q{{$n}}"><span class="qt">{{.Before}}</span><span class="blank" data-blank><span class="sr-only">blank</span></span><span class="qt">{{.After}}</span></h2>
+  {{- else}}
+  <p class="ex-do">{{if eq $t "truefalse"}}True or false?{{else if eq $t "order"}}Tap in the right order{{else if eq $t "match"}}Tap the pairs{{else if eq $t "output"}}Read the code{{else if eq $t "short"}}Type the answer{{else}}Pick one{{end}}</p>
+  <h2 class="ex-q" id="q{{$n}}"><span class="qt">{{.Q}}</span></h2>
+  {{- end}}
+  {{- with .Code}}<pre class="ex-code"><code>{{.}}</code></pre>{{end}}
+  {{- if eq $t "truefalse"}}
+  <div class="opts two" role="radiogroup" aria-labelledby="q{{$n}}">
+    <label class="choice"><input type="radio" name="a{{$n}}" value="true"><span class="key" aria-hidden="true">1</span><span class="ct">True</span></label>
+    <label class="choice"><input type="radio" name="a{{$n}}" value="false"><span class="key" aria-hidden="true">2</span><span class="ct">False</span></label>
+  </div>
+  {{- else if eq $t "order"}}
+  <ol class="order" data-order>
+    {{- range $p, $_ := .Options}}
+    <li><select name="a{{$n}}_{{add $p 1}}" aria-label="Position {{add $p 1}}">
+      <option value="">choose…</option>
+      {{- range $j, $o := $.Options}}<option value="{{$j}}">{{$o}}</option>{{end}}
+    </select></li>
+    {{- end}}
+  </ol>
+  {{- else if eq $t "match"}}
+  <ul class="match" data-match>
+    {{- range $i, $l := .Left}}
+    <li><label for="m{{$n}}_{{$i}}">{{$l}}</label> <select id="m{{$n}}_{{$i}}" name="a{{$n}}_{{add $i 1}}">
+      <option value="">choose…</option>
+      {{- range $j, $r := $.Right}}<option value="{{$j}}">{{$r}}</option>{{end}}
+    </select></li>
+    {{- end}}
+  </ul>
+  {{- else if eq $t "short"}}
+  <input class="short" type="text" name="a{{$n}}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" aria-labelledby="q{{$n}}">
+  {{- else}}
+  <div class="opts{{if eq $t "fill"}} words{{end}}" role="radiogroup" aria-labelledby="q{{$n}}">
+    {{- range $j, $o := .Options}}
+    <label class="choice"><input type="radio" name="a{{$n}}" value="{{$j}}"><span class="key" aria-hidden="true">{{add $j 1}}</span><span class="ct">{{$o}}</span></label>
+    {{- end}}
+  </div>
+  {{- end}}
+</div>
+{{end}}
+
+{{/* The answer sheet. Data: checked. */}}
+{{define "sheet"}}
+<div class="verdict {{if .OK}}yes{{else}}nope{{end}}">
+  <p class="v-head"><span class="v-ic">{{if .OK}}{{template "icon" "check"}}{{else}}{{template "icon" "cross"}}{{end}}</span>{{if .OK}}Right{{else}}Not quite{{end}}</p>
+  {{- if not .OK}}{{with .Want}}<p class="v-want"><strong>Answer:</strong> <span class="qt">{{.}}</span></p>{{end}}{{end}}
+  {{- with .Explain}}<p class="v-why qt">{{.}}</p>{{end}}
+</div>
+{{end}}
+
+{{/* The end of a part or a review session. Data: finishView. */}}
+{{define "finish"}}
+<section class="end{{if .Passed}} won{{end}}" aria-labelledby="end-h">
+  {{- if .Passed}}<div class="bits" aria-hidden="true">{{range seq 14}}<i></i>{{end}}</div>{{end}}
+  {{template "mascot" (or (and .Passed "cheer") "think")}}
+  {{- if not .Passed}}
+  <h1 id="end-h">{{.Correct}} of {{.Total}} right</h1>
+  <p class="end-sub">You need {{passMark}}% to finish this unit. The ones you missed are now in your review list. Read the explanations once more, then try again.</p>
+  <p class="end-go"><a class="btn primary big" href="{{.Retry}}" data-go>Try the quiz again</a></p>
+  <p><a href="/lessons/{{.Lesson.ID}}">Back to the lesson parts</a></p>
+  {{- else}}
+  <h1 id="end-h">{{if eq .Mode "review"}}Review done{{else if .R.UnitDone}}Unit finished: {{.Lesson.Title}}{{else if .Quiz}}{{.Correct}} of {{.Total}} right{{else}}Part finished{{end}}</h1>
+  <ul class="end-stats">
+    <li class="st-xp"><span class="big-n" {{if .R.XP}}data-count="{{.R.XP}}"{{end}}>{{if .R.XP}}+{{end}}{{.R.XP}}</span><span>XP{{if not .R.XP}}, already earned{{end}}</span></li>
+    <li class="st-streak"><span class="big-n">{{.R.Streak}}</span><span>{{plural .R.Streak "day" "days"}} in a row{{if .R.StreakUp}}, today counts{{end}}</span></li>
+  </ul>
+  <div class="goal-row">
+    <p>{{if .R.GoalJustMet}}<strong>Today's goal is done.</strong> Anything more is extra.{{else if ge .R.XPToday .Goal}}Today's goal is done.{{else}}Today: {{.R.XPToday}} of {{.Goal}} XP{{end}}</p>
+    <div class="meter sun"><span style="transform:scaleX({{frac .GoalPct}})"></span></div>
+  </div>
+  {{- range .R.NewBadges}}
+  <p class="new-badge"><span class="badge-ic">{{template "icon" "crown"}}</span><span><strong>New badge: {{.Title}}</strong><br>{{.How}}</span></p>
+  {{- end}}
+  <p class="end-go"><a class="btn primary big" href="{{.Next}}" data-go>Continue</a>{{with .NextText}}<span class="end-next">Next: {{.}}</span>{{end}}</p>
+  {{- if .Lab}}<p>Want the crown for this unit? <a href="/lessons/{{.Lesson.ID}}/p/do">Do its lab</a> (30 XP, optional).</p>{{end}}
+  <p><a href="/">Stop here for now</a></p>
+  {{- end}}
+</section>
+{{end}}

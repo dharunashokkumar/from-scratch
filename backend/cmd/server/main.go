@@ -4,6 +4,7 @@
 //	fromscratch-server migrate                  apply database migrations
 //	fromscratch-server validate-content [dir]   check the lesson library
 //	fromscratch-server create-token --email E --name N
+//	fromscratch-server create-user --email E --name N [--owner]
 //	fromscratch-server version
 //
 // Configuration comes from FS_* environment variables (see internal/config).
@@ -27,9 +28,11 @@ import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/config"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/content"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/jobs"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/mcpserver"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/oauth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store/pg"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/web"
 	"github.com/dharunashokkumar/from-scratch/backend/protocol"
@@ -51,6 +54,8 @@ commands:
   validate-content [dir]         check the lesson library (default $FS_CONTENT_DIR)
   create-token --email E --name N
                                  print a new API token for an existing user
+  create-user --email E --name N [--owner]
+                                 make an account and print its password once
   version                        print the version
 `)
 }
@@ -99,6 +104,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return content.RunValidate(dir, content.Options{D2Path: cfg.D2Path, CacheDir: cfg.CacheDir}, stdout)
 	case "create-token":
 		return createToken(cfg, args, stdout, stderr)
+	case "create-user":
+		return createUser(cfg, args, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n", cmd)
 		usage(stderr)
@@ -165,6 +172,54 @@ func createToken(cfg config.Config, args []string, stdout, stderr io.Writer) int
 	return 0
 }
 
+// createUser makes an account from the shell. Only the password goes to
+// stdout, so it can be piped into a password manager; it is never stored.
+func createUser(cfg config.Config, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("create-user", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	email := fs.String("email", "", "email of the new user")
+	name := fs.String("name", "", "display name")
+	owner := fs.Bool("owner", false, "make this user the owner (refused when there is one)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *email == "" || *name == "" || fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "create-user: --email and --name are required, and nothing else but --owner")
+		return 2
+	}
+	ctx := context.Background()
+	st, err := openStore(ctx, cfg)
+	if err != nil {
+		fmt.Fprintln(stderr, "create-user:", err)
+		return 1
+	}
+	defer st.Close()
+	password, u, err := auth.NewService(st, auth.Options{}).CreateUser(ctx, *email, *name, *owner)
+	if err != nil {
+		fmt.Fprintln(stderr, "create-user:", err)
+		return 1
+	}
+	fmt.Fprintf(stderr, "created %s (%s). The password is printed once; change it at %s/settings/password\n", u.Email, u.Role, cfg.BaseURL)
+	fmt.Fprintln(stdout, password)
+	return 0
+}
+
+// hourly runs fn now and then every hour until ctx ends.
+func hourly(ctx context.Context, log *slog.Logger, what string, fn func(context.Context) error) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if err := fn(ctx); err != nil && ctx.Err() == nil {
+			log.Warn(what+" failed", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // app is the assembled server.
 type app struct {
 	handler http.Handler
@@ -202,8 +257,24 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		Registration: cfg.Registration,
 		Secret:       cfg.Secret,
 		TrustProxy:   cfg.TrustProxy,
+
+		AllowOwnerSignup: cfg.OwnerSignup,
+		MCPChallenge:     oauth.Challenge(cfg.BaseURL),
 	})
+	oauthSvc := oauth.New(st, oauth.Options{BaseURL: cfg.BaseURL, ClientIP: authSvc.ClientIP, Log: log})
+	if hasOwner, err := st.HasOwner(ctx); err != nil {
+		return fail(err)
+	} else if !hasOwner && cfg.Registration == config.RegistrationOpen {
+		if cfg.OwnerSignup {
+			log.Warn("no owner yet and FS_ALLOW_OWNER_SIGNUP is set: the first person to sign up becomes the owner")
+		} else {
+			log.Warn("no owner yet: run create-user --owner")
+		}
+	}
+	go hourly(ctx, log, "purge expired logins", authSvc.PurgeExpired)
+	go hourly(ctx, log, "purge expired OAuth rows", oauthSvc.Purge)
 	learnSvc := learn.New(st)
+	gameSvc := game.New(st, learnSvc, holder.Get)
 	hub := jobs.NewHub(st, log)
 	if err := hub.Start(ctx); err != nil {
 		return fail(err)
@@ -211,22 +282,24 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 
 	mux := http.NewServeMux()
 	api.New(api.Deps{
-		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc,
+		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc, Game: gameSvc,
 		BaseURL: cfg.BaseURL, Version: version,
 	}).Routes(mux)
 	ws, err := web.New(web.Deps{
-		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc,
-		BaseURL: cfg.BaseURL, DevMode: cfg.Dev, UIDir: cfg.UIDir,
+		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc, Game: gameSvc, OAuth: oauthSvc,
+		BaseURL: cfg.BaseURL, DevMode: cfg.Dev, UIDir: cfg.UIDir, DownloadDir: cfg.DownloadDir,
 	})
 	if err != nil {
 		return fail(fmt.Errorf("web: %w", err))
 	}
 	ws.Routes(mux)
-	mcp := authSvc.LoadUser(authSvc.RequireUser(mcpserver.Handler(mcpserver.Deps{Store: st, Lib: holder.Get, Learn: learnSvc})))
+	oauthSvc.Routes(mux)
+	tools := mcpserver.Handler(mcpserver.Deps{Store: st, Lib: holder.Get, Learn: learnSvc, Game: gameSvc, Challenge: oauth.Challenge(cfg.BaseURL)})
+	mcp := oauthSvc.Protect(tools, authSvc.LoadUser(authSvc.RequireUser(tools)))
 	mux.Handle(protocol.PathMCP, mcp)
 	mux.Handle(protocol.PathMCP+"/", mcp)
 
-	return &app{handler: middleware(mux, log), store: st, holder: holder, hub: hub}, nil
+	return &app{handler: middleware(authSvc.LimitDeviceCodes(mux), log), store: st, holder: holder, hub: hub}, nil
 }
 
 func serve(cfg config.Config, log *slog.Logger) error {

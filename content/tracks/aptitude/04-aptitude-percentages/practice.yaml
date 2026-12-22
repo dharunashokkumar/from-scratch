@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: fill
+    q: "15% means 15 paise out of every ___."
+    options: ["100 rupees", "rupee", "paisa"]
+    answer: 1
+    explain: "One rupee is 100 paise, and percent means \"out of 100\". So 15% is 15 paise in each rupee."
+  - after: "Finding x% of y"
+    type: mcq
+    q: "What is 15% of 360? Use 10% and 5%."
+    options: ["54", "36", "45", "24"]
+    answer: 0
+    explain: "10% is 36 and 5% is half of that, 18. Together 36 + 18 = 54."
+  - after: "What percent is A of B"
+    type: mcq
+    q: "18 of 24 students passed. What percent passed?"
+    options: ["18%", "72%", "75%", "133%"]
+    answer: 2
+    explain: "18 / 24 = 3/4 = 75%. The whole is all 24 students, so 24 goes at the bottom."
+  - after: "Percent change and the multiplier"
+    type: match
+    q: "Match each change to its multiplier."
+    pairs:
+      - ["up 10%", "x 1.10"]
+      - ["up 25%", "x 1.25"]
+      - ["down 20%", "x 0.80"]
+      - ["down 5%", "x 0.95"]
+    explain: "A rise adds to 1 and a fall takes away from 1. Down 20% keeps 80%, so it is x 0.80 and not x 0.20."
+  - after: "Going backwards: finding the original"
+    type: truefalse
+    q: "A bag costs Rs 900 after a 10% discount. Its price before the discount was Rs 990."
+    answer: false
+    explain: "The 10% was taken from the old price. So the old price is 900 / 0.9 = Rs 1,000, not 900 plus 10%."
+  - after: "Change of base: \"more than\" vs \"less than\""
+    type: mcq
+    q: "Ravi earns 50% more than Anu. By what percent does Anu earn less than Ravi?"
+    options: ["50%", "25%", "100%", "33.33%"]
+    answer: 3
+    explain: "Let Anu earn 100, so Ravi earns 150. Anu is 50 less, and 50 / 150 = 33.33%, because the base is now Ravi."
+  - after: "Successive change"
+    type: mcq
+    q: "A price rises 30% and then falls 10%. What is the total change?"
+    options: ["Up 20%", "Up 17%", "Up 23%", "Up 27%"]
+    answer: 1
+    explain: "1.3 x 0.9 = 1.17, a rise of 17%. The 10% fall is counted on the bigger price, so 30 - 10 is wrong."
+  - after: "Repeated change: growth and depreciation"
+    type: mcq
+    q: "Rs 10,000 grows 20% every year. How much is it after 2 years?"
+    options: ["Rs 14,400", "Rs 14,000", "Rs 12,000", "Rs 14,200"]
+    answer: 0
+    explain: "10,000 x 1.2 = 12,000, then 12,000 x 1.2 = 14,400. The second 20% is counted on 12,000."
+  - after: "Expenditure = price x consumption"
+    type: fill
+    q: "The price of milk doubles. To spend the same money, a family can buy only ___ as much milk."
+    options: ["twice", "one quarter", "half"]
+    answer: 2
+    explain: "Spend = price x amount. If the price is x 2, the amount must be x 1/2 to keep the spend fixed."
+  - after: "Election and exam problems"
+    type: mcq
+    q: "Two candidates. The winner gets 60% of the valid votes and wins by 500 votes. How many valid votes were there?"
+    options: ["1,250", "833", "2,500", "5,000"]
+    answer: 2
+    explain: "The loser gets 40%, so the gap is 20% of the votes. 20% = 500 gives 2,500 votes in all."

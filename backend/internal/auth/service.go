@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +30,10 @@ const APITokenPrefix = "fst_"
 
 // Extra errors (beyond iface.go).
 var (
-	ErrTooManyAttempts = errStr("too many login attempts, try again later")
+	ErrTooManyAttempts = errStr("too many attempts, try again later")
+	ErrBusy            = errStr("the server is busy, try again in a moment")
+	ErrPasswordTooLong = errStr("password is too long")
+	ErrSamePassword    = errStr("the new password is the same as the old one")
 	ErrInvalidEmail    = errStr("enter a valid email address")
 	ErrDeviceInvalid   = errStr("unknown or expired code")
 	ErrDeviceUsed      = errStr("this code was already used")
@@ -44,23 +48,48 @@ type Options struct {
 	Secret       []byte // HMAC key for CSRF tokens; nil = random per process
 	TrustProxy   bool   // client IP from CF-Connecting-IP / X-Forwarded-For
 
-	// Login rate limit: at most LoginAttempts failures per IP+email per LoginWindow.
+	// MCPChallenge is the WWW-Authenticate header of a 401 from /mcp; it
+	// points MCP clients at the OAuth server. "" = the plain Bearer challenge.
+	MCPChallenge string
+
+	// AllowOwnerSignup lets the first web sign-up become the owner when
+	// Registration is open. Without it an open platform only gets an owner from
+	// `fromscratch-server create-user --owner`, never from a stranger who
+	// happens to be first. first-only and closed are not affected.
+	AllowOwnerSignup bool
+
+	// Login rate limit per LoginWindow: at most LoginAttempts failures per
+	// IP+email, 5x that per IP (one IP trying many emails) and 10x that per
+	// email (many IPs trying one email).
 	LoginAttempts int           // default 10
 	LoginWindow   time.Duration // default 10 min
+
+	// Registration rate limit: at most RegisterAttempts per IP per hour (a
+	// college often shares one IP) and 5 per email per hour.
+	RegisterAttempts int // default 30
 
 	DeviceTTL      time.Duration // default 10 min
 	DeviceInterval time.Duration // default 5 s
 }
 
-// Service implements Authenticator on top of a store.Store.
+// Store is what the auth service needs from the database.
+type Store interface {
+	store.Store
+	store.AccountStore
+}
+
+// Service implements Authenticator on top of a Store.
 type Service struct {
-	st   store.Store
+	st   Store
 	opt  Options
 	now  func() time.Time
 	sec  []byte
 	regM sync.Mutex // serialises Register so only one first user becomes owner
 
-	limiter *limiter
+	limIPEmail, limIP, limEmail *Limiter // failed logins
+	limRegIP, limRegEmail       *Limiter // sign-ups
+	limPassword                 *Limiter // failed password changes, per user
+	limDevice                   *Limiter // new device codes, per IP
 
 	devMu    sync.Mutex
 	lastPoll map[string]time.Time // device code hash -> last poll
@@ -69,7 +98,7 @@ type Service struct {
 var _ Authenticator = (*Service)(nil)
 
 // NewService builds the auth service.
-func NewService(st store.Store, cfg Options) *Service {
+func NewService(st Store, cfg Options) *Service {
 	if cfg.SessionTTL <= 0 {
 		cfg.SessionTTL = 30 * 24 * time.Hour
 	}
@@ -84,6 +113,9 @@ func NewService(st store.Store, cfg Options) *Service {
 	}
 	if cfg.LoginWindow <= 0 {
 		cfg.LoginWindow = 10 * time.Minute
+	}
+	if cfg.RegisterAttempts <= 0 {
+		cfg.RegisterAttempts = 30
 	}
 	if cfg.DeviceTTL <= 0 {
 		cfg.DeviceTTL = 10 * time.Minute
@@ -100,8 +132,14 @@ func NewService(st store.Store, cfg Options) *Service {
 	}
 	return &Service{
 		st: st, opt: cfg, now: cfg.Now, sec: sec,
-		limiter:  newLimiter(cfg.LoginAttempts, cfg.LoginWindow, cfg.Now),
-		lastPoll: map[string]time.Time{},
+		limIPEmail:  NewLimiter(cfg.LoginAttempts, cfg.LoginWindow, cfg.Now),
+		limIP:       NewLimiter(5*cfg.LoginAttempts, cfg.LoginWindow, cfg.Now),
+		limEmail:    NewLimiter(10*cfg.LoginAttempts, cfg.LoginWindow, cfg.Now),
+		limRegIP:    NewLimiter(cfg.RegisterAttempts, time.Hour, cfg.Now),
+		limRegEmail: NewLimiter(5, time.Hour, cfg.Now),
+		limPassword: NewLimiter(cfg.LoginAttempts, cfg.LoginWindow, cfg.Now),
+		limDevice:   NewLimiter(30, 10*time.Minute, cfg.Now),
+		lastPoll:    map[string]time.Time{},
 	}
 }
 
@@ -110,6 +148,9 @@ func HashToken(raw string) string {
 	h := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(h[:])
 }
+
+// RandToken returns 256 random bits as URL-safe text.
+func RandToken() string { return randToken() }
 
 func randToken() string {
 	b := make([]byte, 32)
@@ -130,18 +171,17 @@ func validEmail(e string) bool {
 	return ok && local != "" && domain != "" && !strings.Contains(domain, "@") && !strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".")
 }
 
-// Register creates a user; the first user ever becomes owner.
-func (s *Service) Register(ctx context.Context, email, name, password string) (string, *store.User, error) {
-	email = NormalizeEmail(email)
-	if !validEmail(email) {
-		return "", nil, ErrInvalidEmail
-	}
+func checkNewPassword(password string) error {
 	if utf8.RuneCountInString(password) < MinPasswordLen {
-		return "", nil, ErrWeakPassword
+		return ErrWeakPassword
 	}
-	if len(password) > 1024 {
-		return "", nil, errStr("password is too long")
+	if len(password) > MaxPasswordLen {
+		return ErrPasswordTooLong
 	}
+	return nil
+}
+
+func cleanName(name, email string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name, _, _ = strings.Cut(email, "@")
@@ -149,9 +189,23 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (s
 	if utf8.RuneCountInString(name) > 100 {
 		name = string([]rune(name)[:100])
 	}
+	return name
+}
 
-	s.regM.Lock()
-	defer s.regM.Unlock()
+// Register creates a user from the web form and signs them in. With
+// first-only (and closed) the first user ever becomes owner and nobody else
+// can register. With open everyone is a learner, unless AllowOwnerSignup is
+// set and the platform has no users yet.
+func (s *Service) Register(ctx context.Context, email, name, password string) (string, *store.User, error) {
+	email = NormalizeEmail(email)
+	if !validEmail(email) {
+		return "", nil, ErrInvalidEmail
+	}
+	if err := checkNewPassword(password); err != nil {
+		return "", nil, err
+	}
+	name = cleanName(name, email)
+
 	n, err := s.st.CountUsers(ctx)
 	if err != nil {
 		return "", nil, err
@@ -159,24 +213,36 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (s
 	if n > 0 && s.opt.Registration != RegistrationOpen {
 		return "", nil, ErrRegistrationClosed
 	}
-	if _, err := s.st.UserByEmail(ctx, email); err == nil {
-		return "", nil, ErrEmailTaken
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return "", nil, err
+	if !s.limRegIP.Take(IPKey(clientIPFrom(ctx))) || !s.limRegEmail.Take(email) {
+		return "", nil, ErrTooManyAttempts
 	}
-	phc, err := HashPassword(password)
+	// Hash before the email lookup, so a taken email takes as long to answer
+	// as a free one, and outside the lock, so sign-ups do not queue on it.
+	phc, err := hashCtx(ctx, password, defaultParams)
 	if err != nil {
 		return "", nil, err
 	}
-	role := store.RoleLearner
-	if n == 0 {
-		role = store.RoleOwner
+
+	s.regM.Lock()
+	defer s.regM.Unlock()
+	if n, err = s.st.CountUsers(ctx); err != nil {
+		return "", nil, err
 	}
-	u := &store.User{Email: email, Name: name, PasswordHash: phc, Role: role}
-	if err := s.st.CreateUser(ctx, u); err != nil {
-		if errors.Is(err, store.ErrConflict) {
-			return "", nil, ErrEmailTaken
-		}
+	if n > 0 && s.opt.Registration != RegistrationOpen {
+		return "", nil, ErrRegistrationClosed
+	}
+	u := &store.User{Email: email, Name: name, PasswordHash: phc, Role: store.RoleLearner}
+	if n == 0 && (s.opt.Registration != RegistrationOpen || s.opt.AllowOwnerSignup) {
+		err = s.st.CreateOwner(ctx, u)
+	} else {
+		err = s.st.CreateUser(ctx, u)
+	}
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		return "", nil, ErrEmailTaken
+	case errors.Is(err, store.ErrOwnerExists): // another process was faster
+		return "", nil, ErrRegistrationClosed
+	case err != nil:
 		return "", nil, err
 	}
 	tok, err := s.newSession(ctx, u.ID)
@@ -186,34 +252,129 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (s
 	return tok, u, nil
 }
 
+// CreateUser makes an account with a random password, for the create-user
+// command. It ignores the registration mode. owner fails with
+// store.ErrOwnerExists when the platform has one.
+func (s *Service) CreateUser(ctx context.Context, email, name string, owner bool) (password string, u *store.User, err error) {
+	email = NormalizeEmail(email)
+	if !validEmail(email) {
+		return "", nil, ErrInvalidEmail
+	}
+	password = randToken()[:24] // 144 bits
+	phc, err := hashCtx(ctx, password, defaultParams)
+	if err != nil {
+		return "", nil, err
+	}
+	u = &store.User{Email: email, Name: cleanName(name, email), PasswordHash: phc, Role: store.RoleLearner}
+	if owner {
+		err = s.st.CreateOwner(ctx, u)
+	} else {
+		err = s.st.CreateUser(ctx, u)
+	}
+	if errors.Is(err, store.ErrConflict) {
+		err = ErrEmailTaken
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return password, u, nil
+}
+
 // Login checks the password and returns a new session token. Failures are
-// rate-limited per client IP (from the request context, see LoadUser) + email.
+// rate-limited per client IP (from the request context, see LoadUser), per
+// email, and per both.
 func (s *Service) Login(ctx context.Context, email, password string) (string, *store.User, error) {
 	email = NormalizeEmail(email)
-	key := clientIPFrom(ctx) + "|" + email
-	if !s.limiter.allow(key) {
+	if !validEmail(email) || len(password) > MaxPasswordLen {
+		return "", nil, ErrBadCredentials // no such account can exist
+	}
+	ip := IPKey(clientIPFrom(ctx))
+	both := ip + "|" + email
+	if !s.limIP.Take(ip) {
 		return "", nil, ErrTooManyAttempts
 	}
+	if !s.limIPEmail.Take(both) {
+		s.limIP.Release(ip)
+		return "", nil, ErrTooManyAttempts
+	}
+	if !s.limEmail.Take(email) {
+		s.limIP.Release(ip)
+		s.limIPEmail.Release(both)
+		return "", nil, ErrTooManyAttempts
+	}
+	notCounted := func() { // the attempt was not a wrong password
+		s.limIP.Release(ip)
+		s.limIPEmail.Release(both)
+		s.limEmail.Release(email)
+	}
+
 	u, err := s.st.UserByEmail(ctx, email)
-	if err != nil {
-		if !errors.Is(err, store.ErrNotFound) {
-			return "", nil, err
-		}
-		_, _ = VerifyPassword(dummyPHC(), password)
-		s.limiter.fail(key)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		notCounted()
+		return "", nil, err
+	}
+	phc := dummyPHC()
+	if u != nil {
+		phc = u.PasswordHash
+	}
+	ok, err := verifyCtx(ctx, phc, password)
+	if errors.Is(err, ErrBusy) || ctx.Err() != nil {
+		notCounted()
+		return "", nil, errors.Join(err, ctx.Err())
+	}
+	if err != nil || !ok || u == nil {
 		return "", nil, ErrBadCredentials
 	}
-	ok, err := VerifyPassword(u.PasswordHash, password)
-	if err != nil || !ok {
-		s.limiter.fail(key)
-		return "", nil, ErrBadCredentials
-	}
-	s.limiter.reset(key)
+	notCounted()
+	s.limIPEmail.Reset(both)
 	tok, err := s.newSession(ctx, u.ID)
 	if err != nil {
 		return "", nil, err
 	}
 	return tok, u, nil
+}
+
+// ChangePassword sets a new password after checking the current one, and signs
+// out every other browser. sessionToken is the raw cookie value of the session
+// that stays signed in. API tokens and connected apps are not touched.
+func (s *Service) ChangePassword(ctx context.Context, userID int64, sessionToken, current, next string) error {
+	if err := checkNewPassword(next); err != nil {
+		return err
+	}
+	if len(current) > MaxPasswordLen {
+		return ErrBadCredentials
+	}
+	key := strconv.FormatInt(userID, 10)
+	if !s.limPassword.Take(key) {
+		return ErrTooManyAttempts
+	}
+	u, err := s.st.UserByID(ctx, userID)
+	if err != nil {
+		s.limPassword.Release(key)
+		return err
+	}
+	ok, err := verifyCtx(ctx, u.PasswordHash, current)
+	if errors.Is(err, ErrBusy) || ctx.Err() != nil {
+		s.limPassword.Release(key)
+		return errors.Join(err, ctx.Err())
+	}
+	if err != nil || !ok {
+		return ErrBadCredentials
+	}
+	s.limPassword.Release(key)
+	if current == next {
+		return ErrSamePassword
+	}
+	phc, err := hashCtx(ctx, next, defaultParams)
+	if err != nil {
+		return err
+	}
+	return s.st.ChangePassword(ctx, userID, phc, HashToken(sessionToken))
+}
+
+// PurgeExpired deletes sessions and device codes that ended over a day ago.
+func (s *Service) PurgeExpired(ctx context.Context) error {
+	return s.st.PurgeLogins(ctx, s.now().Add(-24*time.Hour))
 }
 
 func (s *Service) newSession(ctx context.Context, userID int64) (string, error) {

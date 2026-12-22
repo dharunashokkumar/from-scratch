@@ -57,15 +57,15 @@ reference       int& r = x;              nickname for x                 no new b
 
 **🎬 What the program does, step by step**
 
-The program: `makeMarks` books 3 ints on the heap, fills them with marks, and returns the slip. `main` then adds the marks by walking a pointer, and gives the rooms back. (Addresses are example numbers; your machine prints different ones, but the gaps of 4 bytes are always the same.)
+The program: `makeMarks` books 3 ints on the heap, fills them with marks, and returns the slip. `main` then walks a pointer over the marks, counts how many are 60 or more, and gives the rooms back. (Addresses are example numbers; your machine prints different ones, but the gaps of 4 bytes are always the same.)
 
 ```
 int* makeMarks(int n) {                       |  int main() {
     int* block = new int[n];                  |      int n = 3;
     for (int i = 0; i < n; i++)               |      int* p = makeMarks(n);
-        block[i] = 40 + 25 * i;               |      long long total = 0;
+        block[i] = 40 + 25 * i;               |      int passed = 0;
     return block;                             |      for (int* q = p; q != p + n; ++q)
-}                                             |          total += *q;
+}                                             |          if (*q >= 60) passed++;
                                               |      delete[] p;  p = nullptr;  }
 
 LINE / EVENT                        STATE AFTER IT
@@ -80,11 +80,11 @@ return block;                       the number 0x5000 is copied out, then the ma
                                     is removed: block, i, n of makeMarks are gone
 p = 0x5000                          stack: [main: n=3, p=0x5000 @0x7ff8]
                                     heap 0x5000: [40 | 65 | 90]  (still booked: nobody deleted it)
-long long total = 0;                total = 0
+int passed = 0;                     passed = 0
 q = p, end = p + n                  q = 0x5000, end = 0x500C (one past the last int)
-round 1: q=0x5000, *q=40            total = 40
-round 2: q=0x5004, *q=65            total = 105
-round 3: q=0x5008, *q=90            total = 195
+round 1: q=0x5000, *q=40            40 >= 60? no   passed = 0
+round 2: q=0x5004, *q=65            65 >= 60? yes  passed = 1
+round 3: q=0x5008, *q=90            90 >= 60? yes  passed = 2
 round 4: q=0x500C == end            -> loop stops (never read *q here)
 delete[] p;                         heap 0x5000..0x500B handed back; p STILL holds 0x5000 (dangling)
 p = nullptr;                        p = blank slip, safe: no one can follow it by mistake
@@ -109,7 +109,7 @@ What if you use `*p` after `delete[] p` without setting `p = nullptr`? The read 
 ## Learn
 We build the picture from zero, one step at a time. Every data structure later in this track (vectors, linked lists, trees, graphs) is made only of the pieces below.
 
-**Step 1. Bytes and addresses.**
+### 1. Bytes and addresses
 Memory is one long row of bytes. Each byte has a number called its **address**. We write addresses in hex (base 16), like `0x1000`; `0x100C` is 12 bytes after `0x1000` because C means 12. `sizeof(T)` tells you how many bytes a type uses. On a typical 64-bit Linux machine:
 
 | Type | `sizeof` |
@@ -121,17 +121,16 @@ Memory is one long row of bytes. Each byte has a number called its **address**. 
 
 A variable is a name for a few bytes at some address. `int x = 7;` reserves 4 bytes, say 0x1000 to 0x1003, and writes 7 into them.
 
-**Step 2. The problem: where should variables live?**
-Some variables are needed only while one function runs (a loop counter). Others must outlive the function that made them (a node of a linked list that many functions use later). C++ gives two places for these two needs: the stack and the heap.
+### 2. The stack: automatic and fast
+Where should variables live? Some are needed only while one function runs (a loop counter). Others must outlive the function that made them (a node of a linked list that many functions use later). C++ gives two places for these two needs: the stack and the heap. First, the stack.
 
-**Step 3. The stack: automatic and fast.**
 1. When you call a function, the program pushes a **frame** (a block of memory for that call) on top of the stack.
 2. The function's parameters and local variables live in its frame.
 3. When the function returns, its frame is popped. Its variables are gone, and the space is reused by the next call.
 
 Pushing and popping a frame is O(1): it only moves one marker. The stack is small (often 8 MB on Linux, see `ulimit -s`), so a huge local array like `int big[10000000];` (40 MB) or very deep recursion causes a **stack overflow** crash.
 
-**Step 4. The heap: you decide when it dies.**
+### 3. The heap: you decide when it dies
 Memory you ask for with `new` lives on the heap. It stays alive until you `delete` it, no matter which function made it. `new` returns the address of the first byte it booked.
 
 ```cpp
@@ -143,7 +142,7 @@ delete[] arr;                // free an array: use delete[]
 
 Cost: `new` and `delete` ask the **allocator** (the library code that tracks free heap space) to find or return a block. Treat each call as O(1) on average for this course, but much slower than a stack variable. `new int[n]` does not set the values (they are garbage); `new int[n]()` sets them all to 0, which costs O(n).
 
-**Step 5. Pointers: a variable that holds an address.**
+### 4. Pointers: a variable that holds an address
 A **pointer** is a variable whose value is an address. It has its own 8 bytes somewhere.
 
 - `&x` means "address of x". It is O(1).
@@ -160,7 +159,7 @@ r = 11;         // x is now 11, and *p reads 11
 
 Watch out: `int* a, b;` makes only `a` a pointer; `b` is a plain int. Write one declaration per line.
 
-**Step 6. References: a second name.**
+### 5. References: a second name
 A **reference** (`int& r = x`) is an alias: a second name for an existing variable. It must be set when created, it cannot be null, and it cannot be moved to another variable later. Use references for function parameters you want to change, or to avoid copying big objects:
 
 ```cpp
@@ -179,39 +178,41 @@ long long total(const std::vector<int>& v) {       // no copy, and cannot change
 | Syntax to read the value | `*p` | just `r` |
 | Has its own memory | yes, 8 bytes | usually not (an alias) |
 
-**Step 7. Arrays are contiguous, so indexing is O(1).**
+### 6. Arrays are contiguous, so indexing is O(1)
 The elements of an array sit next to each other. So the address of `arr[i]` is `base + i * sizeof(int)`. That one multiply and add is why indexing is O(1), however large i is. Pointer arithmetic uses the same rule: `p + 1` moves forward by `sizeof(*p)` bytes, not by 1 byte, and `*(arr + i)` is exactly `arr[i]`.
 
-Walking a pointer over an array (the naive way uses an index; this way uses the address directly):
+Walking a pointer over an array (the usual way uses an index; this way uses the address directly):
 
 ```cpp
-long long sumAll(const int* arr, int n) {
-    long long total = 0;
+int countPassed(const int* arr, int n) {
+    int passed = 0;
     for (const int* q = arr; q != arr + n; ++q)   // arr + n = one past the last
-        total += *q;
-    return total;                                  // O(n) time, O(1) space
+        if (*q >= 60) passed++;
+    return passed;                                 // O(n) time, O(1) space
 }
 ```
 
-Dry run on marks [40, 65, 90] at 0x5000: q = 0x5000 (total 40), 0x5004 (105), 0x5008 (195), then q = 0x500C equals `arr + n` and the loop stops. `arr + n` may be computed and compared, but never dereferenced.
+Dry run on marks [40, 65, 90] at 0x5000: q = 0x5000 (passed 0), 0x5004 (1), 0x5008 (2), then q = 0x500C equals `arr + n` and the loop stops. `arr + n` may be computed and compared, but never dereferenced. In the lab you use the same walk to add the values up.
 
-Two pointers moving towards each other reverse an array in place in O(n) time and O(1) extra space: `left = arr`, `right = arr + n - 1`, swap `*left` and `*right`, then `++left`, `--right`, while `left < right`. Only build `right` when n > 0, because `arr - 1` is not a valid pointer.
+Two pointers moving towards each other can reverse an array in place in O(n) time and O(1) extra space: `left = arr`, `right = arr + n - 1`, swap `*left` and `*right`, then `++left`, `--right`, while `left < right`. Only build `right` when n > 0, because `arr - 1` is not a valid pointer.
 
-**Step 8. Who owns heap memory?**
-The function or object that must call `delete` is the **owner**. If a function returns `new int[n]`, the caller becomes the owner and must call `delete[]`. A copy on the heap is independent: changing the original later does not change the copy, because they are different rooms.
+### 7. Who owns heap memory?
+The function or object that must call `delete` is the **owner**. If a function returns `new int[n]`, the caller becomes the owner and must call `delete[]`.
 
 ```cpp
-int* copyToHeap(const int* src, int n) {
+int* firstSquares(int n) {
     if (n == 0) return nullptr;
     int* out = new int[n];
-    for (int i = 0; i < n; i++) out[i] = src[i];   // O(n) time, O(n) extra space
-    return out;                                    // caller must delete[] it
+    for (int i = 0; i < n; i++) out[i] = i * i;   // O(n) time, O(n) extra space
+    return out;                                   // caller must delete[] it
 }
 ```
+
+In the lab you write a function that returns a fresh **copy** of an array. The shape is the same: book n rooms, fill each one from the matching room of the original, return the new address. The copy is independent: changing the original later does not change it, because they are different rooms. (`int* copy = original;` copies only the slip, not the rooms.)
 
 In real C++ you mostly use `std::vector` or `std::unique_ptr`, which call `delete` for you (this idea is called RAII: the object frees its memory when it goes out of scope). We use raw `new` here so you see what they do.
 
-**Step 9. Why a vector can move its elements.**
+### 8. Why a vector can move its elements
 A `std::vector` keeps its elements in one heap block. When the block is full and you `push_back`, it allocates a bigger block (usually about double), copies or moves everything, and frees the old block. Any pointer, reference or iterator into the old block now points at freed memory.
 
 ```cpp
@@ -221,7 +222,7 @@ v.push_back(4);       // may reallocate
 // *first is now undefined behaviour if it did
 ```
 
-**Step 10. The two classic bugs.**
+### 9. The two classic bugs
 1. **Dangling pointer**: a pointer to memory that is no longer valid (freed heap, a returned function's local, an old vector block). Reading it is **undefined behaviour**: it may print garbage, crash, or seem to work until it does not.
 2. **Memory leak**: heap memory you never `delete`, and you lost the pointer, so nobody can free it. Tools like `valgrind` or `-fsanitize=address` find both.
 
@@ -232,7 +233,7 @@ v.push_back(4);       // may reallocate
 | Speed | Very fast | Slower (allocator does work) |
 | Typical bugs | Overflow, returning address of a local | Leaks, double delete, dangling |
 
-**Edge cases and what happens**
+### Edge cases
 - n = 0: `new int[0]` is legal but useless; returning `nullptr` is clearer. A loop `q != arr + 0` never runs, so nothing is dereferenced.
 - n = 1: two-pointer reverse has `left == right`, so the loop does not run and nothing breaks.
 - Equal values: swapping two equal ints through pointers still works (tmp holds the old value).
@@ -241,7 +242,7 @@ v.push_back(4);       // may reallocate
 
 **Costs.** Reading `arr[i]` or `*p`: O(1). Taking an address `&x`: O(1). Pointer step `p + i`: O(1). Copying an array of n items: O(n) time and O(n) extra space. Pushing or popping a stack frame: O(1).
 
-**Common mistakes**
+### Common mistakes
 - Using `delete` on memory from `new[]` (must be `delete[]`), or `delete[]` on memory from `new`.
 - Deleting the same pointer twice (double delete): the allocator's records get corrupted.
 - Returning `&local` from a function: the frame is gone after return.
@@ -251,7 +252,7 @@ v.push_back(4);       // may reallocate
 - Thinking `p + 1` moves 1 byte: it moves `sizeof(*p)` bytes.
 - Returning the input pointer instead of a fresh copy: then "the copy" changes when the original changes.
 
-**Cheat sheet**
+### Cheat sheet
 
 ```
 &x            address of x                    O(1)
@@ -279,4 +280,4 @@ Take the 7-question quiz. Aim for 6/7 before moving on.
 - Interviewers listen for stack vs heap, who frees what, and the words "dangling" and "leak".
 - Expect "what does this print" questions with `*p`, `&x` and pointer arithmetic.
 - In AI-pair rounds you may get code with a pointer kept across `push_back`, or a missing `delete[]`; you must spot it and explain why.
-- See interview.md for model answers.
+- The interview questions of this lesson have model answers.

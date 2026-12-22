@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: fill
+    q: "With compound interest, each year's rent is added back to the ___."
+    options: ["rate", "deposit", "time"]
+    answer: 1
+    explain: "The deposit grows, so next year's rent is counted on a bigger amount. That is rent on rent."
+  - after: "Simple interest: rent on the first amount only"
+    type: mcq
+    q: "What is the simple interest on Rs 3,000 at 5% a year for 4 years?"
+    options: ["Rs 150", "Rs 646.52", "Rs 3,600", "Rs 600"]
+    answer: 3
+    explain: "One year gives 5% of 3,000 = 150, and 4 years give 600. Rs 3,600 is the amount, not the interest."
+  - after: "Doubling and tripling under SI"
+    type: mcq
+    q: "How many years does a sum take to double at 20% simple interest?"
+    options: ["10 years", "5 years", "20 years", "3.6 years"]
+    answer: 1
+    explain: "To double, the interest must be 100% of the sum, and 100 / 20 = 5. The rule of 72 (3.6 years) is for compound interest."
+  - after: "Compound interest: rent on rent"
+    type: order
+    q: "Rs 1,000 grows at 10% compound interest. Put the deposit in order: after year 1, year 2, year 3."
+    options: ["Rs 1,210", "Rs 1,100", "Rs 1,331"]
+    answer: [1, 0, 2]
+    explain: "Multiply by 1.1 each year: 1,100, then 1,210, then 1,331. The yearly rent grows from 100 to 110 to 121."
+  - after: "Half-yearly and quarterly compounding"
+    type: mcq
+    q: "A loan is at 12% a year, compounded quarterly, for 1 year. Which rate and periods do you use?"
+    options: ["12% for 4 periods", "4% for 3 periods", "3% for 4 periods", "3% for 1 period"]
+    answer: 2
+    explain: "A year has 4 quarters, so the rate is divided by 4 and there are 4 periods. Both parts must change."
+  - after: "The CI - SI difference shortcut"
+    type: mcq
+    q: "What is CI - SI on Rs 5,000 at 10% for 2 years?"
+    options: ["Rs 50", "Rs 500", "Rs 100", "Rs 5"]
+    answer: 0
+    explain: "The difference is the interest on the first year's interest: 10% of Rs 500 = Rs 50."
+  - after: "Doubling under CI and the rule of 72"
+    type: truefalse
+    q: "At compound interest a sum becomes 3 times in 4 years. So it becomes 6 times in 8 years."
+    answer: false
+    explain: "Compound growth multiplies. It is x 3 and then x 3 again, so it is 9 times in 8 years."
+  - after: "Finding the rate or the time under CI"
+    type: mcq
+    q: "Rs 1,000 becomes Rs 1,440 in 2 years at compound interest. What is the rate?"
+    options: ["22%", "44%", "14.4%", "20%"]
+    answer: 3
+    explain: "1,440 / 1,000 = 1.44 = 1.2 x 1.2, so the rate is 20%. Halving 44% gives 22%, which is simple-interest thinking."
+  - after: "A sum split into parts at SI"
+    type: mcq
+    q: "Anu lends Rs 1,000 at 5% and Rs 1,000 at 7%, both at simple interest. What is the total interest in 1 year?"
+    options: ["Rs 120", "Rs 240", "Rs 12", "Rs 140"]
+    answer: 0
+    explain: "The parts earn Rs 50 and Rs 70, so together Rs 120. That is an average rate of 6% on Rs 2,000."
+  - after: "Instalments (the basic case)"
+    type: mcq
+    q: "Kumar owes Rs 1,000 at 10% a year and pays Rs 500 after one year. How much is still owed?"
+    options: ["Rs 500", "Rs 600", "Rs 550", "Rs 1,100"]
+    answer: 1
+    explain: "First the interest is added: 1,000 becomes 1,100. Then 500 is paid, so 600 is left."

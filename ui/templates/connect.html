@@ -1,0 +1,45 @@
+{{define "content"}}{{$d := .D}}
+<header class="page-head">
+  <h1>Connect your AI</h1>
+  <p class="lede">You can learn here without any of this. With it, Claude becomes your tutor: it sees what you finished and got wrong, asks you the right questions and saves the result here by itself.</p>
+  {{- if $d.Connected}}<p class="notice ok">Something is connected to your account. <a href="/settings/tokens">See what</a></p>{{end}}
+</header>
+<section class="way" aria-labelledby="web-h">
+  <h2 id="web-h">Claude on the web or phone</h2>
+  <p>The easiest way. You paste one address once.</p>
+  <ol class="steps-n">
+    <li>Copy this address: {{template "copy-text" $d.MCP}}</li>
+    <li>Open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener noreferrer">Claude's connector settings</a> and choose to add a custom connector.</li>
+    <li>Paste the address, add it, then press Connect. This site opens and asks whether Claude may see your progress. Press Allow.</li>
+    <li>Start a chat and say: {{template "copy-text" "Look at my from-scratch progress and quiz me on what I learned last."}}</li>
+  </ol>
+</section>
+<section class="way" aria-labelledby="code-h" id="code">
+  <h2 id="code-h">Claude Code on your computer</h2>
+  <p>For people who already use Claude Code in a terminal (the window where you type commands).</p>
+  {{- if $d.Token}}
+  <p class="notice ok"><strong>Copy this now.</strong> It contains your key and is shown only once.</p>
+  {{template "copy-cmd" (printf "claude mcp add --transport http from-scratch %s --header \"Authorization: Bearer %s\"" $d.MCP $d.Token)}}
+  <p>Run it, start <code>claude</code> and ask it to look at your progress. Never share the key; <a href="/settings/tokens">remove it</a> if you did.</p>
+  {{- else}}
+  <form method="post" action="/connect/token"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit">Make my command</button></form>
+  {{- end}}
+</section>
+<section class="way" id="tool" aria-labelledby="tool-h">
+  <h2 id="tool-h">The lab tool</h2>
+  <p>Labs run on your own computer. The <code>fromscratch</code> tool builds a safe practice area, checks each step and sends the result here. Labs with Linux commands also need <a href="https://docs.docker.com/get-started/get-docker/" target="_blank" rel="noopener noreferrer">Docker</a>, a free program that runs the practice area.</p>
+  <ol class="steps-n">
+    <li>Download it for your system:
+      {{- if $d.Downloads}}<ul class="dl">{{range $d.Downloads}}<li><a class="btn" href="/download/{{.File}}">{{.System}}</a></li>{{end}}</ul>
+      <span class="small muted">On Mac and Linux, rename the file to <code>fromscratch</code>, run <code>chmod +x fromscratch</code> once, then move it to a folder on your PATH, such as <code>/usr/local/bin</code>. On Windows, rename it to <code>fromscratch.exe</code>. <a href="/download/SHA256SUMS">Checksums</a></span>
+      {{- else}} <span class="muted">downloads are not set up on this server.</span>{{end}}</li>
+    <li>Sign it in: {{template "copy-cmd" (printf "fromscratch login --server %s" $d.Base)}}</li>
+    <li>Run a lab: {{template "copy-cmd" "fromscratch lab linux-files"}}</li>
+  </ol>
+  <details><summary>Get answers inside the lesson page too</summary>
+    <p>If you have Claude Code, these two commands let the "Ask your tutor" box on the one-page lessons answer through it. Leave the second one running.</p>
+    {{template "copy-cmd" "fromscratch init"}}{{template "copy-cmd" "fromscratch agent"}}
+    <p>{{if $d.Online}}It is running now.{{else}}It is not running now.{{end}}</p>
+  </details>
+</section>
+{{end}}

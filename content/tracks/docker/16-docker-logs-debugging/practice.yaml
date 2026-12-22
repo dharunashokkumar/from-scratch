@@ -1,0 +1,71 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each Docker tool to its part in the night-shift story."
+    pairs:
+      - ["docker logs", "playing back the tape recorder"]
+      - ["exit code", "the number on the door card"]
+      - ["docker events", "the guard's logbook"]
+      - ["restart policy", "the manager who sends the worker back"]
+    explain: "The tape tells you what the app said, the card why it left, and the logbook when it happened."
+  - after: see
+    type: mcq
+    q: "Your website is down and `docker ps` shows nothing. What do you type next?"
+    options: ["docker images", "docker ps -a", "docker stats"]
+    answer: 1
+    explain: "`docker ps` hides stopped containers. With -a you see the dead one and its exit code."
+  - after: "Where container logs come from"
+    type: truefalse
+    q: "`docker logs` also shows what an app writes to a log file inside the container."
+    answer: false
+    explain: "Docker only records stdout and stderr of the main process. Text in a private file never reaches it."
+  - after: "Reading logs: the flags you need"
+    type: fill
+    q: "To save normal output and errors together, use `docker logs notes > crash.log ___`."
+    options: ["2>&1", "2>/dev/null", "--tail 20"]
+    answer: 0
+    explain: "Errors come on a second stream. 2>&1 sends that stream to the same file, 2>/dev/null would throw it away."
+  - after: "docker inspect: the report on the door"
+    type: output
+    q: "How often did the restart policy bring this container back?"
+    code: "/notes exit=1 status=exited restarts=3 oom=false"
+    options: ["1 time", "Never", "3 times"]
+    answer: 2
+    explain: "restarts counts the automatic restarts. exit=1 is the app's own code for \"I failed\"."
+  - after: "The three crash types in the lab, walked through"
+    type: match
+    q: "Match each exit code to its story."
+    pairs:
+      - ["1", "the app ran and gave up"]
+      - ["127", "the command does not exist"]
+      - ["126", "the file is there but not executable"]
+    explain: "1 comes from the app itself. 126 and 127 mean the program could not even be started."
+  - after: "Getting a shell in an image that crashes"
+    type: mcq
+    q: "Why does `docker exec` not help with a container that dies in one second?"
+    options: ["exec needs a running container", "exec works only for root", "exec deletes the logs"]
+    answer: 0
+    explain: "There is no living process to join. Start a new container from the same image with --entrypoint sh instead."
+  - after: "Crash loops and restart policies"
+    type: output
+    q: "What do these three looks at the same container tell you?"
+    code: |
+      loop Restarting (1)   restarts=5
+      loop Restarting (1)   restarts=7
+      loop Restarting (1)   restarts=9
+    options: ["It is updating itself", "It crashes again and again", "It is almost healthy"]
+    answer: 1
+    explain: "A climbing restart count is the sign of a crash loop. The restart policy hides the crash but does not fix it."
+  - after: "docker events: the timeline"
+    type: order
+    q: "`docker stop -t 3` hits an app that ignores SIGTERM. Put the events in order."
+    options: ["SIGKILL is sent", "SIGTERM is sent", "The container dies with exit 137", "3 seconds pass"]
+    answer: [1, 3, 0, 2]
+    explain: "Docker asks first and waits. 137 is 128 + 9, the number of SIGKILL."
+  - after: "Log rotation: protect the disk"
+    type: output
+    q: "How much log can this container keep at most?"
+    code: "--log-opt max-size=1m --log-opt max-file=3"
+    options: ["1 MB", "No limit", "About 3 MB"]
+    answer: 2
+    explain: "It keeps three files of up to 1 MB each. When they are full, the oldest one is thrown away."

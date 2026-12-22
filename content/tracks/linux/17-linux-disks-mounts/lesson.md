@@ -220,7 +220,9 @@ l-wx------ 1 root root 64 Dec 21 14:18 3 -> /var/log/orders/orders.log (deleted)
 A **file descriptor** (fd) is the number a process uses for an open file.
 0, 1 and 2 are input, output and errors; 3 is the log.
 
-**Free the space without a restart**, step by step:
+### 4. Free the space without a restart
+
+You can empty the file while the app keeps running, step by step:
 1. Confirm the PID and fd: `ls -l /proc/238/fd | grep deleted`.
 2. Empty the file through the fd: `: > /proc/238/fd/3` (or
    `truncate -s 0 /proc/238/fd/3`). `:` is a command that does nothing; the
@@ -238,10 +240,10 @@ it, its next line goes to the new end, byte 0. A program that opened the file
 without append keeps writing at its old position, so the size looks big again
 at once, even though the skipped part uses no disk.
 
-### 4. Mounting and unmounting
+### 5. Mounting and unmounting
 
 `mount DEVICE DIR` attaches; `umount DIR` detaches. A mount point must exist
-as an empty folder first. If anything is still using the filesystem (a shell
+as a folder first, normally an empty one. If anything is still using the filesystem (a shell
 `cd`'d into it, or an open file, even a deleted one), you get:
 
 ```
@@ -252,7 +254,7 @@ umount: /data: target is busy.
 kill the holder, then unmount again. Mounting on a folder that already has
 files hides them until you unmount; they are not deleted.
 
-### 5. /etc/fstab: mounts at every boot
+### 6. /etc/fstab: mounts at every boot
 
 **/etc/fstab** lists what to mount at boot, one line per filesystem:
 
@@ -280,7 +282,7 @@ Test before you reboot, every time:
    typo gave `mount: /dta: mount point does not exist.` Fix it now, not after
    the reboot that hangs.
 
-### 6. Recipe: "disk full"
+### 7. Recipe: "disk full"
 
 1. Which filesystem? `df -h`, and `df -i` for inodes.
 2. Big folders: `du -xh --max-depth=1 <mount> | sort -h`, step down.

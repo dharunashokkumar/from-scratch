@@ -303,7 +303,9 @@ right away. Every output below is from a real run in the lab.
    14
    ```
 
-5. **Rent storage.** S3 stores files ("objects") in "buckets". Bucket names
+### 9. Your first bucket, and your first error
+
+1. **Rent storage.** S3 stores files ("objects") in "buckets". Bucket names
    are global across all AWS customers, so we add the account number:
 
    ```
@@ -315,7 +317,7 @@ right away. Every output below is from a real run in the lab.
    2026-12-21 15:22:40         55 site/index.html
    ```
 
-6. **The same thing through the lower-level API.** `aws s3` is a friendly
+2. **The same thing through the lower-level API.** `aws s3` is a friendly
    layer; `aws s3api` maps one-to-one to API calls:
 
    ```
@@ -324,7 +326,7 @@ right away. Every output below is from a real run in the lab.
    55
    ```
 
-7. **Errors are answers too.** Creating the bucket again:
+3. **Errors are answers too.** Creating the bucket again:
 
    ```
    make_bucket failed: s3://shop-assets-123456789012 An error occurred (BucketAlreadyOwnedByYou)
@@ -335,7 +337,7 @@ right away. Every output below is from a real run in the lab.
    The part in brackets is the **error code**. Search for it, never just the
    message.
 
-### 9. Where the fake AWS differs from the real one
+### 10. Where the fake AWS differs from the real one
 
 The lab runs **moto**, a fake AWS, inside your container. It answers the same
 API calls with the same JSON shapes, so every command here works the same on

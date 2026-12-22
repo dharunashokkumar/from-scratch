@@ -1,124 +1,107 @@
-{{define "content"}}
-<h1 class="sr-only">Dashboard</h1>
+{{define "node"}}{{$p := .Part}}<li class="nd nd-{{.State}} kd-{{$p.Kind}}">
+  {{- if eq .State "now"}}<span class="nd-flag" aria-hidden="true">Start</span>{{end}}
+  <a class="nd-b" href="{{.URL}}" aria-label="{{if eq .State "now"}}Start: {{else if eq .State "done"}}Done: {{end}}{{$p.Title}}, {{$p.Minutes}} minutes"{{if eq .State "now"}} data-now{{end}}>{{if eq .State "done"}}{{template "icon" "check"}}{{else}}{{template "icon" $p.Kind}}{{end}}</a>
+  <span class="nd-t">{{$p.Title}}<small>{{$p.Minutes}} min{{if $p.Optional}}, optional{{end}}</small></span>
+</li>{{end}}
 
-{{- with .D.Continue}}
-<section class="continue" aria-labelledby="cont-h">
-  <div>
-    <p class="label" id="cont-h">Continue where you left off</p>
-    <h2><a href="/lessons/{{.ID}}">{{.Title}}</a></h2>
-    <p class="meta"><span>{{$.D.ContinueWhy}}</span><span>Level {{.Level}}</span><span>{{.Minutes}} min</span></p>
-  </div>
-  <p class="go"><a class="btn primary" href="/lessons/{{.ID}}">Open lesson</a></p>
-</section>
-{{- else}}
-<section class="continue" aria-labelledby="cont-h">
-  <div>
-    <p class="label" id="cont-h">Start here</p>
-    <h2>Pick a track below and open its first lesson</h2>
-  </div>
-</section>
-{{- end}}
+{{define "unit"}}
+<details class="unit hue-{{.Hue}} u-{{.State}}"{{if eq .State "now"}} open{{end}} id="u-{{.L.ID}}">
+  <summary>
+    <span class="u-n">{{if eq .State "done"}}{{template "icon" "check"}}<span class="sr-only">Done.</span>{{else}}{{.N}}{{end}}</span>
+    <span class="u-t"><span class="u-k">Unit {{.N}}{{if .Total}}, {{.Done}} of {{.Total}} parts done{{end}}</span><strong>{{.L.Title}}</strong></span>
+    {{- if .Crown}}<span class="u-crown">{{template "icon" "crown"}}<span class="sr-only">Lab passed</span></span>{{end}}
+    <span class="u-open">{{template "icon" "down"}}</span>
+  </summary>
+  <ol class="trail">{{range .Nodes}}{{template "node" .}}{{end}}</ol>
+  <p class="u-more"><a href="/lessons/{{.L.ID}}">All about this unit</a></p>
+</details>
+{{end}}
 
-<div class="dash">
-  <div class="dash-main">
-    <section id="tracks" class="sec" aria-labelledby="tracks-h">
-      <div class="sec-h"><h2 id="tracks-h">Tracks</h2></div>
-      <ul class="tracks">
-        {{- range .D.Tracks}}
-        <li>
-          <div class="track-top">
-            <h3><a href="/tracks/{{.Track.ID}}">{{.Track.Title}}</a></h3>
-            <span class="count">{{if .Total}}{{.Done}} of {{.Total}} done{{if .Started}}, {{.Started}} started{{end}}{{else}}empty{{end}}</span>
-          </div>
-          {{- if .Total}}
-          <ol class="lane" aria-label="{{.Track.Title}}: {{.Done}} of {{.Total}} lessons done">
-            {{- range .Steps}}
-            <li class="st-{{.Status}}{{if .IsNext}} next{{end}}"><a href="/lessons/{{.L.ID}}" title="{{.N}}. {{.L.Title}} ({{if eq .Status "completed"}}done{{else if eq .Status "started"}}started{{else}}not started{{end}})"><span class="sr-only">{{.N}}. {{.L.Title}}, {{if eq .Status "completed"}}done{{else if eq .Status "started"}}started{{else}}not started{{end}}</span></a></li>
-            {{- end}}
-          </ol>
-          {{- end}}
-          {{- if not .Total}}<p class="track-next">No lessons in this track yet.</p>{{else}}{{with .Next}}<p class="track-next">Next: <a href="/lessons/{{.ID}}">{{.Title}}</a></p>{{else}}<p class="track-next ok-text">Track complete</p>{{end}}{{end}}
-        </li>
-        {{- else}}
-        <li class="empty">No tracks in the library yet.</li>
-        {{- end}}
-      </ul>
-      {{- if .D.Tracks}}
-      <ul class="legend" aria-hidden="true">
-        <li class="st-completed"><i></i>done</li>
-        <li class="st-started"><i></i>started</li>
-        <li><i></i>not started</li>
-        <li class="next"><i></i>next</li>
-      </ul>
-      {{- end}}
-    </section>
+{{define "content"}}{{$d := .D}}{{$s := $d.S}}
+<div class="learn">
+<div class="learn-main">
+  <h1 class="sr-only">Learn</h1>
+  {{- if $d.Next}}
+  <section class="go-card" aria-labelledby="go-h">
+    {{template "mascot" "hello"}}
+    <div class="go-text">
+      <p class="go-hi" id="go-h">{{if $d.FirstDay}}Welcome{{with .First}}, {{.}}{{end}}. This is your first step{{else if $s.GoalMet}}Goal done for today{{with .First}}, {{.}}{{end}}. Want one more?{{else}}{{with .First}}{{.}}, your{{else}}Your{{end}} next step{{end}}</p>
+      <p class="go-what"><strong>{{$d.Next.Part.Title}}</strong><span>{{$d.NextUnit.L.Title}}, {{$d.Next.Part.Minutes}} min</span></p>
+    </div>
+    <a class="btn primary big" href="{{$d.Next.URL}}">{{if $d.FirstDay}}Start{{else}}Continue{{end}}</a>
+  </section>
+  {{- else if $d.Units}}
+  <section class="go-card" aria-labelledby="go-h">
+    {{template "mascot" "cheer"}}
+    <div class="go-text"><p class="go-hi" id="go-h">You finished this path</p><p class="go-what"><span>Now practise saying it: mock interviews use everything you learned.</span></p></div>
+    <a class="btn primary big" href="/interview">Practise interviews</a>
+  </section>
+  {{- end}}
 
-    <section class="sec" aria-labelledby="res-h">
-      <div class="sec-h"><h2 id="res-h">Recent results</h2></div>
-      {{- if .D.Results}}
-      <div class="table-wrap">
-      <table class="results-t">
-        <thead><tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Lesson</th><th scope="col">Result</th></tr></thead>
-        <tbody>
-        {{- range .D.Results}}
-        <tr>
-          <td class="when">{{timeago .At}}</td>
-          <td class="what">{{.Kind}}</td>
-          <td>{{if .Lesson}}<a href="/lessons/{{.Lesson.ID}}">{{.Lesson.Title}}</a>{{else}}<code>{{.LessonID}}</code>{{end}}</td>
-          <td><span class="badge {{if .Passed}}ok{{else}}no{{end}}">{{if .Passed}}passed{{else}}not yet{{end}}</span> <span class="muted">{{.Summary}}</span></td>
-        </tr>
-        {{- end}}
-        </tbody>
-      </table>
-      </div>
-      {{- else}}
-      <p class="empty">No quiz or lab results yet. Each lesson ends with a quiz; labs run with <code>fromscratch lab</code>.</p>
-      {{- end}}
-    </section>
-  </div>
-
-  <aside class="dash-side" aria-label="Skills and tutor">
-    <section class="sec" aria-labelledby="agent-h">
-      <div class="sec-h"><h2 id="agent-h">Learner agent</h2></div>
-      {{template "agent-status" .D.AgentOnline}}
-      {{- if .D.AgentOnline}}
-      <p class="small muted">"Explain deeper" and the other lesson buttons run on your computer through it.</p>
-      {{- end}}
-    </section>
-
-    {{- if .D.Jobs}}
-    <section class="sec" aria-labelledby="jobs-h">
-      <div class="sec-h"><h2 id="jobs-h">Tutor requests</h2></div>
-      <ul class="feed">
-        {{- range .D.Jobs}}
-        <li><a href="/jobs/{{.ID}}">{{kindLabel .Kind}}</a> {{template "job-status" .}} <span class="when">{{timeago .CreatedAt}}</span></li>
-        {{- end}}
-      </ul>
-    </section>
+  {{- range $s.Messages}}{{if not (and $d.FirstDay (eq .From "system"))}}
+  <aside class="note-card from-{{.From}}" id="msg-{{.ID}}">
+    <p class="note-who">{{if eq .From "tutor"}}A note from your AI tutor{{else}}Bit says{{end}}</p>
+    <p class="note-text">{{.Text}}</p>
+    {{- if .LessonID}}<p class="note-link"><a href="/lessons/{{.LessonID}}">Open the lesson</a></p>{{end}}
+    {{- if .ID}}
+    <form method="post" action="/messages/{{.ID}}/dismiss" hx-post="/messages/{{.ID}}/dismiss" hx-target="#msg-{{.ID}}" hx-swap="outerHTML">
+      <input type="hidden" name="csrf" value="{{$d.CSRF}}"><button type="submit" class="note-x" aria-label="Remove this note">{{template "icon" "cross"}}</button>
+    </form>
     {{- end}}
-
-    <section class="sec" aria-labelledby="skills-h">
-      <div class="sec-h"><h2 id="skills-h">Skills map</h2>{{with .D.Skills}}<span class="aside">{{len .}} {{plural (len .) "skill" "skills"}}</span>{{end}}</div>
-      {{- if .D.Skills}}
-      <table class="matrix">
-        <thead><tr>
-          <th scope="col">Skill</th>
-          <th scope="col" class="lv"><abbr title="seen">S</abbr></th>
-          <th scope="col" class="lv"><abbr title="can explain (quiz)">E</abbr></th>
-          <th scope="col" class="lv"><abbr title="can implement (lab)">I</abbr></th>
-          <th scope="col" class="lv"><abbr title="interview-ready">R</abbr></th>
-        </tr></thead>
-        <tbody>
-        {{- range .D.Skills}}
-        <tr class="pips" data-level="{{.Level}}"><th scope="row"><code>{{.SkillID}}</code><span class="sr-only">: {{levelName .Level}}</span></th>{{range pips .Level}}<td class="lv"><i{{if .}} class="on"{{end}}></i></td>{{end}}</tr>
-        {{- end}}
-        </tbody>
-      </table>
-      <p class="matrix-note">S seen, E can explain (pass a quiz), I can implement (pass a lab), R interview-ready.</p>
-      {{- else}}
-      <p class="empty">Open a lesson and its skills appear here, then move right as you pass quizzes and labs: seen, can explain, can implement, interview-ready.</p>
-      {{- end}}
-    </section>
   </aside>
+  {{- end}}{{end}}
+
+  {{- with $d.Track}}
+  <header class="tk-head">
+    <p>{{with $d.Section}}{{.}}{{end}}</p>
+    <h2>{{.Track.Title}}</h2>
+    <p class="tk-n">{{.Done}} of {{.Total}} units done</p>
+    <div class="meter"><span style="transform:scaleX({{frac .Pct}})"></span></div>
+  </header>
+  {{- end}}
+  <div class="units">{{range $d.Units}}{{template "unit" .}}{{else}}
+    <p class="empty">This track has no lessons yet. <a href="/tracks">Pick another one in the library.</a></p>{{end}}
+  </div>
+</div>
+
+<aside class="learn-side" aria-label="Today">
+  <section class="today" aria-labelledby="today-h">
+    <h2 id="today-h">Today</h2>
+    <div class="today-row">
+      <svg class="ring" viewBox="0 0 80 80" role="img" aria-label="{{$s.XPToday}} of {{$s.Prefs.DailyXP}} XP today"><circle class="ring-bg" cx="40" cy="40" r="33"/><circle class="ring-fg" cx="40" cy="40" r="33" pathLength="100" style="stroke-dasharray:{{$d.GoalPct}} 100"/><g class="ring-ic" transform="translate(26 26) scale(1.17)"><path d="M13.5 2.5L5 13.5h5.5L9.5 21.5 19 9.8h-6z"/></g></svg>
+      <p><strong>{{$s.XPToday}} of {{$s.Prefs.DailyXP}} XP</strong><span>{{if $s.GoalMet}}Goal done{{else}}{{$d.Left}} XP to go. A part gives 10.{{end}}</span></p>
+    </div>
+  </section>
+  <section class="streak" aria-labelledby="streak-h">
+    <h2 id="streak-h"><span class="flame{{if not $s.Streak}} off{{end}}">{{template "icon" "flame"}}</span>{{$s.Streak}} {{plural $s.Streak "day" "days"}} in a row</h2>
+    <ol class="week">{{range $s.Week}}<li class="wd-{{.State}}"><span aria-hidden="true">{{slice (.Date.Format "Mon") 0 2}}</span><i>{{if eq .State "done"}}{{template "icon" "check"}}{{end}}</i><span class="sr-only">{{.Date.Format "Monday"}}: {{if eq .State "done"}}learned{{else if eq .State "rest"}}rest day{{else if eq .State "today"}}today{{else if eq .State "missed"}}no learning{{else}}not counted{{end}}</span></li>{{end}}</ol>
+    <p class="small muted">Learn a little each day to keep it. One missed day a week is a free rest day.</p>
+  </section>
+  {{- if $s.DueReviews}}
+  <section class="due" aria-labelledby="due-h">
+    <h2 id="due-h">{{$s.DueReviews}} {{plural $s.DueReviews "question" "questions"}} to review</h2>
+    <p class="small muted">You missed {{plural $s.DueReviews "it" "them"}} before. A second look now makes it stick.</p>
+    <p><a class="btn sun" href="/review">Review now</a></p>
+  </section>
+  {{- end}}
+  {{- if not $d.Connected}}
+  <section class="side-link" aria-labelledby="conn-h">
+    <h2 id="conn-h">Have Claude?</h2>
+    <p class="small muted">Connect it and your AI tutor sees what you learned and what to ask you next. Optional.</p>
+    <p><a class="btn" href="/connect">Connect it</a></p>
+  </section>
+  {{- end}}
+  {{- with $d.Path}}
+  <section class="side-path" aria-labelledby="path-h">
+    <h2 id="path-h">Your path: {{.Title}}</h2>
+    <ol class="stages">
+      {{- range $d.Sections}}
+      <li><p>{{.Title}}</p><ul>{{range .Tracks}}<li{{if .Now}} class="now"{{end}}><a href="/?track={{.Track.ID}}">{{.Track.Title}}</a><span>{{.Done}}/{{.Total}}</span></li>{{end}}</ul></li>
+      {{- end}}
+    </ol>
+    <p class="small"><a href="/settings">Change my goal</a></p>
+  </section>
+  {{- end}}
+</aside>
 </div>
 {{end}}

@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each ratio word to the tea stall."
+    pairs:
+      - ["ratio", "the recipe card"]
+      - ["part", "one cup in the recipe"]
+      - ["scaling", "cooking more with the same recipe"]
+      - ["inverse variation", "more helpers, fewer minutes"]
+    explain: "A ratio is only a recipe. It fixes the taste, not how many cups you make."
+  - after: "What a ratio is"
+    type: mcq
+    q: "What is 40 cm : 2 m in its simplest form?"
+    options: ["20 : 1", "1 : 5", "5 : 1", "2 : 5"]
+    answer: 1
+    explain: "Make the units the same first: 2 m = 200 cm. Then 40 : 200 = 1 : 5. You get 20 : 1 if you forget to convert."
+  - after: "Dividing an amount in a ratio"
+    type: mcq
+    q: "Rs 1,500 is split between Ravi and Anu in the ratio 2 : 3. How much does Ravi get?"
+    options: ["Rs 750", "Rs 900", "Rs 500", "Rs 600"]
+    answer: 3
+    explain: "There are 5 parts, so one part is Rs 300, and Ravi has 2 parts. Rs 900 is Anu's share."
+  - after: "Combining ratios"
+    type: mcq
+    q: "a : b = 1 : 2 and b : c = 3 : 4. What is a : b : c?"
+    options: ["3 : 6 : 8", "1 : 2 : 4", "1 : 5 : 4", "3 : 6 : 4"]
+    answer: 0
+    explain: "Make b the same in both: 1 : 2 = 3 : 6 and 3 : 4 = 6 : 8. Every term is scaled, not only b."
+  - after: "Proportion"
+    type: fill
+    q: "Fill the gap: 4 : 6 = 10 : ___."
+    options: ["12", "15", "24"]
+    answer: 1
+    explain: "4 x d = 6 x 10, so d = 60 / 4 = 15. Adding 2 to 10 is wrong, because ratios multiply and do not add."
+  - after: "Ratios that change: adding or removing the same amount"
+    type: truefalse
+    q: "If you add 5 to both numbers in 2 : 3, the ratio stays 2 : 3."
+    answer: false
+    explain: "It becomes 7 : 8. Only multiplying or dividing both sides by the same number keeps a ratio."
+  - after: "Coins in a bag"
+    type: mcq
+    q: "A bag has 10 one-rupee coins and 10 fifty-paise coins. What is the total value?"
+    options: ["Rs 20", "Rs 10.50", "Rs 15", "Rs 60"]
+    answer: 2
+    explain: "10 x 1 + 10 x 0.50 = Rs 15. The counts are 1 : 1, but the values are 2 : 1."
+  - after: "Ages"
+    type: mcq
+    q: "Ravi is 12 and Anu is 8. How many years older than Anu will Ravi be after 10 years?"
+    options: ["4", "14", "6", "10"]
+    answer: 0
+    explain: "Both get 10 years older, so the gap stays 12 - 8 = 4. An age gap never changes."
+  - after: "Partnership"
+    type: mcq
+    q: "Ravi puts in Rs 10,000 for 12 months. Anu puts in Rs 20,000 for 6 months. How is the profit split, Ravi : Anu?"
+    options: ["1 : 2", "2 : 1", "1 : 4", "1 : 1"]
+    answer: 3
+    explain: "Money x months is 1,20,000 for both, so they share equally. Looking only at the money gives the wrong 1 : 2."
+  - after: "Variation"
+    type: mcq
+    q: "Food lasts 8 people for 9 days. How many days does it last 12 people?"
+    options: ["13.5 days", "6 days", "5 days", "12 days"]
+    answer: 1
+    explain: "There are 8 x 9 = 72 person-days of food, and 72 / 12 = 6. More people means fewer days."

@@ -1,0 +1,65 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each clerk to the tool."
+    pairs: [["sieve: keeps matching postcards", "grep"], ["scissors: cuts one box out", "cut"], ["stacks equal neighbours", "uniq"], ["find and replace tape", "sed"], ["accountant who adds up", "awk"]]
+    explain: "Each tool does one small job. You join them with pipes to answer bigger questions."
+  - after: "grep: keep the lines (rows) that match a pattern"
+    type: output
+    q: "The file has the line: Firefox started. What does this print?"
+    code: "grep -c 'firefox' app.log"
+    options: ["1", "0", "Firefox started", "an error"]
+    answer: 1
+    explain: "grep cares about capital letters, so firefox does not match Firefox. Add -i to ignore case."
+  - after: "Regex: describing a pattern"
+    type: match
+    q: "Match each regex piece to its meaning."
+    pairs: [["^", "start of the line"], ["$", "end of the line"], [".", "any character"], ["[0-9]", "one digit"]]
+    explain: "Because a dot means any character, write \\. when you want a real dot."
+  - after: "cut: keep some columns"
+    type: output
+    q: "What does this print?"
+    code: "echo 'root:x:0:0' | cut -d: -f3"
+    options: ["x", "root", ":", "0"]
+    answer: 3
+    explain: "-d: splits at each colon and -f3 keeps the third piece."
+  - after: "sort: put lines in order"
+    type: fill
+    q: "To get 9, 10, 100 in number order, use sort ___."
+    options: ["-n", "-r", "-u", "-k2"]
+    answer: 0
+    explain: "Plain sort compares letter by letter, so 10 comes before 9. -n compares real numbers."
+  - after: "uniq: merge neighbours, and why sort comes first"
+    type: output
+    q: "How many lines does uniq print?"
+    code: "printf 'a\\nb\\na\\n' | uniq"
+    options: ["1", "2", "3", "0"]
+    answer: 2
+    explain: "The two a lines are not neighbours, so nothing is merged. Run sort first to bring them together."
+  - after: "head, tail and tr"
+    type: output
+    q: "What does this print?"
+    code: "echo 'get /api' | tr 'a-z' 'A-Z'"
+    options: ["get /api", "GET /API", "Get /Api", "A-Z /A-Z"]
+    answer: 1
+    explain: "tr swaps every small letter for its capital. Spaces and / are not in the list, so they stay."
+  - after: "sed: find and replace in a stream"
+    type: output
+    q: "What does this print?"
+    code: "echo 'cat cat cat' | sed 's/cat/dog/'"
+    options: ["dog dog dog", "cat cat cat", "cat cat dog", "dog cat cat"]
+    answer: 3
+    explain: "Without g at the end, sed changes only the first match on each line."
+  - after: "awk: a tiny language for columns"
+    type: output
+    q: "What does awk print?"
+    code: "printf 'tea 10\\nmilk 25\\n' | awk '$2 > 20 {print $1}'"
+    options: ["milk", "tea", "25", "milk 25"]
+    answer: 0
+    explain: "The condition keeps lines whose second box is above 20, and the action prints only the first box."
+  - after: "Building a pipeline live"
+    type: order
+    q: "Count 5xx errors per path. Put the steps in order."
+    options: ["Add sort, uniq -c, sort -nr", "Keep only the 5xx rows", "Look at a few raw lines", "Keep only the path column"]
+    answer: [2, 1, 3, 0]
+    explain: "Look first, then pick rows, then the column, then count. Check each step with head."

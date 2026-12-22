@@ -118,13 +118,15 @@ What if you read `a[2*i+1]` without checking `< n`? In round 2 of the first pop,
 What if `pop` on a one-item heap calls `siftDown(0)` after `pop_back`? The vector is empty, so `a[0]` does not exist. Check `!a.empty()` first.
 
 ## Learn
-**Step 1: the problem.** A server keeps getting jobs, each with a priority, and must always run the most urgent one next. Options:
+### 1. The problem
+A server keeps getting jobs, each with a priority, and must always run the most urgent one next. Options:
 - Unsorted vector: push is O(1), but finding the minimum is O(n) every time.
 - Sorted vector: the minimum is at the front, but each insert shifts elements: O(n).
 - Balanced BST (`std::set`): both O(log n), but it uses pointers, extra memory, and keeps more order than we need.
 We only ever need the smallest item. A **heap** keeps just enough order for that, in a plain array: top in O(1), push and pop in O(log n).
 
-**Step 2: complete binary tree.** Every level is full except maybe the last, and the last level fills from the left. Because there are no gaps, the tree fits in an array with no pointers. Reading the array left to right is reading the tree level by level.
+### 2. Complete binary tree
+Every level is full except maybe the last, and the last level fills from the left. Because there are no gaps, the tree fits in an array with no pointers. Reading the array left to right is reading the tree level by level.
 
 | You are at index i | Index |
 |---|---|
@@ -134,11 +136,14 @@ We only ever need the smallest item. A **heap** keeps just enough order for that
 
 Check with the trace: the parent of index 5 is (5 - 1) / 2 = 2, and the children of index 1 are 3 and 4. A complete tree with n nodes has height about log2(n), so any root-to-leaf walk is O(log n).
 
-**Step 3: heap property.** In a min-heap every parent is <= its children, so the smallest value is at `a[0]`. A max-heap is the mirror. Siblings have no order between them, so a heap is not sorted: `[1, 3, 2, 5, 4, 8]` is a valid heap but not a sorted array.
+### 3. Heap property
+In a min-heap every parent is <= its children, so the smallest value is at `a[0]`. A max-heap is the mirror. Siblings have no order between them, so a heap is not sorted: `[1, 3, 2, 5, 4, 8]` is a valid heap but not a sorted array.
 
-**Step 4: top.** Return `a[0]`. One line, O(1). On an empty heap there is no answer, so check first (the lab prints `error`).
+### 4. Top
+Return `a[0]`. One line, O(1). On an empty heap there is no answer, so check first (the lab prints `error`).
 
-**Step 5: push (sift up).** What it does: adds x and repairs the order along one path.
+### 5. Push (sift up)
+What it does: adds x and repairs the order along one path.
 1. `a.push_back(x)`, so x is at index i = size - 1. The tree is still complete, but x may be smaller than its parent.
 2. While i > 0 and `a[i] < a[parent(i)]`, swap them and set i = parent.
 3. Stop at the root or when the parent is <= x.
@@ -156,7 +161,8 @@ void push(int x) { a.push_back(x); siftUp((int)a.size() - 1); }
 ```
 Cost: O(log n) time, because each swap moves one level up and there are about log2(n) levels. O(1) extra space (amortized O(1) for `push_back`).
 
-**Step 6: pop (sift down).** What it does: removes the smallest value and repairs the order.
+### 6. Pop (sift down)
+What it does: removes the smallest value and repairs the order.
 1. If the heap is empty, report an error. Otherwise save `a[0]`.
 2. Copy the last value into `a[0]`, then `pop_back()`. The tree is complete again, but the root may be too big.
 3. If the heap is not empty, from i = 0: find the smaller child. If it is smaller than `a[i]`, swap and move down to it.
@@ -177,11 +183,13 @@ void siftDown(int i) {
 ```
 Why the SMALLER child: after the swap it becomes the parent of the other child, and only the smaller one is <= the other. The tree has height about log2(n), so both sifts make at most O(log n) swaps. Pop is O(log n) time, O(1) extra space.
 
-**Step 7: build a heap in O(n).** Given n values, do not push them one by one (O(n log n)). Copy them into the array, then call `siftDown(i)` for i from n/2 - 1 down to 0 (indices from n/2 up are leaves and are already fine). Most nodes are near the bottom and move only a little, so the total work is O(n).
+### 7. Build a heap in O(n)
+Given n values, do not push them one by one (O(n log n)). Copy them into the array, then call `siftDown(i)` for i from n/2 - 1 down to 0 (indices from n/2 up are leaves and are already fine). Most nodes are near the bottom and move only a little, so the total work is O(n).
 
-**Step 8: heap sort.** Build a max-heap, then repeatedly swap the root with the last item and sift down on a shrinking range. O(n log n) time, O(1) extra space, not stable (equal values can change order).
+### 8. Heap sort
+Build a max-heap, then repeatedly swap the root with the last item and sift down on a shrinking range. O(n log n) time, O(1) extra space, not stable (equal values can change order).
 
-**Step 9: std::priority_queue.**
+### 9. std::priority_queue
 ```cpp
 priority_queue<int> maxq;                              // max-heap (default)
 priority_queue<int, vector<int>, greater<int>> minq;   // min-heap
@@ -190,13 +198,13 @@ priority_queue<Job, vector<Job>, decltype(cmp)> jobs(cmp);  // cheapest on top
 ```
 Gotcha: the comparator answers "is x LESS important than y?". The top is the most important. So `>` gives a min-heap, which feels backwards. `pq.top()` and `pq.pop()` on an empty queue are undefined behaviour, so check `empty()` first.
 
-**Step 10: classic uses.**
+### 10. Classic uses
 - Top k largest of n values: keep a min-heap of size k. Push each value, pop when size exceeds k. O(n log k) time, O(k) space. The top is then the k-th largest. Popping everything gives the k values smallest first, so reverse for descending order (the lab wants descending).
 - Merge k sorted lists: heap of (value, which list). Pop the smallest, push the next from that list. O(N log k) for N total items.
 - Scheduling: always run the job with the earliest deadline.
 - Dijkstra's shortest paths (lesson 19): a min-heap of (distance, node).
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty heap: `top` and `pop` return false (the lab prints `error`), size is 0.
 - One item: pop moves the item onto itself, `pop_back` empties the vector, and the `!a.empty()` check skips sift down.
 - Duplicates: `<=` in sift up and strict `<` in sift down stop early on ties, which is correct and saves swaps.
@@ -215,7 +223,7 @@ Gotcha: the comparator answers "is x LESS important than y?". The top is the mos
 | top k of n | O(n log k) | O(k) |
 | search for an arbitrary value | O(n) | O(1) |
 
-**Common mistakes**
+### Common mistakes
 - Reading `a[2i+1]` without checking it is < size.
 - In sift down, swapping with the left child instead of the smaller child.
 - Forgetting the one-item case in pop (after `pop_back` the heap is empty).
@@ -224,7 +232,7 @@ Gotcha: the comparator answers "is x LESS important than y?". The top is the mos
 - Writing parent as `i / 2` (that formula is for 1-based arrays) with 0-based indices.
 - Thinking a heap is sorted and printing the array directly instead of popping.
 
-**Cheat sheet**
+### Cheat sheet
 ```
 0-based:  left = 2i+1   right = 2i+2   parent = (i-1)/2
 min-heap: a[parent] <= a[child], smallest at a[0]
@@ -243,11 +251,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in `quiz.yaml`. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - "K-th largest element" and "top k frequent" expect the size-k min-heap. Say O(n log k) and why it beats sorting when k is small.
 - Know the index formulas cold and be able to write sift down on a whiteboard.
 - Be ready for "why is build heap O(n)?" and "is a heap sorted?" (no).
 - In C++, show you know the comparator direction of `priority_queue`.
-- AI-pair: generated heap code often swaps with the wrong child or uses the wrong comparator. Test with duplicates, negatives and reverse-sorted input. See `interview.md`.
+- AI-pair: generated heap code often swaps with the wrong child or uses the wrong comparator. Test with duplicates, negatives and reverse-sorted input.

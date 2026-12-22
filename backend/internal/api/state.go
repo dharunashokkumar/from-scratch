@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dharunashokkumar/from-scratch/backend/internal/auth"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 	"github.com/dharunashokkumar/from-scratch/backend/protocol"
@@ -26,12 +27,21 @@ func (a *API) state(w http.ResponseWriter, r *http.Request) {
 	if ls == nil {
 		ls = learn.New(a.d.Store)
 	}
-	s, err := ls.State(ctx, auth.UserFrom(r.Context()).ID, a.lib())
+	uid := auth.UserFrom(r.Context()).ID
+	s, err := ls.State(ctx, uid, a.lib())
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s)
+	g, err := a.d.Game.Snapshot(ctx, uid)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		learn.State
+		game.Snapshot
+	}{s, g})
 }
 
 // ---- admin: proposal review ----
