@@ -67,6 +67,7 @@ func TestMigrateDownUp(t *testing.T) {
 	s := pgtest.Store(t)
 	tables := func() (out string) {
 		if err := s.Pool().QueryRow(ctx, `SELECT coalesce(string_agg(table_name || '.' || column_name, ',' ORDER BY table_name, column_name), '')
+			|| (SELECT coalesce(string_agg(indexdef, ',' ORDER BY indexname), '') FROM pg_indexes WHERE schemaname = 'public')
 			FROM information_schema.columns WHERE table_schema = 'public'`).Scan(&out); err != nil {
 			t.Fatal(err)
 		}

@@ -638,3 +638,26 @@ func TestConsentEscapesAppName(t *testing.T) {
 		t.Error("no warning for an app on localhost")
 	}
 }
+
+// An access key must not be able to make another one: ending the first would
+// then not end the access.
+func TestKeyCannotMakeKey(t *testing.T) {
+	x := newStack(t)
+	x.user("k@x.dev")
+	u, err := x.st.UserByEmail(context.Background(), "k@x.dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _, err := x.auth.CreateAPIToken(context.Background(), u, "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/connect/token", "/settings/tokens"} {
+		if res, _ := x.req("POST", p, "application/x-www-form-urlencoded", "name=x", raw); res.StatusCode != http.StatusForbidden {
+			t.Errorf("POST %s with a key: %d, want 403", p, res.StatusCode)
+		}
+	}
+	if ts, _ := x.st.ListAPITokens(context.Background(), u.ID); len(ts) != 1 {
+		t.Errorf("%d keys, want 1", len(ts))
+	}
+}

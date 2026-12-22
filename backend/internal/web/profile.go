@@ -330,6 +330,11 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) connectToken(w http.ResponseWriter, r *http.Request) {
+	// A key must not be able to make another key: ending it would then not end the access.
+	if auth.IsBearer(r) {
+		s.forbidden(w, r, "Sign in with your browser to make an access key.")
+		return
+	}
 	v := s.newView(r, "Connect your AI", nil)
 	raw, _, err := s.d.Auth.CreateAPIToken(r.Context(), auth.UserFrom(r.Context()), "Claude Code")
 	if err != nil {

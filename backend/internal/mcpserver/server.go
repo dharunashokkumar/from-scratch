@@ -127,7 +127,7 @@ func newServer(d Deps, u *store.User, cache *mcp.SchemaCache) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "propose_change",
 		Title:       "Propose a change",
-		Description: "Suggest a change to the platform. kind: lesson|fix|lab|quiz|diagram|ui|feature. target: lesson id or path. diff_or_content: a unified diff or full new content (max 200 KiB); for ui and feature, plain text (problem / change / acceptance test). It is queued for the owner to review on the website (/review); nothing is applied.",
+		Description: "Suggest a change to the platform. kind: lesson|fix|lab|quiz|diagram|ui|feature. target: lesson id or path. diff_or_content: a unified diff or full new content (max 200 KiB); for ui and feature, plain text (problem / change / acceptance test). It is queued for the owner to review on the website (/review-queue); nothing is applied.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f},
 	}, t.proposeChange)
 	mcp.AddTool(s, &mcp.Tool{

@@ -11,8 +11,11 @@ import (
 // badges counts every badge from stored events; nothing is saved, so a badge
 // can never disagree with what the learner did.
 func (st *state) badges() []Badge {
-	var parts, units, labs, quizzes, interviews []time.Time // oldest first
+	var parts, all, units, labs, quizzes, interviews []time.Time // oldest first
 	for _, p := range st.parts {
+		if p.PartID != store.UnitPart {
+			all = append(all, p.DoneAt)
+		}
 		switch p.PartID {
 		case store.UnitPart:
 			units = append(units, p.DoneAt)
@@ -49,7 +52,7 @@ func (st *state) badges() []Badge {
 		add(id, title, how, len(times), need, at)
 	}
 
-	count("first-step", "First step", "Finish your first part", parts, 1)
+	count("first-step", "First step", "Finish your first part", all, 1)
 	count("unit-1", "First unit", "Finish 1 unit", units, 1)
 	count("unit-10", "Ten units", "Finish 10 units", units, 10)
 	count("unit-50", "Fifty units", "Finish 50 units", units, 50)

@@ -39,7 +39,7 @@ var texts = map[situation][]string{
 		"Rest days are part of learning. Your streak still stands at {streak}. Ready for \"{part}\"?",
 	},
 	sitGoalMet: {
-		"You reached today's goal: {today} XP. You can stop here with a good feeling.",
+		"You reached today's goal of {goal} XP. You can stop here with a good feeling.",
 		"{today} XP today, and your goal was {goal}. Well done{name}.",
 		"Today's goal is done. Sleep helps your brain keep what you learned.",
 	},
