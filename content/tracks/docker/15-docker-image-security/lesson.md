@@ -146,8 +146,9 @@ touch: /etc/hacked: Permission denied
 1. Use a **numeric** UID in `USER`. Kubernetes' `runAsNonRoot` check can only
    prove "not root" from a number; a name like `app` could map to UID 0.
 2. Pick a high UID (10001) so it does not collide with users on the host.
-3. A non-root user cannot bind ports below 1024. Let the app listen on 8080 and
-   publish `-p 80:8080`.
+3. On plain Linux a non-root user cannot bind ports below 1024. Newer Docker
+   allows it on its own networks, other platforms may not. So let the app listen
+   on 8080 and publish `-p 80:8080`; that works everywhere.
 4. Files the app must write (uploads, cache) need `COPY --chown=10001:10001`
    or a volume; everything else stays owned by root and read-only to the app.
 

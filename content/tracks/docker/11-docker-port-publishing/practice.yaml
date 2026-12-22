@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to its part in the apartment story."
+    pairs:
+      - ["host port", "the doorbell at the front desk"]
+      - ["container port", "the door inside the apartment"]
+      - ["-p 8080:80", "the rule: doorbell 8080 leads to door 80"]
+      - ["EXPOSE 80", "a sign on the apartment door"]
+    explain: "Only the desk rule (-p) lets visitors in. A sign on the door opens nothing."
+  - after: see
+    type: truefalse
+    q: "Ten containers on one host can all listen on port 80 inside themselves."
+    answer: true
+    explain: "Each container has its own set of doors. Only host ports must be different."
+  - after: "Two kinds of ports"
+    type: fill
+    q: "In `-p 8080:80`, the container's port is ___."
+    options: ["8080", "80", "both"]
+    answer: 1
+    explain: "The order is always host first, then container. So 8080 is on the host and 80 is inside."
+  - after: "Publish and test"
+    type: output
+    q: "Which address do you open on the host?"
+    code: |
+      $ docker port web
+      80/tcp -> 0.0.0.0:8080
+    options: ["localhost:80", "localhost:8080", "0.0.0.0:80"]
+    answer: 1
+    explain: "The right side is the host side. Requests to 8080 are passed to port 80 in the container."
+  - after: "Choosing who may connect: the host IP"
+    type: mcq
+    q: "A database should be reachable only from the host itself. Which flag fits?"
+    options: ["-p 6379:6379", "-P", "-p 127.0.0.1:6379:6379"]
+    answer: 2
+    explain: "127.0.0.1 is the host's own private address. Without it the port opens on every address of the host."
+  - after: "Random ports with -P and docker port"
+    type: mcq
+    q: "You started a container with `-P`. How do you find its host port?"
+    options: ["Run docker port with its name", "It is always 8080", "Look in the Dockerfile"]
+    answer: 0
+    explain: "-P picks any free high port, so you must ask Docker which one it chose."
+  - after: "EXPOSE is documentation"
+    type: output
+    q: "Can you open this container with `curl localhost:80`?"
+    code: |
+      NAMES   PORTS
+      plain   80/tcp
+    options: ["Yes, port 80 is listed", "Yes, but only as root", "No, there is no arrow"]
+    answer: 2
+    explain: "80/tcp alone is only the EXPOSE note. A published port shows an arrow, like 0.0.0.0:8080->80/tcp."
+  - after: "\"port is already allocated\""
+    type: order
+    q: "`web2` failed with \"port is already allocated\". Put the fix in order."
+    options: ["Run web2 again with a free host port", "Remove the half-made web2", "Find out who uses port 8080"]
+    answer: [2, 1, 0]
+    explain: "The failed run left web2 behind in state Created. Its name stays taken until you remove it."
+  - after: "The app must listen on 0.0.0.0"
+    type: mcq
+    q: "The app answers inside the container but not from the host. The log says `listening on 127.0.0.1:5000`. What do you change?"
+    options: ["The app: listen on 0.0.0.0", "The Dockerfile: add EXPOSE 5000", "The host: open the firewall"]
+    answer: 0
+    explain: "127.0.0.1 inside a container means only the container itself. 0.0.0.0 accepts visitors from outside too."

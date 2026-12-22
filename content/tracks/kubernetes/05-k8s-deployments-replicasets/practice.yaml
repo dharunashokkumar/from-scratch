@@ -1,0 +1,73 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each object to its part in the canteen."
+    pairs:
+      - ["Deployment", "the head office with the order"]
+      - ["ReplicaSet", "the supervisor who counts cooks"]
+      - ["Pod", "one cook"]
+      - ["label", "the apron colour that is counted"]
+    explain: "Head office sets the number, the supervisor counts aprons and fixes the difference, the cooks do the work."
+  - after: "Why a bare pod is not enough"
+    type: truefalse
+    q: "When a node dies, its bare pods move to another node by themselves."
+    answer: false
+    explain: "A pod stays on one node for its whole life. Something else must create a new one, and a bare pod has nobody."
+  - after: "The Deployment manifest, line by line"
+    type: output
+    q: "Will the cluster accept this Deployment?"
+    code: |
+      selector:
+        matchLabels:
+          app: shop
+      template:
+        metadata:
+          labels:
+            app: web
+    options: ["Yes, labels are only notes", "Yes, but with a warning", "No, selector and labels must match"]
+    answer: 2
+    explain: "Otherwise it would create pods it can never count as its own, again and again."
+  - after: "Apply it and meet the three layers"
+    type: output
+    q: "What is the middle part of this pod's name?"
+    code: "shop-5798d55d58-2ntn4"
+    options: ["The code of the pod template", "The node's name", "A random number for each pod"]
+    answer: 0
+    explain: "All pods from the same template share it, and it is also in the ReplicaSet's name. Only the last 5 characters are random."
+  - after: "The owner chain (ownerReferences)"
+    type: order
+    q: "You delete the Deployment. In which order does the chain run, from the top owner down?"
+    options: ["Pods", "Deployment", "ReplicaSet"]
+    answer: [1, 2, 0]
+    explain: "The Deployment owns the ReplicaSet, and the ReplicaSet owns the pods. Deleting an owner deletes what it owns."
+  - after: "Scaling up and down"
+    type: match
+    q: "You scale from 3 to 5. Match each part to what it does."
+    pairs:
+      - ["you", "change the number on the Deployment"]
+      - ["Deployment controller", "changes the ReplicaSet's number"]
+      - ["ReplicaSet controller", "creates two pods"]
+    explain: "Each one only talks to the next. That is why you should never change the ReplicaSet yourself."
+  - after: "Self-healing: delete a pod"
+    type: mcq
+    q: "Why should you never write a pod's IP address into your app's settings?"
+    options: ["Pod IPs are secret", "All pods share one IP", "A replacement pod gets a new IP"]
+    answer: 2
+    explain: "Pods are replaced all the time, with a new name and a new address. A Service gives you a stable one."
+  - after: "Adoption: the ReplicaSet counts labels, not \"its own\" pods"
+    type: mcq
+    q: "The goal is 2 pods, and you add a third one with exactly matching labels. What happens?"
+    options: ["The ReplicaSet takes it in and deletes one", "The goal grows to 3", "The new pod is ignored"]
+    answer: 0
+    explain: "The ReplicaSet counts labels. It now sees 3 but wants 2, so one has to go."
+  - after: "Orphaning on purpose: quarantine a sick pod"
+    type: fill
+    q: "To take a sick pod out of the group but keep it running, change its ___."
+    options: ["name", "label", "image"]
+    answer: 1
+    explain: "Without the matching label it is no longer counted. The ReplicaSet makes a fresh one and you can study the sick pod."
+  - after: "Rules to remember"
+    type: truefalse
+    q: "If you scale a ReplicaSet by hand, its Deployment changes the number back."
+    answer: true
+    explain: "The Deployment is the boss and keeps its own number. Always change the Deployment."
