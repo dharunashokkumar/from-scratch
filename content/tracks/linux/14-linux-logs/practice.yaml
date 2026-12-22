@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the factory to the Linux log tools."
+    pairs: [["record clerk", "systemd-journald"], ["search desk", "journalctl"], ["shout a note yourself", "logger"], ["night cleaner", "logrotate"]]
+    explain: "The clerk writes the register, the search desk reads it, and the cleaner keeps the notebooks small."
+  - after: "What a log is and where it lives"
+    type: truefalse
+    q: "You can read the journal files with cat, like any text log."
+    answer: false
+    explain: "Journal files are binary. journalctl reads them for you."
+  - after: "Priorities: how serious a message is"
+    type: order
+    q: "Put these priorities in order, worst first."
+    options: ["info", "err", "warning", "crit", "debug"]
+    answer: [3, 1, 2, 0, 4]
+    explain: "A lower number is worse: crit is 2, err 3, warning 4, info 6 and debug 7."
+  - after: "Reading one journal line"
+    type: output
+    q: "Which program sent this message?"
+    code: "Dec 21 14:14:36 web1 payments[362]: card declined"
+    options: ["web1", "payments", "362", "card"]
+    answer: 1
+    explain: "After the time comes the host, then the tag of the sender with its PID in brackets."
+  - after: "Filters you will use every day"
+    type: match
+    q: "Match each filter to what it shows."
+    pairs: [["-u nginx", "one unit"], ["-b", "this boot only"], ["-f", "new lines, live"], ["-n 50", "the last 50 lines"], ["-r", "newest first"]]
+    explain: "Different filters add up: -u nginx -b shows only nginx and only this boot."
+  - after: "Writing your own messages with logger"
+    type: fill
+    q: "logger ___ backup \"done\" sends a message with the tag backup."
+    options: ["-p", "-u", "-f", "-t"]
+    answer: 3
+    explain: "-t sets the tag. Later journalctl -t backup finds the message."
+  - after: "Keeping the journal on disk, and small"
+    type: mcq
+    q: "Your logs are gone after every reboot. What is the likely reason?"
+    options: ["They were kept only in RAM", "journalctl deletes them", "The disk is full", "logrotate ran at boot"]
+    answer: 0
+    explain: "Without /var/log/journal, the journal lives in /run, which is memory and is empty after a reboot."
+  - after: "logrotate: keeping text logs small"
+    type: match
+    q: "Match each logrotate word to its effect."
+    pairs: [["daily", "rotate once a day"], ["rotate 7", "keep 7 old copies"], ["compress", "gzip old copies"], ["notifempty", "skip empty files"]]
+    explain: "Together they keep about a week of small, zipped old logs instead of one file that grows forever."
+  - after: "Why the app must reopen its file"
+    type: truefalse
+    q: "If a log file is renamed while an app has it open, the app keeps writing into the renamed file."
+    answer: true
+    explain: "The app holds the file itself, not its name. It must be told to reopen, or the file must be emptied in place."
+  - after: "Recipe: \"the disk is full, is it logs?\""
+    type: mcq
+    q: "A live app log fills the disk. How do you free the space safely?"
+    options: ["rm app.log", "mv app.log old.log", "truncate -s 0 app.log", "chmod 000 app.log"]
+    answer: 2
+    explain: "truncate empties the open file, so the space comes back. After rm, the app still holds the file and its space."

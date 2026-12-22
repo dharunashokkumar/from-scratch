@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the hospital to server work."
+    pairs: [["what the patient says", "symptom"], ["the doctor's guess", "hypothesis"], ["a test result", "evidence"], ["stabilise the patient", "mitigate"], ["the real diagnosis", "root cause"]]
+    explain: "A good doctor measures before cutting. A good engineer looks before changing anything."
+  - after: "The loop: the same eight steps every time"
+    type: truefalse
+    q: "It is a good idea to change some settings just to see what happens."
+    answer: false
+    explain: "Make a guess, then run a command that proves or kills it. Random changes add new problems and hide clues."
+  - after: "Reproduce from the user's side first"
+    type: match
+    q: "Match each curl result to its meaning."
+    pairs: [["Couldn't connect to server", "nothing listens on that port"], ["Connected, then timed out", "something listens but never answers"], ["Could not resolve host", "DNS problem"], ["HTTP 500", "app runs but fails inside"]]
+    explain: "The shape of the failure tells you where to look next, before you log in anywhere."
+  - after: "The 60-second checklist"
+    type: match
+    q: "Match each command to what you learn from it."
+    pairs: [["uptime", "load average"], ["free -m", "available memory"], ["df -h", "full disks"], ["ss -tlnp", "who listens on which port"]]
+    explain: "These only read information. They change nothing, so they are safe on a sick server."
+  - after: "Load average, explained"
+    type: output
+    q: "The server has 4 CPUs. What do the numbers say?"
+    code: "load average: 1.2, 5.8, 9.4"
+    options: ["It is getting worse", "It has been idle all along", "The CPUs are broken", "It was overloaded and is getting better"]
+    answer: 3
+    explain: "The numbers are for the last 1, 5 and 15 minutes. The newest one is the lowest, so the load is falling."
+  - after: "Memory and the OOM killer"
+    type: mcq
+    q: "An app vanished and its own log shows no error. What fits best?"
+    options: ["The app has a slow query", "The kernel killed it: memory ran out", "The disk is nearly empty", "DNS was down"]
+    answer: 1
+    explain: "The OOM killer uses SIGKILL. The app gets no chance to write a last line, but the kernel log has one."
+  - after: "Disk: space, inodes, and busy"
+    type: fill
+    q: "In iostat, a %util near ___ with a large await means the disk is the bottleneck."
+    options: ["100", "0", "50", "1"]
+    answer: 0
+    explain: "%util shows how much of the time the disk was busy, and await shows how long each request had to wait."
+  - after: "The USE method"
+    type: match
+    q: "Match each USE word to its question."
+    pairs: [["Utilization", "how busy is it?"], ["Saturation", "how much work is waiting?"], ["Errors", "is anything failing?"]]
+    explain: "Ask the same three questions for CPU, memory, disk and network, and you will not forget a suspect."
+  - after: "Looking inside one process"
+    type: output
+    q: "What does Recv-Q 2 mean on this LISTEN line?"
+    code: "State  Recv-Q Send-Q Local Address:Port\nLISTEN 2      64     0.0.0.0:8080"
+    options: ["2 programs share the port", "2 seconds of delay", "2 connections wait to be picked up", "2 errors happened"]
+    answer: 2
+    explain: "The app has not accepted them yet. If this number grows, the app is not taking new connections."
+  - after: "Mitigate safely"
+    type: order
+    q: "An old process holds the port. Put the safe steps in order."
+    options: ["Start the app the normal way", "kill -9 PID, only if it is still alive", "kill PID", "Run the same curl again"]
+    answer: [2, 1, 0, 3]
+    explain: "Ask politely, force only if needed, start it again, then prove it with the test that failed."

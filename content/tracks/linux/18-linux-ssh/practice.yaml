@@ -1,0 +1,58 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the club to SSH."
+    pairs: [["doorman", "sshd"], ["your rubber stamp", "private key"], ["print of the stamp", "public key"], ["guest book page", "authorized_keys"], ["notebook of club badges", "known_hosts"]]
+    explain: "The stamp stays in your pocket. The club only needs its print to check you."
+  - after: "What SSH is"
+    type: truefalse
+    q: "Someone who watches the network can read what you type in an SSH session."
+    answer: false
+    explain: "SSH encrypts the session, so a watcher sees only scrambled bytes."
+  - after: "Key pairs: two linked files"
+    type: fill
+    q: "You can give the file ___ to anyone."
+    options: ["id_ed25519", "your passphrase", "id_ed25519.pub", "~/.ssh"]
+    answer: 2
+    explain: ".pub is the public key. It can check your signature, but nobody can make the private key from it."
+  - after: "Putting your key on the server"
+    type: mcq
+    q: "You want to log in as deploy. In which home folder does authorized_keys belong?"
+    options: ["The home of deploy, on the server", "The home of root, on the server", "Your own home, on your laptop", "/etc, on the server"]
+    answer: 0
+    explain: "The server looks in the home of the user you log in as, and checks if your public key is listed there."
+  - after: "What happens during a key login"
+    type: order
+    q: "Put the steps of a key login in order."
+    options: ["Client signs data with the private key", "Server finds the key in authorized_keys", "Client offers its public key", "Server checks the signature"]
+    answer: [2, 1, 0, 3]
+    explain: "The signature proves you hold the private key, and the private key itself is never sent."
+  - after: "Host keys and known_hosts"
+    type: mcq
+    q: "What does the host key of a server prove?"
+    options: ["That you are allowed in", "That your password is right", "That the disk is encrypted", "That it is the same server as before"]
+    answer: 3
+    explain: "Your client saved it on the first visit. If it changes, the server was rebuilt or someone is in the middle."
+  - after: "Permissions: StrictModes"
+    type: match
+    q: "Match each path to its safe mode."
+    pairs: [["~/.ssh", "700"], ["private key", "600"], ["home folder", "not writable by others"]]
+    explain: "If other people could change these files, sshd ignores your keys and you get Permission denied."
+  - after: "~/.ssh/config saves typing"
+    type: output
+    q: "With this config, what does ssh box do?"
+    code: "Host box\n    HostName 10.0.0.5\n    User deploy"
+    options: ["Logs in to 10.0.0.5 as box", "Logs in to 10.0.0.5 as deploy", "Creates a user called deploy", "Fails: box is not a real host"]
+    answer: 1
+    explain: "box is only a nickname. The real address and the user come from the lines below it."
+  - after: "Hardening sshd without locking yourself out"
+    type: mcq
+    q: "You changed the sshd rules and reloaded. What do you do before closing your session?"
+    options: ["Delete the old keys", "Reboot the server", "Log in again from a new terminal", "Turn passwords back on"]
+    answer: 2
+    explain: "If the new login fails, the old session is your way back in to repair it."
+  - after: "Moving files and ports"
+    type: match
+    q: "Match each tool to its use."
+    pairs: [["scp", "copy a file over SSH"], ["ssh -L", "reach a port inside the server"], ["ssh -J", "go through a bastion host"], ["ssh-agent", "keep keys unlocked in memory"]]
+    explain: "All of them build on the same SSH login, so the database or server behind it needs no public door."

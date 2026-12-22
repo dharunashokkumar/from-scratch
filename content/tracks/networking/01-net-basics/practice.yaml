@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the postal system to the network."
+    pairs: [["one postcard", "packet"], ["full postal address", "IP address"], ["post office sorting counter", "router"], ["post box at the main gate", "default gateway"], ["contact list on your phone", "DNS"]]
+    explain: "A big file is cut into many postcards. Each carries the address, so every post office can pass it on."
+  - after: "A network is hosts joined by links"
+    type: mcq
+    q: "Two laptops are in the same room network. Which device moves data between them?"
+    options: ["A router", "The ISP", "A switch", "DNS"]
+    answer: 2
+    explain: "A switch connects hosts inside one local network. A router is needed only to reach another network."
+  - after: "LAN, WAN and the internet"
+    type: match
+    q: "Match each term to an example."
+    pairs: [["LAN", "your home Wi-Fi"], ["WAN", "a link from Mumbai to Chennai"], ["internet", "thousands of networks joined together"]]
+    explain: "Local means close together, wide means long distance. The internet is a network of networks with no single owner."
+  - after: "Packets: data is cut into pieces"
+    type: mcq
+    q: "One packet of a 3 MB image is lost. What must be sent again?"
+    options: ["The whole image", "Only the lost packet", "Every packet after it", "Nothing, the image has a hole"]
+    answer: 1
+    explain: "Each packet travels on its own, so only the missing piece has to be repeated."
+  - after: "Step by step: what happens when you run `curl https://example.com`"
+    type: order
+    q: "You run curl https://example.com. Put the steps in order."
+    options: ["Send the packet to the default gateway", "Ask DNS for the address", "The server sends a reply", "Routers pass it on, hop by hop"]
+    answer: [1, 0, 3, 2]
+    explain: "Without an address there is nothing to send to. If one step fails, the later ones never happen."
+  - after: "Bandwidth versus latency"
+    type: fill
+    q: "A 100 Mbps link carries at most ___ megabytes per second."
+    options: ["12.5", "100", "800", "10"]
+    answer: 0
+    explain: "Links are measured in bits and files in bytes. One byte is 8 bits, and 100 / 8 = 12.5."
+  - after: "Which number matters: a rough model"
+    type: mcq
+    q: "A 1 GB download takes 80 seconds. What makes it faster?"
+    options: ["A lower RTT", "Fewer round trips", "A shorter file name", "More bandwidth"]
+    answer: 3
+    explain: "For a big file, size divided by bandwidth is almost the whole time. The one round trip hardly counts."
+  - after: "Read your routes, line by line"
+    type: output
+    q: "Which address is the router for everything that is not local?"
+    code: "$ ip route\ndefault via 172.17.0.1 dev eth0\n172.17.0.0/16 dev eth0 src 172.17.0.2"
+    options: ["172.17.0.2", "172.17.0.0", "172.17.0.1", "eth0"]
+    answer: 2
+    explain: "The default line matches every address no other line matches, and via names the gateway."
+  - after: "Read ping's output, line by line"
+    type: output
+    q: "What happened to packet 3?"
+    code: "icmp_seq=1 ttl=64 time=2.1 ms\nicmp_seq=2 ttl=64 time=2.3 ms\nicmp_seq=4 ttl=64 time=2.2 ms"
+    options: ["It got no answer: lost", "It was the fastest", "It was sent twice", "It is still being printed"]
+    answer: 0
+    explain: "icmp_seq counts the packets. A gap in the numbers means that packet or its reply was lost."
+  - after: "Network namespaces: fake hosts inside one machine"
+    type: truefalse
+    q: "A program inside its own network namespace sees its own interfaces, addresses and routes."
+    answer: true
+    explain: "It looks like a separate machine to the program. Docker gives each container its network this way."

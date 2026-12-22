@@ -1,0 +1,59 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each short name to the place it means."
+    pairs: [[".", "here"], ["..", "one road back"], ["~", "my home"], ["/", "the central square"]]
+    explain: "The dots start from where you stand, ~ is your home, and / is the top of the whole tree."
+  - after: see
+    type: truefalse
+    q: "An absolute path works no matter which directory you are standing in."
+    answer: true
+    explain: "It starts from /, the central square, so your current place does not matter."
+  - after: "One tree, one root"
+    type: mcq
+    q: "You add a second disk to a Linux server. How do you reach its files?"
+    options: ["Open drive D:", "Under a directory where it is mounted", "Only by restarting the server", "Under a second / directory"]
+    answer: 1
+    explain: "Linux has one tree and no drive letters. The disk is attached to a directory, such as /mnt/data."
+  - after: "The standard layout (FHS)"
+    type: match
+    q: "What lives in each directory?"
+    pairs: [["/etc", "system config files"], ["/var/log", "logs"], ["/usr/bin", "installed programs"], ["/tmp", "temporary files"], ["/home", "folders of normal users"]]
+    explain: "The layout is the same on almost every Linux server, so you know where to look before you search."
+  - after: "Paths: absolute and relative"
+    type: output
+    q: "Where do you end up?"
+    code: "cd /var\ncd log/nginx"
+    options: ["/log/nginx", "/var", "/nginx", "/var/log/nginx"]
+    answer: 3
+    explain: "log/nginx has no leading /, so it is relative: it starts from the current directory, /var."
+  - after: "Special names"
+    type: output
+    q: "You are in /var/log. Where does this take you?"
+    code: "cd ../../etc"
+    options: ["/etc", "/var/etc", "/var/log/etc", "/"]
+    answer: 0
+    explain: "The first .. goes to /var, the second to /, and then the path goes into etc."
+  - after: "Moving around"
+    type: fill
+    q: "To jump back to the directory you were in before, type cd ___."
+    options: ["..", "~", "-", "/"]
+    answer: 2
+    explain: "cd - swaps your current and previous directory. cd .. only goes one level up."
+  - after: "Listing, and hidden files"
+    type: mcq
+    q: "What makes a file hidden in Linux?"
+    options: ["A special hidden setting", "Its name starts with a dot", "Only root may read it", "It is stored in /root"]
+    answer: 1
+    explain: "Any name that starts with a dot is skipped by plain ls. It is a normal file in every other way."
+  - after: "Finding things"
+    type: fill
+    q: "To search a whole tree by file name: find /lab ___ 'notes.txt'"
+    options: ["-file", "-search", "-text", "-name"]
+    answer: 3
+    explain: "find starts at /lab, walks every directory below it and prints each file whose name fits."
+  - after: "Two surprises"
+    type: truefalse
+    q: "For root, ~ and / are the same directory."
+    answer: false
+    explain: "The home of root is /root. The / directory is the top of the whole tree."

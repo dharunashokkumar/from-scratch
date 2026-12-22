@@ -214,7 +214,7 @@ Say the laptop runs `ping 192.168.1.1` with an empty cache.
 6. **No answer.** After the last try the entry becomes `FAILED`, the queued packet is dropped, and ping prints `From 192.168.1.20 icmp_seq=1 Destination Host Unreachable`. Note that the error comes from your own address: no IP packet ever left.
 7. **Aging.** A `REACHABLE` entry becomes `STALE` after roughly 15 to 45 seconds without proof (the default base time is 30 s, randomized). A `STALE` entry is used straight away, then re-checked: 5 seconds in `DELAY`, then up to 3 unicast requests in `PROBE`.
 
-What counts as "proof"? A fresh ARP reply, or the TCP layer telling the kernel that data it sent was acknowledged. A ping reply does not count, which is why the router in the trace above sends a unicast probe 5 seconds after a ping.
+What counts as "proof"? A fresh ARP reply, or the TCP layer telling the kernel that data it sent was acknowledged. Receiving a ping request does not count, which is why the router in the trace above sends a unicast probe 5 seconds after answering the ping.
 
 ### Reading tcpdump ARP lines field by field
 

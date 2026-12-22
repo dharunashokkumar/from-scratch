@@ -173,6 +173,8 @@ Worked example 1, bandwidth. A 1 GB file is 1,000 MB = 8,000 megabits.
 
 Worked example 2, latency. Light in fiber covers about 200 km per millisecond. Mumbai to Singapore is roughly 3,900 km in a straight line, so one way takes at least 3,900 / 200 = about 20 ms, and a round trip at least 40 ms. Real cables do not run straight and routers add a little delay, so you measure roughly 60 ms. No upgrade can beat the speed of light.
 
+### Which number matters: a rough model
+
 A rough model for one request: **time = (round trips x RTT) + (size / bandwidth)**. It ignores some TCP details you will meet later, but it tells you which number matters.
 
 | Case | Round trips x RTT | Size / bandwidth | What dominates |
@@ -193,7 +195,7 @@ Rough RTT numbers to keep in your head:
 
 A bigger pipe helps a large download. It does nothing for a chatty API that makes 50 small calls in a row: 50 x 60 ms RTT is 3 seconds of waiting.
 
-### Read your own machine, line by line
+### Read your interfaces, line by line
 
 ```
 $ ip -br addr
@@ -207,6 +209,8 @@ eth0@if20        UP             172.17.0.2/16
 - Column 2, the state. `UP` means the link works. `DOWN` means it is switched off or unplugged. `UNKNOWN` on `lo` is normal: loopback has no cable to report on.
 - Column 3, the addresses. `172.17.0.2/16` is the IPv4 address; the `/16` says how big the local network is (subnets lesson). `::1/128` is the IPv6 loopback.
 
+### Read your routes, line by line
+
 ```
 $ ip route
 default via 172.17.0.1 dev eth0
@@ -217,6 +221,8 @@ Each line is a rule: "for these destinations, send this way".
 
 - `default` matches every destination that no other line matches. `via 172.17.0.1` names the **default gateway**, the router that gets those packets. `dev eth0` is the interface to send them out of.
 - `172.17.0.0/16 dev eth0` covers the local network: these hosts are reached directly, no router. `proto kernel` means the kernel added this line by itself when the address was set. `scope link` means "directly on this link". `src 172.17.0.2` is the source address used for these packets.
+
+### Read ping's output, line by line
 
 ```
 $ ping -c 3 127.0.0.1

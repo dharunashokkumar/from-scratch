@@ -1,0 +1,54 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the visit to a friend to the network word."
+    pairs: [["street address", "IP address"], ["pocket notebook", "/etc/hosts"], ["city directory", "DNS"], ["flat number", "port"], ["main junction", "default gateway"]]
+    explain: "You need the address first, then a road, then the right flat with someone at home."
+  - after: see
+    type: order
+    q: "A visit needs four things. Put them in order."
+    options: ["Someone opens flat 8080", "Find the street address", "Get an answer to your question", "Find a road to the address"]
+    answer: [1, 3, 0, 2]
+    explain: "Each step needs the one before it. The first step that fails is where the problem is."
+  - after: "Stage one: name to IP"
+    type: output
+    q: "Where did the first answer come from?"
+    code: "$ getent hosts api.internal\n10.255.255.1    api.internal\n$ dig +short api.internal\n$"
+    options: ["DNS", "The routing table", "The app itself", "The file /etc/hosts"]
+    answer: 3
+    explain: "dig asks only DNS and found nothing. getent also reads /etc/hosts, so the answer came from there."
+  - after: "Stage one: name to IP"
+    type: truefalse
+    q: "If /etc/hosts has a wrong line for a name, the computer asks DNS for a better one."
+    answer: false
+    explain: "The search stops at the first answer, even if it is wrong. An old line in /etc/hosts beats DNS."
+  - after: "Stage two: is there a route?"
+    type: output
+    q: "Where does a packet to 1.1.1.1 go first?"
+    code: "$ ip route\ndefault via 172.17.0.1 dev eth0\n172.17.0.0/16 dev eth0 scope link src 172.17.0.2"
+    options: ["172.17.0.2", "172.17.0.1", "Directly to 1.1.1.1", "Nowhere, there is no route"]
+    answer: 1
+    explain: "1.1.1.1 is not in the local range, so the default line is used: the gateway 172.17.0.1."
+  - after: "Stage three: can we connect to the port?"
+    type: match
+    q: "Match each result to what it means."
+    pairs: [["Connection refused", "host answered, nobody on that port"], ["Timed out", "no answer at all"], ["Connection succeeded", "something listens on that port"]]
+    explain: "A refusal comes back at once from a live host. Silence points to a wrong IP, no route or a firewall."
+  - after: "Stage three: can we connect to the port?"
+    type: output
+    q: "Who can connect to this program?"
+    code: "LISTEN 0 5 127.0.0.1:8081 0.0.0.0:* users:((\"python3\",pid=716,fd=3))"
+    options: ["Only programs on this machine", "Everyone on the internet", "Only the root user", "Any machine on the local network"]
+    answer: 0
+    explain: "The local address is 127.0.0.1, the machine talking to itself. Other machines cannot reach it."
+  - after: "Stage four: what does the app say?"
+    type: match
+    q: "Match each status code to its meaning."
+    pairs: [["200", "success"], ["404", "wrong path"], ["500", "the app itself is broken"]]
+    explain: "Any status code proves that name, route and port are fine. Now the app is talking."
+  - after: "Recipe: \"service A can't reach service B\""
+    type: mcq
+    q: "Service A cannot reach service B. Where do you run your first curl test?"
+    options: ["On your laptop", "On the DNS server", "On A, with the URL A uses", "On B, with localhost"]
+    answer: 2
+    explain: "Test the same path that fails. From another machine the name, route or firewall may be different."

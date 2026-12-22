@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the furniture warehouse to Linux."
+    pairs: [["flat-pack box", "package"], ["warehouse", "repository"], ["shopping assistant", "apt"], ["fitter who never shops", "dpkg"], ["needs the screw kit", "dependency"]]
+    explain: "apt plans and fetches everything. dpkg only builds the one box it is given."
+  - after: see
+    type: truefalse
+    q: "After apt update, your programs are newer versions."
+    answer: false
+    explain: "update only fetches the new catalogue. apt upgrade is the step that changes programs."
+  - after: "Package, dependency, repository"
+    type: mcq
+    q: "What are the dependencies of a package?"
+    options: ["Older versions of it", "The servers it comes from", "Its config files", "Other packages it needs"]
+    answer: 3
+    explain: "A program often uses libraries from other packages. Without them it cannot work."
+  - after: "Two layers: dpkg and apt"
+    type: fill
+    q: "To install a downloaded file and its missing dependencies: apt install ___"
+    options: ["tool", "./tool.deb", "-i tool.deb", "http://tool.deb"]
+    answer: 1
+    explain: "The ./ tells apt that this is a file, not a package name. apt then fetches what is missing."
+  - after: "The everyday commands"
+    type: match
+    q: "Match each task to its command."
+    pairs: [["refresh the package list", "apt update"], ["install newer versions", "apt upgrade"], ["remove program, keep config", "apt remove"], ["remove program and config", "apt purge"], ["remove unneeded dependencies", "apt autoremove"]]
+    explain: "update touches only the list, the others change what is installed."
+  - after: "Reading versions before you change them"
+    type: output
+    q: "What does this tell you about jq?"
+    code: "$ apt-cache policy jq\njq:\n  Installed: (none)\n  Candidate: 1.7.1-3ubuntu0.24.04.3"
+    options: ["It is broken", "It is installed and up to date", "It is not installed yet", "It does not exist"]
+    answer: 2
+    explain: "Installed is none. The Candidate is the version apt would install now."
+  - after: "\"What is on this box?\" with dpkg"
+    type: fill
+    q: "dpkg ___ /usr/sbin/useradd tells you which package the file came from."
+    options: ["-S", "-L", "-l", "-i"]
+    answer: 0
+    explain: "-S searches from a file to its package. -L goes the other way and lists the files of a package."
+  - after: "Config files, remove and purge"
+    type: output
+    q: "What does rc at the start of this line mean?"
+    code: "rc  nano  7.2-2ubuntu0.2"
+    options: ["Ready to configure", "Program removed, config still there", "Running correctly", "Repository checked"]
+    answer: 1
+    explain: "apt remove keeps the config on purpose. apt purge would remove it, and the line would disappear."
+  - after: "Holding a version"
+    type: mcq
+    q: "When is holding a package a good idea?"
+    options: ["When you want it updated first", "When you want to uninstall it", "When the disk is full", "When you upgrade a database only on purpose"]
+    answer: 3
+    explain: "A hold makes apt upgrade skip the package, so nothing changes until you remove the hold."
+  - after: "Other formats and trust"
+    type: order
+    q: "Install from a website script safely. Put the steps in order."
+    options: ["Compare the checksum with the vendor's", "Run it", "Download it to a file", "Read it"]
+    answer: [2, 3, 0, 1]
+    explain: "Piping it straight into a root shell skips every check. Save, read and verify it first."
