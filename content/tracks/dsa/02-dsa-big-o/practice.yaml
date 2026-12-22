@@ -1,0 +1,82 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each job in the class to its growth."
+    pairs:
+      - ["open locker 17 directly", "O(1)"]
+      - ["roll call, one name each", "O(n)"]
+      - ["compare every pair of sheets", "O(n^2)"]
+      - ["halve the register each time", "O(log n)"]
+    explain: "Ask how the work grows when the class doubles: same, double, four times, or just one step more."
+  - after: 'The problem: "is my code fast enough?"'
+    type: truefalse
+    q: "We count basic steps, not seconds, because seconds change from machine to machine."
+    answer: true
+    explain: "The same code is slower on an old laptop, but its number of steps for a given n stays the same."
+  - after: "Count the steps of a loop"
+    type: output
+    q: "The inner loop runs n times for each i. What does this print?"
+    code: |-
+      int n = 4;
+      int steps = 0;
+      for (int i = 0; i < n; i++)
+          for (int j = 0; j < n; j++)
+              steps++;
+      cout << steps;
+    options: ["8", "6", "16", "4"]
+    answer: 2
+    explain: "A loop inside a loop multiplies: 4 rounds of 4 steps is 16. That shape is O(n^2)."
+  - after: "Simplify to Big-O"
+    type: mcq
+    q: "What is 2n + 50 in Big-O?"
+    options: ["O(n)", "O(2n)", "O(n + 50)", "O(50)"]
+    answer: 0
+    explain: "Drop the constant 2 and the small term 50. What is left is n."
+  - after: "Read the constraints first (the rule of thumb)"
+    type: match
+    q: "Match the limit on n to a complexity that fits in one second."
+    pairs:
+      - ["n <= 20", "O(2^n)"]
+      - ["n <= 500", "O(n^3)"]
+      - ["n <= 5000", "O(n^2)"]
+      - ["n <= 10^6", "O(n log n)"]
+      - ["n up to 10^18", "O(log n)"]
+    explain: "Put the largest n into the formula and compare with about 10^8 steps per second."
+  - after: "Worked example: count equal pairs"
+    type: output
+    q: "What does this print?"
+    code: |-
+      vector<int> a = {2, 2, 5, 2};
+      unordered_map<int, int> seen;
+      int ans = 0;
+      for (int x : a) {
+          ans += seen[x];
+          seen[x]++;
+      }
+      cout << ans;
+    options: ["2", "3", "4", "6"]
+    answer: 1
+    explain: "The second 2 finds one earlier 2, the last 2 finds two. 1 + 2 = 3 pairs."
+  - after: "Best, average, worst case"
+    type: mcq
+    q: "Linear search in n values. What is the worst case?"
+    options: ["x is first: O(1)", "x is in the middle: O(log n)", "x is found twice: O(n^2)", "x is missing: O(n)"]
+    answer: 3
+    explain: "If x is missing you must look at every value before you can say no."
+  - after: "Amortized cost"
+    type: truefalse
+    q: "Amortized O(1) means every single push_back is fast."
+    answer: false
+    explain: "One push can copy all n elements. It is cheap only on average over many pushes."
+  - after: "Space complexity"
+    type: fill
+    q: "A function makes a full copy of an array of n items. Its extra space is ___."
+    options: ["O(1)", "O(log n)", "O(n^2)", "O(n)"]
+    answer: 3
+    explain: "The copy holds n items, so the extra memory grows in step with n."
+  - after: "Adding vs multiplying"
+    type: mcq
+    q: "Two loops over n run one after the other, not nested. Total time?"
+    options: ["O(n^2)", "O(n)", "O(2^n)", "O(log n)"]
+    answer: 1
+    explain: "Steps in a row add up: n + n = 2n, and constants are dropped, so O(n)."

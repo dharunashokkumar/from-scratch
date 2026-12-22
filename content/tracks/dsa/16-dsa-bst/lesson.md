@@ -280,11 +280,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in `quiz.yaml`. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - "Validate a BST" is the classic. Say "range check, not just children" before you code.
 - For delete, name the three cases out loud and draw the two-children case.
 - Always say O(h), then explain when h is log n and when it is n. Mention red-black trees and `std::set`.
 - K-th smallest and "lowest common ancestor in a BST" reuse the ordering rule: go left or right by comparing.
-- AI-pair: generated BST code often validates with only parent and child, or forgets `Node*&`. Test a deep violation and a sorted insert order. See `interview.md`.
+- AI-pair: generated BST code often validates with only parent and child, or forgets `Node*&`. Test a deep violation and a sorted insert order.

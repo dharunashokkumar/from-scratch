@@ -225,11 +225,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 6-question quiz in `quiz.yaml`. Aim for 5/6 before moving on.
+Take the 6-question quiz. Aim for 5/6 before moving on.
 
 ## Interview angle
 - Say which algorithm and why, from the weights: unweighted BFS, 0/1 deque, non-negative Dijkstra, negative Bellman-Ford.
 - Write Dijkstra with `greater<>` and the stale check from memory. It is asked often.
 - Mention long long and how you rebuild the path.
 - Expect twists: "at most k stops" changes the state to (vertex, stops used); grids become graphs with 4 neighbours.
-- AI-pair: generated Dijkstra often uses a max-heap, `int` distances, or a visited set marked at push time. See `interview.md`.
+- AI-pair: generated Dijkstra often uses a max-heap, `int` distances, or a visited set marked at push time.

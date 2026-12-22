@@ -266,11 +266,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in `quiz.yaml`. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - First ask: directed or undirected, weighted or not, can it have cycles, how big are V and E. Then pick list vs matrix.
 - "Fewest steps" means BFS. "Explore everything" or "does a path exist" can be BFS or DFS.
 - Grid problems (islands, rotting oranges, shortest path in a maze) are graph problems in disguise.
 - "Course schedule" and "build order" are topological sort with cycle detection.
-- AI-pair: check generated code for marking on pop, missing reverse edges, and recursion depth on big inputs. See `interview.md`.
+- AI-pair: check generated code for marking on pop, missing reverse edges, and recursion depth on big inputs.

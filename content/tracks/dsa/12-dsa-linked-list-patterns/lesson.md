@@ -319,11 +319,11 @@ Lab: **Linked list patterns**. Implement-it-yourself drill: write `reverse`, `mi
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 8-question quiz in quiz.yaml. Aim for 7/8 before moving on.
+Take the 8-question quiz. Aim for 7/8 before moving on.
 
 ## Interview angle
 - "Reverse a linked list" is one of the most asked warm-ups in campus OAs and phone screens. Be able to write it in under 2 minutes with no bugs.
 - Interviewers want O(1) extra space for cycle and middle. Say why fast and slow must meet, not just that they do.
 - Talk through n = 0, n = 1, even length, and "remove the head" before you code.
 - AI-pair: assistants often get the loop condition of fast and slow wrong, or forget the dummy. Trace a 1-node and a 2-node list by hand.
-- Follow-ups combine patterns: palindrome list, reorder list, reverse in groups of k. See interview.md.
+- Follow-ups combine patterns: palindrome list, reorder list, reverse in groups of k.

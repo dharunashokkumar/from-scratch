@@ -54,10 +54,8 @@ two arrays       i = 0 in A, j = 0 in B take the smaller (A when equal), advance
 Trace 1: `pairSum` on a = [1, 2, 4, 7, 11] with target 9.
 
 ```
-int i = 0, j = n - 1;
-while (i < j) { long long s = (long long)a[i] + a[j];
-                if (s == target) return {i, j};  if (s < target) i++; else j--; }
-return {-1, -1};
+start: i = 0, j = 4 (the two ends). While i < j, look at the sum a[i] + a[j]:
+    equal to the target -> found it      too small -> i moves right      too big -> j moves left
 
 ROUND   i   j   a[i] + a[j]     DECISION
 1       0   4   1 + 11 = 12     12 > 9: 11 is too big for every partner -> j = 3
@@ -78,9 +76,8 @@ ROUND   i   j   a[i] + a[j]     DECISION
 Trace 2: `mergeSorted` on A = [1, 4, 9] and B = [2, 3, 10, 12].
 
 ```
-while (i < n && j < m) { if (A[i] <= B[j]) out.push_back(A[i++]); else out.push_back(B[j++]); }
-while (i < n) out.push_back(A[i++]);
-while (j < m) out.push_back(B[j++]);
+each round: compare the two values the fingers point at, copy the smaller one (A when equal),
+move only that finger. When one array is finished, copy the tail of the other.
 
 ROUND   i   j   A[i] vs B[j]   TAKE      out AFTER
 1       0   0   1 vs 2         A: 1      [1]
@@ -96,8 +93,8 @@ tail B  3   2   copy 10, then 12         [1, 2, 3, 4, 9, 10, 12]  -> j = 4, done
 Trace 3: `dedupe` on a = [1, 1, 2, 3, 3, 3].
 
 ```
-int w = 1;
-for (int r = 1; r < n; r++) if (a[r] != a[w - 1]) a[w++] = a[r];
+w = how many values are kept so far (a[0] is always kept, so w starts at 1)
+each round reads a[r] and compares it with the last kept value, a[w-1]
 
 ROUND   r   a[r]   LAST KEPT a[w-1]   ACTION              w    a AFTER
 start                                                     1    [1, 1, 2, 3, 3, 3]
@@ -147,17 +144,7 @@ Given a **sorted** array (ascending) and a target, find indices i < j with a[i] 
 4. If `s > target`, `a[j]` is too big for every remaining partner, so `j--`.
 5. Stop when `i >= j`: no pair.
 
-```cpp
-std::pair<int, int> pairSum(const std::vector<int>& a, long long target) {
-    int i = 0, j = (int)a.size() - 1;
-    while (i < j) {
-        long long s = (long long)a[i] + a[j];
-        if (s == target) return {i, j};
-        if (s < target) i++; else j--;
-    }
-    return {-1, -1};
-}
-```
+
 
 **Why it never misses an answer.** Suppose the scan drops a[i] because a[i] + a[j] < target. Every element still left between i and j is at most a[j] (the array is sorted), so a[i] plus any remaining partner is also below the target: a[i] cannot be part of any answer that is still possible. The mirror argument covers dropping a[j] when the sum is too big. Every dropped element is provably useless.
 
@@ -165,67 +152,96 @@ std::pair<int, int> pairSum(const std::vector<int>& a, long long target) {
 
 Dry run: a = [1, 2, 4, 7, 11], target 9: (0, 4) 12 too big, (0, 3) 8 too small, (1, 3) 9 found. Trace 1 above shows every round.
 
-### 3. Container with most water
-Heights `h`; the area between lines i and j is `min(h[i], h[j]) * (j - i)`. Start at both ends and always move the **shorter** line inwards. Moving the taller one can never help: the width shrinks and the height is still capped by the shorter line.
+### 3. The same scan in code: counting pairs
+You write `pairSum` in the lab. Here is a neighbour that uses the same scan: how many pairs have a sum **below** the target?
 
 ```cpp
-long long maxWater(const std::vector<int>& h) {
-    int i = 0, j = (int)h.size() - 1;
-    long long best = 0;
+long long countPairsBelow(const std::vector<int>& a, long long target) {   // a is sorted
+    int i = 0, j = (int)a.size() - 1;
+    long long count = 0;
     while (i < j) {
-        long long area = (long long)std::min(h[i], h[j]) * (j - i);
-        best = std::max(best, area);
-        if (h[i] < h[j]) i++; else j--;
+        if ((long long)a[i] + a[j] < target) {
+            count += j - i;      // a[i] also works with every smaller partner
+            i++;                 // a[i] is finished
+        } else {
+            j--;                 // a[j] is too big, even for the smallest a[i]
+        }
     }
-    return best;
+    return count;
 }
 ```
 
+Dry run on a = [1, 2, 4, 7, 11], target 9:
+
+```
+i   j   a[i] + a[j]   DECISION
+0   4   12            too big  -> j = 3
+0   3   8             below 9  -> count += 3 (1 with 7, 4 and 2), i = 1
+1   3   9             not below -> j = 2
+1   2   6             below 9  -> count += 1 (2 with 4), i = 2
+2   2   i < j is false -> stop, count = 4
+```
+
+The cast to `long long` matters: two big `int` values can add up to more than an `int` holds.
+
+### 4. Container with most water
+Heights `h`; the area between lines i and j is `min(h[i], h[j]) * (j - i)`. Start at both ends and always move the **shorter** line inwards. Moving the taller one can never help: the width shrinks and the height is still capped by the shorter line.
+
+1. Start with i and j at the two ends and `best = 0`.
+2. Work out the area for this i and j, and keep it if it beats `best`.
+3. Move the shorter line one step inwards (when both are equal, move either).
+4. Stop when i and j meet.
+
+Trace 4 above shows all nine rounds for h = [1, 8, 6, 2, 5, 4, 8, 3, 7]: the best tank is 49, between the lines 8 and 7. You turn these four steps into `maxWater` in the lab.
+
 O(n) time, O(1) space. With fewer than 2 lines the loop never runs and the answer is 0. Reversing an array or string is the same opposite-ends pattern: swap `a[i]` and `a[j]`, then `i++`, `j--`.
 
-### 4. Pattern 2: same direction (read and write)
+### 5. Pattern 2: same direction (read and write)
 A **read** index scans every element; a **write** index marks where the next kept element goes. Everything before the write index is the finished answer. Remove duplicates from a sorted array in place:
 
 1. `a[0]` is always kept, so start `w = 1`.
 2. For every `r` from 1: if `a[r]` differs from the last kept value `a[w - 1]`, copy it to `a[w]` and add 1 to w.
 3. At the end, `a[0..w-1]` holds each distinct value once, and w is the new length.
 
+You write `dedupe` in the lab. Here is the same read and write pair on a neighbour problem: **move zeros** to the end while the other values keep their order.
+
 ```cpp
-int dedupe(std::vector<int>& a) {
-    if (a.empty()) return 0;
-    int w = 1;                       // a[0] is always kept
-    for (int r = 1; r < (int)a.size(); r++)
-        if (a[r] != a[w - 1]) a[w++] = a[r];
-    return w;                        // new length; a[0..w-1] are the unique values
+void moveZeros(std::vector<int>& a) {
+    size_t w = 0;                          // nothing kept yet
+    for (size_t r = 0; r < a.size(); r++)
+        if (a[r] != 0) a[w++] = a[r];      // keep it: write, then move w
+    while (w < a.size()) a[w++] = 0;       // the rest becomes zeros
 }
 ```
 
-**Move zeros** to the end while keeping order: copy each non-zero to `a[w++]`, then fill the rest with zeros. Both are O(n) time, O(1) space. What is left after position w does not matter for dedupe.
+On [0, 5, 0, 3] the kept part grows [5], then [5, 3], and the last two cells become 0: [5, 3, 0, 0]. Both jobs are O(n) time, O(1) space. Dedupe has two differences: the first value is always kept, and the test is "different from the last kept value". What is left after position w does not matter for dedupe.
 
-### 5. Pattern 3: merging two sorted arrays
+### 6. Pattern 3: merging two sorted arrays
 Index `i` in A, `j` in B.
 
 1. While both have elements left, append the smaller of `A[i]` and `B[j]` and advance that index.
 2. When one array runs out, append the rest of the other (its **tail**), which is already sorted.
 
+You write `mergeSorted` in the lab. Here is the same two-finger walk on a neighbour problem: which values are in **both** sorted arrays?
+
 ```cpp
-std::vector<int> mergeSorted(const std::vector<int>& a, const std::vector<int>& b) {
+std::vector<int> inBoth(const std::vector<int>& a, const std::vector<int>& b) {
     std::vector<int> out;
-    out.reserve(a.size() + b.size());
     size_t i = 0, j = 0;
     while (i < a.size() && j < b.size()) {
-        if (a[i] <= b[j]) out.push_back(a[i++]);
-        else out.push_back(b[j++]);
+        if (a[i] < b[j]) i++;              // a[i] is too small to be in the rest of b
+        else if (a[i] > b[j]) j++;
+        else { out.push_back(a[i]); i++; j++; }
     }
-    while (i < a.size()) out.push_back(a[i++]);
-    while (j < b.size()) out.push_back(b[j++]);
-    return out;
+    return out;                            // no tails: a leftover value has no partner
 }
 ```
 
-O(n + m) time, O(n + m) for the output. Taking from A when they are equal (`<=`) keeps the merge **stable**: equal values keep their original order. This exact loop is the "merge" step of merge sort.
+`inBoth([1, 4, 9], [2, 4, 9, 12])` gives [4, 9]. A merge is different in two ways: every value goes to the output, and the tail must be copied.
 
-### 6. When does two pointers work?
+Merging costs O(n + m) time, O(n + m) for the output. Taking from A when they are equal (`<=`) keeps the merge **stable**: equal values keep their original order. This exact loop is the "merge" step of merge sort.
+
+### 7. When does two pointers work?
 You need a reason to move one pointer safely without missing an answer. Usually that is **sorted input** (pair sum, merge, dedupe) or a **monotonic property** (moving the shorter line can only lose, never win). If the array is unsorted and order does not matter, sorting first costs O(n log n). If you must keep original indices, a hash map is often better.
 
 | Problem | Time | Extra space |
@@ -258,7 +274,7 @@ You need a reason to move one pointer safely without missing an answer. Usually 
 opposite ends:   i = 0, j = n - 1, while (i < j)
                  pair sum: s < target -> i++, s > target -> j--     O(n), O(1)
                  water: area = min(h[i], h[j]) * (j - i), move the shorter line
-read / write:    w = 1; for r: if (a[r] != a[w - 1]) a[w++] = a[r];  O(n), O(1)
+read / write:    r reads all, w marks the kept part; keep a[r] if it differs from a[w - 1]   O(n), O(1)
 merge:           take the smaller (A when equal), then copy both tails   O(n + m)
 needs:           sorted input or a monotonic reason to drop one side
 sums and areas:  long long
@@ -277,4 +293,4 @@ Take the 6-question quiz. Aim for 5/6 before moving on.
 - Interviewers listen for WHY moving a pointer is safe; prove it in one sentence.
 - Always state O(n) time and O(1) extra space, and name the precondition (sorted).
 - AI-pair angle: AI code often uses `<=` in the loop, forgets the merge tail, or moves the wrong pointer in the water problem.
-- See interview.md for model answers.
+- The interview questions of this lesson have model answers.

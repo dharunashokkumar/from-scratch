@@ -327,11 +327,11 @@ Lab: **Singly linked list from scratch**. This is an implement-it-yourself drill
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Expect "implement a linked list" or "delete a node" in campus OAs and phone screens, often on a plain text editor with no compiler help.
 - Interviewers listen for edge cases said out loud: empty list, one node, head, tail.
 - Draw boxes and arrows before coding. Saying "I save next before I delete" is exactly what they want to hear.
 - AI-pair: assistants often forget the tail update or the head case in delete. Test with a one-node list and a delete-the-last-node case.
-- Know why LRU uses a doubly linked list: O(1) unlink of a known node. See interview.md.
+- Know why LRU uses a doubly linked list: O(1) unlink of a known node.

@@ -251,11 +251,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in `quiz.yaml`. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - "K-th largest element" and "top k frequent" expect the size-k min-heap. Say O(n log k) and why it beats sorting when k is small.
 - Know the index formulas cold and be able to write sift down on a whiteboard.
 - Be ready for "why is build heap O(n)?" and "is a heap sorted?" (no).
 - In C++, show you know the comparator direction of `priority_queue`.
-- AI-pair: generated heap code often swaps with the wrong child or uses the wrong comparator. Test with duplicates, negatives and reverse-sorted input. See `interview.md`.
+- AI-pair: generated heap code often swaps with the wrong child or uses the wrong comparator. Test with duplicates, negatives and reverse-sorted input.

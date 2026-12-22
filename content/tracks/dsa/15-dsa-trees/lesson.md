@@ -327,11 +327,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in `quiz.yaml`. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Expect "max depth", "level order", "is it symmetric", "diameter", "lowest common ancestor". Most are one walk plus a twist.
 - Say the base case first (`nullptr` returns 0 or nothing), then the combine step. Interviewers listen for that.
 - State complexity as O(n) time and O(h) space, and explain that h can be n for a skewed tree.
 - Be ready to write preorder or inorder without recursion (explicit stack). It is a common follow-up.
-- AI-pair: AI-written tree code often misses the empty tree or counts height in the wrong unit. Test with empty, one node and a skewed tree. See `interview.md`.
+- AI-pair: AI-written tree code often misses the empty tree or counts height in the wrong unit. Test with empty, one node and a skewed tree.

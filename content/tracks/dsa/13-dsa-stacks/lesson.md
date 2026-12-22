@@ -314,11 +314,11 @@ Lab: **Build a min stack**. Implement-it-yourself drill: build `MinStack` on raw
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - Min stack, valid parentheses and next greater element are classic warm-ups in campus OAs and phone screens.
 - For monotonic stack answers, the interviewer wants the O(n) argument: each element is pushed once and popped once.
 - Say the empty-stack cases out loud before coding.
 - AI-pair: assistants often forget the final empty check in bracket matching, or use `<` instead of `<=` in the min stack. Test `((` and duplicate minimums.
-- Know the call stack link: "why did my recursive DFS crash on a deep input?" See interview.md.
+- Know the call stack link: "why did my recursive DFS crash on a deep input?"

@@ -89,15 +89,12 @@ round 6      1          no        -> loop stops, steps = 5
 
 log2(40) is about 5.3, and the loop ran 5 times. Doubling n to 80 adds only ONE more round. That is O(log n).
 
-Trace 3: the lab's fast pair counter, `countPairsFast`, on a = [1, 5, 7, -1, 5] with k = 6.
+Trace 3: the idea behind the lab's fast pair counter, on a = [1, 5, 7, -1, 5] with k = 6. `seen` is a tally sheet: value -> how many times it appeared so far.
 
 ```
-long long ans = 0;  unordered_map<long long, long long> seen;
-for (long long x : a) {
-    auto it = seen.find(k - x);
-    if (it != seen.end()) ans += it->second;
-    seen[x]++;
-}
+for each value x, from left to right:
+    1. look up the partner value k - x on the tally sheet, add its count to ans
+    2. then put a stroke for x on the tally sheet
 
 ROUND   x    NEED k - x   seen BEFORE               FOUND   ans   seen AFTER
 1       1    5            {}                        0       0     {1:1}
@@ -110,7 +107,7 @@ end     no more values    -> loop stops, answer 3: pairs (1,5), (7,-1), (1,5 at 
 
 Five rounds for five values: O(n) average time, O(n) extra space for the map.
 
-What if you write `seen[x]++` BEFORE looking up `k - x`? With x = 3 and k = 6, the value pairs with itself, and four 2s with k = 4 give 10 instead of 6 (each element is counted as its own partner).
+What if you put the stroke for x BEFORE looking up `k - x`? With x = 3 and k = 6, the value pairs with itself, and four 2s with k = 4 give 10 instead of 6 (each element is counted as its own partner).
 What if you keep `checks` or `ans` in an `int`? With n = 10^5 equal values the answer is 4,999,950,000, which is past the int limit of about 2.1 * 10^9, so you print a wrong negative number.
 
 ## Learn
@@ -164,31 +161,30 @@ A C++ program does roughly **10^8 simple operations per second**. Before coding,
 
 So with n = 10^5, an O(n^2) pair loop needs about 5 * 10^9 steps: too slow. O(n log n) needs about 1.7 * 10^6: fast.
 
-### 5. Worked example: count pairs with sum k (the lab)
-Problem: count pairs i < j with a[i] + a[j] == k.
+### 5. Worked example: count equal pairs
+Problem: count pairs i < j with a[i] == a[j]. For a = [3, 1, 3, 3, 1] the answer is 4: three pairs of 3s and one pair of 1s.
 
 1. **Naive way.** Two nested loops, j starting at i + 1, check every pair. Exactly n(n-1)/2 checks: O(n^2) time, O(1) extra space.
 2. **Why it breaks.** At n = 10^5 that is about 5 * 10^9 checks, roughly 50 seconds: the judge says "Time Limit Exceeded".
-3. **Better idea.** Walk left to right. For the current value x, its partner must be k - x. If we remember how many times each value appeared to the LEFT, then the count of `k - x` seen so far is the number of new pairs ending here.
+3. **Better idea.** Walk left to right and remember how many times each value appeared to the LEFT. The current x makes one new pair with each earlier x.
 4. **Code.**
 
 ```cpp
-long long countPairs(const std::vector<long long>& a, long long k) {
-    std::unordered_map<long long, long long> seen;   // value -> times seen so far
+long long countEqualPairs(const std::vector<int>& a) {
+    std::unordered_map<int, long long> seen;   // value -> times seen so far
     long long ans = 0;
-    for (long long x : a) {
-        auto it = seen.find(k - x);                   // O(1) average
-        if (it != seen.end()) ans += it->second;
-        seen[x]++;                                    // record x AFTER the lookup
+    for (int x : a) {
+        ans += seen[x];                        // O(1) average: earlier copies of x
+        seen[x]++;                             // record x AFTER the lookup
     }
     return ans;
 }
 ```
 
-5. **Dry run.** a = [1, 5, 7, -1, 5], k = 6. Answers found: at 5 (partner 1), at -1 (partner 7), at the second 5 (partner 1). Total 3. The trace above shows every round.
-6. **Cost.** O(n) average time (n lookups and n inserts, each O(1) on average), O(n) extra space for the map. We traded memory for time, a very common trade.
+5. **Dry run.** a = [3, 1, 3, 3, 1]: ans goes 0, 0, 1, 3, 4.
+6. **Cost.** O(n) average time (n lookups and n updates, each O(1) on average), O(n) extra space for the map. We traded memory for time, a very common trade.
 
-Using `seen.find` instead of `seen[k - x]` avoids inserting a zero entry for every missing partner (that would still be correct, just wasteful).
+**Your turn in the lab:** count pairs with a[i] + a[j] == k. Only one thing changes: the partner of x is no longer x itself, it is k - x (trace 3 shows every round). Look it up with `seen.find(...)`: writing `seen[k - x]` would insert a zero entry for every missing partner, which is still correct but wasteful.
 
 ### 6. Best, average, worst case
 Linear search for x: best case O(1) (x is first), worst case O(n) (x is last or missing). Interviews mean **worst case** unless they say otherwise. A hash map lookup is O(1) **on average** but O(n) in the worst case (when many keys land in the same bucket). Say "O(n) average" for the pair counter above.
@@ -245,4 +241,4 @@ Take the 7-question quiz. Aim for 6/7 before moving on.
 - Interviewers listen for you reading the constraints first: "n is 10^5, so O(n^2) is too slow, I need O(n log n)".
 - Brute force first, then optimise, is a good pattern if you say the brute force complexity out loud.
 - In AI-pair rounds, AI code often hides an O(n) call inside a loop; you are scored on catching it.
-- See interview.md for model answers.
+- The interview questions of this lesson have model answers.

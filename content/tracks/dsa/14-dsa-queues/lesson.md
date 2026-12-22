@@ -340,10 +340,10 @@ Lab: **Deque from scratch**. Implement-it-yourself drill: build `Deque` on a dou
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in quiz.yaml. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - "Implement a queue with two stacks" and "design a circular queue" are common OA and phone screen questions.
 - Sliding window maximum is the standard monotonic deque problem. Interviewers want the O(n) argument, not just code.
 - For backend roles, be ready to say where queues appear: job queues, bounded buffers, back pressure when a queue is full.
-- AI-pair: assistants often get the full vs empty check wrong in a ring buffer, or forget to reset both ends of a linked deque. Test "fill, empty, fill again". See interview.md.
+- AI-pair: assistants often get the full vs empty check wrong in a ring buffer, or forget to reset both ends of a linked deque. Test "fill, empty, fill again".

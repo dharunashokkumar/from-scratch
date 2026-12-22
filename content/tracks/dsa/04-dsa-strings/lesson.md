@@ -57,11 +57,9 @@ cnt[c - 'a']++        one stroke on the tally sheet              O(1), sheet is 
 Trace 1: `isAnagram("listen", "silent")` with a tally sheet (only non-zero boxes are shown).
 
 ```
-if (a.size() != b.size()) return false;     6 == 6, go on
-int cnt[26] = {0};
-for (char c : a) cnt[c - 'a']++;
-for (char c : b) if (--cnt[c - 'a'] < 0) return false;
-return true;
+first check: both words have 6 tiles, so go on (different lengths would be NO at once)
+then: one stroke in the box for every tile of a, then rub out one stroke for every tile of b
+a box that would drop below 0 -> stop, the answer is NO
 
 STEP            TILE   BOX (c - 'a')   TALLY SHEET AFTER
 count up a      l      11              {l:1}
@@ -91,14 +89,11 @@ count down b    a                      {a:1, b:1}
 Trace 2: `isPalindrome("No 'x' in Nixon")`. Slots: 0 N, 1 o, 2 space, 3 ', 4 x, 5 ', 6 space, 7 i, 8 n, 9 space, 10 N, 11 i, 12 x, 13 o, 14 n.
 
 ```
-int i = 0, j = n - 1;                     i = 0, j = 14
-while (i < j) {
-    if (!isalnum(t[i])) { i++; continue; }
-    if (!isalnum(t[j])) { j--; continue; }
-    if (tolower(t[i]) != tolower(t[j])) return false;
-    i++; j--;
-}
-return true;
+start: i = 0, j = 14 (the last slot). While i < j, exactly one of these happens:
+    tile i is not a letter or digit   -> skip it, i moves right
+    tile j is not a letter or digit   -> skip it, j moves left
+    the two tiles differ (lowercase)  -> stop, the answer is NO
+    they match                        -> both friends step inwards
 
 ROUND   i   t[i]    j   t[j]   ACTION
 1       0   N       14  n      n == n, match -> i = 1, j = 13
@@ -122,10 +117,9 @@ What if you build the answer with `s = s + c` in a loop over 10^5 chars? Each ro
 ## Learn
 Strings look new, but every trick in this lesson is an array trick on characters. We build it up step by step.
 
-### 1. A string is a char array
+### 1. A string is a row of small numbers
 `std::string s = "level";` stores 5 characters contiguously on the heap (short strings may live inside the object itself, called the small string optimisation), plus a size. `s[i]` is O(1), `s.size()` is O(1). Indices go from 0 to `s.size() - 1`, exactly like a vector.
 
-### 2. Chars are small numbers
 Each `char` is one byte holding a number. In ASCII, 'a'..'z' are 97..122, 'A'..'Z' are 65..90, '0'..'9' are 48..57. Letters of one case are consecutive, so subtraction gives positions:
 
 ```cpp
@@ -137,7 +131,7 @@ int digit = '7' - '0';     // 7
 
 The `<cctype>` helpers: `isalpha` (letter?), `isdigit` (digit?), `isalnum` (letter or digit?), `isspace`, `tolower`, `toupper`. Cast to `unsigned char` before calling them: `isalnum((unsigned char)c)`. A plain `char` can be negative for non-ASCII bytes, and passing a negative value is undefined behaviour.
 
-### 3. Frequency arrays (counting letters)
+### 2. Frequency arrays (counting letters)
 Problem: how many times does each letter appear?
 
 1. **Naive way.** For each of the 26 letters, scan the whole string: 26 * n steps. Fine, but clumsy. For "any character" counting you might reach for a map.
@@ -150,26 +144,33 @@ for (char c : s) cnt[c - 'a']++;    // only for lowercase 'a'..'z'
 
 Cost: O(n) time, O(1) extra space (26 is a constant, it does not grow with n). For any byte use `int cnt[256]` indexed by `(unsigned char)c`.
 
-### 4. Anagram check
+### 3. Anagram check
 Two words are **anagrams** if one is a rearrangement of the other: the same letters with the same counts ("listen" and "silent").
 
 1. **Naive way.** Sort both strings and compare: O(n log n).
 2. **Better idea.** Different lengths: not anagrams. Otherwise count up for a, count down for b. If any box goes below 0, b has a letter a does not have enough of.
 
+3. **Why no final check?** The lengths are equal, so if no box ever went below 0, every box must end at exactly 0.
+
+You write `isAnagram` in the lab. Here is the same tally sheet on a neighbour problem: can you cut the letters of `note` out of a newspaper headline?
+
 ```cpp
-bool isAnagram(const std::string& a, const std::string& b) {
-    if (a.size() != b.size()) return false;
+bool canCutOut(const std::string& headline, const std::string& note) {
     int cnt[26] = {0};
-    for (char c : a) cnt[c - 'a']++;
-    for (char c : b) if (--cnt[c - 'a'] < 0) return false;
-    return true;
+    for (char c : headline) cnt[c - 'a']++;      // letters we have
+    for (char c : note) {
+        cnt[c - 'a']--;                          // use one up
+        if (cnt[c - 'a'] < 0) return false;      // needed one more than we have
+    }
+    return true;                                 // left-over letters are fine here
 }
 ```
 
-3. **Why no final check?** The lengths are equal, so if no box ever went below 0, every box must end at exactly 0.
+`canCutOut("newspaper", "paper")` is true. `canCutOut("paper", "newspaper")` is false: there is no 'n' to cut out. Think about what an anagram needs on top of this: no letter may be left over.
+
 4. **Cost.** O(n) time, O(1) extra space.
 
-### 5. Palindromes with two indices
+### 4. Palindromes with two indices
 A **palindrome** reads the same both ways ("level"). Put `i` at the start and `j` at the end and move them inwards.
 
 1. If `t[i]` is not a letter or digit, skip it: `i++`.
@@ -177,43 +178,40 @@ A **palindrome** reads the same both ways ("level"). Put `i` at the start and `j
 3. Else compare `tolower` of both. Different: not a palindrome. Same: `i++`, `j--`.
 4. Stop when `i >= j`: everything matched.
 
+The core of it, for a clean word with no spaces, commas or capitals:
+
 ```cpp
-bool isPalindrome(const std::string& t) {
-    int i = 0, j = (int)t.size() - 1;
+bool isMirrorWord(const std::string& w) {
+    int i = 0, j = (int)w.size() - 1;
     while (i < j) {
-        if (!isalnum((unsigned char)t[i])) { i++; continue; }
-        if (!isalnum((unsigned char)t[j])) { j--; continue; }
-        if (tolower((unsigned char)t[i]) != tolower((unsigned char)t[j])) return false;
+        if (w[i] != w[j]) return false;
         i++; j--;
     }
     return true;
 }
 ```
 
+In the lab you extend this core with the two skip rules and `tolower`. After a skip, go back to the top of the loop, because the next tile may need skipping too.
+
 Cost: each round moves i or j by one, so at most n rounds: O(n) time, O(1) space. An empty string gives j = -1, the loop never runs, and the answer is true. Text with no letters or digits ("!!") is also true.
 
-### 6. Reversing
+### 5. Reversing and splitting words
 `std::reverse(s.begin(), s.end())` is O(n): it swaps `s[i]` and `s[j]` while moving inwards, the same two-index pattern. To reverse the **order of words** (not letters), split into words, then join them backwards.
-
-### 7. Splitting words
 An `istringstream` with `>>` reads words separated by any amount of whitespace, and skips spaces at the start and end for you:
 
 ```cpp
-std::istringstream in(line);
-std::vector<std::string> words;
-std::string w;
-while (in >> w) words.push_back(w);
-// join backwards with single spaces
-std::string out;
-for (int k = (int)words.size() - 1; k >= 0; k--) {
-    if (!out.empty()) out += ' ';
-    out += words[k];
+std::string longestWord(const std::string& line) {
+    std::istringstream in(line);
+    std::string w, best;
+    while (in >> w)                              // one word per round
+        if (w.size() > best.size()) best = w;
+    return best;
 }
 ```
 
-Cost: O(n) time and O(n) space for the words.
+To give the words back in another order, you must keep them: `push_back` each one into a `vector<string>`. Then walk the vector from the last index down to 0 and append with `+=`. Put a space **between** words, not after the last one. That is `reverseWords` in the lab. Cost: O(n) time and O(n) space for the words.
 
-### 8. Run-length compression
+### 6. Run-length compression
 "aaaabbc" becomes "a4b2c1": each run of equal characters becomes the character plus the run length.
 
 1. Start a run at index i.
@@ -224,7 +222,7 @@ Cost: O(n) time and O(n) space for the words.
 
 Each character is visited once by j, so it is O(n) time. Lengths like 12 become two digits ("a12"), which `to_string` handles.
 
-### 9. Building strings: the hidden O(n^2)
+### 7. Building strings: the hidden O(n^2)
 `s += t` appends in place: amortized O(len(t)), like `push_back`. But `s = s + t` first builds a brand new string (a full copy of s), so doing it in a loop is O(n^2) total. Prefer `+=`, `push_back(c)`, or `reserve` first.
 
 | Operation | Time |
@@ -236,7 +234,7 @@ Each character is visited once by j, so it is O(n) time. Lengths like 12 become 
 | `a == b`, `a < b` | O(min length), compares char by char |
 | `s.find(t)` | O(n * m) worst case |
 
-### 10. Reading input
+### 8. Reading input
 `cin >> s` reads one word and stops at whitespace. `getline(cin, line)` reads the whole line including spaces. Mixing them: after `cin >> n`, the newline is still waiting, so the next `getline` returns an empty line. Call `cin.ignore()` or read everything with `getline`.
 
 ### Edge cases
@@ -284,4 +282,4 @@ Take the 6-question quiz. Aim for 5/6 before moving on.
 - Interviewers listen for the counting array idea and O(1) extra space for 26 letters.
 - They test edge cases: empty string, one character, mixed case, punctuation, multiple spaces.
 - AI-pair angle: AI code often builds strings with `s = s + ...` or uses `substr` in loops, hiding O(n^2).
-- See interview.md for model answers.
+- The interview questions of this lesson have model answers.
