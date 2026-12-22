@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -279,7 +280,7 @@ func (r *d2Renderer) available() bool { return r != nil && r.bin != "" }
 const d2Pad = "--pad=8"
 
 func d2Key(src string) string {
-	h := sha256.Sum256([]byte("dagre\x00" + d2Pad + "\x00" + src))
+	h := sha256.Sum256([]byte("fit1450\x00" + d2Pad + "\x00" + src))
 	return hex.EncodeToString(h[:])
 }
 
@@ -302,7 +303,7 @@ func (r *d2Renderer) render(src string) (string, error) {
 			return s, nil
 		}
 	}
-	out, err := r.run(src)
+	out, err := r.fit(src)
 	if err != nil {
 		return "", err
 	}
@@ -330,10 +331,66 @@ func svgCachePut(k, v string) {
 	svgCacheMu.Unlock()
 }
 
-func (r *d2Renderer) run(src string) (string, error) {
+// fitWidth is the widest diagram that is still readable when the page scales
+// it down to the lesson column (about 1090px, so text stays near 12px).
+const fitWidth = 1450
+
+var (
+	reDirection = regexp.MustCompile(`(?m)^direction:[ \t]*(right|left|down|up)\b`)
+	reViewWidth = regexp.MustCompile(`viewBox="[-\d.]+ [-\d.]+ ([\d.]+) `)
+)
+
+// fit renders src as written. When that is too wide for the page it tries the
+// other direction, then the ELK layout, and keeps the first that fits, or
+// else the narrowest: a page scrolls down, not sideways.
+func (r *d2Renderer) fit(src string) (string, error) {
+	best, err := r.run(src, "dagre")
+	if err != nil {
+		return "", err
+	}
+	width := svgWidth(best)
+	flipped := flipDirection(src)
+	for _, c := range []struct{ src, layout string }{{flipped, "dagre"}, {flipped, "elk"}, {src, "elk"}} {
+		if width <= fitWidth {
+			break
+		}
+		if out, err := r.run(c.src, c.layout); err == nil {
+			if w := svgWidth(out); w > 0 && w < width {
+				best, width = out, w
+			}
+		}
+	}
+	return best, nil
+}
+
+// flipDirection turns a left-to-right diagram into a top-down one and back.
+// D2 draws top-down when the source names no direction.
+func flipDirection(src string) string {
+	m := reDirection.FindStringSubmatchIndex(src)
+	if m == nil {
+		return "direction: right\n" + src
+	}
+	to := "right"
+	if d := src[m[2]:m[3]]; d == "right" || d == "left" {
+		to = "down"
+	}
+	return src[:m[2]] + to + src[m[3]:]
+}
+
+// svgWidth is the viewBox width of a rendered diagram, 0 if there is none.
+func svgWidth(svg string) float64 {
+	m := reViewWidth.FindStringSubmatch(svg)
+	if m == nil {
+		return 0
+	}
+	w, _ := strconv.ParseFloat(m[1], 64)
+	return w
+}
+
+func (r *d2Renderer) run(src, layout string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.bin, "--layout=dagre", d2Pad, "-", "-")
+	cmd := exec.CommandContext(ctx, r.bin, "--layout="+layout, d2Pad, "-", "-")
 	cmd.Stdin = strings.NewReader(src)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -348,14 +405,14 @@ func (r *d2Renderer) run(src string) (string, error) {
 		return "", fmt.Errorf("d2: %s", firstLines(stderr.String(), 3))
 	}
 	// Older d2 builds without stdin/stdout support: use temp files.
-	return r.runFiles(src)
+	return r.runFiles(src, layout)
 }
 
 func isCompileError(s string) bool {
 	return strings.Contains(s, "err:") || strings.Contains(s, "failed to compile")
 }
 
-func (r *d2Renderer) runFiles(src string) (string, error) {
+func (r *d2Renderer) runFiles(src, layout string) (string, error) {
 	dir, err := os.MkdirTemp("", "fs-d2-")
 	if err != nil {
 		return "", err
@@ -367,7 +424,7 @@ func (r *d2Renderer) runFiles(src string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.bin, "--layout=dagre", d2Pad, in, out)
+	cmd := exec.CommandContext(ctx, r.bin, "--layout="+layout, d2Pad, in, out)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

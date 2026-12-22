@@ -55,7 +55,7 @@ Traits we keep:
 - Content first. Every signed-in page shows learner data or lesson text above the fold. No marketing on any page except a short, factual landing.
 - One ink-blue accent with one job: things you can press or follow (links, the primary button, focus ring, current item). State colours (done, started, failed) are separate and only mean state.
 - Density where it helps: the dashboard is a table-like overview (skills matrix, per-lesson track paths, recent results), not a grid of cards.
-- Reading pages are calm: 68ch measure, 17px text, 1.65 line height, big diagram.
+- Reading pages are calm: wide column, 18px text, 1.7 line height, big diagram. (Owner, 2026-12-22: wide body, one shared right edge, nothing scrolls sideways.)
 
 ### Type
 
@@ -97,8 +97,8 @@ system setting or by the footer toggle (stored in `localStorage`, applied by
 
 ### Layout
 
-- Container: max 76rem, side padding 2rem (1rem under 560px).
-- Lesson: two columns from 1000px: main column (prose capped at 68ch, diagram uses the full main width) and a 17.5rem sticky rail with "On this page" and the ask panel. One column below that; the rail moves under the lesson, TOC becomes a wrapped row under the title.
+- Container: max 92rem (one-column pages 68rem, centred), side padding 2rem (1rem under 560px).
+- Lesson: two columns from 1000px: main column (text, boxes and diagram all use its full width) and an 18.5rem sticky rail with "On this page" and the ask panel. One column below that; the rail moves under the lesson, TOC becomes a wrapped row under the title.
 - Dashboard: "Continue" band across the top, then main (tracks as per-lesson paths, recent results) and a 22rem side column (skills matrix, learner agent, tutor requests). One column under 960px.
 - Track page: a numbered vertical path, one stop per lesson.
 - Spacing scale: 4, 8, 12, 16, 24, 32, 48, 64px.
@@ -109,8 +109,8 @@ system setting or by the footer toggle (stored in `localStorage`, applied by
 - Buttons: default = paper fill + `--rule-strong` border. Primary = accent fill, at most one per view. Danger = red text, red border on hover.
 - Status: small rectangular label with text (done / started / not started / passed / failed), state colour on a tinted background. Never colour alone.
 - Tables for anything with columns (results, tokens, tests). Hairline rules, no zebra.
-- Code: `white-space: pre`, no wrapping, horizontal scroll, 15px, line-height 1.6, tab-size 4. Inline code tinted, no border.
-- "💡 Understand it simply": the one boxed reading block on the lesson page. Paper background, 1px border, its own heading bar, 18px text, line height 1.7, the 🏠 / 🎬 lines set as sub-heads, code traces with room to scroll.
+- Code: wraps (`pre-wrap`), never scrolls sideways, 14px in lessons, line-height 1.6, tab-size 4. Inline code tinted, no border.
+- "💡 Understand it simply": the one boxed reading block on the lesson page. Paper background, 1px border, its own heading bar, 18px text, line height 1.7, the 🏠 / 🎬 lines set as sub-heads, code traces that wrap.
 - Focus: 2px accent outline with 2px offset on every interactive element. Skip link.
 - Motion: none, apart from the browser's own smooth scroll when reduced motion is not requested.
 
