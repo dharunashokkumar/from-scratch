@@ -1,0 +1,66 @@
+id: cpp-pointers-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: "Follow the address"
+steps:
+  - prompt: "Complete swapValues(a, b): the two numbers behind the pointers change places."
+    hint: "It is the swap that you know, with a star in front of a and b. The helper box is a normal int."
+  - prompt: "Complete findLargest(a, n): return the address of the largest element. If n is 0, return nullptr. If the largest value appears several times, take the first one."
+    hint: "Start with int* best = a and compare *best with each element. Use & to get an address."
+  - prompt: "Complete countBetween(first, last, wanted): count how often wanted appears from first up to, but not including, last."
+    hint: "Move first with first++ until it is equal to last."
+  - prompt: "Complete raise(p, amount): add amount to the salary of the worker behind p and return true. If p is nullptr, change nothing and return false."
+    hint: "Check first, then use the arrow."
+io: |
+  Input: commands, one per line.
+    swap A B
+    largest N NUMBERS        prints the value and its index, or none
+    count WANTED N NUMBERS
+    raise NAME AMOUNT        there are two workers: ravi 100 and anu 200
+  Output: one line per command.
+tests:
+  - name: "sample"
+    input: |
+      swap 3 8
+      largest 4 5 9 2 9
+      count 2 5 2 1 2 2 7
+      raise ravi 50
+    expected: |
+      8 3
+      9 1
+      3
+      ravi 150
+  - name: "empty lists"
+    input: |
+      largest 0
+      count 5 0
+    expected: |
+      none
+      0
+  - name: "a name that does not exist"
+    input: |
+      raise bala 10
+      raise anu 5
+      raise anu 5
+    expected: |
+      nobody
+      anu 205
+      anu 210
+  - name: "negative numbers and one element"
+    input: |
+      largest 3 -7 -2 -5
+      largest 1 4
+      swap -1 -1
+    expected: |
+      -2 1
+      4 0
+      -1 -1
+  - name: "count at both ends"
+    input: |
+      count 4 4 4 1 1 4
+      count 9 3 1 2 3
+    expected: |
+      2
+      0

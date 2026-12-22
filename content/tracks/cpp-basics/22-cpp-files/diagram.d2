@@ -1,0 +1,8 @@
+direction: right
+title: "The file stays, the variables do not" {shape: text; near: top-center; style.font-size: 22}
+prog: "Your program\nvariables vanish at the end" {style.fill: "#e8f4ff"}
+file: "marks.txt on the disk\nRavi 85\nAnu 92\nKumar 78" {shape: page; style.fill: "#fff3e0"}
+screen: "Screen" {style.fill: "#e8ffe8"}
+prog -> file: "ofstream out\nout << ..."
+file -> prog: "ifstream in\nin >> ..."
+prog -> screen: "cout << ..."

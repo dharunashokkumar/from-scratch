@@ -1,0 +1,50 @@
+questions:
+  - type: short
+    q: |
+      What does this print?
+      int x = 5, y = 9;
+      int* p = &x;
+      p = &y;
+      *p = 1;
+      cout << x << " " << y;
+    answer: "5 1"
+    explain: "p first points to x and then to y. So the star changes only y."
+  - type: mcq
+    q: "What is stored in int* p = &a;?"
+    options: ["The value of a", "A copy of a", "The address of a", "The name of a"]
+    answer: 2
+    explain: "A pointer is a box for an address. The value of a is reached with *p."
+  - type: mcq
+    q: "What happens with int* p = nullptr; cout << *p;"
+    options: ["It shows 0", "The program normally crashes", "It shows an address", "It waits for input"]
+    answer: 1
+    explain: "There is no box at the empty address. Check for nullptr before you use the star."
+  - type: short
+    q: |
+      What does this print?
+      int a[4] = {2, 4, 6, 8};
+      int* p = a;
+      p += 2;
+      cout << *p + 1;
+    answer: "7"
+    explain: "Two steps from the start is a[2], which is 6. The star is done first, then 1 is added."
+  - type: mcq
+    q: "Which one is a correct statement about references and pointers?"
+    options: ["A pointer can be empty, a reference always belongs to a variable", "Both can be empty", "A reference can be moved to another variable later", "A pointer cannot be changed after it is made"]
+    answer: 0
+    explain: "That is why you take a pointer when \"nothing\" is a possible answer."
+  - type: mcq
+    q: "You wrote int* p = new int[10]; How do you give the memory back?"
+    options: ["delete p;", "p = nullptr;", "free(p[10]);", "delete[] p;"]
+    answer: 3
+    explain: "new[] belongs to delete[]. Setting p to nullptr would only throw the address away."
+  - type: short
+    q: |
+      What does this print?
+      int a = 4;
+      int* p = &a;
+      int* q = p;
+      *q = *q * 2;
+      cout << *p;
+    answer: "8"
+    explain: "q is a second paper with the same address. Both lead to a."

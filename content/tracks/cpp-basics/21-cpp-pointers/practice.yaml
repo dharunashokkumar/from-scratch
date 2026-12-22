@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the signs to the story of Anu's house."
+    pairs:
+      - ["&marks", "ask for the address of the house"]
+      - ["*p", "walk to the house on the paper"]
+      - ["p = &other", "write a new address on the paper"]
+      - ["nullptr", "an empty paper"]
+    explain: "The pointer is the paper. Only the star takes you to the house itself."
+  - after: "Every box has an address"
+    type: truefalse
+    q: "The address of a variable tells you its value."
+    answer: false
+    explain: "It tells you where the box is. To see the value you must look into the box."
+  - after: "A pointer holds an address"
+    type: output
+    q: "Whose box is changed?"
+    code: |
+      int a = 3;
+      int* p = &a;
+      *p = 8;
+      cout << a;
+    options: ["3", "8", "an address"]
+    answer: 1
+    explain: "p holds the address of a, so *p = 8 writes into a."
+  - after: "Pointers as parameters"
+    type: mcq
+    q: "void clear(int* n) { *n = 0; } How do you call it for int x?"
+    options: ["clear(x);", "clear(*x);", "clear(&x);"]
+    answer: 2
+    explain: "The function wants an address, and &x gives the address of x."
+  - after: "nullptr: the empty paper"
+    type: order
+    q: "Put the steps of safe pointer use in order."
+    options: ["use *p", "get the pointer p from a function", "check that p is not nullptr"]
+    answer: [1, 2, 0]
+    explain: "The check must come before the star. *p with an empty pointer crashes the program."
+  - after: "Pointers and arrays"
+    type: output
+    q: "One step is one element."
+    code: |
+      int a[3] = {5, 6, 7};
+      int* p = a + 1;
+      cout << *p;
+    options: ["6", "5", "7"]
+    answer: 0
+    explain: "a is the address of the first element. One step further is a[1]."
+  - after: "Memory that you ask for: new and delete"
+    type: fill
+    q: "Memory that you took with new and never gave back is a memory ___."
+    options: ["box", "crash", "leak"]
+    answer: 2
+    explain: "It stays taken until the program ends. Every new needs its delete."
+  - after: "Pointer to a struct: the arrow"
+    type: mcq
+    q: "p is a pointer to a Student. How do you read the marks?"
+    options: ["p.marks", "p->marks", "*p.marks"]
+    answer: 1
+    explain: "The arrow means: go there, then open the field. *p.marks fails, because the dot is done before the star."

@@ -1,0 +1,48 @@
+questions:
+  - type: mcq
+    q: "Which header do you need for ofstream and ifstream?"
+    options: ["<file>", "<fstream>", "<iostream> only", "<stream>"]
+    answer: 1
+    explain: "fstream is short for file stream and has both types."
+  - type: mcq
+    q: "A log file must keep all old lines. How do you open it?"
+    options: ["ofstream log(\"log.txt\", ios::app);", "ofstream log(\"log.txt\");", "ifstream log(\"log.txt\");", "ofstream log(\"log.txt\", \"add\");"]
+    answer: 0
+    explain: "ios::app writes at the end and keeps the old content."
+  - type: short
+    q: |
+      What does this print?
+      ofstream out("quiz1.txt");
+      out << "4 5 6";
+      out.close();
+      ifstream in("quiz1.txt");
+      int x = 0, sum = 0;
+      while (in >> x) { sum += x; }
+      cout << sum;
+    answer: "15"
+    explain: "The loop reads 4, 5 and 6, then nothing is left."
+  - type: mcq
+    q: "How do you check that a file was opened?"
+    options: ["if (in == 1)", "if (in.size() > 0)", "if (open(in))", "if (!in) { ... } handles the case that it failed"]
+    answer: 3
+    explain: "The stream counts as false when something went wrong."
+  - type: mcq
+    q: "Why is while (!in.eof()) a bad loop?"
+    options: ["eof does not exist any more", "It is slower", "The end is noticed only after a failed read, so the last round often works with old values", "It works only with numbers"]
+    answer: 2
+    explain: "Put the read itself into the condition. Then a failed read stops the loop at once."
+  - type: short
+    q: |
+      What does this print?
+      stringstream s("red,green,blue");
+      string a, b;
+      getline(s, a, ',');
+      getline(s, b, ',');
+      cout << b << a.size();
+    answer: "green3"
+    explain: "The first part is red with 3 letters, and the second part is green."
+  - type: mcq
+    q: "A line of the file is \"Anu Kumar 92\" and you read with in >> name >> marks. What happens?"
+    options: ["name is \"Anu Kumar\" and marks is 92", "Reading fails, because \"Kumar\" is not a number", "marks is 0 and the loop goes on for ever", "The program does not compile"]
+    answer: 1
+    explain: ">> stops at the space. So name is Anu, and the next piece, Kumar, does not fit into an int."
