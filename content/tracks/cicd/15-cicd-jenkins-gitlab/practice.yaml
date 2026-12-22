@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the word of GitHub Actions to the word of another tool."
+    pairs:
+      - ["run", "script in GitLab"]
+      - ["runner", "agent in Jenkins"]
+      - ["pull request", "merge request in GitLab"]
+      - ["upload-artifact", "archiveArtifacts in Jenkins"]
+    explain: "The idea behind each pair is the same. Learn the idea once, then only the words."
+  - after: "GitLab CI: stages and jobs"
+    type: mcq
+    q: "Your GitLab job has the lines cd docs and then ls. What does ls show?"
+    options: ["The files of the project folder", "The files in docs", "An error, cd is not allowed"]
+    answer: 1
+    explain: "All lines of script run in one shell. In GitHub two separate run steps would be two shells."
+  - after: "GitLab CI: rules, images and variables"
+    type: fill
+    q: "A variable that only protected branches and tags may see is called ___."
+    options: ["masked", "manual", "protected"]
+    answer: 2
+    explain: "Masked only hides the value in the log. For a password of production you want both."
+  - after: "Jenkins: a server of your own"
+    type: truefalse
+    q: "In Jenkins the agents decide which build runs where."
+    answer: false
+    explain: "The controller decides. The agents do the work."
+  - after: "The Jenkinsfile, line by line"
+    type: mcq
+    q: "Where do you put a command that must run at the end, also after a failure?"
+    options: ["In post, under always", "In a last stage", "In when"]
+    answer: 0
+    explain: "After a failure the next stages are skipped, so a last stage would not run."
+  - after: "Two traps in Jenkins"
+    type: output
+    q: "A Jenkins build runs only make try. The package was built yesterday on the same agent. What do you see?"
+    code: "$ ls dist\nmenu.txt\n$ make try"
+    options: ["dist/menu.txt is missing", "the package has 2 lines", "nothing"]
+    answer: 1
+    explain: "The old file is still there, so the check is green for the wrong reason. Clean the workspace first."
+  - after: "Which one, and how to move"
+    type: mcq
+    q: "Which pipeline is the easiest to move to another tool?"
+    options: ["One with many plugins", "One that was clicked together on a web page", "One that only calls make lint and make test"]
+    answer: 2
+    explain: "Commands from your repository work everywhere. Plugins and clicks must be rebuilt."

@@ -1,0 +1,561 @@
+id: cicd-jenkins-gitlab-lab
+title: One pipeline in GitLab CI and in Jenkins
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git make python3 python3-yaml less nano >/dev/null
+  rm -rf /lab/shop /lab/old /lab/tools /lab/questions.txt /lab/words.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  mkdir -p /lab/tools /lab/shop/.github/workflows /lab/shop/menu /lab/old
+  cat > /lab/tools/run-gitlab.py <<'END_OF_TOOL'
+  #!/usr/bin/env python3
+  """A small stand-in for GitLab CI, only for this lab. It knows a part of the real thing.
+  Usage, in the project folder: python3 /lab/tools/run-gitlab.py [BRANCH]      (default: main)
+  Each job gets an empty folder with the COMMITTED files and the artifacts of earlier stages."""
+  import glob, os, re, shutil, subprocess, sys, tempfile, yaml
+
+  TOP = {"stages", "default", "variables", "image", "before_script", "after_script", "cache", "include", "workflow", "services"}
+  JOB = {"stage", "script", "before_script", "after_script", "image", "artifacts", "rules", "needs", "variables", "cache", "when", "only",
+         "allow_failure", "tags", "timeout", "retry", "interruptible", "services", "environment", "dependencies"}
+
+
+  def die(msg):
+      print("INVALID .gitlab-ci.yml:", msg)
+      sys.exit(2)
+
+
+  def flat(v):
+      return [] if v is None else [str(v)] if not isinstance(v, list) else [y for x in v for y in flat(x)]
+
+
+  def true(cond, env):
+      def value(s):
+          s = s.strip()
+          if s == "null": return None
+          return env.get(s[1:].strip("{}")) if s.startswith("$") else s.strip("\"'")
+      def one(c):
+          m = re.fullmatch(r"\s*(\S+)\s*(==|!=|=~)\s*(.+?)\s*", c)
+          if not m: return bool(value(c))
+          a, op, b = value(m[1]), m[2], m[3]
+          if op == "=~": return bool(a and re.search(b.strip().strip("/"), a))
+          return (a == value(b)) == (op == "==")
+      return any(all(one(c) for c in part.split("&&")) for part in str(cond).split("||"))
+
+
+  def main():
+      branch = (sys.argv[1:] + ["main"])[0]
+      repo = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+      if not repo or not os.path.exists(f"{repo}/.gitlab-ci.yml"): die("there is no file .gitlab-ci.yml in the top folder of the project")
+      try:
+          doc = yaml.safe_load(open(f"{repo}/.gitlab-ci.yml"))
+      except yaml.YAMLError as e:
+          die(f"not YAML: {e}")
+      if not isinstance(doc, dict): die("the file must be a map")
+      env = {"CI": "true", "GITLAB_CI": "true", "CI_COMMIT_BRANCH": branch, "CI_COMMIT_REF_NAME": branch, "CI_DEFAULT_BRANCH": "main", "CI_PIPELINE_SOURCE": "push"}
+      env.update({k: str(v) for k, v in (doc.get("variables") or {}).items()})
+      stages = [".pre"] + [str(s) for s in doc.get("stages") or ["build", "test", "deploy"]] + [".post"]
+      base = doc.get("default") or {}
+      jobs = {str(k): v for k, v in doc.items() if k not in TOP and not str(k).startswith(".")}
+      for j, d in jobs.items():
+          if not isinstance(d, dict): die(f"{j}: is not a job")
+          for k in d:
+              if k not in JOB: die(f"{j}: contains the unknown key {k}")
+          if not flat(d.get("script")): die(f"{j}: a job needs script")
+          if d.get("stage", "test") not in stages: die(f"{j}: the chosen stage {d.get('stage', 'test')} does not exist, available stages are {', '.join(stages)}")
+          for r in d.get("rules") or []:
+              if not isinstance(r, dict): die(f"{j}: each rule must be a map, for example - if: ...")
+      def wanted(d):
+          if "rules" in d:
+              for r in d["rules"]:
+                  if "if" not in r or true(r["if"], env): return r.get("when") != "never"
+              return False
+          return "only" not in d or branch in flat(d["only"]) or "branches" in flat(d["only"])
+      jobs = {j: d for j, d in jobs.items() if wanted(d)}
+      if not jobs:
+          print("No job fits, so there is no pipeline.")
+          sys.exit(3)
+      tmp, result, order = tempfile.mkdtemp(), {}, stages.index
+      try:
+          for s in stages:
+              todo = [j for j in jobs if jobs[j].get("stage", "test") == s]
+              while todo:
+                  ready = [j for j in todo if not any((n.get("job") if isinstance(n, dict) else n) in todo for n in jobs[j].get("needs") or [])]
+                  if not ready: die("the jobs wait for each other in a circle")
+                  for j in ready:
+                      todo.remove(j)
+                      d = jobs[j]
+                      before = [x for x in jobs if order(jobs[x].get("stage", "test")) < order(s)]
+                      if "needs" in d:
+                          before = [n.get("job") if isinstance(n, dict) else n for n in d["needs"] or []]
+                          for n in before:
+                              if n not in jobs: die(f"{j}: needs the job {n}, but it is not in the pipeline")
+                      if any(result.get(x) not in ("success", "allowed") for x in before):
+                          result[j] = "skipped"
+                          print(f"== job {j}: skipped")
+                          continue
+                      print(f"== job {j} (stage {s})")
+                      ws = tempfile.mkdtemp(dir=tmp)
+                      subprocess.run(f"git -C '{repo}' archive HEAD | tar -x -C '{ws}'", shell=True)
+                      for x in before:
+                          if os.path.isdir(f"{tmp}/art-{x}"): shutil.copytree(f"{tmp}/art-{x}", ws, dirs_exist_ok=True)
+                      lines = flat(d.get("before_script", base.get("before_script", doc.get("before_script")))) + flat(d["script"])
+                      code = f"{tmp}/job.sh"
+                      open(code, "w").write("".join(f"echo {q(l.splitlines()[0])}\n{l}\n" for l in lines if l.strip()))
+                      e = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONDONTWRITEBYTECODE": "1", "CI_JOB_NAME": j, **env, **{k: str(v) for k, v in (d.get("variables") or {}).items()}}
+                      r = subprocess.run(["bash", "-eo", "pipefail", code], cwd=ws, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+                      print("".join("     " + l + "\n" for l in r.stdout.splitlines()), end="")
+                      if r.returncode: print(f"     ERROR: Job failed: exit code {r.returncode}")
+                      result[j] = "success" if not r.returncode else "allowed" if d.get("allow_failure") is True else "failed"
+                      if not r.returncode:
+                          for p in flat((d.get("artifacts") or {}).get("paths")):
+                              hits = glob.glob(os.path.join(ws, p.rstrip("/")))
+                              if not hits: print(f"     WARNING: {p}: no matching files")
+                              for h in hits:
+                                  rel = os.path.relpath(h, ws)
+                                  dst = f"{tmp}/art-{j}/{rel}"
+                                  os.makedirs(os.path.dirname(dst), exist_ok=True)
+                                  shutil.copytree(h, dst, dirs_exist_ok=True) if os.path.isdir(h) else shutil.copy(h, dst)
+                                  print(f"     uploaded: {rel}")
+                      print(f"== job {j}: {result[j]}")
+      finally:
+          shutil.rmtree(tmp, ignore_errors=True)
+      red = "failed" in result.values()
+      print("PIPELINE IS RED" if red else "PIPELINE IS GREEN")
+      sys.exit(1 if red else 0)
+
+
+  def q(text):
+      return "'" + ("$ " + text).replace("'", "'\\''") + "'"
+
+
+  main()
+  END_OF_TOOL
+  cat > /lab/tools/run-jenkins.py <<'END_OF_TOOL'
+  #!/usr/bin/env python3
+  """A small stand-in for Jenkins, only for this lab. It knows a part of the declarative syntax.
+  Usage, in the project folder: python3 /lab/tools/run-jenkins.py [BRANCH]      (default: main)
+  All stages share ONE folder with the COMMITTED files. Credentials come from /lab/tools/credentials.env (id=value)."""
+  import fnmatch, glob, os, re, shutil, subprocess, sys, tempfile
+
+  HERE = os.path.dirname(os.path.abspath(__file__))
+  TOKEN = re.compile(r"(?P<skip>[ \t\r]+|//[^\n]*|/\*.*?\*/)|(?P<nl>\n)|'''(?P<s3>.*?)'''|\"\"\"(?P<d3>.*?)\"\"\"|'(?P<s1>(?:[^'\\\n]|\\.)*)'"
+                     r"|\"(?P<d1>(?:[^\"\\\n]|\\.)*)\"|(?P<name>[A-Za-z_][\w.]*|\d+)|(?P<sign>[{}()\[\],:=;])", re.S)
+  PIPE = {"agent", "stages", "environment", "post", "options", "tools", "triggers", "parameters"}
+  STAGE = {"steps", "stages", "parallel", "when", "environment", "agent", "post", "options", "tools", "input"}
+  STEPS = {"sh", "echo", "checkout", "archiveArtifacts", "junit", "cleanWs", "deleteDir"}
+  POST = {"always", "success", "failure", "changed", "unstable", "aborted", "cleanup"}
+
+
+  def die(msg):
+      print("INVALID Jenkinsfile:", msg)
+      sys.exit(2)
+
+
+  def read(src):
+      out, i, line = [], 0, 1
+      while i < len(src):
+          m = TOKEN.match(src, i)
+          if not m: die(f"line {line}: cannot read {src[i:i + 12]!r}")
+          kind, text = m.lastgroup, m.group(m.lastgroup)
+          if kind != "skip":
+              if kind[0] in "sd" and kind[1:] in "13": out.append(("double" if kind[0] == "d" else "single", re.sub(r"\\(.)", r"\1", text) if kind[1] == "1" else text, line))
+              else: out.append((kind, text, line))
+          line += m.group(0).count("\n")
+          i = m.end()
+      return out
+
+
+  def tree(ts, i=0, depth=0):
+      nodes = []
+      while i < len(ts):
+          kind, text, line = ts[i]
+          if kind == "nl" or text == ";" and kind == "sign":
+              i += 1
+              continue
+          if kind == "sign" and text == "}":
+              if not depth: die(f"line {line}: one closing }} too much")
+              return nodes, i + 1
+          if kind != "name": die(f"line {line}: unexpected {text!r}")
+          name, args, kids, par, i = text, [], None, 0, i + 1
+          while i < len(ts):
+              k, t, _ = ts[i]
+              if not par and (k == "nl" or k == "sign" and t in ";}"): break
+              i += 1
+              if k == "sign" and t == "{":
+                  kids, i = tree(ts, i, depth + 1)
+                  break
+              if k == "sign" and t in "([": par += 1
+              if k == "sign" and t in ")]": par -= 1
+              if k != "nl": args.append((k, t))
+          nodes.append((name, args, kids, line))
+      if depth: die("a closing } is missing")
+      return nodes, i
+
+
+  def child(nodes, name):
+      return next((n for n in nodes or [] if n[0] == name), None)
+
+
+  def check(nodes, allowed, where):
+      for n in nodes or []:
+          if n[0] not in allowed: die(f"line {n[3]}: {n[0]!r} does not belong into {where}")
+
+
+  def check_stage(s):
+      if s[0] != "stage" or not s[1] or s[2] is None: die(f"line {s[3]}: expected stage('Name') {{ ... }}")
+      check(s[2], STAGE, "a stage")
+      body = [n for n in s[2] if n[0] in ("steps", "stages", "parallel")]
+      if len(body) != 1: die(f"line {s[3]}: a stage needs exactly one of steps, stages or parallel")
+      if not body[0][2]: die(f"line {body[0][3]}: {body[0][0]} is empty")
+      if body[0][0] == "steps": check_steps(body[0][2])
+      else: [check_stage(x) for x in body[0][2]]
+      check_post(child(s[2], "post"))
+
+
+  def check_steps(nodes):
+      for n in nodes or []:
+          if n[0] not in STEPS: die(f"line {n[3]}: no such step {n[0]!r} (this lab knows {', '.join(sorted(STEPS))})")
+
+
+  def check_post(p):
+      if p:
+          check(p[2], POST, "post")
+          for n in p[2]: check_steps(n[2])
+
+
+  def main():
+      branch = (sys.argv[1:] + ["main"])[0]
+      repo = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+      if not repo or not os.path.exists(f"{repo}/Jenkinsfile"): die("there is no file Jenkinsfile in the top folder of the project")
+      nodes, _ = tree(read(open(f"{repo}/Jenkinsfile").read()))
+      if len(nodes) != 1 or nodes[0][0] != "pipeline" or nodes[0][2] is None: die("the file must be one block pipeline { ... }")
+      top = nodes[0][2]
+      check(top, PIPE, "pipeline")
+      for need in ("agent", "stages"):
+          if not child(top, need): die(f"missing required section {need!r}")
+      if not child(top, "stages")[2]: die("stages is empty")
+      for s in child(top, "stages")[2]: check_stage(s)
+      check_post(child(top, "post"))
+      creds = {}
+      if os.path.exists(f"{HERE}/credentials.env"): creds = dict(l.rstrip("\n").split("=", 1) for l in open(f"{HERE}/credentials.env") if "=" in l)
+      tmp = tempfile.mkdtemp()
+      ws = f"{tmp}/workspace"
+      os.mkdir(ws)
+      subprocess.run(f"git -C '{repo}' archive HEAD | tar -x -C '{ws}'", shell=True)
+      state = {"ok": True}
+
+      def say(text):
+          for v in creds.values():
+              if v: text = text.replace(v, "****")
+          print(text)
+
+      def variables(node, env):
+          env = dict(env)
+          for k, args, _, line in (node[2] if node else []):
+              vals = [t for kind, t in args if kind in ("single", "double")]
+              if not args or args[0][1] != "=" or not vals: die(f"line {line}: expected NAME = 'value'")
+              if args[1][1] == "credentials":
+                  if vals[0] not in creds: die(f"line {line}: could not find credentials with the id {vals[0]!r}")
+                  env[k] = creds[vals[0]]
+              else: env[k] = vals[0]
+          return env
+
+      def steps(nodes, env):
+          for name, args, _, line in nodes or []:
+              strs = [(kind, t) for kind, t in args if kind in ("single", "double")]
+              kind, text = strs[0] if strs else ("single", "")
+              if kind == "double":
+                  text = re.sub(r"\$\{?(?:env\.)?([A-Za-z_]\w*)\}?", lambda m: env.get(m[1], ""), text)
+                  if any(v and v in text for v in creds.values()): say("     Warning: a secret was put into the text of the command. Use single quotes, then the shell reads the variable.")
+              if name == "sh":
+                  code = f"{tmp}/step.sh"
+                  open(code, "w").write(text)
+                  r = subprocess.run(["sh", "-e", code], cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+                  say("     + " + (text.strip().splitlines() or [""])[0])
+                  for l in r.stdout.splitlines(): say("     " + l)
+                  if r.returncode:
+                      say(f"     ERROR: script returned exit code {r.returncode}")
+                      return False
+              elif name == "echo": say("     " + text)
+              elif name == "archiveArtifacts":
+                  hits = sorted(os.path.relpath(p, ws) for p in glob.glob(os.path.join(ws, text), recursive=True) if os.path.isfile(p))
+                  if hits: say("     archived: " + ", ".join(hits))
+                  elif ("name", "allowEmptyArchive") not in args:
+                      say(f"     ERROR: No artifacts found that match the file pattern \"{text}\"")
+                      return False
+              elif name in ("cleanWs", "deleteDir"):
+                  shutil.rmtree(ws)
+                  os.mkdir(ws)
+          return True
+
+      def finish(node, ok, env):
+          for n in (node[2] if node else []):
+              if n[0] in ("always", "cleanup") or n[0] == ("success" if ok else "failure"):
+                  say(f"  -- post: {n[0]}")
+                  ok = steps(n[2], env) and ok
+          return ok
+
+      def fits(node):
+          for n in (node[2] if node else []):
+              if n[0] != "branch" or not n[1]: die(f"line {n[3]}: this lab knows only when {{ branch 'name' }}")
+              if not fnmatch.fnmatch(branch, [t for k, t in n[1] if k in ("single", "double")][0]): return False
+          return True
+
+      def stage(s, env):
+          name = [t for k, t in s[1] if k in ("single", "double")][0]
+          if not state["ok"] or not fits(child(s[2], "when")):
+              say(f"== stage {name}: skipped")
+              return
+          say(f"== stage {name}")
+          env = variables(child(s[2], "environment"), env)
+          body = child(s[2], "steps")
+          if body: ok = steps(body[2], env)
+          else:
+              before, oks = state["ok"], []
+              for x in (child(s[2], "stages") or child(s[2], "parallel"))[2]:
+                  if child(s[2], "parallel"): state["ok"] = before
+                  stage(x, env)
+                  oks.append(state["ok"])
+              ok = all(oks)
+          ok = finish(child(s[2], "post"), ok, env)
+          state["ok"] = ok
+          say(f"== stage {name}: {'success' if ok else 'failure'}")
+
+      try:
+          env = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONDONTWRITEBYTECODE": "1", "BRANCH_NAME": branch, "BUILD_NUMBER": "1", "WORKSPACE": ws}
+          env = variables(child(top, "environment"), env)
+          for s in child(top, "stages")[2]: stage(s, env)
+          state["ok"] = finish(child(top, "post"), state["ok"], env)
+      finally:
+          shutil.rmtree(tmp, ignore_errors=True)
+      print("BUILD IS GREEN" if state["ok"] else "BUILD IS RED")
+      sys.exit(0 if state["ok"] else 1)
+
+
+  main()
+  END_OF_TOOL
+  echo "shop-token=lab-only-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /lab/tools/credentials.env
+  cat > /lab/questions.txt <<'END'
+  A: Which file does GitLab read? Write the name.
+  B: Which file does Jenkins read? Write the name.
+  C: GitHub says runner. Which word does Jenkins use?
+  D: GitHub says run. Which key holds the shell commands of a job in GitLab?
+  E: GitHub says pull request. Which two words does GitLab use?
+  END
+  cd /lab/shop && git init -q
+  cat > Makefile <<'END'
+  .PHONY: lint test package try deploy
+
+  lint:
+  	@! grep -n ' $$' menu/*.txt || { echo "a line ends with a space"; exit 1; }
+  	@echo "lint is fine"
+
+  test:
+  	@python3 test_menu.py
+
+  package:
+  	@echo "building the package"
+  	@mkdir -p dist; cat menu/*.txt > dist/menu.txt
+
+  try:
+  	@test -f dist/menu.txt || { echo "dist/menu.txt is missing"; exit 1; }
+  	@echo "the package has $$(wc -l < dist/menu.txt) lines"
+
+  deploy:
+  	@test -f dist/menu.txt || { echo "dist/menu.txt is missing"; exit 1; }
+  	@case "$$TOKEN" in lab-only-*) echo "deployed the new menu";; *) echo "no access: the variable TOKEN is missing or wrong"; exit 1;; esac
+  END
+  cat > test_menu.py <<'END'
+  import glob, sys
+
+  for name in glob.glob("menu/*.txt"):
+      for line in open(name):
+          if not line.split()[-1].isdigit():
+              sys.exit(f"{name}: the price is not a number: {line.strip()}")
+  print("the menus are fine")
+  END
+  printf 'tea 12\ncoffee 15\n' > menu/en.txt; printf 'theneer 12\nkaapi 15\n' > menu/ta.txt; printf 'dist/\n__pycache__/\n' > .gitignore
+  cat > .github/workflows/checks.yml <<'END'
+  name: Checks
+  on: [push, pull_request]
+  jobs:
+    lint:
+      runs-on: ubuntu-24.04
+      steps:
+        - uses: actions/checkout@v7
+        - run: make lint
+    test:
+      runs-on: ubuntu-24.04
+      steps:
+        - uses: actions/checkout@v7
+        - run: make test
+    package:
+      needs: [lint, test]
+      if: github.ref == 'refs/heads/main'
+      runs-on: ubuntu-24.04
+      steps:
+        - uses: actions/checkout@v7
+        - run: make package
+        - uses: actions/upload-artifact@v7
+          with:
+            name: shop-package
+            path: dist/
+  END
+  git add . && git commit -qm "Add the shop"
+  cp -r Makefile test_menu.py menu .gitignore /lab/old/ && cd /lab/old && git init -q
+  cat > .gitlab-ci.yml <<'END'
+  stages: [build, check]
+
+  build-package:
+    stage: build
+    script:
+      - make package
+
+  try-package:
+    stage: test
+    script:
+      - make try
+  END
+  git add . && git commit -qm "Add the old shop"
+steps:
+  - prompt: "Read /lab/questions.txt. Write the five answers into /lab/words.txt, one line for each, for example: A: name-of-the-file"
+    hint: "The table in the lesson has one column for each tool. The file of GitLab begins with a dot, the file of Jenkins has no ending."
+    check: |
+      f=/lab/words.txt; test -f $f && test "$(grep -c '[^[:space:]]' $f)" = 5 || exit 1
+      grep -Eq '^ *[Aa] *[:=]? *\.gitlab-ci\.yml *$' $f && grep -Eq '^ *[Bb] *[:=]? *Jenkinsfile *$' $f || exit 1
+      grep -Eqi '^ *C *[:=]? *agents? *$' $f && grep -Eqi '^ *D *[:=]? *script:? *$' $f && grep -Eqi '^ *E *[:=]? *merge[ -]requests? *$' $f
+    solution: |
+      printf 'A: .gitlab-ci.yml\nB: Jenkinsfile\nC: agent\nD: script\nE: merge request\n' > /lab/words.txt
+  - prompt: "The project /lab/old has a file .gitlab-ci.yml that does not work. Run python3 /lab/tools/run-gitlab.py in that folder and repair the file. The job try-package must check the package that build-package has made, so do not build it twice. Commit it."
+    hint: "The first message names a stage that is not in the list. After that, the second job starts in an empty folder: the first job must keep dist/ with artifacts and paths."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/old "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      gl() { python3 /lab/tools/run-gitlab.py main > "$t/out" 2>&1; }
+      echo 'juice 8' >> menu/en.txt; git commit -qam x; gl && grep -qx '== job build-package: success' "$t/out" && grep -qx '== job try-package: success' "$t/out" || exit 1
+      sed -n '/^== job try-package (/,/^== job try-package:/p' "$t/out" | grep -q 'the package has 5 lines' && test "$(grep -c '^     building the package' "$t/out")" = 1 || exit 1
+      printf 'package:\n\t@exit 1\n' > Makefile; git commit -qam y; gl; grep -qx '== job try-package: skipped' "$t/out"
+    solution: |
+      cd /lab/old
+      cat > .gitlab-ci.yml <<'END'
+      stages: [build, check]
+
+      build-package:
+        stage: build
+        script:
+          - make package
+        artifacts:
+          paths:
+            - dist/
+
+      try-package:
+        stage: check
+        script:
+          - make try
+      END
+      git commit -am "Repair the pipeline"
+      python3 /lab/tools/run-gitlab.py
+  - prompt: "The project /lab/shop has a GitHub workflow, .github/workflows/checks.yml. Translate it: write .gitlab-ci.yml with the jobs lint, test and package. lint and test belong to the same stage. package comes after them, runs only on the branch main, and keeps dist/ as an artifact. Commit it. Try it with: python3 /lab/tools/run-gitlab.py main, and with feat/x instead of main."
+    hint: "GitLab gets the code by itself, so there is no checkout. Two stages are enough. For package: rules, and in it one item - if: $CI_COMMIT_BRANCH == \"main\""
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      gl() { python3 /lab/tools/run-gitlab.py "$1" > "$t/out" 2>&1; }; has() { grep -qx "== job $1: $2" "$t/out"; }
+      gl main && has lint success && has test success && has package success && grep -Eq '^     uploaded: dist' "$t/out" && ! grep -q 'WARNING' "$t/out" || exit 1
+      gl feat/x && has lint success && has test success && ! grep -q '^== job package' "$t/out" || exit 1
+      printf 'tea 12 \n' > menu/en.txt; git commit -qam b; gl main; test $? = 1 && has lint failed && has test success && has package skipped || exit 1
+      printf 'tea x\n' > menu/en.txt; git commit -qam c; gl main; has lint success && has test failed && has package skipped
+    solution: |
+      cd /lab/shop
+      cat > .gitlab-ci.yml <<'END'
+      stages: [check, package]
+
+      lint:
+        stage: check
+        script:
+          - make lint
+
+      test:
+        stage: check
+        script:
+          - make test
+
+      package:
+        stage: package
+        script:
+          - make package
+        artifacts:
+          paths:
+            - dist/
+          expire_in: 1 week
+        rules:
+          - if: $CI_COMMIT_BRANCH == "main"
+      END
+      git add . && git commit -m "Add the GitLab pipeline"
+      python3 /lab/tools/run-gitlab.py main
+      python3 /lab/tools/run-gitlab.py feat/x
+  - prompt: "Now the same for Jenkins. Write /lab/shop/Jenkinsfile with the stages Lint, Test and Package, in this order. The stage Package builds the package and archives dist/menu.txt. Commit it. Try it with: python3 /lab/tools/run-jenkins.py"
+    hint: "pipeline { agent any  stages { stage('Lint') { steps { sh 'make lint' } } ... } }. The step archiveArtifacts takes the name of the file in quotes. Count the closing brackets."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      je() { python3 /lab/tools/run-jenkins.py main > "$t/out" 2>&1; }; has() { grep -qx "== stage $1: $2" "$t/out"; }
+      je; has Lint success && has Test success && has Package success && grep -q '^     archived: .*dist/menu.txt' "$t/out" || exit 1
+      test "$(grep -E '^== stage (Lint|Test|Package)$' "$t/out" | tr '\n' ' ')" = "== stage Lint == stage Test == stage Package " || exit 1
+      printf 'tea 12 \n' > menu/en.txt; git commit -qam b; je; test $? = 1 && has Lint failure && has Package skipped || exit 1
+      printf 'tea x\n' > menu/en.txt; git commit -qam c; je; test $? = 1 && has Lint success && has Test failure && has Package skipped
+    solution: |
+      cd /lab/shop
+      cat > Jenkinsfile <<'END'
+      pipeline {
+          agent any
+          stages {
+              stage('Lint') {
+                  steps {
+                      sh 'make lint'
+                  }
+              }
+              stage('Test') {
+                  steps {
+                      sh 'make test'
+                  }
+              }
+              stage('Package') {
+                  steps {
+                      sh 'make package'
+                      archiveArtifacts artifacts: 'dist/menu.txt'
+                  }
+              }
+          }
+      }
+      END
+      git add . && git commit -m "Add the Jenkins pipeline"
+      python3 /lab/tools/run-jenkins.py
+  - prompt: "Add a stage Deploy at the end of the Jenkinsfile. It runs make deploy, only on the branch main. The command needs the variable TOKEN. The value is stored in Jenkins under the id shop-token, so do not write the value into the file. Commit it, and try it with main and with feat/x."
+    hint: "Inside the stage: when { branch 'main' }, then environment { TOKEN = credentials('shop-token') }, then steps."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cd "$t/s" && git config user.name x && git config user.email x@example.com || exit 1
+      je() { python3 /lab/tools/run-jenkins.py "$1" > "$t/out" 2>&1; }; has() { grep -qx "== stage $1: $2" "$t/out"; }
+      ! grep -q 'lab-only-' Jenkinsfile && je main && has Deploy success && grep -qx '     deployed the new menu' "$t/out" && ! grep -q 'Warning: a secret' "$t/out" || exit 1
+      je feat/x && has Test success && has Deploy skipped && ! grep -q 'deployed the new menu' "$t/out" || exit 1
+      printf 'tea x\n' > menu/en.txt; git commit -qam c; je main; has Test failure && has Deploy skipped
+    solution: |
+      cd /lab/shop
+      python3 - <<'END'
+      s = open("Jenkinsfile").read()
+      new = """        stage('Deploy') {
+                  when { branch 'main' }
+                  environment { TOKEN = credentials('shop-token') }
+                  steps {
+                      sh 'make deploy'
+                  }
+              }
+          }
+      }
+      """
+      end = "    }\n}\n"
+      assert s.endswith(end)
+      open("Jenkinsfile", "w").write(s[:-len(end)] + new)
+      END
+      git commit -am "Deploy from main"
+      python3 /lab/tools/run-jenkins.py main
+      python3 /lab/tools/run-jenkins.py feat/x
