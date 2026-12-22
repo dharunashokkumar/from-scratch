@@ -216,7 +216,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 	}).Routes(mux)
 	ws, err := web.New(web.Deps{
 		Store: st, Lib: holder.Get, Auth: authSvc, Jobs: hub, Learn: learnSvc,
-		BaseURL: cfg.BaseURL, DevMode: cfg.Dev, UIDir: cfg.UIDir,
+		BaseURL: cfg.BaseURL, DevMode: cfg.Dev, UIDir: cfg.UIDir, DownloadDir: cfg.DownloadDir,
 	})
 	if err != nil {
 		return fail(fmt.Errorf("web: %w", err))

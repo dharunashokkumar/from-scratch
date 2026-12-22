@@ -24,6 +24,8 @@ type Deps struct {
 	BaseURL string // e.g. https://prep.dharun.dev (no trailing slash)
 	DevMode bool   // reload templates from disk on each request
 	UIDir   string // with DevMode: path to ui/ on disk
+
+	DownloadDir string // built command line tools, "" = none offered
 }
 
 // func New(d Deps) (*Server, error)

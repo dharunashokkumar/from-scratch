@@ -67,6 +67,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	h("GET /reminder.ics", userOnly, s.reminderICS)
 	h("GET /connect", userOnly, s.connectPage)
 	h("POST /connect/token", userOnly, s.connectToken)
+	h("GET /download/{file}", public, s.download)
 
 	h("POST /lessons/{id}/ask", userOnly, s.askPost)
 	h("GET /lessons/{id}/quiz", userOnly, s.quizPage)

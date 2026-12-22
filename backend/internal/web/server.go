@@ -156,6 +156,7 @@ type view struct {
 	Wide    bool // lesson pages use the wide grid
 	Shell   string
 	Nav     string // which main menu entry is current
+	First   string // first name of the learner
 	D       any
 }
 
@@ -195,6 +196,7 @@ func (s *Server) newView(r *http.Request, title string, d any) *view {
 		Title:   title,
 		User:    u,
 		IsOwner: u != nil && u.Role == store.RoleOwner,
+		First:   firstName(u),
 		CSRF:    s.d.Auth.CSRFToken(r),
 		Path:    r.URL.Path,
 		D:       d,

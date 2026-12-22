@@ -1,0 +1,29 @@
+{{define "content"}}{{$u := .D.U}}{{$l := $u.L}}
+<header class="ov-head hue-{{$u.Hue}}">
+  <p class="crumbs">{{with .D.Track}}<a href="/tracks/{{.ID}}">{{.Title}}</a>, {{end}}unit {{$u.N}}{{if .D.Of}} of {{.D.Of}}{{end}}</p>
+  <h1>{{$l.Title}}</h1>
+  <p>{{$u.Done}} of {{$u.Total}} parts done, about {{.D.Minutes}} minutes in all</p>
+  <div class="meter light"><span style="transform:scaleX({{ratio $u.Done $u.Total}})"></span></div>
+  {{- with $u.First}}<p class="ov-go"><a class="btn big" href="{{.URL}}">{{if eq $u.State "done"}}Read it again{{else if $u.Done}}Continue{{else}}Start{{end}}</a></p>{{end}}
+</header>
+{{- if .D.Missing}}
+<p class="notice warn">This builds on {{range $i, $m := .D.Missing}}{{if $i}}, {{end}}<a href="/lessons/{{$m.ID}}">{{$m.Title}}</a>{{end}}. You can go on, but it is easier after that.</p>
+{{- end}}
+<ol class="parts">
+  {{- range $u.Nodes}}
+  <li class="pt-{{.State}}"><a href="{{.URL}}">
+    <span class="pt-ic">{{if eq .State "done"}}{{template "icon" "check"}}{{else}}{{template "icon" .Part.Kind}}{{end}}</span>
+    <span class="pt-t"><strong>{{.Part.Title}}</strong><small>{{if eq .State "done"}}Done{{else if eq .State "now"}}Next{{else if .Part.Optional}}Optional{{else}}To do{{end}}</small></span>
+    <span class="pt-m">{{.Part.Minutes}} min</span></a></li>
+  {{- end}}
+</ol>
+<section class="sec" aria-labelledby="more-h">
+  <h2 id="more-h">More ways to use this lesson</h2>
+  <ul class="ways">
+    <li><a href="/lessons/{{$l.ID}}/full">Read it on one page</a><span>The whole text, and a box to ask your tutor.</span></li>
+    {{- if $l.Lab}}<li><a href="/lessons/{{$l.ID}}/lab">Open the lab</a><span>Every step with hints, and your earlier runs.</span></li>{{end}}
+    <li><a href="/lessons/{{$l.ID}}/interview?mode=no-ai">Practise its interview questions</a><span>Answer first, then compare and grade yourself.</span></li>
+    {{- with .D.Next}}<li><a href="/lessons/{{.ID}}">Look at the next unit</a><span>{{.Title}}</span></li>{{end}}
+  </ul>
+</section>
+{{end}}

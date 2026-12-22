@@ -26,6 +26,7 @@ type Config struct {
 	ContentDir   string // FS_CONTENT_DIR, default ./content
 	BaseURL      string // FS_BASE_URL, default http://localhost:8080 (no trailing slash)
 	D2Path       string // FS_D2_PATH, "" = look up d2 on PATH
+	DownloadDir  string // FS_DOWNLOAD_DIR: built command line tools offered at /download/
 	CacheDir     string // FS_CACHE_DIR: rendered diagrams, "" = memory only
 	CookieSecure bool   // FS_COOKIE_SECURE, default true unless BaseURL is http://
 	Dev          bool   // FS_DEV: reload templates and content
@@ -47,6 +48,7 @@ func load(getenv func(string) string) (Config, error) {
 		ContentDir:   def(getenv("FS_CONTENT_DIR"), "./content"),
 		BaseURL:      strings.TrimRight(def(getenv("FS_BASE_URL"), "http://localhost:8080"), "/"),
 		D2Path:       strings.TrimSpace(getenv("FS_D2_PATH")),
+		DownloadDir:  strings.TrimSpace(getenv("FS_DOWNLOAD_DIR")),
 		CacheDir:     strings.TrimSpace(getenv("FS_CACHE_DIR")),
 		UIDir:        def(getenv("FS_UI_DIR"), "./ui"),
 		Registration: strings.ToLower(def(getenv("FS_REGISTRATION"), RegistrationFirstOnly)),

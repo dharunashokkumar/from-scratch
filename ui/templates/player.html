@@ -1,0 +1,91 @@
+{{define "scripts"}}
+<script src="{{asset "player.js"}}" defer></script>
+{{- end}}
+{{define "content"}}{{$d := .D}}
+<form class="player" method="post" action="{{$d.DoneURL}}" autocomplete="off" data-player data-mode="{{$d.Mode}}" data-kind="{{$d.Kind}}" data-check="{{$d.CheckURL}}" data-done="{{$d.DoneURL}}" data-key="{{$d.PlaceKey}}">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="back" value="{{.Path}}">
+  <header class="p-top">
+    <a class="p-close" href="{{$d.Close}}" aria-label="Close and go back">{{template "icon" "cross"}}</a>
+    <div class="meter" role="progressbar" aria-label="Progress in this part" aria-valuemin="0" aria-valuemax="{{len $d.Cards}}" aria-valuenow="0" data-bar><span></span></div>
+    <p class="p-count" data-count-label>{{len $d.Cards}} cards</p>
+  </header>
+  <div class="p-stage">
+    <div class="p-title">{{with $d.Sub}}<p>{{.}}</p>{{end}}<h1>{{$d.Heading}}</h1></div>
+    {{- with $d.Better}}
+    <p class="notice warn">This builds on <a href="/lessons/{{.ID}}">{{.Title}}</a>. You can go on here, but it is easier after that.</p>
+    {{- end}}
+    {{- range $d.Cards}}
+    <section class="pcard k-{{.Kind}}" data-card data-kind="{{.Kind}}" tabindex="-1" aria-label="Card {{.N}} of {{len $d.Cards}}"{{with .Ex}} data-ex="{{.ID}}" data-type="{{.Type}}" data-n="{{.N}}"{{end}}>
+      {{- if .Ex}}
+      {{- if and (eq $d.Mode "review") .Title}}<p class="from">From: {{.Title}}</p>{{end}}
+      {{template "exercise" .Ex}}
+      <button class="nojs" type="submit" name="check" value="{{.Ex.N}}" formaction="{{$d.CheckURL}}">Check this answer</button>
+      {{- else if eq .Kind "interview"}}
+      <p class="ex-do">Say your answer out loud first</p>
+      <h2 class="ex-q">{{.Card.Interview.Question}}</h2>
+      {{- if eq .Card.Interview.Mode "ai-pair"}}<p class="small muted">Asked in rounds where you may use an AI helper.</p>{{end}}
+      <details class="flip" data-flip><summary class="btn">Show a good answer</summary>
+        <div class="prose">{{diagrams .Card.Interview.Answer}}</div>
+        {{- with .Card.Interview.FollowUps}}<h3>They may ask next</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      </details>
+      {{- else if eq .Kind "lab"}}
+      {{template "lab-card" $d.Lab}}
+      {{- else}}
+      {{- with .Title}}<h2>{{.}}</h2>{{end}}
+      <div class="prose">{{diagrams .Card.HTML}}</div>
+      {{- end}}
+    </section>
+    {{- end}}
+    <div class="p-end" data-end tabindex="-1">
+      {{- if eq $d.Mode "try"}}
+      <section class="end won" aria-labelledby="try-h">
+        {{template "mascot" "cheer"}}
+        <h1 id="try-h">That was your first part</h1>
+        <p class="end-sub">Every part is like this: a few short cards and a few questions. Make a free account to keep your progress and go on.</p>
+        <p class="end-go"><a class="btn primary big" href="/register" data-go>Create a free account</a></p>
+        <p><a href="/login">I have an account</a></p>
+      </section>
+      {{- else if not $d.DoneURL}}
+      <section class="end" aria-labelledby="do-h">
+        {{template "mascot" "hello"}}
+        <h1 id="do-h">Do the lab in your own time</h1>
+        <p class="end-sub">You get 30 XP and a crown when <code>{{with $d.Lab}}{{.Cmd}}{{end}}</code> says every step passed. The path goes on without it.</p>
+        <p class="end-go"><a class="btn primary big" href="{{$d.Next}}" data-go>Continue the path</a></p>
+        {{- with $d.Lesson}}<p><a href="/lessons/{{.ID}}/lab">Open the full lab page</a></p>{{end}}
+      </section>
+      {{- end}}
+    </div>
+  </div>
+  <div class="p-bottom" data-bottom>
+    <div class="p-sheet" data-sheet role="status" aria-live="polite"></div>
+    <div class="p-actions">
+      <button type="button" class="p-back" data-back hidden>{{template "icon" "back"}}<span>Back</span></button>
+      {{- if $d.DoneURL}}<button type="submit" class="primary big nojs">Finish</button>{{end}}
+      <button type="button" class="primary big" data-next hidden>Continue</button>
+    </div>
+  </div>
+</form>
+{{end}}
+
+{{define "lab-card"}}{{$lab := .Lab}}
+<p class="ex-do">Hands-on, optional</p>
+<h2>{{with $lab.Title}}{{.}}{{else}}Try it for real{{end}}</h2>
+{{- with $lab.Goal}}<p>{{.}}</p>{{end}}
+{{- if $lab.Practice}}
+<p>Answer {{len $lab.Steps}} questions against the clock, like a real online test. Nothing to install.</p>
+<p><a class="btn sun" href="/lessons/{{.Lesson.ID}}/practice">Start in the browser</a></p>
+{{- else}}
+<h3>What you do</h3>
+<ol class="lab-steps">{{range $lab.Steps}}<li><span class="qt">{{.Prompt}}</span>{{with .Hint}}<details><summary>Hint</summary><p>{{.}}</p></details>{{end}}</li>{{end}}</ol>
+{{- if .Explorer}}
+<h3>In the browser, nothing to install</h3>
+<p><a class="btn sun" href="{{.Explorer}}" target="_blank" rel="noopener noreferrer">Open the starter code</a></p>
+<p class="small muted">Opens Compiler Explorer (godbolt.org), a free site that runs C++ for you. Change the code on the left; the result shows on the right.</p>
+{{- end}}
+<h3>On your own computer</h3>
+<p>The <code>fromscratch</code> tool builds a safe practice area and checks every step. Paste this in a terminal (the window where you type commands):</p>
+{{template "copy-cmd" .Cmd}}
+<p class="small"><a href="/connect#tool">Get the tool first</a> if you have never used it.</p>
+{{- end}}
+{{end}}
