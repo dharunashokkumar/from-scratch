@@ -41,6 +41,7 @@ type Store struct {
 	proposals map[int64]*store.Proposal
 	jobs      map[int64]*store.Job
 	changelog []*store.ChangelogEntry
+	game      gameData
 }
 
 type progressKey struct {
@@ -61,6 +62,7 @@ func New() *Store {
 		skills:    map[progressKey]*store.Skill{},
 		proposals: map[int64]*store.Proposal{},
 		jobs:      map[int64]*store.Job{},
+		game:      newGameData(),
 	}
 }
 
