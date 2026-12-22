@@ -1,0 +1,55 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the classroom."
+    pairs: [["data member", "a line in one notebook"], ["static data member", "the blackboard"], ["this", "the word my"], ["Student::", "naming the class, not a person"]]
+    explain: "Notebooks are personal. The board belongs to the whole class."
+  - after: "The hidden pointer"
+    type: mcq
+    q: "In the call anu.pay(50), what does this hold inside pay()?"
+    options: ["The number 50", "The name of the class", "The address of anu", "A copy of anu"]
+    answer: 2
+    explain: "this is a pointer to the object before the dot. No copy is made."
+  - after: "When two names collide"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Box {
+          int w = 1;
+      public:
+          void setA(int w) { this->w = w; }
+          void setB(int w) { w = w * 2; }
+          int get() const { return w; }
+      };
+      int main() {
+          Box b;
+          b.setA(5);
+          b.setB(9);
+          cout << b.get();
+      }
+    options: ["1", "5", "18", "9"]
+    answer: 1
+    explain: "setA stores into the member. setB changes only its own parameter, which then vanishes."
+  - after: "Return yourself: chaining calls"
+    type: fill
+    q: "To allow b.add(1).add(2), the function add must end with return ___;"
+    options: ["*this", "this", "&this", "add"]
+    answer: 0
+    explain: "this is an address. The star turns it into the object itself."
+  - after: "One value for the whole class"
+    type: mcq
+    q: "Five Student objects exist and Student has a static int count. How many ints named count are in memory?"
+    options: ["5", "6", "0", "1"]
+    answer: 3
+    explain: "Static data exists once per class, no matter how many objects there are."
+  - after: "Functions without an object"
+    type: truefalse
+    q: "A static function can read an ordinary data member by just writing its name."
+    answer: false
+    explain: "It has no this, so there is no object whose member could be meant."
+  - after: "Where static data lives"
+    type: mcq
+    q: "A class has one int and one static int. What is the usual size of an object?"
+    options: ["8 bytes", "4 bytes", "1 byte", "12 bytes"]
+    answer: 1
+    explain: "Only the ordinary int is inside the object. The static one lives beside the globals."

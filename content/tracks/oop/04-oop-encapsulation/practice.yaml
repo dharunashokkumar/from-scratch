@@ -1,0 +1,65 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the medicine shop."
+    pairs: [["private data", "shelves behind the counter"], ["public function", "the counter window"], ["getter", "the price board"], ["friend", "the inspector with a key"]]
+    explain: "You reach the shelves only through the counter, where somebody checks first."
+  - after: "The danger of open data"
+    type: mcq
+    q: "balance is public and withdraw() checks it. Can the balance still become negative?"
+    options: ["No, withdraw() checks it", "Yes, any line can write to balance directly", "Only if withdraw() is const"]
+    answer: 1
+    explain: "A check inside one function helps only when there is no other way to the data."
+  - after: "Put a guard at the door"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Tank {
+          int litres = 10;
+      public:
+          bool take(int x) {
+              if (x > litres) return false;
+              litres -= x;
+              return true;
+          }
+          int get() const { return litres; }
+      };
+      int main() {
+          Tank t;
+          t.take(8);
+          t.take(5);
+          t.take(-1);
+          cout << t.get();
+      }
+    options: ["-3", "2", "1", "3"]
+    answer: 3
+    explain: "10 - 8 is 2, taking 5 is refused, and taking -1 adds 1. The guard forgot negative numbers."
+  - after: "Getters and the word const"
+    type: fill
+    q: "int getPrice() ___ { return price; } promises not to change the object."
+    options: ["static", "private", "const", "return"]
+    answer: 2
+    explain: "const after the brackets is the promise, and the compiler checks it."
+  - after: "Setters that say no"
+    type: order
+    q: "Put the steps of a good setter in order."
+    options: ["Store the new value", "Receive the new value", "If it is bad, return false", "Return true"]
+    answer: [1, 2, 0, 3]
+    explain: "Check before you store, so that a refused call leaves the old value in place."
+  - after: "The three access words"
+    type: truefalse
+    q: "A member function of class Exam may read the private members of another Exam object."
+    answer: true
+    explain: "Access is decided per class, not per object. All Exam functions are insiders."
+  - after: "friend: a key for one outsider"
+    type: mcq
+    q: "Class A says: friend class B; What is true?"
+    options: ["B may use the private members of A", "A may use the private members of B", "Both may use each other's private members", "B becomes a child of A"]
+    answer: 0
+    explain: "The class that writes the word friend gives the key away. It gets no key back."
+  - after: "Encapsulation is not the same as abstraction"
+    type: mcq
+    q: "Clock now stores one number in place of two, and main() did not change. Why was that possible?"
+    options: ["main() was compiled first", "Both ways use the same memory", "The members were public", "main() used only the public functions"]
+    answer: 3
+    explain: "Outside code never saw the data, so the inside could change freely."

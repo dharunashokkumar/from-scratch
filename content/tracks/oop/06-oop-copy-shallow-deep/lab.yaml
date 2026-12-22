@@ -1,0 +1,90 @@
+id: oop-copy-shallow-deep-lab
+title: Two playlists
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Write the destructor: return the array with giveBack(songs)."
+    hint: "Use giveBack, not delete[], because it counts the blocks for the test."
+  - prompt: "Write the copy constructor: take a new array of the same size with take(cap) and copy count, cap and every song."
+    hint: "Do not copy the pointer. Copy the elements in a loop."
+  - prompt: "Write operator=: handle self-assignment, make the new array, give back the old one, copy the values, return *this."
+    hint: "Compare this with &o first. Copy before you give back the old array."
+io: |
+  Input: q, then q commands on two playlists A and B, one per line:
+    add P n     add song number n to playlist P (P is A or B)
+    assign      A = B
+    self        A = A
+    clone n     make a new list from A, add song n to the clone, print the clone
+    show        print A and B
+  Output:
+    lists as "A: 1 2 3", an empty list as "A: empty"
+    at the end "blocks left: 0"
+tests:
+  - name: sample
+    input: |
+      5
+      add A 1
+      add A 2
+      clone 9
+      show
+      add B 5
+    expected: |
+      clone: 1 2 9
+      A: 1 2
+      B: empty
+      blocks left: 0
+  - name: assign makes separate lists
+    input: |
+      6
+      add A 1
+      add B 7
+      add B 8
+      assign
+      add A 3
+      show
+    expected: |
+      A: 7 8 3
+      B: 7 8
+      blocks left: 0
+  - name: self assignment keeps the songs
+    input: |
+      4
+      add A 4
+      add A 5
+      self
+      show
+    expected: |
+      A: 4 5
+      B: empty
+      blocks left: 0
+  - name: many songs, the array grows
+    input: |
+      9
+      add B 1
+      add B 2
+      add B 3
+      add B 4
+      add B 5
+      assign
+      clone 6
+      add B 7
+      show
+    expected: |
+      clone: 1 2 3 4 5 6
+      A: 1 2 3 4 5
+      B: 1 2 3 4 5 7
+      blocks left: 0
+  - name: assign an empty list
+    input: |
+      4
+      add A 1
+      assign
+      clone 2
+      show
+    expected: |
+      clone: 2
+      A: empty
+      B: empty
+      blocks left: 0
