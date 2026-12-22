@@ -236,11 +236,11 @@ Run the tests with the lab's Run button, or by hand:
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 8-question quiz in quiz.yaml: each question is a problem statement, and you name the pattern. Aim for 7/8.
+Take the 8-question quiz: each question is a problem statement, and you name the pattern. Aim for 7/8.
 
 ## Interview angle
 - Say the constraint math out loud: "n is 10^5, so O(n^2) is 10^10, too slow; I need O(n log n) or better."
 - Name the pattern and why it fits before you code. Interviewers listen for the "why".
 - Start with the brute force in one sentence, then improve. It shows you can always deliver something.
 - No-AI OAs reward speed and edge-case discipline; AI-pair rounds reward spotting when an assistant picked the wrong pattern (a classic: sliding window on negative numbers).
-- See interview.md for practice questions with model answers.
+- The interview questions of this lesson have model answers.

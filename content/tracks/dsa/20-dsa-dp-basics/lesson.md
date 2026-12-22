@@ -299,4 +299,4 @@ Take the 7-question quiz. Aim for 6/7 before moving on.
 - Give the complexity as "number of states times work per state".
 - Be ready to cut space: 2D to 1D, and explain the loop direction.
 - AI-pair rounds: assistants often swap the coin loops or run knapsack upwards. Test with a tiny case you can count by hand.
-- See interview.md for practice questions with model answers.
+- The interview questions of this lesson have model answers.

@@ -1,0 +1,73 @@
+exercises:
+  - after: see
+    type: mcq
+    q: "The voucher is Rs 9. Your fingers point at 1 and 11. What now?"
+    options: ["Move the left finger right", "Move the right finger left", "Move both fingers", "Stop, no pair exists"]
+    answer: 1
+    explain: "12 is too much even with the cheapest partner, so the Rs 11 item can never work."
+  - after: see
+    type: order
+    q: "Merge [2, 5] and [1, 9]. In which order are values copied?"
+    options: ["9", "2", "1", "5"]
+    answer: [2, 1, 3, 0]
+    explain: "Always copy the smaller of the two pointed values. 9 comes last, as the leftover tail."
+  - after: "The problem: a pair with a target sum"
+    type: truefalse
+    q: "The two-finger scan needs the array to be sorted."
+    answer: true
+    explain: "Only a sorted array tells you that everything to the left is smaller and everything to the right is bigger."
+  - after: "Pattern 1: opposite ends"
+    type: fill
+    q: "The sum is too big. No partner can save a[j], so we do ___."
+    options: ["i++", "i--", "j++", "j--"]
+    answer: 3
+    explain: "a[i] is the smallest value left. If a[j] is too big even with it, drop a[j]."
+  - after: "The same scan in code: counting pairs"
+    type: output
+    q: "Count the pairs with a sum below 7. What does this print?"
+    code: |-
+      vector<int> a = {1, 3, 4, 6};
+      int i = 0, j = 3, count = 0;
+      while (i < j) {
+          if (a[i] + a[j] < 7) {
+              count += j - i;
+              i++;
+          } else {
+              j--;
+          }
+      }
+      cout << count;
+    options: ["2", "3", "4", "6"]
+    answer: 0
+    explain: "1 + 6 = 7 is not below 7, so j moves. 1 + 4 = 5 counts two pairs at once. 3 + 4 = 7 does not count."
+  - after: "Container with most water"
+    type: mcq
+    q: "Two lines of height 3 and 8 stand 4 apart. How much water?"
+    options: ["32", "11", "12", "24"]
+    answer: 2
+    explain: "The water spills over the shorter line, so the area is min(3, 8) * 4 = 12."
+  - after: "Pattern 2: same direction (read and write)"
+    type: output
+    q: "What does this print?"
+    code: |-
+      vector<int> a = {4, 0, 7, 0, 2};
+      int w = 0;
+      for (int r = 0; r < 5; r++)
+          if (a[r] != 0) a[w++] = a[r];
+      cout << w << ": " << a[0] << a[1] << a[2];
+    options: ["5: 407", "3: 407", "2: 472", "3: 472"]
+    answer: 3
+    explain: "Three non-zero values are written to the front, in their old order: 4, 7, 2."
+  - after: "Pattern 3: merging two sorted arrays"
+    type: truefalse
+    q: "When one array runs out, the merge is finished and nothing is left to copy."
+    answer: false
+    explain: "The other array can still hold values. That tail must be copied too, or those values are lost."
+  - after: "When does two pointers work?"
+    type: match
+    q: "Match each situation to a good tool."
+    pairs:
+      - ["sorted input, find a pair", "two pointers, O(n)"]
+      - ["unsorted, order not needed", "sort first, then two pointers"]
+      - ["unsorted, need old indices", "a hash map"]
+    explain: "Two pointers needs a safe reason to drop a side. Sorting gives that reason, but it mixes up the old indices."

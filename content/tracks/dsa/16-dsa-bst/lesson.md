@@ -131,9 +131,11 @@ What if you `delete node` first and then read `node->right` to find the child? Y
 What if you copy the successor's value but forget `removeAt(node->right, 60)`? 60 now appears twice and inorder prints `20 30 40 60 60 65 70 80`.
 
 ## Learn
-**Step 1: the problem.** You keep a set of numbers and must answer "is x here?" many times while numbers keep arriving and leaving. A sorted array answers with binary search in O(log n), but inserting into the middle shifts every later element: O(n). A linked list inserts in O(1) once you are at the spot, but finding the spot is O(n). We want both: fast search and fast insert or delete.
+### 1. The problem
+You keep a set of numbers and must answer "is x here?" many times while numbers keep arriving and leaving. A sorted array answers with binary search in O(log n), but inserting into the middle shifts every later element: O(n). A linked list inserts in O(1) once you are at the spot, but finding the spot is O(n). We want both: fast search and fast insert or delete.
 
-**Step 2: the idea.** Take binary search and freeze it into pointers. The root is the middle value. Everything smaller hangs on the left, everything bigger on the right, and the same rule holds inside each side. This is a **binary search tree** (BST).
+### 2. The idea
+Take binary search and freeze it into pointers. The root is the middle value. Everything smaller hangs on the left, everything bigger on the right, and the same rule holds inside each side. This is a **binary search tree** (BST).
 
 **The rule.** For every node: all values in its left subtree are smaller, all values in its right subtree are larger. In this lesson duplicates are ignored (insert of an existing value does nothing). Other choices exist (count field, or put equals on the right), but pick one and say it.
 
@@ -146,7 +148,8 @@ struct Node {
 };
 ```
 
-**Step 3: search.** What it does: tells you whether x is in the tree.
+### 3. Search
+What it does: tells you whether x is in the tree.
 1. Start at the root (`cur = root`).
 2. If `cur` is `nullptr`, x is not here: stop with NO.
 3. If `x == cur->val`, stop with YES.
@@ -163,7 +166,8 @@ bool contains(Node* cur, int x) {
 ```
 Cost: O(h) time, because each round moves one level down. O(1) extra space.
 
-**Step 4: insert.** What it does: adds x in the only place where the rule stays true, which is exactly where search fell off.
+### 4. Insert
+What it does: adds x in the only place where the rule stays true, which is exactly where search fell off.
 1. Walk like search.
 2. If you meet x, it is a duplicate: do nothing.
 3. When you reach a `nullptr` slot, create the node there.
@@ -177,11 +181,14 @@ bool insertAt(Node*& node, int x) {      // node is a reference to the parent's 
 ```
 Taking `Node*&` means "the pointer variable itself", so assigning to it links the new node into its parent with no extra code. When we call `insertAt(node->left, x)`, the reference is the parent's `left` field. Cost: O(h) time, O(h) recursion stack (a loop version is O(1) space).
 
-**Step 5: sorted order, min and max for free.** An inorder walk (left, node, right) of a BST prints values in increasing order, because everything on the left is smaller and is printed first. Min is the leftmost node: keep following `left` until it is `nullptr`. Max is the rightmost. Each is O(h).
+### 5. Sorted order, min and max for free
+An inorder walk (left, node, right) of a BST prints values in increasing order, because everything on the left is smaller and is printed first. Min is the leftmost node: keep following `left` until it is `nullptr`. Max is the rightmost. Each is O(h).
 
-**Step 6: successor.** The inorder successor of a node is the next larger value. If the node has a right subtree, it is the leftmost node of that subtree: one step right, then left as far as you can go. In Trace 3 the successor of 50 is 60. The successor never has a left child (otherwise that child would be smaller and come first). This fact makes delete simple.
+### 6. Successor
+The inorder successor of a node is the next larger value. If the node has a right subtree, it is the leftmost node of that subtree: one step right, then left as far as you can go. In Trace 3 the successor of 50 is 60. The successor never has a left child (otherwise that child would be smaller and come first). This fact makes delete simple.
 
-**Step 7: delete, three cases.** First walk down to the node like search (O(h)). Then:
+### 7. Delete, three cases
+First walk down to the node like search (O(h)). Then:
 1. Leaf: delete it, set the parent's pointer to `nullptr`.
 2. One child: the parent's pointer skips to that child, then delete the node.
 3. Two children: copy the successor's value into the node, then delete the successor from the right subtree. The successor has no left child, so that delete is case 1 or 2.
@@ -205,9 +212,11 @@ bool removeAt(Node*& node, int x) {
 ```
 Cases 1 and 2 share code: for a leaf, `child` is `nullptr`, so the parent's slot becomes `nullptr`. Cost: O(h) time; the successor search continues down the same path, so the total is still one root-to-leaf walk.
 
-**Step 8: balanced or skewed.** Every operation walks one root-to-leaf path, so it costs O(h). If keys arrive in random order, h is about O(log n). If they arrive sorted (1, 2, 3, 4, 5), every node has only a right child and h = n, so the BST becomes a slow linked list. Self-balancing trees (red-black, AVL) rotate nodes to keep h = O(log n) always. `std::set` and `std::map` are red-black trees, so use them in real code and contests.
+### 8. Balanced or skewed
+Every operation walks one root-to-leaf path, so it costs O(h). If keys arrive in random order, h is about O(log n). If they arrive sorted (1, 2, 3, 4, 5), every node has only a right child and h = n, so the BST becomes a slow linked list. Self-balancing trees (red-black, AVL) rotate nodes to keep h = O(log n) always. `std::set` and `std::map` are red-black trees, so use them in real code and contests.
 
-**Step 9: validating a BST.** The classic wrong answer checks only `left->val < node->val < right->val`. That misses a deep node, for example 6 in the left subtree of 5 (6 can be the right child of 3, which is the left child of 5). Correct: pass down an allowed range (low, high) and narrow it as you go.
+### 9. Validating a BST
+The classic wrong answer checks only `left->val < node->val < right->val`. That misses a deep node, for example 6 in the left subtree of 5 (6 can be the right child of 3, which is the left child of 5). Correct: pass down an allowed range (low, high) and narrow it as you go.
 
 ```cpp
 bool valid(Node* n, long long lo, long long hi) {
@@ -219,9 +228,10 @@ bool valid(Node* n, long long lo, long long hi) {
 ```
 Cost: O(n) time, O(h) stack.
 
-**Step 10: k-th smallest.** Do an inorder walk with a counter and stop when it reaches k. If k < 1 or k > size, answer -1 (the lab's rule). Cost: O(h + k) when you stop early.
+### 10. K-th smallest
+Do an inorder walk with a counter and stop when it reaches k. If k < 1 or k > size, answer -1 (the lab's rule). Cost: O(h + k) when you stop early.
 
-**Edge cases and what the code does**
+### Edge cases
 - Empty tree: search returns NO, min and max have no answer ("empty" in the lab), kth returns -1, height is 0.
 - One node: it is both min and max; removing it makes `root` `nullptr`.
 - Duplicate insert: ignored, the tree does not change.
@@ -242,7 +252,7 @@ Cost: O(n) time, O(h) stack.
 
 Space is O(n) for the nodes plus O(h) stack for recursion.
 
-**Common mistakes**
+### Common mistakes
 - Passing `Node*` instead of `Node*&` to insert, so the new node is never linked in.
 - Validating with only parent and child comparisons.
 - Using int bounds in `valid` when values can be INT_MIN or INT_MAX (use long long).
@@ -251,7 +261,7 @@ Space is O(n) for the nodes plus O(h) stack for recursion.
 - Forgetting to delete the successor after copying its value (the value appears twice).
 - Assuming O(log n) for a plain BST. It is O(h).
 
-**Cheat sheet**
+### Cheat sheet
 ```
 rule:      left subtree < node < right subtree (duplicates ignored here)
 search     go left if smaller, right if bigger      O(h)
@@ -270,11 +280,11 @@ Fill in the TODOs in `main.cpp`, then run the tests with the lab's Run button, o
 `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < input.txt`
 
 ## Check yourself
-Take the 7-question quiz in `quiz.yaml`. Aim for 6/7 before moving on.
+Take the 7-question quiz. Aim for 6/7 before moving on.
 
 ## Interview angle
 - "Validate a BST" is the classic. Say "range check, not just children" before you code.
 - For delete, name the three cases out loud and draw the two-children case.
 - Always say O(h), then explain when h is log n and when it is n. Mention red-black trees and `std::set`.
 - K-th smallest and "lowest common ancestor in a BST" reuse the ordering rule: go left or right by comparing.
-- AI-pair: generated BST code often validates with only parent and child, or forgets `Node*&`. Test a deep violation and a sorted insert order. See `interview.md`.
+- AI-pair: generated BST code often validates with only parent and child, or forgets `Node*&`. Test a deep violation and a sorted insert order.

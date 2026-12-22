@@ -7,18 +7,7 @@ Brute force: two nested loops over all pairs, O(n^2) time, O(1) space. Say it ou
 
 Optimised: scan left to right with a hash map that counts values seen so far. For each `x`, the number of earlier partners is `seen[k - x]`; add it, then record `x`. Counting before inserting is what guarantees i < j and handles `x + x == k` correctly. Time O(n) average (hash map operations are O(1) on average), space O(n). The answer can reach n(n-1)/2, so use `long long`.
 
-```cpp
-long long countPairs(const std::vector<long long>& a, long long k) {
-    std::unordered_map<long long, long long> seen;
-    long long count = 0;
-    for (long long x : a) {
-        auto it = seen.find(k - x);
-        if (it != seen.end()) count += it->second;
-        seen[x]++;
-    }
-    return count;
-}
-```
+In the interview, write the code you wrote for `countPairsFast` in the lab. Then dry-run a = [1, 5, 7, -1, 5] with k = 6 on the board: the answer grows 0, 1, 1, 2, 3.
 
 **Follow-ups:**
 - Do it with O(1) extra space. (Sort, then two pointers, handling runs of equal values: O(n log n).)
