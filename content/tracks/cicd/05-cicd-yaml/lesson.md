@@ -213,14 +213,12 @@ that when the exact text matters, for example for a password or a file name.
 $ cat -T tab.yaml
 job:
 ^Iname: test
-$ python3 show.py tab.yaml 2>&1 | tail -n 3
-yaml.scanner.ScannerError: while scanning for the next token
+$ python3 show.py tab.yaml 2>&1 | tail -n 2
 found character '\t' that cannot start any token
   in "tab.yaml", line 2, column 1
 $ cat colon.yaml
 message: Note: closed on Sunday
-$ python3 show.py colon.yaml 2>&1 | tail -n 3
-            self.get_mark())
+$ python3 show.py colon.yaml 2>&1 | tail -n 2
 yaml.scanner.ScannerError: mapping values are not allowed here
   in "colon.yaml", line 1, column 14
 $ cat space.yaml

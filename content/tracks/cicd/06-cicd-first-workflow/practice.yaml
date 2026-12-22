@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each key to the kitchen."
+    pairs:
+      - ["on", "the bell that starts the cooking"]
+      - ["runs-on", "a clean kitchen place"]
+      - ["run", "the cook does it himself"]
+      - ["uses", "a ready-made sauce"]
+    explain: "The recipe card is the workflow file. Each cook, a job, follows his lines from top to bottom."
+  - after: "The file, line by line"
+    type: order
+    q: "Put these lines into the order in which they stand in a normal workflow file."
+    options: ["      - run: make test", "jobs:", "    steps:", "  test:"]
+    answer: [1, 3, 2, 0]
+    explain: "jobs holds the job test, the job holds steps, and steps holds the list. Each level goes further to the right."
+  - after: "The events: when does it run?"
+    type: mcq
+    q: "Your branch is green alone, but the pull request run is red. Which reason fits?"
+    options: ["Pull requests always run twice", "GitHub tests a trial merge with the newer main", "The branch name is too long"]
+    answer: 1
+    explain: "main has moved on, and together the two do not work. Better to know it before the merge."
+  - after: "uses and run"
+    type: fill
+    q: "Settings for an action, such as python-version, stand under the key ___."
+    options: ["env", "run", "with"]
+    answer: 2
+    explain: "with gives inputs to an action. env sets environment variables."
+  - after: "Each run step is a new shell"
+    type: truefalse
+    q: "A variable that you set in one run step with colour=red is known in the next run step."
+    answer: false
+    explain: "The next step is a new shell. Write the value into the file $GITHUB_ENV if later steps need it."
+  - after: "Reading a red log"
+    type: output
+    q: "What should you repair?"
+    code: "  File \"price.py\", line 2, in total\n    return price * count + tax\nNameError: name 'tax' is not defined\nmake: *** [Makefile:3: test] Error 1\nError: Process completed with exit code 2."
+    options: ["Line 3 of the Makefile", "The runner, because of code 2", "The name tax in price.py, line 2"]
+    answer: 2
+    explain: "NameError names the problem and the lines above it show the place. The two lines below it only pass the failure on."
+  - after: "The required check on a pull request"
+    type: mcq
+    q: "The rule requires the check test. You rename the job to unit. What happens to new pull requests?"
+    options: ["They wait for test, which never reports", "They need no check any more", "GitHub changes the rule by itself"]
+    answer: 0
+    explain: "The rule knows only the name. Change the rule together with the job."

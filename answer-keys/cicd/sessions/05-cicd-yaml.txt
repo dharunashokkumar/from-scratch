@@ -51,9 +51,9 @@ python3 show.py text.yaml
 %printf 'port:8080\n' > space.yaml
 %printf 'run: make test\nrun: make build\n' > twice.yaml
 cat -T tab.yaml
-python3 show.py tab.yaml 2>&1 | tail -n 3
+python3 show.py tab.yaml 2>&1 | tail -n 2
 cat colon.yaml
-python3 show.py colon.yaml 2>&1 | tail -n 3
+python3 show.py colon.yaml 2>&1 | tail -n 2
 cat space.yaml
 python3 show.py space.yaml
 cat twice.yaml
