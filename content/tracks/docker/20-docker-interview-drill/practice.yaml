@@ -1,0 +1,73 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each Docker word to its part in the shipping story."
+    pairs:
+      - ["Dockerfile", "the packing list"]
+      - ["image", "the sealed master crate"]
+      - ["registry", "the warehouse for crates"]
+      - ["volume", "a locker outside the crate"]
+    explain: "The list makes the crate, the warehouse stores it, and what is in the locker survives when the crate is scrapped."
+  - after: see
+    type: match
+    q: "Match each instruction to its one-line answer."
+    pairs:
+      - ["RUN", "happens while building"]
+      - ["CMD", "happens when a container starts"]
+      - ["EXPOSE", "documents a port"]
+      - ["-p", "really publishes a port"]
+    explain: "These pairs are asked all the time. Say what happens and when it happens."
+  - after: "How the three interview shapes are graded"
+    type: mcq
+    q: "In a review round, which problem do you name first?"
+    options: ["A password in the image", "A missing comment", "A long file name"]
+    answer: 0
+    explain: "Interviewers check whether you find the serious problems first. A leaked secret beats any style issue."
+  - after: "The ten most asked questions (short model answers)"
+    type: match
+    q: "Match each exit code to its meaning."
+    pairs:
+      - ["127", "command not found"]
+      - ["137", "killed by SIGKILL, often out of memory"]
+      - ["143", "ended by SIGTERM"]
+    explain: "Codes above 128 are 128 plus the signal number: 9 is SIGKILL, 15 is SIGTERM."
+  - after: "The ten most asked questions (short model answers)"
+    type: truefalse
+    q: "Images built with Docker still run on Kubernetes, although it no longer uses the Docker daemon."
+    answer: true
+    explain: "Kubernetes runs them through a runtime such as containerd. The image format is the same."
+  - after: "Drill walkthrough: gather evidence first"
+    type: output
+    q: "The port 8080 is published. Why can nobody reach the app?"
+    code: |
+      PORTS: 0.0.0.0:8080->8080/tcp
+      LOG:   shop 2.0 listening on :8081 as uid 0
+    options: ["The app runs as root", "The app listens on 8081", "The log is too old"]
+    answer: 1
+    explain: "Traffic is sent to 8080 inside the container, but the app waits on 8081. Two commands were enough to see it."
+  - after: "Why it is fat: read `docker history`"
+    type: output
+    q: "What does this image not need at run time?"
+    code: |
+      85.1MB  RUN ... go build -o shop
+      42MB    COPY . .
+    options: ["Only the 42 MB", "Nothing, both are needed", "Almost all of both"]
+    answer: 2
+    explain: "One layer is build leftovers, the other test data. Only the small finished program is needed."
+  - after: "The fixed Dockerfile, line by line"
+    type: order
+    q: "Put these lines of the fixed Dockerfile in order."
+    options: ["COPY --from=build /out/shop /usr/local/bin/shop", "FROM golang:1.23-alpine AS build", "CMD [\"shop\"]", "FROM alpine:3.20"]
+    answer: [1, 3, 0, 2]
+    explain: "First the workshop stage, then a clean small stage that takes only the finished program."
+  - after: "Verify every requirement, then state the numbers"
+    type: mcq
+    q: "How do you end a hands-on round best?"
+    options: ["\"I think it is fixed now.\"", "\"Docker is slow anyway.\"", "\"519 MB to 19 MB, healthy, stops in 0.2 s.\""]
+    answer: 2
+    explain: "Real before and after numbers prove your work. A feeling does not."
+  - after: "Talking while you work"
+    type: truefalse
+    q: "If you are stuck in a live round, it is best to stay silent until you know the answer."
+    answer: false
+    explain: "Say what you are checking and why. The interviewer grades your method and can help only if you talk."

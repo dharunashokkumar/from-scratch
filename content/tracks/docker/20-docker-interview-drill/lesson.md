@@ -17,7 +17,7 @@ Dockerfile?", now often "review what this AI suggested"), and a **hands-on
 round** where you share a terminal and fix something under a timer. This
 lesson is the rehearsal for all three. It ties the whole track together in one
 mental map, gives you the ten most asked questions with model answers
-(interview.md is the big question bank), and ends with a classic 25-minute
+(the interview questions of this lesson are the big question bank), and ends with a classic 25-minute
 task: take a slow, fat, root-running, broken image and make it small,
 non-root, healthy and reachable, while explaining every step.
 
@@ -261,7 +261,7 @@ context. Practise saying each step out loud.
 ## Check yourself
 Take the quiz: a mixed round over the whole track (image vs container,
 layers, CMD vs ENTRYPOINT, volumes, networking, multi-stage, security, exit
-codes, Docker vs Kubernetes). Then work through interview.md, answering each
+codes, Docker vs Kubernetes). Then work through the interview questions, answering each
 question aloud before reading the model answer.
 
 ## Interview angle

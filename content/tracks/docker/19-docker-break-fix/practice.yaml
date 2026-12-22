@@ -1,0 +1,68 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each step of the incident to the water story."
+    pairs:
+      - ["curl localhost:8080", "turning on the tap"]
+      - ["logs", "the pressure gauge"]
+      - ["service name", "the label on the water tank"]
+      - ["health check", "the inspector who tests the water"]
+    explain: "You start at the tap, where the customer stands, and walk back along the pipe joint by joint."
+  - after: "The method: outside-in, one change at a time"
+    type: order
+    q: "Put the first steps of a break-fix round in order."
+    options: ["Read the app's logs", "Look inside the container", "Reproduce the problem with curl", "Check state and ports"]
+    answer: [2, 3, 0, 1]
+    explain: "Start with what the user sees and go inwards. Cheap, broad checks come before deep ones."
+  - after: "Read the error text: symptom -> layer"
+    type: match
+    q: "Match what curl says to what it means."
+    pairs:
+      - ["couldn't connect to server", "nothing listens on that host port"]
+      - ["connection reset by peer", "Docker answered, the app did not"]
+      - ["HTTP 500", "the app answered, something behind it failed"]
+    explain: "Each message comes from a different layer, so copy it exactly. It tells you where to look."
+  - after: "Layer 1: ports, the published mapping"
+    type: output
+    q: "The app listens on 8000. Which part of this line is wrong?"
+    code: "8000/tcp, 0.0.0.0:8080->80/tcp"
+    options: ["8000/tcp", "0.0.0.0:8080", "->80/tcp"]
+    answer: 2
+    explain: "The container side of the mapping must be the app's own port, so it should end in 8000."
+  - after: "Layer 2: where the app listens (127.0.0.1 vs 0.0.0.0)"
+    type: output
+    q: "Who can reach this app?"
+    code: |
+      Local Address      State
+      127.0.0.1:8000     LISTEN
+    options: ["Everyone with the published port", "Only programs inside the same container", "Only the host"]
+    answer: 1
+    explain: "Published traffic arrives on another address of the container, eth0. The app must listen on 0.0.0.0."
+  - after: "Layer 3: can it reach its dependency? (service names are DNS)"
+    type: fill
+    q: "Lookup of `redis` fails, `cache` works. So REDIS_HOST must be ___."
+    options: ["cache", "redis", "localhost"]
+    answer: 0
+    explain: "On a Compose network, the service name is the host name. The service was renamed to cache."
+  - after: "Layer 4: the health check itself"
+    type: mcq
+    q: "The app works, but its health log says `curl: not found`. What is the right fix?"
+    options: ["Delete the health check", "Restart the container", "Use wget, which the image has"]
+    answer: 2
+    explain: "The probe is broken, not the app. Without any health check, the next real outage would go unnoticed."
+  - after: "Apply and verify"
+    type: truefalse
+    q: "`docker compose up -d` recreates every service, even those you did not change."
+    answer: false
+    explain: "Only services with a changed configuration are recreated. The cache kept running and kept its counter."
+  - after: "Write the findings while it is fresh"
+    type: mcq
+    q: "Which follow-up best prevents the same incident?"
+    options: ["Tell the team to be careful", "Run a curl test on every change", "Forbid changes to the compose file"]
+    answer: 1
+    explain: "An automatic test catches the fault before customers do. People forget, a test does not."
+  - after: "Habits that make you fast under a timer"
+    type: truefalse
+    q: "Under a timer it is best to change several things at once and then test."
+    answer: false
+    explain: "Then you cannot tell which change helped or hurt. One change, one test is faster in the end."
