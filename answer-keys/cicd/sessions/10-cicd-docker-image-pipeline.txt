@@ -1,0 +1,25 @@
+# 1. Image, container and recipe
+%mkdir ~/tea-app; cd ~/tea-app
+%file ~/tea-app/Dockerfile
+FROM python:3.14-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+USER 1000
+CMD ["python3", "app.py"]
+%end
+cat Dockerfile
+# 2. Layers make the second build fast
+# 3. Test the image, not only the code
+# 4. Scan for known holes
+# 5. Login and push, only from main
+# 6. Tags move, digests do not
+%mkdir -p ~/registry/tags; cd ~/registry; store() { h=$(sha256sum "$1" | cut -c1-12); cp "$1" $h; echo "$h" > tags/$2; }
+%printf 'tea app, tested\n' > ~/a; printf 'tea app, quick change\n' > ~/b
+store ~/a 1.5.0
+cat tags/1.5.0
+cat "$(cat tags/1.5.0)"
+store ~/b 1.5.0
+cat tags/1.5.0
+cat "$(cat tags/1.5.0)"

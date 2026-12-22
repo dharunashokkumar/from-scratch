@@ -1,0 +1,19 @@
+direction: right
+
+commit: "Commit 7f8984a" {style.fill: "#e7f5ff"}
+runner: "Runner" {
+  style.fill: "#fff3bf"
+  build: "1 build\nthe image"
+  test: "2 test\ninside the image"
+  scan: "3 scan\nfor known holes"
+  push: "4 login, push\nonly from main"
+  build -> test -> scan -> push
+}
+reg: "Registry\ntag 7f8984a\ndigest sha256:9c1e..." {shape: cylinder; style.fill: "#e7f5ff"}
+prod: "Production\npulls by digest" {style.fill: "#d8f3dc"}
+cache: "Layer cache" {shape: cylinder}
+
+commit -> runner.build
+cache -> runner.build: "unchanged layers" {style.stroke-dash: 3}
+runner.push -> reg
+reg -> prod
