@@ -1,0 +1,32 @@
+- step: 1
+  name: still prints the token
+  pass: false
+  do: "cd /lab/shop; sed -i -e '/^TOKEN=/d' -e 's/\\$TOKEN/$DEPLOY_TOKEN/' deploy.sh; sed -i 's/^        run: bash deploy.sh/        env: {DEPLOY_TOKEN: \"${{ secrets.DEPLOY_TOKEN }}\"}\\n        run: bash deploy.sh/' .github/workflows/deploy.yml; git commit -qam x"
+- step: 1
+  name: token moved into the workflow
+  pass: false
+  do: "cd /lab/shop; sed -i -e '/^TOKEN=/d' -e '/deploying/d' -e 's/\\$TOKEN/$DEPLOY_TOKEN/' deploy.sh; sed -i 's/^        run: bash deploy.sh/        env: {DEPLOY_TOKEN: example-only-7f3k}\\n        run: bash deploy.sh/' .github/workflows/deploy.yml; git commit -qam x"
+- step: 2
+  name: read-all
+  pass: false
+  do: "cd /lab/shop; sed -i 's/write-all/read-all/' .github/workflows/deploy.yml; git commit -qam x"
+- step: 2
+  name: in the job
+  pass: true
+  do: "cd /lab/shop; sed -i -e '/^permissions: write-all/d' -e 's/^  deploy:/  deploy:\\n    permissions: {contents: read}/' .github/workflows/deploy.yml; git commit -qam x"
+- step: 3
+  name: single quotes around the expression
+  pass: false
+  do: "cd /lab/shop; sed -i \"s/echo \\\"Title: \\(.*\\)\\\"/echo 'Title: \\1'\\necho ok/\" .github/workflows/greet.yml; sed -i 's/^echo ok/          echo ok/' .github/workflows/greet.yml; sed -i 's/echo .Title: .*/T=\"${{ github.event.pull_request.title }}\"; echo \"Title: $T\"/' .github/workflows/greet.yml; git commit -qam x"
+- step: 4
+  name: hash of the tag object
+  pass: false
+  do: "cd /lab/shop; h=$(git -C /lab/server/notify-action.git rev-parse v1); sed -i \"s/notify-action@v1/notify-action@$h # v1/\" .github/workflows/deploy.yml; git commit -qam x"
+- step: 4
+  name: newest commit
+  pass: false
+  do: "cd /lab/shop; h=$(git -C /lab/server/notify-action.git rev-parse HEAD); sed -i \"s/notify-action@v1/notify-action@$h # v1/\" .github/workflows/deploy.yml; git commit -qam x"
+- step: 5
+  name: only a new token
+  pass: false
+  do: "echo DEPLOY_TOKEN=$(bash /lab/tools/provider.sh new) > /lab/tools/secrets.env"
