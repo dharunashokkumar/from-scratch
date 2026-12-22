@@ -16,8 +16,8 @@ import (
 // Bite-size view of a lesson (docs/requests/platform-v2.md, sections 2 to 4).
 // The loader fills Lesson.Parts and Library.Paths.
 
-// Part kinds. Part ids are "see", "see-2" (the step-by-step trace, when the
-// first part would be too long), "learn-1".."learn-n", "do", "quiz", "interview".
+// Part kinds. Part ids are "see", "see-2".. (the step-by-step trace, when
+// the first part would be too long), "learn-1".."learn-n", "do", "quiz", "interview".
 const (
 	PartSee       = "see"
 	PartLearn     = "learn"
@@ -221,7 +221,15 @@ func buildParts(l *Lesson, practice []Exercise) {
 		l.addPart(PartSee, PartSee, "The big picture", append(append(see, trace...), bySee...))
 	} else {
 		l.addPart(PartSee, PartSee, "The big picture", see)
-		l.addPart(PartSee+"-2", PartSee, trace[0].Title, append(trace, bySee...))
+		n, from, w := 2, 0, 0
+		for i, c := range trace { // two long traces are two parts
+			if i > from && w+c.words > seeMax && w >= partMin {
+				l.addPart(PartSee+"-"+strconv.Itoa(n), PartSee, trace[from].Title, trace[from:i:i])
+				n, from, w = n+1, i, 0
+			}
+			w += c.words
+		}
+		l.addPart(PartSee+"-"+strconv.Itoa(n), PartSee, trace[from].Title, append(trace[from:len(trace):len(trace)], bySee...))
 	}
 
 	cards := learnDoc.learnCards(l.Title)

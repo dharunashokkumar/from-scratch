@@ -221,6 +221,9 @@ func sectionSources(body string) map[string]string {
 
 // renderLesson fills l.HTML, l.Sections and l.Parts.
 func renderLesson(l *Lesson) {
+	if l.source == nil {
+		l.source = sectionSources(l.Body)
+	}
 	dm := make(map[string]*Diagram, len(l.Diagrams))
 	for i := range l.Diagrams {
 		dm[l.Diagrams[i].File] = &l.Diagrams[i]
