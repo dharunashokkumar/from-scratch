@@ -1,0 +1,157 @@
+id: cicd-infrastructure-as-code-lab
+title: The goal in a file
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3 python3-yaml less nano >/dev/null
+  rm -rf /lab/tools /lab/cloud /lab/infra /lab/server /lab/host /lab/state.json /lab/drift.txt /lab/guard.sh /lab/reconcile.sh /lab/setup.sh /lab/gitops
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  mkdir -p /lab/tools /lab/cloud /lab/infra /lab/server /lab/host
+  cat > /lab/tools/mini.py <<'END'
+  """A tiny model of Terraform. Usage, in a folder with servers.yaml: python3 mini.py plan | apply
+  The "cloud" is the folder /lab/cloud with one file per server, the shared state is /lab/state.json.
+  A change of size or port is done in place. A change of region needs a new server.
+  plan ends with 0 if there is nothing to do, and with 2 if there are changes. apply does not ask."""
+  import json, os, sys, yaml
+  cloud, spath = os.environ.get("CLOUD", "/lab/cloud"), os.environ.get("STATE", "/lab/state.json")
+  if sys.argv[1:] not in (["plan"], ["apply"]): sys.exit(__doc__)
+  want = (yaml.safe_load(open("servers.yaml")) or {}).get("servers") or {}
+  state = json.load(open(spath)) if os.path.exists(spath) else []
+  file = lambda n: f"{cloud}/{n}.json"
+  have = {n: json.load(open(file(n))) for n in state if os.path.exists(file(n))}
+  todo = []
+  for n, w in want.items():
+      if n not in have:
+          if os.path.exists(file(n)): sys.exit(f"ERROR: {n} exists in the cloud, but it is not in the state")
+          todo.append(("+", n, "create " + str(w)))
+      elif have[n] != w:
+          diff = ", ".join(f"{k}: {have[n].get(k)} -> {w.get(k)}" for k in sorted(set(w) | set(have[n])) if have[n].get(k) != w.get(k))
+          todo.append(("-/+" if have[n].get("region") != w.get("region") else "~", n, diff))
+  todo += [("-", n, "destroy") for n in have if n not in want]
+  for sign, n, text in todo: print(f"{sign:>3} {n}: {text}")
+  c = lambda *s: sum(t[0] in s for t in todo)
+  print(f"Plan: {c('+', '-/+')} to add, {c('~')} to change, {c('-', '-/+')} to destroy." if todo else "No changes. The cloud fits the file.")
+  if sys.argv[1] == "plan": sys.exit(2 if todo else 0)
+  for sign, n, _ in todo:
+      if sign == "-": os.remove(file(n))
+      else: json.dump(want[n], open(file(n), "w"))
+  json.dump(sorted(want), open(spath, "w")); print("Applied.")
+  END
+  cat > /lab/setup.sh <<'END'
+  #!/bin/bash
+  # Prepares the folder /lab/host for the shop. Something goes wrong on the second run.
+  set -euo pipefail
+  mkdir /lab/host/data
+  echo "port=8080" >> /lab/host/app.conf
+  echo "log=on" >> /lab/host/app.conf
+  ln -s /lab/host/data /lab/host/current
+  END
+  cat > /lab/tools/colleague.sh <<'END'
+  #!/bin/bash
+  # Plays a colleague who changes something in the cloud by hand.
+  python3 -c 'import json; p = "/lab/cloud/web-1.json"; d = json.load(open(p)); d["port"] = 8443; json.dump(d, open(p, "w"))' && echo "I only clicked a little on web-1."
+  END
+  git init -q --bare /lab/server/infra.git && cd /lab/infra && git init -q && git remote add origin /lab/server/infra.git
+  printf 'servers:\n  web-1: {size: small, port: 443, region: pune}\n' > servers.yaml
+  git add . && git commit -qm "One server" && git push -q -u origin main
+  python3 /lab/tools/mini.py apply >/dev/null
+steps:
+  - prompt: "Run bash /lab/setup.sh two times: the second run fails. Repair the script, so that it is idempotent. After one run or after five runs /lab/host must look the same: the folder data, the file app.conf with exactly the two lines port=8080 and log=on, and the link current to the folder data. It must also finish the work when an earlier run stopped in the middle, and it must not delete files in data."
+    hint: "mkdir -p, ln -sfn, and for the file either grep -qx before each echo, or write the whole file new with one >."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; sed "s#/lab/host#$t/h#g" /lab/setup.sh > "$t/setup.sh"; cd "$t" || exit 1
+      good() { test "$(sort h/app.conf | tr '\n' ' ')" = "log=on port=8080 " && test -d h/data && test ! -L h/data && test "$(readlink -f h/current)" = "$(readlink -f h/data)" && test "$(ls h | tr '\n' ' ')" = "app.conf current data "; }
+      r() { bash setup.sh >/dev/null 2>&1; }
+      mkdir h; r && good && echo keep > h/data/x && r && r && good && test "$(cat h/data/x)" = keep && test "$(ls h/data)" = x || exit 1
+      rm -rf h; mkdir -p h/data; echo "port=8080" > h/app.conf; r && good
+    solution: |
+      cat > /lab/setup.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      mkdir -p /lab/host/data
+      printf 'port=8080\nlog=on\n' > /lab/host/app.conf
+      ln -sfn /lab/host/data /lab/host/current
+      END
+      bash /lab/setup.sh
+      bash /lab/setup.sh
+  - prompt: "Go to /lab/infra. servers.yaml describes one server. Change the file: web-1 gets the size medium, and there is a second server web-2 with size small, port 443, region pune. Read the plan first: python3 /lab/tools/mini.py plan. Then apply it. Commit and push the file to main."
+    hint: "The plan should say 1 to add, 1 to change, 0 to destroy. The files in /lab/cloud are never changed by hand."
+    check: |
+      git -C /lab/server/infra.git show main:servers.yaml | python3 -c '
+      import json, sys, yaml
+      w = yaml.safe_load(sys.stdin)["servers"]
+      assert w["web-1"] == {"size": "medium", "port": 443, "region": "pune"} and w["web-2"] == {"size": "small", "port": 443, "region": "pune"}
+      st = json.load(open("/lab/state.json")); assert "web-1" in st and "web-2" in st
+      assert json.load(open("/lab/cloud/web-1.json"))["size"] == "medium" and json.load(open("/lab/cloud/web-2.json")) == w["web-2"]' 2>/dev/null
+    solution: |
+      cd /lab/infra
+      printf 'servers:\n  web-1: {size: medium, port: 443, region: pune}\n  web-2: {size: small, port: 443, region: pune}\n' > servers.yaml
+      python3 /lab/tools/mini.py plan || true
+      python3 /lab/tools/mini.py apply
+      git commit -am "Bigger web-1, new web-2"
+      git push
+  - prompt: "Run bash /lab/tools/colleague.sh: somebody changes the cloud by hand. Find the drift with a plan. Write the name of the setting that was changed into /lab/drift.txt (one word), and bring the cloud back to what the file says."
+    hint: "The plan shows the line of web-1 with old and new value. Which command makes the cloud fit the file?"
+    check: |
+      test "$(tr -d '[:space:]' < /lab/drift.txt 2>/dev/null | tr 'A-Z' 'a-z')" = port && python3 -c 'import json; assert json.load(open("/lab/cloud/web-1.json"))["port"] == 443' 2>/dev/null
+    solution: |
+      bash /lab/tools/colleague.sh
+      cd /lab/infra
+      python3 /lab/tools/mini.py plan || true
+      echo port > /lab/drift.txt
+      python3 /lab/tools/mini.py apply
+  - prompt: "Write the guard /lab/guard.sh for the pipeline. It is called inside a folder with servers.yaml, makes a plan with mini.py and prints it. If the plan would destroy a server, also to replace it by a new one, it ends with exit code 1. If there are only other changes or none, it ends with 0. It never applies. If the plan itself fails with an error, it also ends with a code that is not 0."
+    hint: "plan ends with 2 when there are changes, and that is no error here. Save the output and the code: out=$(python3 /lab/tools/mini.py plan) && rc=0 || rc=$?. The last line of the plan contains the number to destroy."
+    check: |
+      test -f /lab/guard.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; export CLOUD="$t/cloud" STATE="$t/state.json"; mkdir "$t/cloud" "$t/w"; cd "$t/w" || exit 1
+      w() { { echo "servers:"; for s in "$@"; do echo "  $s"; done; } > servers.yaml; }; g() { bash /lab/guard.sh > "$t/out" 2>&1; }
+      a='a: {size: small, port: 1, region: pune}'; b='destroy-me: {size: small, port: 2, region: pune}'
+      w "$a" "$b"; python3 /lab/tools/mini.py apply >/dev/null; sum=$(cat "$t"/cloud/* "$t/state.json")
+      g || exit 1
+      w "a: {size: big, port: 1, region: pune}" "$b" "c: {size: small, port: 3, region: pune}"; g && grep -q '1 to add, 1 to change, 0 to destroy' "$t/out" || exit 1
+      w "$a"; g; test $? = 1 && grep -q destroy-me "$t/out" || exit 1
+      w "a: {size: small, port: 1, region: goa}" "$b"; g; test $? = 1 || exit 1
+      w "$a" "$b" "destroy: {size: small, port: 9, region: pune}"; g || exit 1
+      echo 'servers: [' > servers.yaml; g && exit 1
+      test "$sum" = "$(cat "$t"/cloud/* "$t/state.json")"
+    solution: |
+      cat > /lab/guard.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      out=$(python3 /lab/tools/mini.py plan) && rc=0 || rc=$?
+      echo "$out"
+      [ $rc = 0 ] && exit 0
+      [ $rc = 2 ] || exit $rc
+      if ! echo "$out" | tail -n 1 | grep -q ' 0 to destroy'; then
+        echo "STOP: this plan destroys a server" >&2
+        exit 1
+      fi
+      END
+      cd /lab/infra && bash /lab/guard.sh
+  - prompt: "Write /lab/reconcile.sh, one round of GitOps. It fetches the newest main of /lab/server/infra.git into the folder /lab/gitops (clone on the first run, update later) and applies servers.yaml from there. In a real system a program does this every few minutes. Test it: push a change of a size from /lab/infra, run the script, and look at the plan."
+    hint: "If the folder has no .git, clone. Otherwise: git fetch and git reset --hard to origin/main in /lab/gitops, so that local changes there do not matter. Then mini.py apply in that folder."
+    check: |
+      test -f /lab/reconcile.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q --bare /lab/server/infra.git "$t/i.git"; git clone -q "$t/i.git" "$t/dev" 2>/dev/null; git -C "$t/dev" config user.name x; git -C "$t/dev" config user.email x@example.com
+      sed -e "s#/lab/server/infra.git#$t/i.git#g" -e "s#/lab/gitops#$t/gitops#g" /lab/reconcile.sh > "$t/r.sh"; mkdir "$t/cloud"; export CLOUD="$t/cloud" STATE="$t/state.json"
+      p() { { echo "servers:"; for s in "$@"; do echo "  $s"; done; } > "$t/dev/servers.yaml"; git -C "$t/dev" commit -qam x; git -C "$t/dev" push -q 2>/dev/null; }
+      r() { (cd / && bash "$t/r.sh") >/dev/null 2>&1; }; has() { python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["size"] == sys.argv[2]' "$t/cloud/$1.json" $2 2>/dev/null; }
+      p "a: {size: small, port: 1, region: pune}" "b: {size: small, port: 1, region: pune}"; r && has a small && has b small || exit 1
+      p "a: {size: big, port: 1, region: pune}"; r && has a big && test ! -e "$t/cloud/b.json" || exit 1
+      sed -i 's/big/tiny/' "$t/cloud/a.json"; r && has a big && r && has a big
+    solution: |
+      cat > /lab/reconcile.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      if [ ! -d /lab/gitops/.git ]; then
+        git clone -q /lab/server/infra.git /lab/gitops
+      fi
+      cd /lab/gitops
+      git fetch -q origin
+      git reset -q --hard origin/main
+      python3 /lab/tools/mini.py apply
+      END
+      bash /lab/reconcile.sh

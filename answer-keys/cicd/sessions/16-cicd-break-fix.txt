@@ -1,0 +1,37 @@
+# 1. Read the log from the first error
+%mkdir ~/fix; cd ~/fix
+%file ~/fix/run.log
+Installing packages ... done
+python3 test_menu.py
+ERROR: data/menu.csv: No such file or directory
+FAILED test_first_item
+FAILED test_price_of_tea
+FAILED test_empty_menu
+3 tests failed
+make: *** [Makefile:2: test] Error 1
+Error: Process completed with exit code 2.
+%end
+grep -n -i error run.log | head -n 1
+tail -n 1 run.log
+# 2. What the exit code tells you
+bash -c 'pyhton3 app.py'; echo "exit code $?"
+%printf '#!/bin/bash\necho building\n' > build.sh
+ls -l build.sh | cut -c1-10
+bash -c './build.sh'; echo "exit code $?"
+timeout 1 sleep 5; echo "exit code $?"
+# 3. Works on my machine
+%git init -q ~/fix/app; cd ~/fix/app
+%printf 'test:\n\t@cat data/menu.csv\n' > Makefile
+%git add . ; git commit -qm "Read the menu"
+%mkdir data; echo "tea,12" > data/menu.csv
+make test
+git status --short
+git clone -q . ../fresh
+make -C ../fresh -s test
+# 4. The workflow does not start, or is invalid
+# 5. Green, but wrong
+%cd ~/fix
+bash -e -c 'cat missing.csv | tee test.log; echo "the step goes on"'
+bash -e -o pipefail -c 'cat missing.csv | tee test.log; echo "the step goes on"'
+# 6. Flaky tests
+# 7. Repair in small steps

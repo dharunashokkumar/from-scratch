@@ -1,0 +1,33 @@
+# 1. Logs, metrics, traces
+%mkdir ~/mon; cd ~/mon
+%file ~/mon/access.log
+14:01 200 35 /menu
+14:01 200 48 /order
+14:02 200 31 /menu
+14:03 500 12 /order
+14:03 200 40 /menu
+14:04 500 11 /order
+14:04 200 2900 /order
+14:05 200 33 /menu
+%end
+cat access.log
+awk '$2 >= 500' access.log
+awk '$2 >= 500 {bad++} END {print bad " of " NR " failed, " 100*bad/NR " percent"}' access.log
+# 2. A useful alert
+# 3. SLI, SLO and the error budget
+python3 -c 'print(round(30 * 24 * 60 * (100 - 99.9) / 100, 1), "minutes in 30 days")'
+python3 -c 'print(round(30 * 24 * 60 * (100 - 99) / 100, 1), "minutes in 30 days")'
+# 4. The DORA metrics
+# 5. Use the numbers with care
+%file ~/mon/deploys.csv
+commit,deploy,hours,result
+a1,mon,5,ok
+b2,tue,3,ok
+c3,tue,30,failed
+d4,wed,4,ok
+e5,thu,6,ok
+%end
+cat deploys.csv
+tail -n +2 deploys.csv | cut -d, -f3 | sort -n | sed -n 3p
+grep -c failed deploys.csv
+# 6. The blameless incident review

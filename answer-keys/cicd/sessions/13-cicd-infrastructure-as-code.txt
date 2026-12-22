@@ -1,0 +1,24 @@
+# 1. Why by hand does not scale
+# 2. Idempotent: twice is the same as once
+%mkdir ~/srv; cd ~/srv
+echo "port=8080" >> app.conf
+echo "port=8080" >> app.conf
+cat app.conf
+%file ~/srv/setup.sh
+#!/bin/bash
+set -euo pipefail
+mkdir -p data
+if ! grep -qx "port=8080" app.conf 2>/dev/null; then
+  echo "port=8080" >> app.conf
+  echo "changed: port"
+fi
+%end
+%rm app.conf
+cat setup.sh
+bash setup.sh
+bash setup.sh
+cat app.conf
+# 3. Terraform: plan, apply, state
+# 4. The state file
+# 5. Ansible: the inside of the server
+# 6. In the pipeline, and GitOps

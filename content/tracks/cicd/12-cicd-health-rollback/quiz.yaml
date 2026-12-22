@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "After a deploy /health answers 200, but every bill is wrong. Which check should have found this?"
+    options:
+      - "The smoke test"
+      - "The liveness check"
+      - "A longer waiting time"
+      - "A second health check on another port"
+    answer: 0
+    explain: "Health says that the app is awake. A smoke test tries an important action and compares the result."
+  - type: order
+    q: "Put the steps of a safe column rename in order."
+    options:
+      - "Deploy code that reads the new column"
+      - "Remove the old column"
+      - "Add the new column"
+      - "Deploy code that writes both columns, and copy the old data"
+    answer: [2, 3, 0, 1]
+    explain: "Expand, fill, move over, contract. After each step the version before still works."
+  - type: mcq
+    q: "A deploy script has rolled back successfully. Which exit code should it return, and why?"
+    options:
+      - "0, because the system works again"
+      - "0, because the rollback had no errors"
+      - "Not 0, because the wanted version is not live"
+      - "None, scripts for deploys have no exit code"
+    answer: 2
+    explain: "With 0 the pipeline would be green, and everybody would believe that the new version runs."
+  - type: mcq
+    q: "Why is it risky to rename a column in one step during a rolling deploy?"
+    options:
+      - "Databases cannot rename columns"
+      - "Old servers still ask for the old name and fail"
+      - "The new name is longer"
+      - "The load balancer reads the database"
+    answer: 1
+    explain: "Old and new code run together for a while. A rollback would also bring the old code back."
+  - type: short
+    q: "Which health check decides whether a server gets users now? One word: liveness or ..."
+    answer: "readiness"
+    explain: "Not ready means: no traffic for the moment. Not alive means: restart."
+  - type: mcq
+    q: "Why should a liveness check not ask the database?"
+    options:
+      - "The database is always fast enough"
+      - "Liveness checks may not use the network"
+      - "The database would count it as a user"
+      - "If the database is away, all apps would be restarted, which does not help"
+    answer: 3
+    explain: "The app is not stuck, it only waits. Take it out of the traffic with readiness and let it live."

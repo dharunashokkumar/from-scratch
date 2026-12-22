@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the car inspection."
+    pairs:
+      - ["trigger", "a car drives onto the yard"]
+      - ["runner", "the hall with the tools"]
+      - ["stage", "one station, such as brakes"]
+      - ["log", "the written report"]
+    explain: "The plan on the wall is the pipeline. The hall only does what the plan says."
+  - after: "Four words that every tool uses"
+    type: mcq
+    q: "Where should the plan of the pipeline live?"
+    options: ["In a chat message", "In the repository, next to the code", "Only on the runner"]
+    answer: 1
+    explain: "Then a change of the plan is reviewed, and old code keeps the plan that fits it."
+  - after: "The runner starts with nothing"
+    type: output
+    q: "Ravi sees this before he pushes. What will the runner say about a test that needs offers.py?"
+    code: "$ git status --short\n?? offers.py"
+    options: ["Green, the file is in his folder", "Red, the runner does not get the file", "It asks Ravi for the file"]
+    answer: 1
+    explain: "?? means unknown to Git. A clone contains only committed files."
+  - after: "A runner in a few lines"
+    type: order
+    q: "Put the work of the small runner in order."
+    options: ["Report GREEN or RED", "Run lint, test and build", "Make an empty folder", "Clone the branch into it"]
+    answer: [2, 3, 1, 0]
+    explain: "First a clean place, then the code, then the stages, then the report."
+  - after: "The trigger: a push starts the run"
+    type: fill
+    q: "A script that Git starts by itself at an event is called a Git ___."
+    options: ["branch", "remote", "hook"]
+    answer: 2
+    explain: "post-receive is the hook that runs on the server after a push has arrived."
+  - after: "What green and red mean for the team"
+    type: truefalse
+    q: "Green proves that the program has no bugs."
+    answer: false
+    explain: "Green says only that the checks you wrote have passed. A missing test cannot turn red."
+  - after: "Why small merges often"
+    type: mcq
+    q: "A pipeline takes 40 minutes. Which habit does this create in many teams?"
+    options: ["People collect changes, so merges get bigger", "People write more tests", "People merge every hour"]
+    answer: 0
+    explain: "Each merge costs a long wait, so people avoid it. A fast pipeline invites small merges."

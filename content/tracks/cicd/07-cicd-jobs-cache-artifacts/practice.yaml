@@ -1,0 +1,44 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the wedding kitchen."
+    pairs:
+      - ["job", "one cook with an own kitchen"]
+      - ["needs", "the plates wait for rice and curry"]
+      - ["cache", "onions chopped yesterday"]
+      - ["artifact", "the finished pot that is carried over"]
+    explain: "New onions can be chopped again. The finished pot of today cannot be replaced by the pot of yesterday."
+  - after: "Jobs run at the same time"
+    type: mcq
+    q: "lint takes 1 minute, test takes 4 minutes, both start at once. package needs both and takes 2 minutes. How long is the whole run?"
+    options: ["4 minutes", "6 minutes", "7 minutes"]
+    answer: 1
+    explain: "package waits for the slowest one: 4, and then its own 2 minutes."
+  - after: "The same job for several versions"
+    type: truefalse
+    q: "If you say nothing, GitHub lets all jobs of a matrix finish, even when one of them has failed."
+    answer: false
+    explain: "fail-fast is on by default and stops the others. Write fail-fast: false when you want to see all results."
+  - after: "The cache: do not download it again"
+    type: mcq
+    q: "The key is only the word packages. A new package was added to the list. What happens in the next run?"
+    options: ["The cache is updated by itself", "It is a miss, and everything is downloaded", "It is a hit with the old folder, and the new package is missing"]
+    answer: 2
+    explain: "The key exists, so the old folder comes back. The hash of the list in the key prevents this."
+  - after: "When the cache is empty"
+    type: truefalse
+    q: "A job is well built if it is also green on a day when the cache is gone."
+    answer: true
+    explain: "GitHub removes a cache that was not used for seven days. Then the job is slower, not red."
+  - after: "Artifacts: carry a result to the next job"
+    type: fill
+    q: "The upload step should become red when the path is wrong: if-no-files-found: ___"
+    options: ["warn", "error", "ignore"]
+    answer: 1
+    explain: "The default is only a warning. Then the next job fails, and you search at the wrong place."
+  - after: "Do not waste runs"
+    type: mcq
+    q: "For which workflow is cancel-in-progress: true a bad idea?"
+    options: ["The deploy to production", "The tests of a branch", "The check of the text style"]
+    answer: 0
+    explain: "A deploy that is stopped in the middle can leave a half new system. Let it finish, the next one waits."

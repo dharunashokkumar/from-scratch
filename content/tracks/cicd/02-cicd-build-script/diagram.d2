@@ -1,0 +1,20 @@
+direction: right
+
+src: "Source files\napp.py, prices.py" {style.fill: "#e7f5ff"}
+cmd: "One command\n./build.sh or make build" {
+  style.fill: "#fff3bf"
+  a: "1. clean"
+  b: "2. check"
+  c: "3. pack"
+  a -> b -> c
+}
+dist: "dist/\nready to run" {style.fill: "#d8f3dc"}
+code: "exit code" {shape: diamond}
+green: "0: green" {style.fill: "#d8f3dc"}
+red: "not 0: red, stop" {style.fill: "#ffe3e3"}
+
+src -> cmd
+cmd -> dist: "result"
+cmd -> code: "answer"
+code -> green
+code -> red

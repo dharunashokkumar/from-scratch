@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Why does a runner start each run with an empty folder or a fresh machine?"
+    options:
+      - "Old files and settings could hide a mistake"
+      - "It makes the run faster"
+      - "Git refuses to clone a repository twice"
+      - "The log needs the space"
+    answer: 0
+    explain: "Only the commit itself should decide between green and red. The price is some extra time."
+  - type: mcq
+    q: "Tests are green on your laptop and red in CI: No module named offers. What do you check first?"
+    options:
+      - "If the CI server has a virus"
+      - "If the test is too slow"
+      - "If offers.py is committed and pushed"
+      - "If main is protected"
+    answer: 2
+    explain: "The runner sees only what is in the commit. git status shows files that Git does not know."
+  - type: order
+    q: "Put the events after a push in order."
+    options:
+      - "The status appears at the commit"
+      - "The trigger starts a run"
+      - "The stages run one after the other"
+      - "The runner gets the commit into a clean folder"
+    answer: [1, 3, 2, 0]
+    explain: "Event, clean folder, stages, report. Every CI product follows this chain."
+  - type: short
+    q: "What do we call the computer that fetches the commit and runs the commands of a pipeline? One word."
+    answer: "runner"
+    explain: "GitHub and GitLab say runner. Jenkins says agent."
+  - type: mcq
+    q: "On which moment does a required check normally put its gate?"
+    options:
+      - "On git commit"
+      - "On git push of a branch"
+      - "On opening the laptop"
+      - "On the merge of the pull request"
+    answer: 3
+    explain: "A red branch may be pushed. The merge into main is blocked while the check is red."
+  - type: mcq
+    q: "main has been red for an hour, and the cause is not clear yet. What is a good step?"
+    options:
+      - "Tell everybody to stop using Git"
+      - "Take the last change back with git revert and search calmly on a branch"
+      - "Remove the test stage from the pipeline"
+      - "Deploy anyway, the users will report problems"
+    answer: 1
+    explain: "A revert makes main usable for everybody. The author can then repair the change without pressure."

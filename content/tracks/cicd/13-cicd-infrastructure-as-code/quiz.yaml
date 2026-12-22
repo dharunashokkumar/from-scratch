@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Which command line is idempotent?"
+    options:
+      - "echo \"port=80\" >> app.conf"
+      - "mkdir data"
+      - "mkdir -p data"
+      - "echo \"$(date)\" >> log.txt"
+    answer: 2
+    explain: "It makes sure that the folder exists. The two echo lines add text on every run, and plain mkdir fails the second time."
+  - type: mcq
+    q: "terraform plan shows -/+ in front of your database server. What does it mean?"
+    options:
+      - "It will be destroyed and created again"
+      - "It gets more and less memory"
+      - "Nothing happens to it"
+      - "Only its name changes"
+    answer: 0
+    explain: "The data on it may be lost. This is the line that a reviewer must not miss."
+  - type: short
+    q: "Reality has moved away from the description in the files, because somebody changed it by hand. What is this called? One word."
+    answer: "drift"
+    explain: "A regular plan finds it: the list is not empty although nobody changed the files."
+  - type: mcq
+    q: "Why does the Terraform state not belong in Git?"
+    options:
+      - "It is too short"
+      - "Git cannot store JSON"
+      - "It changes only once a year"
+      - "It can contain secrets, and Git offers no lock against two applies"
+    answer: 3
+    explain: "Use a remote backend with a lock and with few readers."
+  - type: order
+    q: "Put the way of an infrastructure change in order."
+    options:
+      - "A colleague reads the plan and approves"
+      - "The pipeline applies the reviewed plan"
+      - "You change the file on a branch"
+      - "The pipeline makes a plan and shows it"
+    answer: [2, 3, 0, 1]
+    explain: "The plan is read before anything happens. Afterwards the same plan is carried out."
+  - type: mcq
+    q: "What is typical for GitOps?"
+    options:
+      - "Every developer has the administrator password of production"
+      - "A program in the system compares it with Git again and again and repairs differences"
+      - "Servers are changed by hand and written down in Git later"
+      - "It works only without reviews"
+    answer: 1
+    explain: "The repository is the goal, and the system pulls it. A change by hand is taken back."

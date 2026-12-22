@@ -1,0 +1,170 @@
+id: cicd-deploy-strategies-lab
+title: Replace the bridge while people cross it
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 less nano >/dev/null
+  rm -rf /lab/tools /lab/farm /lab/rolling.sh /lab/bluegreen.sh /lab/back.sh /lab/canary.sh /lab/cases.txt /lab/choice.txt
+  mkdir -p /lab/tools
+  cat > /lab/tools/farm <<'END'
+  #!/usr/bin/env python3
+  """A model of a server farm. It writes down everything that the users notice.
+  farm status                 show everything
+  farm log                    show what happened
+  Rolling:     farm out N | farm install N VERSION | farm check N | farm in N       (N is 1, 2 or 3)
+  Blue-green:  farm live | farm install blue VERSION | farm check blue | farm switch blue   (or green)
+  Canary:      farm install canary VERSION | farm share PERCENT | farm errors   (percent of failed requests in canary)
+  The versions 1.0 and 2.0 are fine. 6.6 is broken: it does not start. 3.3 starts, but fails for some users."""
+  import json, os, sys
+  home = os.environ.get("FARM", "/lab/farm"); path = f"{home}/state.json"
+  os.makedirs(home, exist_ok=True)
+  if os.path.exists(path): s = json.load(open(path))
+  else: s = {"v": {k: "1.0" for k in ("1", "2", "3", "blue", "green", "canary")}, "in": ["1", "2", "3"], "live": "blue", "share": 0, "log": []}
+  a = sys.argv[1:] or ["help"]; code = 0
+  def log(t): s["log"].append(t); print(t)
+  def need(n, names):
+      if len(a) < n or a[1] not in names: sys.exit(__doc__)
+  if a[0] == "status":
+      for n in "123": print(f"server {n}: {s['v'][n]} {'in' if n in s['in'] else 'OUT'}")
+      for n in ("blue", "green"): print(f"{n}: {s['v'][n]}{' LIVE' if s['live'] == n else ''}")
+      print(f"canary: {s['v']['canary']} gets {s['share']} percent")
+  elif a[0] == "log": print("\n".join(s["log"]))
+  elif a[0] == "out": need(2, "123"); s["in"] = [x for x in s["in"] if x != a[1]]; log(f"out {a[1]}"); len(s["in"]) or log("USERS: OUTAGE, no server is left")
+  elif a[0] == "in":
+      need(2, "123"); s["in"] = sorted(set(s["in"]) | {a[1]}); log(f"in {a[1]}")
+      if s["v"][a[1]] == "6.6": log(f"USERS: errors from server {a[1]}")
+  elif a[0] == "install":
+      need(3, s["v"]); s["v"][a[1]] = a[2]; log(f"install {a[1]} {a[2]}")
+      if a[1] in s["in"] or a[1] == s["live"] or (a[1] == "canary" and s["share"]): log(f"USERS: errors, {a[1]} was replaced while people used it")
+  elif a[0] == "check": need(2, s["v"]); code = int(s["v"][a[1]] == "6.6"); log(f"check {a[1]} {'BAD' if code else 'ok'}")
+  elif a[0] == "live": print(s["live"])
+  elif a[0] == "switch":
+      need(2, ("blue", "green")); s["live"] = a[1]; log(f"switch {a[1]}")
+      if s["v"][a[1]] == "6.6": log("USERS: OUTAGE, the live side is broken")
+  elif a[0] == "share": s["share"] = int(a[1]); log(f"share {a[1]}")
+  elif a[0] == "errors":
+      bad = {"6.6": 100, "3.3": 0 if s["share"] < 20 else 7}.get(s["v"]["canary"], 0) if s["share"] else 0
+      s["log"].append(f"errors {bad}"); print(bad)
+  else: print(__doc__)
+  json.dump(s, open(path, "w")); sys.exit(code)
+  END
+  chmod +x /lab/tools/farm
+  cat > /lab/cases.txt <<'END'
+  Choose one word for each case: recreate, rolling, blue-green, canary, flag
+  A: An office tool on one server. Nobody uses it at night, and a break of ten minutes
+     is fine. The team wants the simplest way.
+  B: The company pays for two complete sets of servers. All users must change to the new
+     version at one moment, and the way back must take seconds.
+  C: A shop with a million visitors a day. The team wants to see the error numbers of a
+     small part of the real users before the others get the new version.
+  D: The new page is already installed on all servers. The shop owner wants to make it
+     visible on Friday at noon, without another deploy.
+  END
+steps:
+  - prompt: "Read python3 /lab/tools/farm help. Then write /lab/rolling.sh. Called as: bash /lab/rolling.sh VERSION, it brings the version to the servers 1, 2 and 3, one after the other. No user may notice anything, and a server goes back in only after a good check. If a check is bad, the script stops with an exit code that is not 0. It leaves the bad server out and does not touch the servers that come after it. Try 2.0 and look at farm log."
+    hint: "A loop over 1 2 3 with four commands: out, install, check, in. farm check has an exit code, so set -e can do the stopping."
+    check: |
+      test -f /lab/rolling.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; f=/lab/tools/farm; cd "$t" || exit 1
+      export FARM="$t/a"; bash /lab/rolling.sh 2.0 >/dev/null 2>&1 || exit 1
+      $f status > s; test "$(grep -c '^server [123]: 2.0 in$' s)" = 3 && ! $f log | grep -q USERS && test "$($f log | grep -c '^check [123] ok')" -ge 3 || exit 1
+      $f log | python3 -c '
+      import sys
+      out = set(); ok = set()
+      for l in sys.stdin:
+          w = l.split()
+          if w[0] == "out": out.add(w[1]); ok.discard(w[1])
+          if w[0] == "install": ok.discard(w[1])
+          if w[0] == "check" and w[2] == "ok": ok.add(w[1])
+          if w[0] == "in": assert w[1] in ok; out.discard(w[1])
+          assert len(out) <= 1' 2>/dev/null || exit 1
+      export FARM="$t/b"; bash /lab/rolling.sh 6.6 >/dev/null 2>&1 && exit 1
+      $f status > s; grep -q '^server 1: 6.6 OUT' s && grep -q '^server 2: 1.0 in' s && grep -q '^server 3: 1.0 in' s && ! $f log | grep -q USERS
+    solution: |
+      cat > /lab/rolling.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      for n in 1 2 3; do
+        /lab/tools/farm out $n
+        /lab/tools/farm install $n "$1"
+        /lab/tools/farm check $n
+        /lab/tools/farm in $n
+      done
+      END
+      bash /lab/rolling.sh 2.0
+      /lab/tools/farm status
+  - prompt: "Write /lab/bluegreen.sh. Called as: bash /lab/bluegreen.sh VERSION, it installs the version on the side that is not live now, checks it, and switches to it. If the check is bad, it does not switch and ends with an exit code that is not 0. It must also work when you call it several times, so find out each time which side is live."
+    hint: "farm live prints blue or green. An if with two cases gives the other side."
+    check: |
+      test -f /lab/bluegreen.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; f=/lab/tools/farm; cd "$t" || exit 1; export FARM="$t/a"
+      b() { bash /lab/bluegreen.sh $1 >/dev/null 2>&1; }
+      b 2.0 && test "$($f live)" = green && $f status | grep -q '^green: 2.0 LIVE' && $f status | grep -q '^blue: 1.0$' || exit 1
+      b 6.6 && exit 1
+      test "$($f live)" = green || exit 1
+      b 2.1 && $f status | grep -q '^blue: 2.1 LIVE' && ! $f log | grep -q USERS || exit 1
+      $f log | tail -n 3 | tr '\n' ' ' | grep -q 'install blue 2.1 check blue ok switch blue'
+    solution: |
+      cat > /lab/bluegreen.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      if [ "$(/lab/tools/farm live)" = blue ]; then idle=green; else idle=blue; fi
+      /lab/tools/farm install $idle "$1"
+      /lab/tools/farm check $idle
+      /lab/tools/farm switch $idle
+      END
+      bash /lab/bluegreen.sh 2.0
+  - prompt: "The users report a problem with the new version. Write /lab/back.sh, the way back for blue-green: it switches to the other side. It must not install anything, because the old version is still there. If the other side is not healthy, it does not switch."
+    hint: "Almost the same as before, without the install."
+    check: |
+      test -f /lab/back.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; f=/lab/tools/farm; export FARM="$t/a"
+      $f install green 2.0 >/dev/null; $f switch green >/dev/null
+      bash /lab/back.sh >/dev/null 2>&1 && test "$($f live)" = blue && test "$($f log | grep -c install)" = 1 || exit 1
+      $f install green 6.6 >/dev/null; bash /lab/back.sh >/dev/null 2>&1; test "$($f live)" = blue && ! $f log | grep -q USERS
+    solution: |
+      cat > /lab/back.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      if [ "$(/lab/tools/farm live)" = blue ]; then other=green; else other=blue; fi
+      /lab/tools/farm check $other
+      /lab/tools/farm switch $other
+      END
+      bash /lab/back.sh
+  - prompt: "Write /lab/canary.sh. Called as: bash /lab/canary.sh VERSION, it installs the version as canary and gives it 5, then 25, then 100 percent of the traffic. After each share it asks farm errors. If more than 1 percent of the requests fail, it sets the share to 0 at once and ends with an exit code that is not 0. Try it with 2.0 and with 3.3."
+    hint: "for p in 5 25 100. e=$(/lab/tools/farm errors) gives a number, and [ \"$e\" -gt 1 ] compares it. Start with share 0 before the install."
+    check: |
+      test -f /lab/canary.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; f=/lab/tools/farm; cd "$t" || exit 1
+      l() { $f log | grep -E '^(share [1-9]|errors)' | tr '\n' ' '; }
+      export FARM="$t/a"; bash /lab/canary.sh 2.0 >/dev/null 2>&1 && test "$(l)" = "share 5 errors 0 share 25 errors 0 share 100 errors 0 " && ! $f log | grep -q USERS && $f status | grep -q '^canary: 2.0 gets 100 percent' || exit 1
+      export FARM="$t/b"; bash /lab/canary.sh 3.3 >/dev/null 2>&1 && exit 1
+      test "$(l)" = "share 5 errors 0 share 25 errors 7 " && $f status | grep -q 'gets 0 percent' || exit 1
+      export FARM="$t/c"; bash /lab/canary.sh 6.6 >/dev/null 2>&1 && exit 1
+      $f status | grep -q 'gets 0 percent' && ! $f log | grep -q '^share 25'
+    solution: |
+      cat > /lab/canary.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      /lab/tools/farm share 0
+      /lab/tools/farm install canary "$1"
+      for p in 5 25 100; do
+        /lab/tools/farm share $p
+        e=$(/lab/tools/farm errors)
+        echo "$p percent of the users: $e percent errors"
+        if [ "$e" -gt 1 ]; then
+          /lab/tools/farm share 0
+          exit 1
+        fi
+      done
+      END
+      bash /lab/canary.sh 2.0
+      bash /lab/canary.sh 3.3 || true
+  - prompt: "Read /lab/cases.txt and write the strategy that fits best into /lab/choice.txt, one line per case, for example: A: rolling. Each strategy is used at most once."
+    hint: "Look for the key sentence of each case: simplest, one moment, a small part of the users, already installed."
+    check: |
+      f=/lab/choice.txt; test -f $f && test "$(grep -c '[^[:space:]]' $f)" = 4 || exit 1
+      n() { grep -Eqi "^ *$1 *[:=]? *$2 *\$" $f; }
+      n A recreate && n B 'blue[- ]?green' && n C 'canary' && n D '(feature )?flag'
+    solution: |
+      printf 'A: recreate\nB: blue-green\nC: canary\nD: flag\n' > /lab/choice.txt

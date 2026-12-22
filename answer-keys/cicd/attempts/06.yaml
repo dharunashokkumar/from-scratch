@@ -1,0 +1,25 @@
+- step: 1
+  name: push on every branch
+  pass: false
+  do: "cd /lab/shop; printf 'on: [push, pull_request]\\njobs:\\n  test:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make test\\n' > .github/workflows/checks.yml; git add .; git commit -qm x"
+- step: 1
+  name: failure is swallowed
+  pass: false
+  do: "cd /lab/shop; printf 'on:\\n  push: {branches: [main]}\\n  pull_request:\\njobs:\\n  test:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: make test || true\\n' > .github/workflows/checks.yml; git add .; git commit -qm x"
+- step: 1
+  name: quoted on and list of branches
+  pass: true
+  do: "cd /lab/shop; printf '\"on\":\\n  push:\\n    branches:\\n      - main\\n  pull_request:\\n    types: [opened, synchronize, reopened]\\njobs:\\n  test:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v6\\n      - run: |\\n          make test\\n' > .github/workflows/checks.yml; git add .; git commit -qm x"
+- step: 3
+  name: one step
+  pass: true
+  do: "cd /lab/shop; printf 'on: push\\njobs:\\n  docs:\\n    runs-on: ubuntu-24.04\\n    steps:\\n      - uses: actions/checkout@v7\\n      - run: |\\n          cd docs\\n          bash build.sh\\n' > .github/workflows/docs.yml; git commit -qam x"
+- step: 3
+  name: wrong folder
+  pass: false
+  do: "cd /lab/shop; sed -i 's#bash build.sh#bash docs/build.sh || true#' .github/workflows/docs.yml; git commit -qam x"
+- {step: 4, name: test file, pass: false, do: "echo test_orders.py:9 > /lab/cause.txt"}
+- step: 5
+  name: lint after the tests
+  pass: false
+  do: "cd /lab/shop; printf '      - name: Lint\\n        run: make lint\\n' >> .github/workflows/checks.yml; git commit -qam x"

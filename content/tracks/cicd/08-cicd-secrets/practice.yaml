@@ -1,0 +1,52 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the hotel."
+    pairs:
+      - ["secret", "a key in the locked cabinet"]
+      - ["variable", "the notice board in the hall"]
+      - ["rotate", "change the lock"]
+      - ["OIDC", "a card that works only today"]
+    explain: "Everybody may read the notice board. After a new lock, a lost key opens nothing."
+  - after: "Secrets and variables"
+    type: mcq
+    q: "Where does the address of the test server belong, if it is not secret?"
+    options: ["Into a secret, to be safe", "Into a variable", "Into the title of the workflow"]
+    answer: 1
+    explain: "As a secret it would be masked, and you could not see a wrong address in the log."
+  - after: "Masking helps, but has limits"
+    type: truefalse
+    q: "Masking protects a secret from a person who can change the workflow."
+    answer: false
+    explain: "Such a person can print the value in another form or send it away. Control who may change workflows."
+  - after: "Least permissions"
+    type: output
+    q: "What may the GITHUB_TOKEN of this job do with issues?"
+    code: "permissions:\n  contents: read"
+    options: ["Nothing", "Read them", "Write them"]
+    answer: 0
+    explain: "Rights that are not named become none as soon as one is named."
+  - after: "Pull requests from strangers"
+    type: mcq
+    q: "Which script line prints a foreign title safely? TITLE is set under env."
+    options: ["echo ${{ github.event.pull_request.title }}", "eval echo $TITLE", "echo \"Title: $TITLE\""]
+    answer: 2
+    explain: "The shell treats the content of a quoted variable as text. The expression would be pasted into the script."
+  - after: "A cloud login without a stored key"
+    type: order
+    q: "Put the OIDC login in order."
+    options: ["The cloud checks the note against its rule", "The job asks GitHub for a signed note", "The cloud gives a short-lived token", "The job shows the note to the cloud"]
+    answer: [1, 3, 0, 2]
+    explain: "Note, show, check, token. No key is stored anywhere."
+  - after: "Pin the actions of others"
+    type: fill
+    q: "A tag can be moved to other code, so a foreign action is pinned to the full ___."
+    options: ["version number", "commit hash", "branch name"]
+    answer: 1
+    explain: "A hash belongs to one content. A branch moves with every commit."
+  - after: "A secret has leaked"
+    type: mcq
+    q: "You removed the token with a new commit. Who can still read it?"
+    options: ["Nobody", "Only the owner of the repository", "Everybody who can read the history"]
+    answer: 2
+    explain: "git log -p shows old versions of the file. That is why the token must be revoked."

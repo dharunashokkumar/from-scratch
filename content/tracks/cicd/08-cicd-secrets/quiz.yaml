@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "You pushed a password to a public repository. What comes first?"
+    options:
+      - "Delete the line and push again"
+      - "Make the repository private"
+      - "Make the password useless: replace and revoke it"
+      - "Wait and see if somebody uses it"
+    answer: 2
+    explain: "The history and foreign copies keep the old text. Only a changed lock helps."
+  - type: mcq
+    q: "Why does a pull request from a fork normally get no secrets?"
+    options:
+      - "Its code comes from a stranger and could print them"
+      - "Forks have no internet"
+      - "Secrets work only on Mondays"
+      - "The log would be too long"
+    answer: 0
+    explain: "The code of the request runs in your pipeline. Without secrets it has nothing to steal."
+  - type: mcq
+    q: "The log shows *** for your token. A step prints the token through base64. What does the log show?"
+    options:
+      - "*** again"
+      - "Nothing, the step is stopped"
+      - "The name of the secret"
+      - "Text that anybody can turn back into the token"
+    answer: 3
+    explain: "The mask looks for the exact text. base64 is another spelling, not encryption."
+  - type: short
+    q: "Which key in a workflow sets the rights of the GITHUB_TOKEN? One word."
+    answer: "permissions"
+    explain: "As soon as you name one right, all that you do not name are set to none."
+  - type: mcq
+    q: "What is the advantage of OIDC over a cloud key that is stored as a secret?"
+    options:
+      - "The login is faster"
+      - "No long-lived key exists that could be stolen"
+      - "The cloud needs no rule any more"
+      - "It works without permissions"
+    answer: 1
+    explain: "The job gets a token that ends soon. The rule in the cloud says which repository may ask."
+  - type: order
+    q: "Put the planned change of a leaked token in order, when the app should keep working."
+    options:
+      - "Check that the app works with the new token"
+      - "Revoke the old token"
+      - "Make a new token"
+      - "Store the new token in the secret store"
+    answer: [2, 3, 0, 1]
+    explain: "If strangers already use the old one, revoke it at once and accept a short outage."

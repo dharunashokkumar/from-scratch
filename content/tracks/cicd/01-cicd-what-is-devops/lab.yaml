@@ -1,0 +1,80 @@
+id: cicd-what-is-devops-lab
+title: One day as the release person
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 less nano >/dev/null
+  rm -rf /lab/laptop /lab/server /lab/anu /lab/teams.txt /lab/diary.txt /lab/missing.txt /lab/release.sh /lab/answers.txt /lab/wait.txt
+  mkdir -p /lab/laptop /lab/server /lab/anu
+  cd /lab/laptop
+  printf 'PRICES = {"tea": 12, "coffee": 20}\n' > prices.py
+  printf 'OFFER = 5\n' > offers.py
+  printf 'from prices import PRICES\nfrom offers import OFFER\n\nprint("3 teas cost", 3 * PRICES["tea"] - OFFER)\n' > app.py
+  printf 'my private notes: ask for a raise\n' > notes.txt
+  printf 'PRICES = {"tea": 10, "coffee": 20}\n' > /lab/server/prices.py
+  printf 'from prices import PRICES\n\nprint("3 teas cost", 3 * PRICES["tea"])\n' > /lab/server/app.py
+  cp app.py prices.py /lab/anu/
+  cat > /lab/teams.txt <<'END'
+  Team A: every push is built and tested by a server. For a release, somebody
+          copies files to the production server by hand from a list of 30 steps.
+  Team B: every push is built and tested. Each green change on main goes to the
+          users a few minutes later. Nobody presses anything.
+  Team C: every push is built and tested. Each green change on main is packed and
+          ready. The product owner presses the release button when she wants.
+  END
+  cat > /lab/diary.txt <<'END'
+  Monday   09:00  Ravi starts to code
+  Monday   11:00  code finished, review starts
+  Monday   12:00  review finished, merged
+  Thursday 12:00  release day begins
+  Thursday 14:00  users have the change
+  END
+steps:
+  - prompt: "The new version of the app is in /lab/laptop. Production is the folder /lab/server, and it still runs the old version. Release the new version by hand: the server needs app.py, prices.py and offers.py exactly as on the laptop. The private notes.txt must not get there. Then run the app on the server: it must say 31."
+    hint: "Compare ls /lab/laptop with ls /lab/server. Copy the three files with cp, then run python3 app.py inside /lab/server."
+    check: |
+      for f in app.py prices.py offers.py; do cmp -s /lab/laptop/$f /lab/server/$f || exit 1; done
+      test ! -e /lab/server/notes.txt && cd /lab/server && test "$(python3 app.py)" = "3 teas cost 31"
+    solution: |
+      cd /lab/laptop
+      cp app.py prices.py offers.py /lab/server/
+      cd /lab/server && python3 app.py
+  - prompt: "Anu released the app into the folder /lab/anu, and it is broken. Run it there and read the last line of the error. Write the name of the file that is missing into /lab/missing.txt. Then repair her folder."
+    hint: "The error names a module. A module called x lives in a file called x.py."
+    check: |
+      grep -qx '[[:space:]]*offers\.py[[:space:]]*' /lab/missing.txt 2>/dev/null && cd /lab/anu && test "$(python3 app.py 2>/dev/null)" = "3 teas cost 31"
+    solution: |
+      cd /lab/anu
+      python3 app.py || true
+      echo offers.py > /lab/missing.txt
+      cp /lab/laptop/offers.py /lab/anu/
+  - prompt: "Write the script /lab/release.sh, so that nobody forgets a file again. Called as: bash /lab/release.sh FOLDER, it makes the folder if it does not exist and copies the three app files into it, never notes.txt. It must work from any current directory. Try it with /lab/server and with a new folder."
+    hint: "The first word after the script name is \"$1\". mkdir -p makes a folder and does not complain if it exists. Use full paths for the files."
+    check: |
+      test -f /lab/release.sh || exit 1
+      t=$(mktemp -d); cd "$t" || exit 1
+      bash /lab/release.sh "$t/new shop/v1" >/dev/null 2>&1; bash /lab/release.sh "$t/new shop/v1" >/dev/null 2>&1; r=$?
+      cd "$t/new shop/v1" 2>/dev/null && test $r = 0 && test ! -e notes.txt && for f in app.py prices.py offers.py; do cmp -s /lab/laptop/$f $f || exit 1; done && test "$(python3 app.py)" = "3 teas cost 31"
+      r=$?; rm -rf "$t"; exit $r
+    solution: |
+      cat > /lab/release.sh <<'END'
+      #!/bin/bash
+      mkdir -p "$1"
+      cp /lab/laptop/app.py /lab/laptop/prices.py /lab/laptop/offers.py "$1/"
+      END
+      bash /lab/release.sh /lab/server
+      bash /lab/release.sh /lab/test-server
+  - prompt: "Read /lab/teams.txt. How far does the belt of each team run by itself? Write three lines into /lab/answers.txt, for example: A: delivery. The possible words are integration, delivery and deployment. Use the word for the furthest point that the team has reached."
+    hint: "Ask for each team: is every green change ready to release? Then: does a person start the release?"
+    check: |
+      f=/lab/answers.txt; test -f $f || exit 1
+      n() { tr 'A-Z' 'a-z' < $f | grep -Ec "^ *(team )?$1 *[:=]? *(continuous )?$2 *\$"; }
+      test "$(grep -c '[^[:space:]]' $f)" = 3 && test "$(n a integration)" = 1 && test "$(n b deployment)" = 1 && test "$(n c delivery)" = 1
+    solution: |
+      printf 'A: integration\nB: deployment\nC: delivery\n' > /lab/answers.txt
+  - prompt: "Read /lab/diary.txt, the diary of one change. For how many hours did the finished and merged change just wait, before anybody began to release it? Write the number into /lab/wait.txt."
+    hint: "Count from Monday 12:00 to Thursday 12:00. A day has 24 hours."
+    check: |
+      grep -Eqx '[[:space:]]*72( *(h|hours))?[[:space:]]*' /lab/wait.txt 2>/dev/null
+    solution: |
+      echo 72 > /lab/wait.txt

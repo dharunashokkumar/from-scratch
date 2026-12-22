@@ -1,0 +1,17 @@
+direction: right
+
+store: "Secret store\nencrypted" {shape: cylinder; style.fill: "#fff3bf"}
+job: "Job on main" {
+  style.fill: "#e7f5ff"
+  step: "one step gets\nDEPLOY_TOKEN"
+  rights: "permissions:\ncontents: read"
+}
+fork: "Pull request\nfrom a fork" {style.fill: "#ffe3e3"}
+cloud: "Cloud or server" {style.fill: "#d8f3dc"}
+log: "Log\n***" {shape: page}
+
+store -> job.step: "only by name"
+store -> fork: "no secrets" {style.stroke-dash: 3}
+job.step -> cloud: "deploy"
+job -> log: "exact text\nis masked"
+job -> cloud: "OIDC: signed note,\nshort token back" {style.stroke-dash: 3}

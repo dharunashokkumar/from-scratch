@@ -1,0 +1,13 @@
+- {step: 1, name: both files, pass: false, do: "cd /lab/case1; echo __pycache__/ > .gitignore; git add .; git commit -qm x"}
+- {step: 1, name: forced add, pass: true, do: "cd /lab/case1; git add -f data/prices.csv; git commit -qm x"}
+- {step: 1, name: weaker test, pass: false, do: "cd /lab/case1; echo 'print(\"2 prices are right\")' > test_menu.py; git add -f data/prices.csv .; git commit -qm x"}
+- {step: 2, name: only the right x, pass: false, do: "cd /lab/case2; chmod +x build.sh; git commit -qam x"}
+- {step: 2, name: build in deploy, pass: false, do: "cd /lab/case2; chmod +x build.sh; sed -i 's/name: shop-dist/name: dist/; s/run: echo.*/run: mkdir -p dist; date +%s%N > dist\\/id.txt; echo \"built id $(cat dist\\/id.txt)\"/' .github/workflows/deliver.yml; git commit -qam x"}
+- {step: 2, name: bash and other name, pass: true, do: "cd /lab/case2; sed -i 's#run: ./build.sh#run: bash build.sh#; s/name: dist$/name: shop-dist/' .github/workflows/deliver.yml; git commit -qam x"}
+- {step: 3, name: only the price, pass: false, do: "cd /lab/case3; sed -i 's/count > 10/count >= 10/' price.py; git commit -qam x"}
+- {step: 3, name: no log after a failure, pass: false, do: "cd /lab/case3; sed -i 's/count > 10/count >= 10/' price.py; sed -i 's/^\\( *\\)run: make/\\1shell: bash\\n\\1run: make/' .github/workflows/checks.yml; git commit -qam x"}
+- {step: 3, name: set pipefail, pass: true, do: "cd /lab/case3; sed -i 's/count > 10/count > 9/' price.py; sed -i 's/run: make/run: set -o pipefail; make/; s/^\\( *\\)uses: actions.upload.*/&\\n\\1if: ${{ !cancelled() }}/' .github/workflows/checks.yml; git commit -qam x"}
+- {step: 4, name: all branches, pass: false, do: "cd /lab/case4; sed -i '/branches:/d; s/DEPLOY_KEY/DEPLOY_TOKEN/' .github/workflows/deploy.yml; git commit -qam x"}
+- {step: 4, name: value in the file, pass: false, do: "cd /lab/case4; sed -i 's/master/main/; s/TOKEN: .*/TOKEN: example-only-7731/' .github/workflows/deploy.yml; git commit -qam x"}
+- {step: 5, name: try again, pass: false, do: "cd /lab/case5; printf 'test:\\n\\t@for i in 1 2 3 4 5 6 7 8 9; do python3 test_names.py && exit 0; done; exit 1\\n' > Makefile; git commit -qam x"}
+- {step: 5, name: fixed answer, pass: false, do: "cd /lab/case5; printf 'def names(o):\\n    return [\"coffee\", \"milk\", \"tea\"]\\n' > orders.py; git commit -qam x"}

@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the delivery van."
+    pairs:
+      - ["metric", "the numbers on the dashboard"]
+      - ["log", "the trip diary"]
+      - ["trace", "the route of one parcel with times"]
+      - ["alert", "the red lamp: do something now"]
+    explain: "The dashboard shows that something is wrong. Diary and route help you find out why."
+  - after: "Logs, metrics, traces"
+    type: output
+    q: "The columns are time, status, duration, address. How many requests have failed?"
+    code: "14:01 200 35 /menu\n14:02 404 9 /cofee\n14:03 500 12 /order\n14:04 503 11 /order\n14:05 200 500 /menu"
+    options: ["1", "2", "3"]
+    answer: 1
+    explain: "500 and 503 are failures of the server. 404 is a wrong address, and in the last line 500 is the duration."
+  - after: "A useful alert"
+    type: mcq
+    q: "Why does a good rule say for 3 minutes?"
+    options: ["The computer needs time to count", "So a single short problem does not wake anybody", "Alerts are more expensive in the first minute"]
+    answer: 1
+    explain: "Short bumps are normal. If each one rings, people stop listening."
+  - after: "SLI, SLO and the error budget"
+    type: fill
+    q: "With a goal of 99 percent, 1 of 100 requests may fail. This allowed part is the error ___."
+    options: ["budget", "agreement", "rate limit"]
+    answer: 0
+    explain: "You may spend it on changes and experiments. When it is gone, stability comes first."
+  - after: "The DORA metrics"
+    type: mcq
+    q: "Which pair belongs to the instability side?"
+    options: ["Lead time and deployment frequency", "Lead time and recovery time", "Change fail rate and rework rate"]
+    answer: 2
+    explain: "Both count deploys that caused extra work. The others describe how changes flow."
+  - after: "Use the numbers with care"
+    type: truefalse
+    q: "Paying people for a high number of deploys is a good use of the DORA metrics."
+    answer: false
+    explain: "People then produce deploys, not value. A number that is a target loses its meaning."
+  - after: "The blameless incident review"
+    type: mcq
+    q: "Which action fits a blameless review?"
+    options: ["Everybody must be more careful", "Ravi gets a warning", "The pipeline tests an order with a coupon, Anu, by Friday"]
+    answer: 2
+    explain: "It changes the system, so it helps whoever comes next. It has an owner and a date."

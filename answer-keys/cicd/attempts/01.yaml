@@ -1,0 +1,13 @@
+- {step: 1, name: copy everything, pass: false, do: "cp /lab/laptop/* /lab/server/"}
+- {step: 1, name: only change the price, pass: false, do: "cp /lab/laptop/prices.py /lab/server/"}
+- {step: 2, name: name only, pass: false, do: "echo offers.py > /lab/missing.txt"}
+- {step: 2, name: repair with own script, pass: true, do: "echo offers.py > /lab/missing.txt; cp /lab/laptop/*.py /lab/anu"}
+- step: 3
+  name: relative paths
+  pass: false
+  do: "printf 'mkdir -p \"$1\"\\ncp app.py prices.py offers.py \"$1\"\\n' > /lab/release.sh"
+- step: 3
+  name: loop with glob
+  pass: true
+  do: "printf 'mkdir -p -- \"$1\" && cp /lab/laptop/*.py \"$1\"\\n' > /lab/release.sh"
+- {step: 4, name: all words, pass: false, do: "for t in A B C; do for w in integration delivery deployment; do echo $t: $w; done; done > /lab/answers.txt"}

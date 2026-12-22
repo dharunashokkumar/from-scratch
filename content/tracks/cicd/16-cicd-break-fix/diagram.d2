@@ -1,0 +1,20 @@
+direction: right
+
+red: "Something is wrong" {style.fill: "#ffe3e3"}
+q: "What do you see?" {shape: diamond; style.fill: "#fff3bf"}
+none: "No run\ntrigger, branch, file" {style.fill: "#e7f5ff"}
+invalid: "Red, no job\nYAML, unknown key" {style.fill: "#e7f5ff"}
+step: "A red step\nfirst error, exit code" {style.fill: "#e7f5ff"}
+flaky: "Sometimes red\norder, time, network" {style.fill: "#e7f5ff"}
+false: "Green, but wrong\nhidden exit code" {style.fill: "#e7f5ff"}
+guess: "One guess\none test" {style.fill: "#fff3bf"}
+fix: "Small repair\nand an earlier check" {style.fill: "#d8f3dc"}
+
+red -> q
+q -> none -> guess
+q -> invalid -> guess
+q -> step -> guess
+q -> flaky -> guess
+q -> false -> guess
+guess -> fix
+guess -> q: "guess was wrong" {style.stroke-dash: 3}

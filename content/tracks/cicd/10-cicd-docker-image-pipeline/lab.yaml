@@ -1,0 +1,385 @@
+id: cicd-docker-image-pipeline-lab
+title: From Dockerfile to digest
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends git make python3 python3-yaml jq less nano >/dev/null
+  rm -rf /lab/shop /lab/tools /lab/scan /lab/registry /lab/gate.sh /lab/deploy.txt
+  git config --global user.name "Meera Nair"
+  git config --global user.email "meera@example.com"
+  git config --global init.defaultBranch main
+  mkdir -p /lab/tools/bin /lab/shop/.github/workflows /lab/scan /lab/registry/tags /lab/registry/blobs
+  cat > /lab/tools/run-workflow.py <<'END_OF_TOOL'
+  #!/usr/bin/env python3
+  """A small stand-in for GitHub Actions, only for this lab. It knows a part of the real thing.
+  Usage: python3 run-workflow.py FILE [EVENT] [BRANCH or refs/tags/NAME]     (default: push main)
+  Each job gets an empty folder. actions/checkout copies the COMMITTED files (HEAD) into it.
+  Secrets come from /lab/tools/secrets.env (NAME=value). FORK=1 plays a pull request from a fork."""
+  import fnmatch, glob, hashlib, itertools, os, re, shutil, subprocess, sys, tempfile, yaml
+
+  TOP = {"name", "run-name", "on", True, "env", "defaults", "concurrency", "permissions", "jobs"}
+  JOB = {"name", "needs", "if", "runs-on", "env", "steps", "strategy", "timeout-minutes", "concurrency", "permissions",
+         "environment", "outputs", "defaults", "container", "services", "continue-on-error", "uses", "with", "secrets"}
+  STEP = {"id", "name", "if", "uses", "run", "with", "env", "shell", "working-directory", "timeout-minutes", "continue-on-error"}
+  HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+  def die(msg):
+      print("INVALID WORKFLOW:", msg)
+      sys.exit(2)
+
+
+  def ev(expr, look, funcs):
+      parts = re.split(r"('(?:[^']|'')*')", expr)
+      for i in range(0, len(parts), 2):
+          p = parts[i].replace("&&", " and ").replace("||", " or ")
+          p = re.sub(r"!(?!=)", " not ", p)
+          p = re.sub(r"\b[A-Za-z_][\w-]*(?:\.[\w-]+)+", lambda m: f"look({m.group(0)!r})", p)
+          parts[i] = re.sub(r"\btrue\b", "True", re.sub(r"\bfalse\b", "False", p))
+      for i in range(1, len(parts), 2):
+          parts[i] = repr(parts[i][1:-1].replace("''", "'"))
+      try:
+          return eval("".join(parts).strip(), {"__builtins__": {}}, dict(funcs, look=look))
+      except Exception as e:
+          die(f"cannot read the expression {expr.strip()!r} ({e})")
+
+
+  def main():
+      if len(sys.argv) < 2:
+          sys.exit(__doc__)
+      path, event = os.path.abspath(sys.argv[1]), (sys.argv[2:] + ["push"])[0]
+      ref = (sys.argv[3:] + ["main"])[0]
+      repo = subprocess.run(["git", "-C", os.path.dirname(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+      try:
+          wf = yaml.safe_load(open(path))
+      except yaml.YAMLError as e:
+          die(f"not YAML: {e}")
+      if not isinstance(wf, dict) or not isinstance(wf.get("jobs"), dict): die("no jobs")
+      for k in wf:
+          if k not in TOP: die(f"unexpected key {k!r} at the top")
+      on = wf.get("on", wf.get(True))
+      if not on: die("the key on is missing")
+      on = {on: None} if isinstance(on, str) else {e: None for e in on} if isinstance(on, list) else on
+      jobs = wf["jobs"]
+      for j, d in jobs.items():
+          if not isinstance(d, dict): die(f"job {j} is empty")
+          for k in d:
+              if k not in JOB: die(f"unexpected key {k!r} in job {j}")
+          if "runs-on" not in d: die(f"job {j} has no runs-on")
+          if not isinstance(d.get("steps"), list): die(f"job {j}: steps must be a list")
+          for s in d["steps"]:
+              if not isinstance(s, dict): die(f"job {j}: a step must be a map")
+              for k in s:
+                  if k not in STEP: die(f"unexpected key {k!r} in a step of job {j}")
+              if ("run" in s) == ("uses" in s): die(f"job {j}: each step needs either run or uses")
+              if "uses" in s and not re.match(r"^(\./.+|docker://.+|[\w.-]+/[\w./-]+@\S+)$", str(s["uses"])): die(f"job {j}: uses needs owner/name@version, got {s['uses']!r}")
+          n = d.get("needs") or []
+          d["needs"] = [n] if isinstance(n, str) else n
+          for x in d["needs"]:
+              if x not in jobs: die(f"job {j} needs the unknown job {x!r}")
+      tag = ref.startswith("refs/tags/")
+      short = ref.split("/", 2)[2] if ref.startswith("refs/") else ref
+      f = on.get(event) if isinstance(on.get(event), dict) else {}
+      hit = lambda key, v: any(fnmatch.fnmatch(v, str(p)) for p in ([f[key]] if isinstance(f[key], str) else f[key]))
+      start = event in on
+      if start and event == "push":
+          if tag: start = hit("tags", short) if "tags" in f else "branches" not in f
+          else: start = hit("branches", short) if "branches" in f else "tags" not in f
+      if start and event == "pull_request" and "branches" in f: start = hit("branches", "main")
+      if not start:
+          print(f"The event {event} on {short} does not start this workflow.")
+          sys.exit(3)
+      secrets = {}
+      if os.path.exists(f"{HERE}/secrets.env") and not os.environ.get("FORK"):
+          secrets = dict(l.rstrip("\n").split("=", 1) for l in open(f"{HERE}/secrets.env") if "=" in l)
+      sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+      pr = event == "pull_request"
+      gh = {"event_name": event, "sha": sha, "ref": "refs/pull/1/merge" if pr else ref if tag else f"refs/heads/{short}",
+            "ref_name": "1/merge" if pr else short, "head_ref": short if pr else "", "base_ref": "main" if pr else "",
+            "ref_type": "tag" if tag else "branch", "repository": "shop/tea-app", "actor": "meera", "run_id": "1", "token": secrets.get("GITHUB_TOKEN", ""), "run_number": "1", "event.pull_request.title": os.environ.get("PR_TITLE", "A title"), "workflow": wf.get("name", "")}
+      base = tempfile.mkdtemp(); cache = f"{HERE}/cache"; result, outs = {}, {}
+
+      def say(text):
+          for v in secrets.values():
+              if v: text = text.replace(v, "***")
+          sys.stdout.write(text); sys.stdout.flush()
+
+      def fill(v, look, funcs):
+          if isinstance(v, bool): return str(v).lower()
+          def one(m):
+              r = ev(m.group(1), look, funcs)
+              return str(r).lower() if isinstance(r, bool) else "" if r is None else str(r)
+          return re.sub(r"\$\{\{(.*?)\}\}", one, str(v), flags=re.S)
+
+      def job(j, d, mx):
+          ws = tempfile.mkdtemp(dir=base); steps, state, save = {}, {"ok": True}, []
+          env = {}
+
+          def look(p):
+              a = p.split(".")
+              src = {"github": gh, "matrix": mx, "secrets": secrets, "env": env, "vars": {}, "runner": {"os": "Linux", "temp": base}}
+              if a[0] == "needs": return result.get(a[1]) if a[2] == "result" else outs.get(a[1], {}).get(a[-1])
+              if a[0] == "steps": return steps.get(a[1], {}).get(a[-1])
+              return src.get(a[0], {}).get(".".join(a[1:]))
+
+          def hashfiles(*pats):
+              h = hashlib.sha256()
+              for p in sorted({q for pat in pats for q in glob.glob(f"{ws}/{pat}", recursive=True) if os.path.isfile(q)}): h.update(open(p, "rb").read())
+              return h.hexdigest()[:16]
+
+          funcs = {"always": lambda: True, "success": lambda: state["ok"], "failure": lambda: not state["ok"], "cancelled": lambda: False,
+                   "hashFiles": hashfiles, "contains": lambda a, b: b in (a or ""), "startsWith": lambda a, b: str(a).startswith(b), "endsWith": lambda a, b: str(a).endswith(b)}
+
+          def want(cond):
+              if cond is None: return state["ok"]
+              c = str(cond).strip(); m = re.fullmatch(r"\$\{\{(.*)\}\}", c, re.S); c = m.group(1) if m else c
+              r = ev(c, look, funcs)
+              return bool(r) and (state["ok"] or bool(re.search(r"\b(always|failure|cancelled|success)\s*\(", c)))
+
+          state["ok"] = all(result[n] == "success" for n in d["needs"])
+          if any(result[n] == "skipped" for n in d["needs"]) and not re.search(r"always|cancelled", str(d.get("if", ""))): return "skipped"
+          if not want(d.get("if")): return "skipped"
+          state["ok"] = True
+          for src in (wf.get("env"), d.get("env")):
+              for k, v in (src or {}).items(): env[k] = fill(v, look, funcs)
+          for i, s in enumerate(d["steps"], 1):
+              label = fill(s.get("name") or s.get("uses") or str(s["run"]).split("\n")[0], look, funcs)
+              if not want(s.get("if")):
+                  say(f"  -- {label}: skipped\n"); continue
+              say(f"  -- {label}\n"); rc = 0
+              w = {k: fill(v, look, funcs) for k, v in (s.get("with") or {}).items()}
+              if "uses" in s:
+                  act = s["uses"].split("@")[0]
+                  if act == "actions/checkout":
+                      subprocess.run(f"git -C '{repo}' archive HEAD | tar -x -C '{ws}'", shell=True)
+                  elif act == "actions/upload-artifact":
+                      dst = f"{base}/artifacts/{w.get('name', 'artifact')}"; os.makedirs(dst, exist_ok=True); n = 0
+                      for p in str(w.get("path", "")).split("\n"):
+                          for q in glob.glob(os.path.join(ws, p.strip())) if p.strip() else []:
+                              n += 1; shutil.copytree(q, dst, dirs_exist_ok=True) if os.path.isdir(q) else shutil.copy(q, dst)
+                      say(f"     uploaded: {', '.join(sorted(os.listdir(dst))) or 'nothing, no file found'}\n")
+                  elif act == "actions/download-artifact":
+                      src, dst = f"{base}/artifacts/{w.get('name', '')}".rstrip("/"), os.path.join(ws, w.get("path", "."))
+                      if os.path.isdir(src): shutil.copytree(src, dst, dirs_exist_ok=True)
+                      else: say(f"     Unable to find the artifact {w.get('name', '')}\n"); rc = 1
+                  elif act == "actions/cache":
+                      if not w.get("key") or not w.get("path"): die("actions/cache needs path and key")
+                      c, p = f"{cache}/{re.sub(r'[^A-Za-z0-9._-]', '_', w['key'])}", os.path.join(ws, w["path"])
+                      found = os.path.isdir(c); say(f"     cache {'hit' if found else 'miss'}: {w['key']}\n")
+                      steps[s.get("id", f"_{i}")] = {"cache-hit": "true" if found else ""}
+                      shutil.copytree(c, p, dirs_exist_ok=True) if found else save.append((p, c))
+                  else: say("     (only GitHub can run this action, the lab goes on)\n")
+              else:
+                  e = dict(env); e.update({k: fill(v, look, funcs) for k, v in (s.get("env") or {}).items()})
+                  fs = {k: tempfile.mkstemp(dir=base)[1] for k in ("GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY")}
+                  e = {"PATH": os.environ["PATH"], "HOME": base, "CI": "true", "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha, "GITHUB_REF": gh["ref"],
+                       "GITHUB_REF_NAME": gh["ref_name"], "GITHUB_EVENT_NAME": event, "GITHUB_WORKSPACE": ws, "RUNNER_TEMP": base, "PYTHONDONTWRITEBYTECODE": "1", **fs, **e}
+                  code = f"{base}/step.sh"; open(code, "w").write(fill(s["run"], look, funcs))
+                  cmd = ["bash", "--noprofile", "--norc", "-eo", "pipefail", code] if s.get("shell") == "bash" else ["bash", "-e", code]
+                  r = subprocess.run(cmd, cwd=os.path.join(ws, s.get("working-directory", ".")), env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+                  rc = r.returncode; say("".join("     " + l + "\n" for l in r.stdout.splitlines()))
+                  kv = lambda k: dict(l.rstrip("\n").split("=", 1) for l in open(fs[k]) if "=" in l)
+                  env.update(kv("GITHUB_ENV")); steps[s.get("id", f"_{i}")] = kv("GITHUB_OUTPUT")
+              if rc:
+                  say(f"     Error: Process completed with exit code {rc}.\n")
+                  if not s.get("continue-on-error"): state["ok"] = False
+          if state["ok"]:
+              for p, c in save:
+                  if os.path.isdir(p): shutil.copytree(p, c, dirs_exist_ok=True)
+          outs[j] = {k: fill(v, look, funcs) for k, v in (d.get("outputs") or {}).items()}
+          return "success" if state["ok"] else "failure"
+
+      left = list(jobs)
+      try:
+          while left:
+              ready = [j for j in left if all(n in result for n in jobs[j]["needs"])]
+              if not ready: die("the jobs wait for each other in a circle")
+              for j in ready:
+                  left.remove(j); m = (jobs[j].get("strategy") or {}).get("matrix") or {}
+                  ax = {k: v for k, v in m.items() if k not in ("include", "exclude")}
+                  combos = [dict(zip(ax, c)) for c in itertools.product(*ax.values())] if ax else [{}]
+                  combos = [c for c in combos if not any(x.items() <= c.items() for x in m.get("exclude", []))] + ([] if ax else m.get("include", []))
+                  rs = []
+                  for c in combos:
+                      name = j + (f" ({', '.join(str(v) for v in c.values())})" if c else "")
+                      say(f"== job {name}\n"); rs.append(job(j, jobs[j], c)); say(f"== job {name}: {rs[-1]}\n")
+                  result[j] = "failure" if "failure" in rs else rs[0]
+          red = "failure" in result.values()
+          print("RUN IS RED" if red else "RUN IS GREEN")
+      finally:
+          shutil.rmtree(base, ignore_errors=True)
+      sys.exit(1 if red else 0)
+
+
+  main()
+  END_OF_TOOL
+  echo 'GITHUB_TOKEN=example-only-gh' > /lab/tools/secrets.env
+  cat > /lab/tools/bin/docker <<'END'
+  #!/bin/bash
+  # Plays the command docker in the workflow. It only prints what it was asked to do.
+  if [ "$1" = login ]; then
+    case " $* " in *" --password-stdin "*) read -r p; [ -n "$p" ] || { echo "empty password"; exit 1; };; *) echo "use --password-stdin"; exit 1;; esac
+  fi
+  echo "docker $*"
+  if [ "$1" = run ] && [ -e "$(dirname "$0")/tests-are-red" ]; then echo "tests failed in the image"; exit 1; fi
+  END
+  chmod +x /lab/tools/bin/docker
+  cat > /lab/tools/mini-build.py <<'END'
+  # Plays docker build. Usage: python3 mini-build.py FOLDER   (it reads FOLDER/Dockerfile)
+  # Shows for each line whether the layer is reused, and which files end up in the image.
+  import fnmatch, hashlib, json, os, sys
+  root = os.path.abspath(sys.argv[1]); store = os.path.join(root, ".mini-cache")
+  cache = json.load(open(store)) if os.path.exists(store) else []
+  ign = [l.strip().strip("/") for l in open(f"{root}/.dockerignore")] if os.path.exists(f"{root}/.dockerignore") else []
+  ign = [p for p in ign if p and not p.startswith("#")] + [".mini-cache"]
+  files = {}
+  for d, _, names in os.walk(root):
+      for n in names:
+          p = os.path.relpath(os.path.join(d, n), root)
+          if not any(fnmatch.fnmatch(q, i) for i in ign for q in [p] + [p[:k] for k, c in enumerate(p) if c == "/"]):
+              files[p] = hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest()
+  key, image, new, hit = "", set(), [], True
+  for line in open(f"{root}/Dockerfile"):
+      line = line.strip()
+      if not line or line.startswith("#"): continue
+      word, _, rest = line.partition(" "); extra = ""
+      if word == "COPY":
+          for src in [a for a in rest.split()[:-1] if not a.startswith("--")]:
+              src = src.strip("/"); src = src[2:] if src.startswith("./") else src
+              got = sorted(files) if src == "." else [f for f in sorted(files) if fnmatch.fnmatch(f, src) or f.startswith(src + "/")]
+              if not got: sys.exit(f"ERROR {line}: {src} not found")
+              image |= set(got); extra += "".join(f + files[f] for f in got)
+      if word == "RUN" and "requirements.txt" in rest and "requirements.txt" not in image: sys.exit(f"ERROR {line}: no requirements.txt in the image yet")
+      key = hashlib.sha256((key + line + extra).encode()).hexdigest(); hit = hit and key in cache; new.append(key)
+      print(("reuse  " if hit else "build  ") + line)
+  json.dump(sorted(set(cache) | set(new)), open(store, "w"))
+  print("files in the image:", " ".join(sorted(f for f in image if not f.startswith(".git/")) + ([".git"] if any(f.startswith(".git/") for f in image) else [])))
+  END
+  cat > /lab/tools/registry.sh <<'END'
+  #!/bin/bash
+  # Plays a registry. push FILE TAG | digest TAG | pull TAG | pull sha256:DIGEST
+  r=${REGISTRY:-/lab/registry}
+  case "$1" in
+    push) h=$(sha256sum "$2" | cut -d' ' -f1); cp "$2" "$r/blobs/$h"; echo "$h" > "$r/tags/$3"; echo "sha256:$h";;
+    digest) echo "sha256:$(cat "$r/tags/$2")";;
+    pull) case "$2" in sha256:*) cat "$r/blobs/${2#sha256:}";; *) cat "$r/blobs/$(cat "$r/tags/$2")";; esac;;
+    *) echo "usage: push FILE TAG | digest TAG | pull TAG | pull sha256:DIGEST"; exit 2;;
+  esac
+  END
+  printf 'image of the tea shop, version 1.5.0, tested\n' > /lab/registry/image.txt && bash /lab/tools/registry.sh push /lab/registry/image.txt 1.5.0 >/dev/null && rm /lab/registry/image.txt
+  printf '{"findings": [\n  {"id": "CVE-0000-0001", "package": "liba", "severity": "LOW", "fixed_in": "1.2"},\n  {"id": "CVE-0000-0002", "package": "libb", "severity": "HIGH", "fixed_in": null}\n]}\n' > /lab/scan/good.json
+  printf '{"findings": [\n  {"id": "CVE-0000-0003", "package": "libc", "severity": "MEDIUM", "fixed_in": "3.1"},\n  {"id": "CVE-0000-0004", "package": "libd", "severity": "CRITICAL", "fixed_in": "2.0.1"}\n]}\n' > /lab/scan/bad.json
+  cd /lab/shop && git init -q
+  printf 'flask==3.1.0\n' > requirements.txt; printf 'print("shop is open")\n' > app.py; printf 'test:\n\tpython3 app.py\n' > Makefile
+  printf 'example-only-private-key\n' > local.key; printf 'local.key\n.mini-cache\n' > .gitignore
+  printf 'FROM python:3.14-slim\nWORKDIR /app\nCOPY . .\nRUN pip install -r requirements.txt\nCMD ["python3", "app.py"]\n' > Dockerfile
+  git add . && git commit -qm "Add the shop"
+steps:
+  - prompt: "Run python3 /lab/tools/mini-build.py /lab/shop, change something in app.py, and run it again: the slow line RUN pip install is built again each time. Repair /lab/shop/Dockerfile, so that a change in app.py reuses the layer with pip install, and a change in requirements.txt still builds it again. All files must be in the image at the end as before."
+    hint: "First copy only what pip needs. Then install. Copy the rest after it."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop "$t/s"; cd "$t" || exit 1; rm -f s/.mini-cache
+      b() { python3 /lab/tools/mini-build.py s > out 2>&1; }
+      b && grep -q '^build  RUN pip install.*requirements.txt' out || exit 1
+      echo '# x' >> s/app.py; b && grep -q '^reuse  RUN pip install.*requirements.txt' out && grep -Eq '^build  COPY' out && grep -q 'files in the image:.* app.py.* requirements.txt' out || exit 1
+      echo 'requests==2.32.3' >> s/requirements.txt; b && grep -q '^build  RUN pip install' out
+    solution: |
+      cd /lab/shop
+      printf 'FROM python:3.14-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install -r requirements.txt\nCOPY . .\nCMD ["python3", "app.py"]\n' > Dockerfile
+      python3 /lab/tools/mini-build.py /lab/shop
+      echo '# a comment' >> app.py
+      python3 /lab/tools/mini-build.py /lab/shop
+  - prompt: "The last line of the builder shows the files in the image. local.key is a private key, and .git is the whole history. Both must stay out of the image, but they must stay in the folder. app.py and requirements.txt must still be in the image."
+    hint: "The file is called .dockerignore and lies next to the Dockerfile. One name per line."
+    check: |
+      test -f /lab/shop/local.key && test -d /lab/shop/.git || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/shop "$t/s"; python3 /lab/tools/mini-build.py "$t/s" > "$t/out" 2>&1 || exit 1
+      l=" $(sed -n 's/^files in the image://p' "$t/out") "
+      case "$l" in *" local.key "*|*" .git "*) exit 1;; esac
+      for f in app.py requirements.txt; do case "$l" in *" $f "*) ;; *) exit 1;; esac; done
+    solution: |
+      cd /lab/shop
+      printf '.git\nlocal.key\n' > .dockerignore
+      python3 /lab/tools/mini-build.py /lab/shop
+  - prompt: "Write the gate /lab/gate.sh for the scanner. Called as: bash /lab/gate.sh REPORT, it reads a report such as /lab/scan/good.json or /lab/scan/bad.json. It ends with exit code 1 if there is a finding with the level HIGH or CRITICAL for which a repaired version exists (fixed_in is not null), and it prints the number of each such finding. Otherwise it ends with 0."
+    hint: "jq is installed: jq -r '.findings[] | select(.severity == \"HIGH\") | .id' FILE. Conditions are joined with and, or, and brackets. Save the result in a variable and test whether it is empty."
+    check: |
+      test -f /lab/gate.sh || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cd "$t" || exit 1
+      f() { printf '{"id": "%s", "package": "p", "severity": "%s", "fixed_in": %s}' "$1" "$2" "$3"; }
+      go() { echo "{\"findings\": [$1]}" > r.json; bash /lab/gate.sh r.json > out 2>&1; }
+      bash /lab/gate.sh /lab/scan/good.json >/dev/null 2>&1 || exit 1
+      bash /lab/gate.sh /lab/scan/bad.json > out 2>&1; test $? = 1 && grep -q CVE-0000-0004 out && ! grep -q CVE-0000-0003 out || exit 1
+      go "" || exit 1
+      go "$(f CVE-1-7 HIGH '"2"'), $(f CVE-1-8 CRITICAL null), $(f CVE-1-9 CRITICAL '"3"')"; test $? = 1 && grep -q CVE-1-7 out && grep -q CVE-1-9 out && ! grep -q CVE-1-8 out || exit 1
+      go "$(f CVE-1-5 CRITICAL null), $(f CVE-1-6 MEDIUM '"3"')"
+    solution: |
+      cat > /lab/gate.sh <<'END'
+      #!/bin/bash
+      set -euo pipefail
+      found=$(jq -r '.findings[] | select((.severity == "HIGH" or .severity == "CRITICAL") and .fixed_in != null) | .id' "$1")
+      if [ -n "$found" ]; then
+        echo "repair these first:"
+        echo "$found"
+        exit 1
+      fi
+      echo "scan is fine"
+      END
+      bash /lab/gate.sh /lab/scan/good.json
+      bash /lab/gate.sh /lab/scan/bad.json || true
+  - prompt: "In /lab/shop, write .github/workflows/image.yml with one job. It starts on a push to main and on pull requests, may read the code and write packages, and uses docker commands in run steps for the image ghcr.io/shop/tea-app with the commit hash as tag: build it, run make test in it with docker run, log in to ghcr.io, push it. Login and push happen only for main, and only when the test is green. Commit. Try it: PATH=/lab/tools/bin:$PATH python3 /lab/tools/run-workflow.py .github/workflows/image.yml"
+    hint: "The lab has a command docker that only prints. The commit hash is $GITHUB_SHA. docker run --rm IMAGE make test. The token is secrets.GITHUB_TOKEN, given to the step with env and to docker login through a pipe."
+    check: |
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; git clone -q /lab/shop "$t/s" 2>/dev/null; cp -r /lab/tools "$t/tools"; cd "$t/s" || exit 1
+      wf() { PATH="$t/tools/bin:$PATH" python3 "$t/tools/run-workflow.py" .github/workflows/image.yml "$@" > "$t/out" 2>&1; }
+      python3 - <<'END' || exit 1
+      import sys, yaml
+      w = yaml.safe_load(open(".github/workflows/image.yml")); j = w["jobs"]
+      p = list(j.values())[0].get("permissions", w.get("permissions"))
+      sys.exit(0 if len(j) == 1 and p == {"contents": "read", "packages": "write"} else 1)
+      END
+      i=ghcr.io/shop/tea-app:$(git rev-parse HEAD)
+      wf push main || exit 1
+      o=$(grep -Eo '^ *docker (build|run|login|push)( .*)?' "$t/out"); test "$(echo "$o" | awk '{print $2}' | tr '\n' ' ')" = "build run login push " || exit 1
+      echo "$o" | grep 'docker build' | grep -qF -- "$i" && echo "$o" | grep 'docker run' | grep -F -- "$i" | grep -q 'make test' && echo "$o" | grep 'docker push' | grep -qF -- "$i" && echo "$o" | grep -q 'docker login .*ghcr.io' || exit 1
+      wf pull_request feat/x && grep -q '^ *docker run ' "$t/out" && ! grep -Eq '^ *docker (login|push) ' "$t/out" || exit 1
+      touch "$t/tools/bin/tests-are-red"; wf push main; test $? = 1 && ! grep -Eq '^ *docker push ' "$t/out"
+    solution: |
+      cd /lab/shop
+      cat > .github/workflows/image.yml <<'END'
+      name: Image
+      on:
+        push:
+          branches: [main]
+        pull_request:
+      permissions:
+        contents: read
+        packages: write
+      env:
+        IMAGE: ghcr.io/shop/tea-app
+      jobs:
+        image:
+          runs-on: ubuntu-24.04
+          steps:
+            - uses: actions/checkout@v7
+            - run: docker build -t "$IMAGE:$GITHUB_SHA" .
+            - run: docker run --rm "$IMAGE:$GITHUB_SHA" make test
+            - name: Login and push
+              if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+              env:
+                TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                echo "$TOKEN" | docker login ghcr.io -u shop --password-stdin
+                docker push "$IMAGE:$GITHUB_SHA"
+      END
+      git add . && git commit -m "Build, test and push the image"
+      PATH=/lab/tools/bin:$PATH python3 /lab/tools/run-workflow.py .github/workflows/image.yml
+  - prompt: "The registry in /lab/registry has the tested image with the tag 1.5.0. Production pulls the name that stands in /lab/deploy.txt: bash /lab/tools/registry.sh pull \"$(cat /lab/deploy.txt)\". Write a name into that file that always gives this tested image, even if somebody pushes another image with the tag 1.5.0 tomorrow."
+    hint: "registry.sh digest 1.5.0 prints the digest. A tag can move, a digest cannot."
+    check: |
+      n=$(cat /lab/deploy.txt 2>/dev/null) && test -n "$n" || exit 1
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; cp -r /lab/registry "$t/r"; echo "quick change, not tested" > "$t/new"; export REGISTRY="$t/r"
+      bash /lab/tools/registry.sh push "$t/new" 1.5.0 >/dev/null; test "$(bash /lab/tools/registry.sh pull "$n" 2>/dev/null)" = "image of the tea shop, version 1.5.0, tested"
+    solution: |
+      bash /lab/tools/registry.sh digest 1.5.0 > /lab/deploy.txt
+      bash /lab/tools/registry.sh pull "$(cat /lab/deploy.txt)"

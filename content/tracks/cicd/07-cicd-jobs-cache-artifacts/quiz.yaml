@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "The job package builds a program. The job try must test exactly this file. How does it get it?"
+    options:
+      - "It does nothing, both jobs share a folder"
+      - "With a cache that has the key program"
+      - "It builds the program again"
+      - "package uploads an artifact, try needs package and downloads it"
+    answer: 3
+    explain: "Each job has its own empty runner. A cache may be missing at any time, and a second build is another file."
+  - type: mcq
+    q: "Why does the cache key contain hashFiles('requirements.txt')?"
+    options:
+      - "It keeps the cache secret"
+      - "A changed package list gives a new key, so no old packages are used"
+      - "GitHub does not allow a key without a hash"
+      - "It makes the download smaller"
+    answer: 1
+    explain: "A stored key is never overwritten. With a fixed key you would test with old packages for ever."
+  - type: short
+    q: "Which key in a job says that it must wait for other jobs? Write the one word."
+    answer: "needs"
+    explain: "Without it all jobs start at the same time."
+  - type: mcq
+    q: "A matrix has python with 3 values and os with 2 values. How many jobs start?"
+    options:
+      - "2"
+      - "3"
+      - "5"
+      - "6"
+    answer: 3
+    explain: "One job for each combination, 3 times 2."
+  - type: mcq
+    q: "The cache was deleted during the night. What should happen in the next run?"
+    options:
+      - "It is slower, but green"
+      - "It is red until somebody restores the cache"
+      - "It waits until the cache is back"
+      - "It uses the cache of another repository"
+    answer: 0
+    explain: "A cache only saves time. If the run needs it to be green, the result belongs into an artifact or must be built."
+  - type: order
+    q: "A pipeline takes twenty minutes. Put the work in a sensible order."
+    options:
+      - "Measure the new time"
+      - "Look which job and which step take the time"
+      - "Change one thing, for example cache the slow download"
+      - "Decide what can run side by side or be skipped"
+    answer: [1, 3, 2, 0]
+    explain: "First measure, then change one thing, then measure again. Otherwise you speed up a step that was never slow."

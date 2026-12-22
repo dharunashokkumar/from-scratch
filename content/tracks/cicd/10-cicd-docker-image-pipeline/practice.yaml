@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the central kitchen."
+    pairs:
+      - ["image", "a sealed, frozen meal"]
+      - ["container", "a meal that is heated and on the table"]
+      - ["registry", "the cold store"]
+      - ["tag", "a paper label on the box"]
+      - ["digest", "the number burned into the box"]
+    explain: "A label can be stuck on another box. The burned number belongs to one content."
+  - after: "Image, container and recipe"
+    type: fill
+    q: "Files that must not get into the image through COPY . . are listed in the file ___."
+    options: [".gitkeep", "Dockerfile", ".dockerignore"]
+    answer: 2
+    explain: "Everybody who gets the image can read its files, so keys must stay out."
+  - after: "Layers make the second build fast"
+    type: output
+    q: "Only app.py has changed. Which lines are built again?"
+    code: "1 COPY requirements.txt .\n2 RUN pip install -r requirements.txt\n3 COPY . .\n4 RUN make pages"
+    options: ["Only line 3", "Lines 3 and 4", "All four lines"]
+    answer: 1
+    explain: "Line 3 is the first difference. Everything after it is built again as well."
+  - after: "Test the image, not only the code"
+    type: truefalse
+    q: "If the unit tests are green on the runner, the image will work."
+    answer: false
+    explain: "The image can lack a file or a library that the runner has. So start the image itself."
+  - after: "Scan for known holes"
+    type: mcq
+    q: "What does --exit-code 1 do in the scan command?"
+    options: ["It scans only one package", "It repairs the first finding", "It makes the step red when something is found"]
+    answer: 2
+    explain: "A scan that only prints a list stops nobody. The pipeline looks at the exit code."
+  - after: "Login and push, only from main"
+    type: mcq
+    q: "Why does the login use --password-stdin?"
+    options: ["The password does not stand in the command line", "The login is faster", "Docker then needs no password"]
+    answer: 0
+    explain: "Other programs on a machine can often read command lines, and shells store them."
+  - after: "Tags move, digests do not"
+    type: truefalse
+    q: "Two pushes with the tag 1.5.0 can leave the tag on another image than before."
+    answer: true
+    explain: "The tag is only a pointer. Unless the registry forbids it, the second push moves it."

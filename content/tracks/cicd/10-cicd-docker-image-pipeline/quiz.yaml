@@ -1,0 +1,50 @@
+questions:
+  - type: order
+    q: "Put the stations of an image pipeline in order."
+    options:
+      - "Push the image to the registry"
+      - "Scan the image for known holes"
+      - "Build the image"
+      - "Start the image and test it"
+    answer: [2, 3, 1, 0]
+    explain: "Only an image that passed the checks goes into the store. This is the order of the lesson."
+  - type: mcq
+    q: "Production should run exactly the image that was tested. Which name do you deploy?"
+    options:
+      - "tea-app:latest"
+      - "tea-app@sha256: with the digest of the tested image"
+      - "tea-app:stable"
+      - "tea-app without anything"
+    answer: 1
+    explain: "A digest belongs to one content. All tags can be moved, also stable and latest."
+  - type: mcq
+    q: "You change only app.py, and each build installs all packages again. What is the likely reason in the Dockerfile?"
+    options:
+      - "The base image is too small"
+      - "CMD stands in the last line"
+      - "The image has no tag"
+      - "COPY . . stands before RUN pip install"
+    answer: 3
+    explain: "The changed file changes that layer, and all layers after it are built again."
+  - type: short
+    q: "What do we call the store from which servers pull images? One word."
+    answer: "registry"
+    explain: "Docker Hub and ghcr.io are registries."
+  - type: mcq
+    q: "Which rights and events fit for the push step in a public project?"
+    options:
+      - "Only after a push to main, with packages: write"
+      - "For each pull request, so that everybody can try it"
+      - "For all events, with permissions: write-all"
+      - "Only on the laptop of the developer"
+    answer: 0
+    explain: "A pull request may contain any code. It is built and tested, but nothing of it goes into the store."
+  - type: mcq
+    q: "A scan of last month's image was clean. Today the same image has a critical finding. How can this be?"
+    options:
+      - "The scanner is broken"
+      - "Somebody changed the image in the registry without a trace"
+      - "A new hole in one of its packages has been published since then"
+      - "Images rot after some weeks"
+    answer: 2
+    explain: "The image is the same, the list of known holes has grown. So running images are scanned again regularly."

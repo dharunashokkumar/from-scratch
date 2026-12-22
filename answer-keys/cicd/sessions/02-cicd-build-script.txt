@@ -1,0 +1,75 @@
+# 1. One command, from a clean start
+# 2. The exit code is the answer
+%mkdir ~/tea-app; cd ~/tea-app
+%file ~/tea-app/app.py
+from prices import PRICES
+print("3 teas cost", 3 * PRICES["tea"])
+%end
+%file ~/tea-app/prices.py
+PRICES = {"tea": 12, "coffee": 20}
+%end
+%file ~/tea-app/menu.txt
+tea 12
+coffee 20
+%end
+grep -q tea menu.txt
+echo $?
+grep -q juice menu.txt
+echo $?
+# 3. A script that lies
+%exe ~/tea-app/bad.sh
+#!/bin/bash
+mkdir -p dist
+cp app.py prcies.py dist/
+echo "Build finished"
+%end
+cat bad.sh
+./bad.sh
+echo $?
+# 4. The line set -euo pipefail
+%exe ~/tea-app/build.sh
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+rm -rf dist
+mkdir dist
+cp app.py prcies.py dist/
+echo "Build finished"
+%end
+sed -i 's/^mkdir/set -euo pipefail\nmkdir/' bad.sh
+./bad.sh
+echo $?
+cat sales.txt | sort
+echo $?
+set -o pipefail
+cat sales.txt | sort
+echo $?
+%set +o pipefail
+# 5. The limits of set -e
+%file ~/tea-app/trap.sh
+#!/bin/bash
+set -euo pipefail
+check() {
+  grep -q juice menu.txt
+  echo "check done"
+}
+if check; then echo "juice is on the menu"; fi
+%end
+cat trap.sh
+bash trap.sh
+# 6. Short names with make
+%file ~/tea-app/Makefile
+.PHONY: build clean
+build: dist/tea-app.tar.gz
+
+dist/tea-app.tar.gz: app.py prices.py
+	mkdir -p dist
+	tar -czf dist/tea-app.tar.gz app.py prices.py
+
+clean:
+	rm -rf dist
+%end
+%rm -rf dist
+cat Makefile
+make build
+make build

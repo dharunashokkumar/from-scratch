@@ -1,0 +1,10 @@
+# 1. Jobs run at the same time
+%mkdir -p ~/tea-app; cd ~/tea-app
+SECONDS=0; sleep 2; sleep 1; echo "$SECONDS seconds"
+SECONDS=0; (sleep 2 & sleep 1 & wait); echo "$SECONDS seconds"
+# 3. The cache: do not download it again
+%echo "flask==3.1.2" > requirements.txt
+cat requirements.txt
+sha256sum requirements.txt | cut -c1-12
+echo "requests==2.32.5" >> requirements.txt
+sha256sum requirements.txt | cut -c1-12

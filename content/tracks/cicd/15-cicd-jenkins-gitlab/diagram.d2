@@ -1,0 +1,31 @@
+direction: right
+
+push: "The same push" {style.fill: "#e7f5ff"}
+
+gh: "GitHub Actions" {
+  style.fill: "#fff3bf"
+  f: ".github/workflows/*.yml"
+  r: "runner\njobs, needs, run"
+  f -> r
+}
+gl: "GitLab CI" {
+  style.fill: "#fff3bf"
+  f: ".gitlab-ci.yml"
+  r: "runner\nstages, script"
+  f -> r
+}
+je: "Jenkins, your own server" {
+  style.fill: "#fff3bf"
+  f: "Jenkinsfile"
+  c: "controller\n+ plugins"
+  r: "agent\nstage, steps, sh"
+  f -> c -> r
+}
+work: "make lint\nmake test\nmake package" {style.fill: "#d8f3dc"}
+
+push -> gh.f
+push -> gl.f
+push -> je.f
+gh.r -> work
+gl.r -> work
+je.r -> work

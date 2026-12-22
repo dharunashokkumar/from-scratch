@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "What is the difference between continuous delivery and continuous deployment?"
+    options:
+      - "Delivery is for web apps, deployment is for phone apps"
+      - "In delivery a person decides when to release, in deployment every green change goes out by itself"
+      - "Delivery has no tests, deployment has tests"
+      - "There is no difference, both words mean CI"
+    answer: 1
+    explain: "Both keep main ready for users. Only the start of the last step differs."
+  - type: mcq
+    q: "A team has a server that tests every push. Each developer works on an own branch for two months before the merge. What is missing for real CI?"
+    options:
+      - "A second test server"
+      - "A person who presses the release button"
+      - "Merging small pieces into main often"
+      - "A copy of production"
+    answer: 2
+    explain: "Integration means joining work. After two months the joining is late and painful, even with good tests."
+  - type: order
+    q: "Put the stations of the road in order."
+    options:
+      - "Deploy: install the version on the server"
+      - "Code: edit and commit"
+      - "Test: check that it works"
+      - "Build: make something that can run"
+    answer: [1, 3, 2, 0]
+    explain: "You build what was committed, test what was built, and deploy only what passed."
+  - type: short
+    q: "What do we call the environment that real users reach? One word."
+    answer: "production"
+    explain: "Staging is a copy for a last look. Production is the real one."
+  - type: mcq
+    q: "The app works on Ravi's laptop and fails on the server. Which reason fits this pattern best?"
+    options:
+      - "The users typed the address wrongly"
+      - "Git lost a commit during the night"
+      - "The code is too long for a server"
+      - "Something exists only on the laptop, such as a file, a setting or a library version"
+    answer: 3
+    explain: "The code is the same, so look for a difference between the two environments."
+  - type: mcq
+    q: "Which sentence describes DevOps best?"
+    options:
+      - "Developers and operations share the whole road from code to running system"
+      - "A program that you install on the server"
+      - "The operations team writes all the code"
+      - "Developers do not need tests any more"
+    answer: 0
+    explain: "It is a way of working. Tools support it, but no tool replaces it."

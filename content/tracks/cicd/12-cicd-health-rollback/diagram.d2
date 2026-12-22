@@ -1,0 +1,15 @@
+direction: right
+
+deploy: "Switch to the\nnew version" {style.fill: "#e7f5ff"}
+health: "Health check\nwith a time limit" {shape: diamond; style.fill: "#fff3bf"}
+smoke: "Smoke test\n3 teas cost 36" {shape: diamond; style.fill: "#fff3bf"}
+live: "New version is live" {style.fill: "#d8f3dc"}
+back: "Rollback\nold version again,\npipeline is red" {style.fill: "#ffe3e3"}
+db: "Database\nfits old AND new version" {shape: cylinder}
+
+deploy -> health
+health -> smoke: "200"
+smoke -> live: "right"
+health -> back: "no answer"
+smoke -> back: "wrong"
+back -> db: "works only if" {style.stroke-dash: 3}

@@ -1,0 +1,38 @@
+- {step: 1, name: the word of GitHub for the agent, pass: false, do: "printf 'A: .gitlab-ci.yml\\nB: Jenkinsfile\\nC: runner\\nD: script\\nE: merge request\\n' > /lab/words.txt"}
+- {step: 1, name: small letters, pass: true, do: "printf 'a .gitlab-ci.yml\\nb Jenkinsfile\\nc Agent\\nd script\\ne merge requests\\n' > /lab/words.txt"}
+- step: 2
+  name: the package is built twice
+  pass: false
+  do: "cd /lab/old; printf 'build-package:\\n  stage: build\\n  script: make package\\ntry-package:\\n  stage: test\\n  script: [make package, make try]\\n' > .gitlab-ci.yml; git commit -qam x"
+- step: 2
+  name: default stages and needs
+  pass: true
+  do: "cd /lab/old; printf 'build-package:\\n  stage: build\\n  script: make package\\n  artifacts: {paths: [dist/menu.txt]}\\ntry-package:\\n  needs: [build-package]\\n  script: make try\\n' > .gitlab-ci.yml; git commit -qam x"
+- step: 3
+  name: package runs on every branch
+  pass: false
+  do: "cd /lab/shop; printf 'stages: [check, package]\\nlint: {stage: check, script: make lint}\\ntest: {stage: check, script: make test}\\npackage:\\n  stage: package\\n  script: make package\\n  artifacts: {paths: [dist/]}\\n' > .gitlab-ci.yml; git add .; git commit -qm x"
+- step: 3
+  name: each check has an own stage
+  pass: false
+  do: "cd /lab/shop; printf 'stages: [lint, test, package]\\nlint: {stage: lint, script: make lint}\\ntest: {stage: test, script: make test}\\npackage:\\n  stage: package\\n  script: make package\\n  artifacts: {paths: [dist/]}\\n  rules:\\n    - if: $CI_COMMIT_BRANCH == \"main\"\\n' > .gitlab-ci.yml; git add .; git commit -qm x"
+- step: 3
+  name: default branch in the rule
+  pass: true
+  do: "cd /lab/shop; printf 'lint: {stage: build, script: [make lint]}\\ntest: {stage: build, script: [make test]}\\npackage:\\n  stage: deploy\\n  script: make package\\n  artifacts: {paths: [dist]}\\n  rules:\\n    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH\\n' > .gitlab-ci.yml; git add .; git commit -qm x"
+- step: 4
+  name: failures are swallowed
+  pass: false
+  do: "cd /lab/shop; printf \"pipeline { agent any\\nstages {\\nstage('Lint') { steps { sh 'make lint || true' } }\\nstage('Test') { steps { sh 'make test' } }\\nstage('Package') { steps { sh 'make package'; archiveArtifacts 'dist/menu.txt' } }\\n}\\n}\\n\" > Jenkinsfile; git add .; git commit -qm x"
+- step: 4
+  name: short form, comments and a pattern
+  pass: true
+  do: "cd /lab/shop; printf \"// the shop\\npipeline {\\n  agent any\\n  stages {\\n    stage('Lint') { steps { sh 'make lint' } }\\n    stage('Test') { steps { sh '''\\n      make test\\n    ''' } }\\n    stage('Package') {\\n      steps { sh(script: 'make package') }\\n      post { success { archiveArtifacts artifacts: 'dist/**' } }\\n    }\\n  }\\n}\\n\" > Jenkinsfile; git add .; git commit -qm x"
+- step: 5
+  name: deploy on every branch
+  pass: false
+  do: "cd /lab/shop; python3 -c 's=open(\"Jenkinsfile\").read(); e=\"    }\\n}\\n\"; open(\"Jenkinsfile\",\"w\").write(s[:-len(e)]+\"stage(\\x27Deploy\\x27) { environment { TOKEN = credentials(\\x27shop-token\\x27) }\\nsteps { sh \\x27make deploy\\x27 } }\\n\"+e)'; git commit -qam x"
+- step: 5
+  name: the value stands in the file
+  pass: false
+  do: "cd /lab/shop; v=$(cut -d= -f2 /lab/tools/credentials.env) python3 -c 'import os; s=open(\"Jenkinsfile\").read(); e=\"    }\\n}\\n\"; open(\"Jenkinsfile\",\"w\").write(s[:-len(e)]+\"stage(\\x27Deploy\\x27) { when { branch \\x27main\\x27 }\\nenvironment { TOKEN = \\x27\"+os.environ[\"v\"]+\"\\x27 }\\nsteps { sh \\x27make deploy\\x27 } }\\n\"+e)'; git commit -qam x"

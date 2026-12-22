@@ -1,0 +1,15 @@
+# 5. Two traps in Jenkins
+%mkdir -p ~/tea-app/dist ~/tea-app/menu; cd ~/tea-app
+%file ~/tea-app/Makefile
+.PHONY: try
+try:
+	@test -f dist/menu.txt || { echo "dist/menu.txt is missing"; exit 1; }
+	@echo "the package has $$(wc -l < dist/menu.txt) lines"
+%end
+%printf 'dist/\n' > .gitignore; printf 'tea 12\ncoffee 15\n' > dist/menu.txt; cp dist/menu.txt menu/en.txt
+%git init -q; git -c user.name=Ravi -c user.email=ravi@example.com add .; git -c user.name=Ravi -c user.email=ravi@example.com commit -qm "Add the shop"
+ls dist
+git status --short
+make try
+git clean -fdxq
+make try

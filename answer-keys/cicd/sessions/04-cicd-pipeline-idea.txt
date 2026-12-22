@@ -1,0 +1,66 @@
+# 1. Four words that every tool uses
+# 2. The runner starts with nothing
+%git init -q --bare ~/server/tea-app.git; mkdir ~/tea-app; cd ~/tea-app; git init -q
+%file ~/tea-app/Makefile
+.PHONY: lint test build
+lint:
+	@python3 -m py_compile price.py
+test:
+	@python3 test_price.py
+build:
+	@mkdir -p dist && cp price.py dist/ && echo "packed into dist"
+%end
+%file ~/tea-app/price.py
+from offers import OFF
+def total(price, count):
+    return price * count * (1 - OFF)
+%end
+%file ~/tea-app/test_price.py
+import sys
+from price import total
+if total(10, 10) != 90:
+    sys.exit("test failed: total(10, 10) must be 90")
+print("1 test passed")
+%end
+%printf 'dist/\n__pycache__/\n' > .gitignore; c "Add price rules"
+%echo 'OFF = 0.1' > offers.py
+%git remote add origin ~/server/tea-app.git; git push -q -u origin main
+make test
+git clone -q ~/server/tea-app.git ~/clean
+cd ~/clean
+make test 2>&1 | tail -n 2
+cd ~/tea-app
+git status --short
+# 3. A runner in a few lines
+%exe ~/ci/run.sh
+#!/bin/bash
+# usage: run.sh REPOSITORY BRANCH
+unset GIT_DIR
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git clone -q --branch "$2" "$1" "$work" || exit 1
+cd "$work"
+for stage in lint test build; do
+  echo "== $stage"
+  make "$stage" || { echo "RED at $stage"; exit 1; }
+done
+echo "GREEN"
+%end
+cat ~/ci/run.sh
+git add offers.py
+git commit -q -m "Add the forgotten offers file"
+git push -q
+~/ci/run.sh ~/server/tea-app.git main
+# 4. The trigger: a push starts the run
+%exe ~/server/tea-app.git/hooks/post-receive
+#!/bin/bash
+while read old new ref; do
+  ~/ci/run.sh "$PWD" "${ref#refs/heads/}"
+done
+%end
+cat ~/server/tea-app.git/hooks/post-receive
+sed -i 's/count \*/count +/' price.py
+git commit -q -am "Tidy the formula"
+git push
+# 5. What green and red mean for the team
+# 6. Why small merges often

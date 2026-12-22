@@ -1,0 +1,52 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the bakery."
+    pairs:
+      - ["production", "the shop where customers buy"]
+      - ["test", "tasting a piece first"]
+      - ["deploy", "carrying the packed cake into the shop"]
+      - ["pipeline", "the conveyor belt"]
+    explain: "The belt does the carrying and the tasting the same way each time."
+  - after: see
+    type: truefalse
+    q: "In the trace, users see the new price of 12 as soon as Ravi's change is merged into main."
+    answer: false
+    explain: "A merge changes the code on the Git server. Users see it only after the deploy to production."
+  - after: "The road has fixed stations"
+    type: fill
+    q: "The copy of the system for a last look before production is called ___."
+    options: ["laptop", "staging", "release"]
+    answer: 1
+    explain: "Staging should be as similar to production as possible, but without real users."
+  - after: "What goes wrong by hand"
+    type: output
+    q: "You copied only app.py to the server. app.py begins with: from prices import PRICES. What do you see there?"
+    code: "$ cp app.py ~/server/\n$ cd ~/server\n$ python3 app.py"
+    options: ["3 teas cost 36", "Nothing, the program waits", "ModuleNotFoundError: No module named 'prices'"]
+    answer: 2
+    explain: "Python looks for prices.py next to app.py. That file stayed on the laptop."
+  - after: "Dev and Ops wanted different things"
+    type: mcq
+    q: "Why did Ops teams in the old model prefer few releases?"
+    options: ["They were measured by a calm system, and each change is a risk", "They were not able to copy files", "Users pay for each release"]
+    answer: 0
+    explain: "Dev was paid for change and Ops for calm. DevOps gives both the same goal."
+  - after: "CI: join often, check each time"
+    type: mcq
+    q: "main has just turned red. What does a CI team do first?"
+    options: ["Start the next feature and wait", "Delete the failing test", "Repair main or take the change back"]
+    answer: 2
+    explain: "Everybody builds on main. While it is red, nobody can tell whether a new change is good."
+  - after: "The two meanings of CD"
+    type: mcq
+    q: "Every green change is packed, and Anu releases it on Tuesday with one click. What is this?"
+    options: ["Continuous deployment", "Continuous delivery", "Only continuous integration"]
+    answer: 1
+    explain: "It is always ready, and a person picks the moment. Without the click it would be continuous deployment."
+  - after: "How a team begins"
+    type: order
+    q: "Put the first steps of a team in a sensible order, as in the lesson."
+    options: ["A server runs build and tests on each push", "Everything is in Git", "The deploy is automatic", "One command builds the project"]
+    answer: [1, 3, 0, 2]
+    explain: "The server can only run what a command can do, and an automatic deploy is only safe after automatic checks."

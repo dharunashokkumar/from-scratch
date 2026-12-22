@@ -1,0 +1,46 @@
+# 1. The file, line by line
+%mkdir -p ~/tea-app/.github/workflows; cd ~/tea-app
+%file ~/tea-app/.github/workflows/checks.yml
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: make test
+%end
+%file ~/tea-app/Makefile
+.PHONY: test
+test:
+	@python3 -m unittest -q
+%end
+%file ~/tea-app/price.py
+def total(price, count):
+    return price * count + tax
+%end
+%file ~/tea-app/test_price.py
+import unittest
+from price import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_two_teas(self):
+        self.assertEqual(total(12, 2), 24)
+%end
+cat .github/workflows/checks.yml
+# 2. The events: when does it run?
+# 3. uses and run
+# 4. Each run step is a new shell
+%mkdir docs; echo hello > docs/index.txt
+bash -e -c 'cd docs; colour=red; ls'
+bash -e -c 'pwd; echo "colour is: $colour"'
+# 5. Reading a red log
+make test 2>&1 | grep -e File -e Error
+make test > /dev/null 2>&1; echo $?
+# 6. The required check on a pull request

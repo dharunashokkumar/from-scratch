@@ -1,0 +1,21 @@
+- {step: 1, name: D as patch, pass: false, do: "printf 'A: 1.4.3\\nB: 1.5.0\\nC: 2.0.0\\nD: 1.4.3\\n' > /lab/versions.txt"}
+- step: 2
+  name: light tag
+  pass: false
+  do: "cd /lab/shop; sed -i 's/^## 1.4.2/## 1.5.0\\n- juice\\n- lines\\n\\n## 1.4.2/' CHANGELOG.md; git commit -qam x; git tag v1.5.0; git push -q origin main v1.5.0"
+- step: 2
+  name: tag before the changelog
+  pass: false
+  do: "cd /lab/shop; git tag -a v1.5.0 -m x; sed -i 's/^## 1.4.2/## 1.5.0\\n- juice\\n- lines\\n\\n## 1.4.2/' CHANGELOG.md; git commit -qam x; git push -q origin main v1.5.0"
+- step: 3
+  name: packs the working folder
+  pass: false
+  do: "printf 'set -e\\nmkdir /lab/releases/$1\\ncd /lab/shop\\ntar -czf /lab/releases/$1/shop.tar.gz *.py\\ncd /lab/releases/$1; sha256sum shop.tar.gz > SHA256SUMS\\n' > /lab/release.sh; bash /lab/release.sh 1.5.0; bash /lab/release.sh 1.4.2"
+- step: 3
+  name: archive with prefix
+  pass: true
+  do: "printf 'set -e\\ncd /lab/shop\\ngit rev-parse -q --verify refs/tags/v$1\\nmkdir /lab/releases/$1\\ngit archive --prefix=shop/ v$1 | gzip > /lab/releases/$1/shop.tar.gz\\ncd /lab/releases/$1; sha256sum shop.tar.gz > SHA256SUMS\\n' > /lab/release.sh; bash /lab/release.sh 1.5.0; bash /lab/release.sh 1.4.2"
+- step: 5
+  name: no checksum
+  pass: false
+  do: "printf 'set -e\\ncp /lab/releases/$1/shop.tar.gz /lab/env/$2/\\necho $1 > /lab/env/$2/version\\n' > /lab/promote.sh; bash /lab/promote.sh 1.5.0 staging; bash /lab/promote.sh 1.5.0 production"

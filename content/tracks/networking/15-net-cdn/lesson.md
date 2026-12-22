@@ -122,6 +122,9 @@ switch over at their own times. With a long max-age (say a day) that window is a
 is why changing files keep fixed names only with short max-age, and long-lived files get a
 new versioned name on every deploy.
 
+Without a versioned name, users would keep the old CSS until max-age runs out, and you could not
+reach into their browsers to remove it.
+
 ## Learn
 
 ### What a CDN is

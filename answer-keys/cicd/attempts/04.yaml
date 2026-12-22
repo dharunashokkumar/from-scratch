@@ -1,0 +1,32 @@
+- step: 1
+  name: delete the import
+  pass: false
+  do: "cd /lab/shop; printf 'TAX = 5\\ndef total(p, c):\\n    return p * c + TAX\\n' > price.py; git commit -qam x; git push -q"
+- step: 1
+  name: commit without push
+  pass: false
+  do: "cd /lab/shop; git add tax.py; git commit -qm x"
+- step: 2
+  name: no stop at red
+  pass: false
+  do: "printf 'w=$(mktemp -d); git clone -q -b $2 $1 $w; cd $w; for s in lint test build; do echo $s; make $s || r=$s; done; rm -rf $w; [ -z \"$r\" ] && echo GREEN || { echo RED at $r; exit 1; }\\n' > /lab/ci/run.sh"
+- step: 2
+  name: folder stays
+  pass: false
+  do: "printf 'w=$(mktemp -d); git clone -q -b $2 $1 $w; cd $w; for s in lint test build; do echo $s; make $s || { echo RED at $s; exit 1; }; done; echo GREEN\\n' > /lab/ci/run.sh"
+- step: 2
+  name: subshell version
+  pass: true
+  do: "printf 'w=$(mktemp -d)\\ngit clone -q -b \"$2\" \"$1\" $w/src\\n( cd $w/src; for s in lint test build; do echo $s; make $s || { echo RED at $s; exit 1; }; done; echo GREEN )\\nr=$?; rm -rf $w; exit $r\\n' > /lab/ci/run.sh"
+- step: 3
+  name: always main
+  pass: false
+  do: "printf '#!/bin/bash\\nunset GIT_DIR\\nbash /lab/ci/run.sh /lab/server/shop.git main\\n' > /lab/server/shop.git/hooks/post-receive; chmod +x /lab/server/shop.git/hooks/post-receive"
+- step: 3
+  name: fixed repository path
+  pass: true
+  do: "printf '#!/bin/bash\\nunset GIT_DIR\\nread a b c\\nbash /lab/ci/run.sh /lab/server/shop.git ${c#refs/heads/}\\n' > /lab/server/shop.git/hooks/post-receive; chmod +x /lab/server/shop.git/hooks/post-receive"
+- step: 4
+  name: merges first
+  pass: false
+  do: "printf 't=$(mktemp -d); git clone -q $1 $t/r; cd $t/r; git merge -q origin/$2; git push -q origin main; bash /lab/ci/run.sh $1 $2\\n' > /lab/ci/merge.sh"
