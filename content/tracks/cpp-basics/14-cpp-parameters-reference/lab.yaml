@@ -1,0 +1,74 @@
+id: cpp-parameters-reference-lab
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+title: Change the real thing
+steps:
+  - prompt: "Fix addBonus so that it adds bonus to the caller's marks. If the result is above 100, make it exactly 100."
+    hint: "Look at the first line: is marks a copy or the original? After adding, use one if for the limit."
+  - prompt: "Complete swapNumbers so that the two variables in main change places."
+    hint: "Two & signs and a third variable to hold one value for a moment."
+  - prompt: "Complete minMax(a, b, c, low, high): put the smallest of the three numbers in low and the largest in high."
+    hint: "Start with low = a and high = a. Then compare b and c with them."
+  - prompt: "Complete splitTime(total, hours, minutes): total is a number of minutes. 135 minutes is 2 hours and 15 minutes."
+    hint: "One hour is 60 minutes. Division gives the hours, the remainder gives the minutes. Do the parameters need &?"
+io: |
+  Input: commands, one per line.
+    bonus m b       prints the marks after addBonus
+    swap a b        prints the two values after swapNumbers
+    minmax a b c    prints the smallest and the largest
+    time total      prints hours and minutes
+  Output: one line per command.
+tests:
+  - name: sample
+    input: |
+      bonus 60 5
+      swap 3 8
+      minmax 4 9 2
+      time 135
+    expected: |
+      65
+      8 3
+      2 9
+      2 15
+  - name: bonus stops at 100
+    input: |
+      bonus 98 5
+      bonus 95 5
+      bonus 70 0
+    expected: |
+      100
+      100
+      70
+  - name: swap equal and negative values
+    input: |
+      swap 7 7
+      swap -1 4
+    expected: |
+      7 7
+      4 -1
+  - name: minmax in every order
+    input: |
+      minmax 1 2 3
+      minmax 3 2 1
+      minmax 2 3 1
+      minmax 5 5 5
+      minmax -4 -9 -1
+    expected: |
+      1 3
+      1 3
+      1 3
+      5 5
+      -9 -1
+  - name: time edges
+    input: |
+      time 0
+      time 59
+      time 60
+      time 1439
+    expected: |
+      0 0
+      0 59
+      1 0
+      23 59
