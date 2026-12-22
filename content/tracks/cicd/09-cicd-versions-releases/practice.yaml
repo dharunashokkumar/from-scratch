@@ -1,0 +1,46 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the medicine factory."
+    pairs:
+      - ["version", "the batch number on the box"]
+      - ["changelog", "the leaflet"]
+      - ["checksum", "the seal"]
+      - ["promote", "the same box goes to the next shelf"]
+    explain: "The box is never opened or mixed again between the test shelf and the shop."
+  - after: "Semantic versioning"
+    type: output
+    q: "What is the last line?"
+    code: "$ printf '1.10.0\\n1.9.0\\n1.2.0\\n' | sort -V"
+    options: ["1.9.0", "1.10.0", "1.2.0"]
+    answer: 1
+    explain: "10 is more than 9. Each part is a whole number, not a decimal."
+  - after: "The tag connects number and code"
+    type: truefalse
+    q: "git push origin main also sends all new tags."
+    answer: false
+    explain: "Name the tag: git push origin v1.5.0. Otherwise it stays on your laptop."
+  - after: "A changelog is for people"
+    type: mcq
+    q: "Which line is best for a changelog?"
+    options: ["fix: typo again", "Changed 14 files in src", "The total now includes the delivery fee"]
+    answer: 2
+    explain: "It tells the user what is different. The files are interesting only for developers."
+  - after: "Build once"
+    type: mcq
+    q: "Which value must NOT be inside the built file?"
+    options: ["The version number", "The address of the production database", "The menu page"]
+    answer: 1
+    explain: "It differs between environments, so it comes from outside. The version belongs to the file."
+  - after: "The checksum proves that it is the same file"
+    type: fill
+    q: "A checksum does not prove who made a file. For that you need a ___."
+    options: ["signature", "bigger checksum", "changelog"]
+    answer: 0
+    explain: "An attacker can compute a new checksum, but cannot sign without the private key."
+  - after: "Promote, and go back"
+    type: mcq
+    q: "1.5.0 fails in production. What is the quickest safe way back in this model?"
+    options: ["Check out old code on a laptop and build it", "Move the tag v1.5.0", "Deploy the stored 1.4.2 again"]
+    answer: 2
+    explain: "The old file is in the store and was tested. No build is needed under pressure."

@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Your library is at 2.3.1. You remove an old function that users call. Which version comes next?"
+    options:
+      - "2.3.2"
+      - "2.4.0"
+      - "3.0.0"
+      - "2.3.1 again, with a new tag"
+    answer: 2
+    explain: "Something old stops working, so MAJOR goes up and the other two go back to 0."
+  - type: mcq
+    q: "Why do staging and production get the same file, and not two builds of the same commit?"
+    options:
+      - "Two builds can differ, for example through a newer library, and then the tested file is not the deployed one"
+      - "Git allows only one build per commit"
+      - "Production servers cannot store new files"
+      - "Two builds are not allowed by SemVer"
+    answer: 0
+    explain: "Same source does not guarantee same result. Test it, then deploy exactly that file."
+  - type: short
+    q: "sha256sum prints a short fingerprint of a file. What is the general word for it? One word."
+    answer: "checksum"
+    explain: "If one character of the file changes, the checksum changes."
+  - type: mcq
+    q: "Version 1.5.0 is published and has a bug. What do you do?"
+    options:
+      - "Move the tag v1.5.0 to the repaired commit"
+      - "Delete the changelog"
+      - "Tell the users to download 1.5.0 once more"
+      - "Release 1.5.1"
+    answer: 3
+    explain: "Others may have the first 1.5.0 already. One number must always mean one content."
+  - type: order
+    q: "Put the way of a release in order."
+    options:
+      - "The same file is promoted to production"
+      - "The pipeline builds one file and its checksum"
+      - "A green commit gets the tag v1.5.0"
+      - "The file is tested on staging"
+    answer: [2, 1, 3, 0]
+    explain: "Tag, build once, test, promote. Nothing is built after the test."
+  - type: mcq
+    q: "The same file must run on staging and in production with two databases. Where does the address of the database come from?"
+    options:
+      - "It is written into the code before each build"
+      - "From outside at the start, for example from an environment variable"
+      - "From the version number"
+      - "From the changelog"
+    answer: 1
+    explain: "If the address were inside, you would need two different files."

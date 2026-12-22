@@ -1,0 +1,43 @@
+# 1. Semantic versioning
+printf '1.10.0\n1.9.0\n1.2.0\n' | sort
+printf '1.10.0\n1.9.0\n1.2.0\n' | sort -V
+# 2. The tag connects number and code
+%git init -q --bare ~/server.git; mkdir ~/tea-app; cd ~/tea-app; git init -q; git remote add origin ~/server.git
+%printf 'PRICES = {"tea": 12}\n' > prices.py; c "fix: correct the tea price"; tick; git tag -a v1.4.2 -m "Version 1.4.2"
+%printf 'PRICES = {"tea": 12, "juice": 8}\n' > prices.py; c "feat: add juice"
+%echo 'print("open")' > app.py; c "fix: open on Sunday"; git push -q origin main --tags
+git log --oneline v1.4.2..main
+git tag -a v1.5.0 -m "Version 1.5.0"
+git push origin v1.5.0
+git describe
+# 3. A changelog is for people
+%file ~/tea-app/CHANGELOG.md
+# Changelog
+
+## 1.5.0 - 2026-12-01
+### Added
+- Juice is on the menu.
+### Fixed
+- The shop page is open on Sunday.
+
+## 1.4.2 - 2026-11-20
+### Fixed
+- The price of tea is 12.
+%end
+cat CHANGELOG.md
+# 4. Build once
+%file ~/tea-app/app.py
+import os
+print("shop at", os.environ.get("SHOP_URL", "not set"))
+%end
+SHOP_URL=https://staging.example.com python3 app.py
+SHOP_URL=https://shop.example.com python3 app.py
+# 5. The checksum proves that it is the same file
+%mkdir ~/release; printf 'tea app, version 1.5.0\n' > ~/release/tea-app-1.5.0.txt; cd ~/release
+sha256sum tea-app-1.5.0.txt > SHA256SUMS
+cat SHA256SUMS
+sha256sum -c SHA256SUMS
+echo " " >> tea-app-1.5.0.txt
+sha256sum -c SHA256SUMS
+echo $?
+# 6. Promote, and go back
