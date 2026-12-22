@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -74,6 +75,13 @@ func TestMigrateDownUp(t *testing.T) {
 	migs, err := pg.Migrations()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, m := range migs {
+		// The server applies every migrations/*.sql: a down script or a
+		// misnamed file there would run on the next start.
+		if !regexp.MustCompile(`^[0-9]{4}_[a-z0-9_]+$`).MatchString(m.Version) {
+			t.Errorf("migration name %q, want NNNN_snake_name.sql (downs go in down/)", m.Version)
+		}
 	}
 	full := tables()
 	for i := len(migs) - 1; i > 0; i-- {

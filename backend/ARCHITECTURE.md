@@ -14,9 +14,10 @@ backend/
     content/                    loader, validator, markdown + D2 render, interview.md parser, quiz scoring
       testdata/tracks/          fixture library (linux x2, dsa x1) used by all tests
     store/                      domain types + Store interface (store.go)
-      pg/                       Postgres impl (pgx/v5), migrations embedded (pg/migrations/NNNN_name.sql)
+      pg/                       Postgres impl (pgx/v5), migrations embedded (pg/migrations/NNNN_name.sql, downs in down/)
       mem/                      in-memory fake (unit tests)
       storetest/                one conformance suite run against pg and mem
+    practice/                   timed browser practice sets: rules + scoring, attempts kept through store
     learn/                      learning rules: view/quiz/lab/interview -> progress + skills
     auth/                       argon2id, sessions, API tokens, device-code, middleware (iface.go = contract)
     jobs/                       queue hub + agent WebSocket + SSE fan-out (iface.go = contract)
