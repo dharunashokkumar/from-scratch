@@ -11,7 +11,7 @@
     <p class="p-count" data-count-label>{{len $d.Cards}} cards</p>
   </header>
   <div class="p-stage">
-    <div class="p-title">{{with $d.Sub}}<p>{{.}}</p>{{end}}<h1>{{$d.Heading}}</h1></div>
+    <div class="p-title">{{with $d.Sub}}<p>{{.}}</p>{{end}}<h1{{if and $d.Cards (eq $d.Heading (index $d.Cards 0).Title)}} class="sr-only"{{end}}>{{$d.Heading}}</h1></div>
     {{- with $d.Better}}
     <p class="notice warn">This builds on <a href="/lessons/{{.ID}}">{{.Title}}</a>. You can go on here, but it is easier after that.</p>
     {{- end}}

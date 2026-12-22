@@ -1,7 +1,6 @@
 /* from-scratch UI script (no build step, CSP script-src 'self').
  *
  * 1. Copy buttons: <button data-copy="text">.
- *    The page opens at the learner's current step on the path.
  * 2. What htmx leaves to the page: buttons are off while their form is being
  *    sent, a failed request says so in the form's target, and the live tutor
  *    output stays scrolled to its end.
@@ -22,13 +21,6 @@
       navigator.clipboard.writeText(text).then(done, function () {});
     }
   });
-
-  // The path: bring the current step into view when it is far down.
-  var now = document.querySelector('[data-now]');
-  if (now && !location.hash && window.scrollY === 0) {
-    var box = now.getBoundingClientRect();
-    if (box.top > window.innerHeight * 1.4) now.scrollIntoView({ block: 'center', behavior: 'auto' });
-  }
 
   function buttons(e, off) {
     var form = e.detail.elt;

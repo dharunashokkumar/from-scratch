@@ -199,7 +199,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 
 header.site { background: var(--paper); border-bottom: 1px solid var(--rule); }
 .bar { max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: stretch; gap: 1.5rem; min-height: 3.25rem; flex-wrap: wrap; }
-.bar .brand { height: auto; gap: .55rem; font-weight: 700; font-size: 1rem; color: var(--ink); letter-spacing: -.01em; }
 .bar ul { list-style: none; display: flex; gap: .25rem 1.4rem; margin: 0 0 0 auto; padding: 0; align-items: stretch; flex-wrap: wrap; }
 .bar li { margin: 0; display: flex; align-items: center; }
 .bar a, .bar .linkish { color: var(--ink-2); text-decoration: none; font-size: var(--t-ui); display: flex; align-items: center; height: 100%; border-bottom: 2px solid transparent; padding-top: 2px; }
