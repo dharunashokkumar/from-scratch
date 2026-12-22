@@ -1,0 +1,66 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to Meena's laddoo boxes."
+    pairs:
+      - ["factor", "a box size with none left loose"]
+      - ["remainder", "the loose laddoos left over"]
+      - ["HCF", "biggest box that fits two orders"]
+      - ["LCM", "smallest count that fits both box sizes"]
+    explain: "HCF looks for the biggest box and LCM for the smallest shared count. Mixing these two is the most common mistake."
+  - after: "Types of numbers"
+    type: truefalse
+    q: "Every prime number is odd."
+    answer: false
+    explain: "2 has exactly two factors, 1 and 2, so it is prime. It is the only even prime."
+  - after: "Divisibility rules from 2 to 13"
+    type: mcq
+    q: "Which number is divisible by 9?"
+    options: ["4,529", "3,619", "4,527", "2,390"]
+    answer: 2
+    explain: "4 + 5 + 2 + 7 = 18, and 18 is divisible by 9. Ending in 9 tells you nothing about division by 9."
+  - after: "Prime factorisation and the number of factors"
+    type: mcq
+    q: "80 = 2^4 x 5. How many factors does 80 have?"
+    options: ["10", "4", "5", "8"]
+    answer: 0
+    explain: "Add 1 to each power and multiply: (4 + 1) x (1 + 1) = 10. You get 4 if you forget to add the 1s."
+  - after: "HCF and LCM"
+    type: fill
+    q: "To find the HCF, take each common prime with its ___ power."
+    options: ["largest", "smallest", "total"]
+    answer: 1
+    explain: "The HCF must divide both numbers, so it can only use what both have. The largest power is for the LCM."
+  - after: "HCF and LCM word problems: read the key word"
+    type: match
+    q: "Match the words in the question to the tool."
+    pairs:
+      - ["bells ring together again", "LCM"]
+      - ["largest square tile", "HCF"]
+      - ["largest divisor, same remainder", "HCF of the differences"]
+      - ["smallest number, remainder r each time", "LCM + r"]
+    explain: "\"Together again\" needs a shared multiple. \"Largest\" needs a shared divisor."
+  - after: "Remainders"
+    type: mcq
+    q: "What is the remainder when 23 x 31 is divided by 7? Reduce each number first."
+    options: ["5", "1", "2", "6"]
+    answer: 3
+    explain: "23 leaves 2 and 31 leaves 3, and 2 x 3 = 6. Reducing first keeps the numbers small."
+  - after: "Remainder of a big power: find the cycle"
+    type: mcq
+    q: "The remainders of 2^1, 2^2, 2^3 divided by 7 are 2, 4, 1, and then repeat. What is the remainder of 2^20?"
+    options: ["1", "4", "2", "6"]
+    answer: 1
+    explain: "The cycle has length 3, and 20 = 3 x 6 + 2. Place 2 in the cycle is 4."
+  - after: "Unit digit (last digit) of a power"
+    type: mcq
+    q: "The last digits of powers of 3 go 3, 9, 7, 1 and repeat. What is the last digit of 3^20?"
+    options: ["3", "9", "7", "1"]
+    answer: 3
+    explain: "20 / 4 leaves 0, and leftover 0 means the last place in the cycle. That place is 1."
+  - after: "Trailing zeros of n!"
+    type: mcq
+    q: "How many zeros are at the end of 30!?"
+    options: ["6", "7", "10", "3"]
+    answer: 1
+    explain: "30 / 5 = 6 and 30 / 25 = 1, so there are 6 + 1 = 7 fives. Stopping at 6 misses the second 5 inside 25."
