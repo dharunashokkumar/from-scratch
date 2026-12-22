@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,7 +32,7 @@ func runCLI(args ...string) (int, string, string) {
 }
 
 func TestStateCommand(t *testing.T) {
-	var slow bool
+	var slow atomic.Bool // set by the test, read by the server goroutine
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+protocol.PathState, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {
@@ -39,7 +40,7 @@ func TestStateCommand(t *testing.T) {
 			json.NewEncoder(w).Encode(protocol.ErrorResponse{Error: "unauthorized"})
 			return
 		}
-		if slow {
+		if slow.Load() {
 			select {
 			case <-time.After(3 * time.Second):
 			case <-r.Context().Done():
@@ -75,7 +76,7 @@ func TestStateCommand(t *testing.T) {
 	}
 
 	// Server too slow: give up within the timeout, non-zero exit, nothing on stdout.
-	slow = true
+	slow.Store(true)
 	old := StateTimeout
 	StateTimeout = 300 * time.Millisecond
 	defer func() { StateTimeout = old }()
@@ -84,7 +85,7 @@ func TestStateCommand(t *testing.T) {
 	if code == 0 || out != "" || !strings.Contains(errs, "did not answer") || time.Since(start) > 2*time.Second {
 		t.Fatalf("slow %d %q %q %s", code, out, errs, time.Since(start))
 	}
-	slow = false
+	slow.Store(false)
 
 	// Bad token and no token.
 	t.Setenv("FROMSCRATCH_TOKEN", "bad")

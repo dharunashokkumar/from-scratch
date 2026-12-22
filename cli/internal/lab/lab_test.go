@@ -502,7 +502,8 @@ func TestDockerPlainLive(t *testing.T) {
 			{Prompt: "setup had network", Check: "grep -qx eth0 /root/net-during-setup"},
 			{Prompt: "setup used umask 022", Check: `test "$(stat -c %a /root/from-setup)" = 644`},
 			{Prompt: "checks use umask 022, root, /lab", Check: `touch /root/from-check && test "$(stat -c %a /root/from-check)" = 644 && test "$(id -u)" = 0 && test "$PWD" = /lab`},
-			{Prompt: "offline after setup", Check: `test "$(ls /sys/class/net | grep -vx lo)" = ""`},
+			// not /sys/class/net: some hosts add a bonding_masters file there
+			{Prompt: "offline after setup", Check: `test "$(grep : /proc/net/dev | grep -vc ' lo:')" = 0`},
 			{Prompt: "third try passes", Solution: "touch /root/done",
 				Check: `n=$(cat /root/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > /root/n; [ $n -ge 3 ] || { echo "try $n"; false; }`},
 		}}

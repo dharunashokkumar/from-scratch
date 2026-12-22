@@ -2,6 +2,9 @@ module github.com/dharunashokkumar/from-scratch
 
 go 1.26.0
 
+// Lab solutions: loose files from other modules, not packages of this one.
+ignore ./answer-keys
+
 require (
 	github.com/coder/websocket v1.8.17
 	github.com/jackc/pgx/v5 v5.13.0
