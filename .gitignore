@@ -1,6 +1,7 @@
 .claude/.state/
 .claude/settings.local.json
-learner/
+# learner data at the repo root only: learner-kit/learner/ is the product's seed
+/learner/
 __pycache__/
 *.pyc
 /bin/
