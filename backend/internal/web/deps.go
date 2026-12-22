@@ -11,6 +11,7 @@ import (
 	"github.com/dharunashokkumar/from-scratch/backend/internal/game"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/jobs"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/learn"
+	"github.com/dharunashokkumar/from-scratch/backend/internal/oauth"
 	"github.com/dharunashokkumar/from-scratch/backend/internal/store"
 )
 
@@ -21,11 +22,12 @@ type Deps struct {
 	Jobs    jobs.Hub
 	Learn   *learn.Service
 	Game    *game.Service // nil = built from Store, Learn and Lib
-	BaseURL string // e.g. https://prep.dharun.dev (no trailing slash)
-	DevMode bool   // reload templates from disk on each request
-	UIDir   string // with DevMode: path to ui/ on disk
+	BaseURL string        // e.g. https://prep.dharun.dev (no trailing slash)
+	DevMode bool          // reload templates from disk on each request
+	UIDir   string        // with DevMode: path to ui/ on disk
 
-	DownloadDir string // built command line tools, "" = none offered
+	DownloadDir string         // built command line tools, "" = none offered
+	OAuth       *oauth.Service // connected apps and the consent page; nil = off
 }
 
 // func New(d Deps) (*Server, error)

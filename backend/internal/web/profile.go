@@ -48,6 +48,9 @@ func (s *Server) prefsForm(r *http.Request) (*prefsForm, error) {
 	if err != nil {
 		return nil, err
 	}
+	if x := s.path(p.PathID); x != nil { // the stored path may be gone
+		p.PathID = x.ID
+	}
 	return &prefsForm{P: p, Paths: s.lib().Paths, Goals: goalChoices}, nil
 }
 

@@ -21,6 +21,8 @@ type Deps struct {
 	Lib   func() *content.Library
 	Learn *learn.Service
 	Game  *game.Service // XP, parts, notes; Handler builds one when nil
+
+	Challenge string // WWW-Authenticate of a 401; "" = plain Bearer
 }
 
 // func Handler(d Deps) http.Handler

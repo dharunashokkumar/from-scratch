@@ -236,7 +236,8 @@ func (s *Server) connected(r *http.Request, userID int64) (bool, error) {
 			return true, nil
 		}
 	}
-	return false, nil
+	apps, err := s.connectedApps(r)
+	return len(apps) > 0, err
 }
 
 func (s *Server) dismissMessage(w http.ResponseWriter, r *http.Request) {

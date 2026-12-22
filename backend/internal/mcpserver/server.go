@@ -71,7 +71,11 @@ func Handler(d Deps) http.Handler {
 	return protect.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if auth.UserFrom(r.Context()) == nil {
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("WWW-Authenticate", `Bearer realm="from-scratch"`)
+			challenge := d.Challenge
+			if challenge == "" {
+				challenge = `Bearer realm="from-scratch"`
+			}
+			w.Header().Set("WWW-Authenticate", challenge)
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
 			return
