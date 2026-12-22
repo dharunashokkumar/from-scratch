@@ -96,7 +96,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if len(args) > 0 {
 			dir = args[0]
 		}
-		return content.RunValidate(dir, cfg.D2Path, stdout)
+		return content.RunValidate(dir, content.Options{D2Path: cfg.D2Path, CacheDir: cfg.CacheDir}, stdout)
 	case "create-token":
 		return createToken(cfg, args, stdout, stderr)
 	default:
@@ -182,7 +182,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 	}
 	fail := func(err error) (*app, error) { st.Close(); return nil, err }
 
-	holder, problems, err := content.NewHolder(cfg.ContentDir, content.Options{D2Path: cfg.D2Path})
+	holder, problems, err := content.NewHolder(cfg.ContentDir, content.Options{D2Path: cfg.D2Path, CacheDir: cfg.CacheDir})
 	if err != nil {
 		return fail(fmt.Errorf("load content from %s: %w", cfg.ContentDir, err))
 	}
