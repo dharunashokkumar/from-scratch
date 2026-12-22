@@ -193,4 +193,4 @@ Take the 6-question quiz. Aim for 5 out of 6 before you move on.
 - "What does a compiler do?" is a common first question in fresher interviews at service companies.
 - A good answer has three words in the right order: write, compile, run.
 - Interviewers like to hear the difference between a compile error and a wrong result.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

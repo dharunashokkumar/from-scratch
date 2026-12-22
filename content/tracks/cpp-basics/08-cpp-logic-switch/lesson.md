@@ -296,4 +296,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - Be able to write the leap year condition without help, and test it with 2024, 1900 and 2000.
 - "What is short circuit evaluation?" Give the divide-by-zero example.
 - "What happens if you forget `break`?" Say the word **fall through**.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

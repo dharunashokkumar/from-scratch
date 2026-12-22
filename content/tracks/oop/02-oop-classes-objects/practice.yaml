@@ -1,0 +1,60 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each piece of C++ to the builder's picture."
+    pairs: [["class", "the plan of a flat"], ["object", "a built flat"], ["public:", "guests welcome"], ["private:", "family only"]]
+    explain: "The plan takes no living space. The signs decide who may enter which room."
+  - after: "Write your first class"
+    type: mcq
+    q: "What must come right after the closing brace of a class?"
+    options: ["Nothing", "A semicolon", "The word end", "A pair of round brackets"]
+    answer: 1
+    explain: "A class definition ends with a semicolon. If it is missing, the error often shows on the next line."
+  - after: "Members and the dot"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Tap {
+      public:
+          int litres = 0;
+          void open(int x) { litres += x; }
+      };
+      int main() {
+          Tap a, b;
+          a.open(3);
+          b.open(4);
+          a.open(2);
+          cout << a.litres;
+      }
+    options: ["9", "2", "5", "3"]
+    answer: 2
+    explain: "Only the two calls on a count: 3 + 2. b has its own litres."
+  - after: "public and private"
+    type: truefalse
+    q: "A private member can be read by the member functions of the same class."
+    answer: true
+    explain: "Private stops code outside the class. The class's own functions may always use it."
+  - after: "struct versus class"
+    type: fill
+    q: "With no access word, the members of a class are ___."
+    options: ["public", "private", "protected"]
+    answer: 1
+    explain: "A class hides by default and a struct shows by default. That is the one real difference."
+  - after: "Function bodies outside the class"
+    type: order
+    q: "Build the first line of the outside definition."
+    options: ["Player", "average()", "double", "::"]
+    answer: [2, 0, 3, 1]
+    explain: "double Player::average(): return type, class, scope operator, function name."
+  - after: "Pointers to objects and the arrow"
+    type: mcq
+    q: "p holds the address of a Player. How do you call play(4) on that player?"
+    options: ["p.play(4)", "p::play(4)", "&p.play(4)", "p->play(4)"]
+    answer: 3
+    explain: "The arrow follows the address and then picks the member. The dot needs the object itself."
+  - after: "What an object looks like in memory"
+    type: mcq
+    q: "A class has two int members and five ordinary functions. What is its usual size?"
+    options: ["8 bytes", "28 bytes", "48 bytes", "1 byte"]
+    answer: 0
+    explain: "Two ints of 4 bytes each. Functions are not stored inside objects."

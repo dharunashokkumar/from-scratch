@@ -248,4 +248,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - "Swap two numbers" comes up again and again for freshers. Give the temporary-variable version first, then talk about others.
 - Know the words: declare, initialize, assign.
 - "What is in an uninitialized variable?" The right answer is "an unknown value", not "zero".
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

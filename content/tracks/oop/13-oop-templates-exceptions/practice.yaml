@@ -1,0 +1,61 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the sweet shop."
+    pairs: [["template", "the mould"], ["T", "the filling, not chosen yet"], ["throw", "pulling the emergency cord"], ["stack unwinding", "switching off the stoves on the way out"]]
+    explain: "The mould fixes the shape once. The cord stops the work at once, but in an orderly way."
+  - after: "One function for many types"
+    type: mcq
+    q: "template <typename T> T add(T a, T b); Which call does not compile?"
+    options: ["add(1, 2)", "add(1, 2.5)", "add(1.5, 2.5)", "add<double>(1, 2.5)"]
+    answer: 1
+    explain: "T would have to be int and double at once. Naming the type, as in the last call, solves it."
+  - after: "One class for many types"
+    type: truefalse
+    q: "Pair<int> and Pair<string> are the same class at run time."
+    answer: false
+    explain: "The compiler makes a separate class for each filling."
+  - after: "The type must know the operations"
+    type: mcq
+    q: "bigger() uses a > b. What must you do to use it with your class Student?"
+    options: ["Derive Student from a base class", "Make bigger() virtual", "Write an operator> for Student", "Nothing, it works with every class"]
+    answer: 2
+    explain: "The recipe needs only the operation. No common parent is necessary."
+  - after: "throw, try and catch"
+    type: output
+    q: "What does this print?"
+    code: |
+      int half(int x) {
+          if (x % 2) throw invalid_argument("odd");
+          return x / 2;
+      }
+      int main() {
+          try {
+              cout << half(8) << " ";
+              cout << half(7) << " ";
+              cout << half(6) << " ";
+          } catch (const exception& e) {
+              cout << e.what();
+          }
+      }
+    options: ["4 3 3", "4 3 odd", "odd", "4 odd"]
+    answer: 3
+    explain: "The second call throws. The rest of the try block is skipped, also half(6)."
+  - after: "Your own error types"
+    type: order
+    q: "Put the catch blocks in a useful order, from top to bottom."
+    options: ["catch (...)", "catch (const LowBalance& e)", "catch (const exception& e)"]
+    answer: [1, 2, 0]
+    explain: "The first fitting block wins, so go from the most special to the most general."
+  - after: "What happens on the way out"
+    type: fill
+    q: "While an exception travels to its catch, the ___ of all local objects run."
+    options: ["constructors", "getters", "destructors"]
+    answer: 2
+    explain: "Leaving a block ends its objects, no matter how you leave it."
+  - after: "When to throw, and when not"
+    type: mcq
+    q: "Which case is best reported with an exception?"
+    options: ["A constructor gets a negative room number", "A name is not in the list", "The loop has reached the end", "The user typed a wrong password"]
+    answer: 0
+    explain: "A constructor has no return value, and the object must not exist. The other cases are part of normal work."

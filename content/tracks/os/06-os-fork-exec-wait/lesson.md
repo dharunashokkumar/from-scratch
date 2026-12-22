@@ -273,4 +273,4 @@ between fork and exec", "what is copy-on-write", and "how does a shell run a
 command". Draw the timeline (parent waits, child execs) and say the numbers:
 child PID in the parent, 0 in the child, -1 on error; 2^n processes. In an
 AI-pair round you may get AI-written fork code with a missing `_exit` or
-`waitpid`; see interview.md.
+`waitpid`; see the interview part.

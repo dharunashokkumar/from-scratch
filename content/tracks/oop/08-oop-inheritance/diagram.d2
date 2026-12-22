@@ -1,0 +1,15 @@
+direction: right
+cls: "Classes" {
+  direction: up
+  h: "class HostelStudent\nadds: room" 
+  s: "class Student\nname, due, pay()"
+  h -> s: "is a"
+}
+mem: "One HostelStudent object in memory" {
+  grid-columns: 1
+  base: "Student part (built first)\nname = Ravi\ndue = 3000"
+  own: "own part (built second)\nroom = 12"
+}
+cut: "Student s = h;\ncopies only this part:\nobject slicing" {style.stroke-dash: 4}
+cls -> mem: "HostelStudent h;"
+mem.base -> cut {style.stroke-dash: 4}

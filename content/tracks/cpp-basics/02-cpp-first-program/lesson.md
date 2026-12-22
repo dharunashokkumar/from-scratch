@@ -248,4 +248,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 ## Interview angle
 - "Explain each line of a Hello World program" is asked in real fresher interviews. Answer line by line, slowly.
 - Know why `main` returns `int`, and what 0 means.
-- `\n` against `endl` is a favourite small question. See interview.md.
+- `\n` against `endl` is a favourite small question. The interview part of this unit has the full answer.

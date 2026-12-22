@@ -313,4 +313,4 @@ Take the 7-question quiz. For each question, draw the houses and the papers.
 - "Pointer or reference?" A reference must have a target, never changes it, and needs no star. A pointer can be empty and can be moved.
 - Know the words: null pointer, dangling pointer, memory leak. Give a one-line example for each.
 - For every pointer in your code, say who gives the memory back.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

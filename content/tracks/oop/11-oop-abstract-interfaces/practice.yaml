@@ -1,0 +1,63 @@
+exercises:
+  - after: see
+    type: mcq
+    q: "In the picture, what is the interface?"
+    options: ["The fan", "The electricity bill", "The rule for plug and socket", "The shop"]
+    answer: 2
+    explain: "The rule says what must fit. It says nothing about what a device does with the power."
+  - after: "A function without a body"
+    type: fill
+    q: "virtual double area() const ___; makes the function pure virtual."
+    options: ["= 0", "= null", "{}", "= delete"]
+    answer: 0
+    explain: "= 0 is the sign for no body here. Empty braces would be a body that does nothing."
+  - after: "No objects of an idea"
+    type: truefalse
+    q: "If a child class forgets to write one pure virtual function, the child is abstract too."
+    answer: true
+    explain: "One promise is still open, so no object can be made of it."
+  - after: "Shared parts and open parts"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Tea {
+      public:
+          void make() const { cout << "boil "; add(); cout << "serve"; }
+          virtual ~Tea() {}
+      protected:
+          virtual void add() const = 0;
+      };
+      class MilkTea : public Tea {
+      protected:
+          void add() const override { cout << "milk "; }
+      };
+      int main() {
+          MilkTea t;
+          t.make();
+      }
+    options: ["boil serve", "milk boil serve", "milk", "boil milk serve"]
+    answer: 3
+    explain: "make() fixes the order. In the middle it calls add(), which is the child's version."
+  - after: "Promises only: the interface"
+    type: mcq
+    q: "Next year a class Card : public Payment is added. What changes in checkout(Payment& p, int amount)?"
+    options: ["A new if for cards", "Nothing", "The parameter type", "It must be virtual"]
+    answer: 1
+    explain: "It uses only the promise pay(). Every class that keeps the promise fits."
+  - after: "One class, many promises"
+    type: mcq
+    q: "Why is inheriting from two interfaces harmless?"
+    options: ["Interfaces are always private", "The compiler ignores the second one", "They have no data that could exist twice"]
+    answer: 2
+    explain: "The trouble of the diamond was duplicated data. Pure promises have none."
+  - after: "Abstract class or interface?"
+    type: match
+    q: "Match each need to the right choice."
+    pairs: [["children share data and code", "abstract class"], ["different classes, same ability", "interface"], ["you want to make objects", "concrete class"]]
+    explain: "Shared code needs a place to live. A mere ability needs only a promise."
+  - after: "Abstraction in daily code"
+    type: mcq
+    q: "Why can the test use a FakeSender in warnParents(Sender& s, ...)?"
+    options: ["warnParents asks only for a Sender, and the fake is one", "The fake inherits from SmsSender", "Tests skip the type check"]
+    answer: 0
+    explain: "The function depends on the promise and not on one concrete class."

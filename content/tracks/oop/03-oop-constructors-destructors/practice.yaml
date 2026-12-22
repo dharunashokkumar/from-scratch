@@ -1,0 +1,53 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each term to the hotel."
+    pairs: [["constructor", "check-in desk"], ["destructor", "housekeeping after check-out"], ["constructor arguments", "details you give at the desk"], ["end of the block", "check-out time"]]
+    explain: "Both special functions run by themselves, exactly once per object."
+  - after: "Why objects need a constructor"
+    type: truefalse
+    q: "You must call the constructor yourself after making the object."
+    answer: false
+    explain: "It runs automatically at the moment the object is made. That is the whole point: nobody can forget it."
+  - after: "Give it details"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Tea {
+      public:
+          int sugar = 1;
+          Tea() {}
+          Tea(int s) { sugar = s; }
+      };
+      int main() {
+          Tea a;
+          Tea b(3);
+          cout << a.sugar << b.sugar;
+      }
+    options: ["33", "11", "13", "03"]
+    answer: 2
+    explain: "a uses the constructor without parameters and keeps 1. b passes 3."
+  - after: "The initializer list"
+    type: fill
+    q: "The initializer list starts after a ___ and before the opening brace."
+    options: ["comma", "semicolon", "dot", "colon"]
+    answer: 3
+    explain: "Room(int n) : number(n) {}. The colon says: give these values at birth."
+  - after: "The destructor cleans up"
+    type: order
+    q: "Objects Ravi, Anu and Kumar are made in this order in one block. In which order do they leave?"
+    options: ["Ravi", "Kumar", "Anu"]
+    answer: [1, 2, 0]
+    explain: "Last made, first destroyed, because a later object may still be using an earlier one."
+  - after: "Objects made with new"
+    type: mcq
+    q: "Room* p = new Room; When does this room's destructor run?"
+    options: ["At the end of the block", "At delete p", "When p changes", "Never, heap objects have none"]
+    answer: 1
+    explain: "The pointer p dies at the brace, but the room it points to stays until delete."
+  - after: "Let the object own the resource"
+    type: mcq
+    q: "A function makes a Marks object and then returns early. Who frees the memory?"
+    options: ["The caller must", "Nobody, it leaks", "The destructor of Marks"]
+    answer: 2
+    explain: "Leaving the function in any way ends the object's life, so its destructor runs and returns the memory."

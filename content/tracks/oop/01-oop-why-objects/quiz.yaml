@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "Which line says it best?"
+    options:
+      - "An object is a description and a class is a copy of it"
+      - "A class is a description and an object is a real thing made from it"
+      - "Class and object are two words for the same thing"
+      - "A class is a function that returns an object"
+    answer: 1
+    explain: "The class says what data and functions exist. Each object made from it has its own memory and values."
+  - type: mcq
+    q: "A program makes 100 objects of class Student. How many copies of the code of pay() exist?"
+    options: ["100", "0", "1", "It depends on the number of calls"]
+    answer: 2
+    explain: "Function code belongs to the class and is stored once. Only the data members are repeated in every object."
+  - type: short
+    q: |
+      What does this print?
+      struct Box { int n; void add(int x) { n += x; } };
+      int main() {
+          Box a{1};
+          Box b{10};
+          a.add(5);
+          cout << a.n << " " << b.n;
+      }
+    answer: "6 10"
+    explain: "a.add(5) changes only the object before the dot. b keeps its own n."
+  - type: mcq
+    q: "Which pillar means 'same call, different behaviour'?"
+    options: ["Polymorphism", "Encapsulation", "Inheritance", "Abstraction"]
+    answer: 0
+    explain: "Poly means many and morph means form. One call such as bill() can behave in many ways."
+  - type: mcq
+    q: "What is the strongest reason to prefer objects over parallel arrays?"
+    options:
+      - "Objects always run faster"
+      - "Objects never use memory"
+      - "Arrays are not allowed in modern C++"
+      - "Values that belong together cannot drift apart"
+    answer: 3
+    explain: "With parallel arrays only the position links the values. One missed erase and every record is wrong."
+  - type: mcq
+    q: "Why is C++ called a multi-paradigm language?"
+    options:
+      - "It runs on many operating systems"
+      - "It forces you to put everything in a class"
+      - "It supports both procedural and object-oriented styles"
+      - "It has many compilers"
+    answer: 2
+    explain: "Paradigm means a style of programming. In C++ you can write plain functions, classes, or both."

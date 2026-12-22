@@ -267,11 +267,11 @@ Linux  SCHED_OTHER: CFS (2.6.23), EEVDF (6.6+), nice -20..19; RT: SCHED_FIFO / S
 Lab "Scheduler simulator" (C++): you finish a simulator that reads a list of processes and an algorithm (`fcfs`, `sjf`, `srtf`, `priority`, `priority-p`, `rr q`) and prints the Gantt chart, every process's CT, TAT, WT, RT and the averages. The FCFS and SJF loop is written for you; you write the metrics, the pick rule, the preemptive loop and Round Robin. Its sample test is exactly this lesson's process set, so every table above is checked by the tests.
 
 ## Check yourself
-Take the quiz in quiz.yaml: compute waiting times by hand, spot the starving process, choose a quantum. Aim for 8/10.
+Take the quiz: compute waiting times by hand, spot the starving process, choose a quantum. Aim for 8/10.
 
 ## Interview angle
 - Draw the Gantt chart first, then the table with CT, TAT, WT. Say the formulas out loud.
 - State your conventions before you start: "lower number = higher priority", "new arrivals join before the preempted process", "context switch time 0".
 - Know the one-line verdicts: SJF optimal for average WT (but needs burst prediction), SRTF optimal preemptive, RR best response time, priority needs aging, FCFS convoy effect.
 - For backend and SRE roles, connect it to Linux: CFS and EEVDF, `nice`, real-time classes, and that containers get CPU through cgroup limits on top of this scheduler.
-- AI-pair rounds: an AI-written scheduler often breaks on idle gaps or RR tie order. Test those first (see interview.md).
+- AI-pair rounds: an AI-written scheduler often breaks on idle gaps or RR tie order. Test those first (see the interview part).

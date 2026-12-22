@@ -1,0 +1,19 @@
+direction: right
+out: "Code outside\nmain(), other classes" {shape: rectangle}
+acc: "class Account" {
+  direction: right
+  door: "public: the door" {
+    grid-columns: 1
+    w: "withdraw(x)\nchecks x first"
+    g: "getBalance() const\nonly reads"
+  }
+  data: "private: behind the counter" {
+    b: "balance = 700"
+  }
+  door.w -> data.b: "changes"
+  door.g -> data.b: "reads"
+}
+out -> acc.door.w: "a.withdraw(300)"
+out -> acc.door.g: "a.getBalance()"
+no: "a.balance = -500\ncompile error" {style.stroke-dash: 4}
+out -> no: "tries" {style.stroke-dash: 4}

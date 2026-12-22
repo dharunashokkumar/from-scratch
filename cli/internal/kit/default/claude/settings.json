@@ -6,7 +6,7 @@
       "mcp__fromscratch__my_history",
       "mcp__fromscratch__get_lesson",
       "mcp__fromscratch__search_lessons",
-      "mcp__fromscratch__record_result",
+      "mcp__fromscratch__record_result", "mcp__fromscratch__leave_message",
       "Edit(/learner/**)",
       "Edit(/labs/**)",
       "Edit(/mocks/**)"

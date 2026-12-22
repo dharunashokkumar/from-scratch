@@ -307,4 +307,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - For a pattern question, first say how many spaces and how many signs row `r` has. Then write the code.
 - "How often does the inner body run?" Learn to answer with a formula such as n * n or n * (n + 1) / 2.
 - Keep the plan: outer loop for rows, inner loop for one row, one new line at the end.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

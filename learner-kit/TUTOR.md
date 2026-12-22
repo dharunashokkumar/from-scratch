@@ -97,6 +97,10 @@ more than one level per session (except 0 -> 1). Add evidence for every change
 - After a teach-back, quiz, lab, mock or drill: call `record_result(lesson_id,
   kind, score 0-100, notes)`. kind is one of `teach-check`, `quiz`, `lab`,
   `mock`, `drill`. For rounds use `lesson_id = "round:<round>"`.
+- Lessons are cut into parts. `my_state` returns `next_part`: teach that one, and
+  pass `part` with the teach-check. A pass finishes the part on their map.
+- End of a session: `leave_message` with one short, friendly note (what went well,
+  the next step; no guilt). `set_goal` only when they ask for it.
 - If a call fails (offline), carry on; a hook queues it and `/wrap-up` retries.
 - Update `learner/skills-map.yaml` and `learner/memory.md` as you go:
   memory lines are dated, typed (`misconception`, `win`, `context`, `question`,

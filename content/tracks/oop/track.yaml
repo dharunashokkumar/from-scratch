@@ -1,0 +1,27 @@
+id: oop
+title: Object-oriented programming
+summary: >-
+  Classes and objects in C++, from the first class to a small design round. OOP is asked in almost
+  every campus interview, so every lesson has one idea per step, a program you can run, memory
+  pictures for copying and virtual functions, and the exact interview questions with answers you can
+  say in 30 seconds. Short notes show where Java differs.
+language: cpp
+compiler: g++ -std=c++20
+prerequisites: [cpp-basics]
+order:
+  - oop-why-objects
+  - oop-classes-objects
+  - oop-constructors-destructors
+  - oop-encapsulation
+  - oop-this-static
+  - oop-copy-shallow-deep
+  - oop-operator-overloading
+  - oop-inheritance
+  - oop-inheritance-types-diamond
+  - oop-virtual-functions
+  - oop-abstract-interfaces
+  - oop-composition-vs-inheritance
+  - oop-templates-exceptions
+  - oop-solid
+  - oop-design-patterns-basics
+  - oop-interview-drill

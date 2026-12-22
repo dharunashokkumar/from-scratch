@@ -1,0 +1,25 @@
+direction: right
+two: "Without virtual: two Person parts" {
+  direction: up
+  p1: "Person\next = 55"
+  p2: "Person\next = 0"
+  s: Student
+  t: Teacher
+  a: Assistant
+  s -> p1
+  t -> p2
+  a -> s
+  a -> t
+}
+one: "With virtual: one shared Person" {
+  direction: up
+  p: "Person\next = 55"
+  s: "Student\nvirtual public Person"
+  t: "Teacher\nvirtual public Person"
+  a: "Assistant\nbuilds Person itself"
+  s -> p
+  t -> p
+  a -> s
+  a -> t
+}
+two -> one: "add virtual to\nthe middle classes"

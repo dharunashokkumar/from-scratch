@@ -327,4 +327,4 @@ Take the 7-question quiz. Aim for 6 out of 7 before you move on.
 - Reverse a string, palindrome and anagram: practise all three without a library function.
 - Ask before you start: do capital letters matter? Do spaces count?
 - Say the cost: one walk through the text is enough for all three.
-- See interview.md for full answers.
+- The interview part of this unit has the full answers.

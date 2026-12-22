@@ -253,11 +253,11 @@ dining (n=5)     all left first -> circular wait -> deadlock
 Lab "Bounded buffer and dining philosophers" (C++): implement `put` and `take` of a bounded buffer with a mutex and two condition variables, then stop the philosophers from deadlocking with resource ordering, and again with a seat limit (`std::counting_semaphore`). The output (totals, sums, meals per philosopher) is printed after all threads join, so it is the same on every run.
 
 ## Check yourself
-Take the quiz in quiz.yaml: semaphore values in a bounded-buffer trace, the swapped-waits deadlock, readers-writers starvation, the four dining fixes. Aim for 7/9.
+Take the quiz: semaphore values in a bounded-buffer trace, the swapped-waits deadlock, readers-writers starvation, the four dining fixes. Aim for 7/9.
 
 ## Interview angle
 - Write the bounded buffer from memory with the three semaphores and their start values (1, n, 0). Then say why the counting wait comes before the mutex wait.
 - For readers-writers, name who starves in each version, and the turnstile fix.
 - For dining philosophers, draw the cycle, then name the Coffman condition each fix breaks (next lesson): ordering and odd-even break circular wait, n-1 seats breaks circular wait by leaving a free fork, both-or-none breaks hold and wait.
 - Connect to real systems: request queues and backpressure (bounded buffer), `std::shared_mutex` and database read locks (readers-writers), lock ordering for transfers between two accounts (dining).
-- AI-pair: generated producer-consumer code often uses one condition variable for both directions or waits with `if`. Test with several producers and consumers and a capacity of 1 (see interview.md).
+- AI-pair: generated producer-consumer code often uses one condition variable for both directions or waits with `if`. Test with several producers and consumers and a capacity of 1 (see the interview part).

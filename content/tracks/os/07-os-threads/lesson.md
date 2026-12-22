@@ -251,4 +251,4 @@ the three models", and "how does Linux implement threads". Answer with the table
 (shared: code, globals, heap, files; private: stack, registers), then say "Linux
 uses one-to-one: each thread is a task created by `clone()` with `CLONE_VM` and
 `CLONE_THREAD`". In an AI-pair round expect AI-written thread code with a data
-race or a captured loop variable; see interview.md.
+race or a captured loop variable; see the interview part.

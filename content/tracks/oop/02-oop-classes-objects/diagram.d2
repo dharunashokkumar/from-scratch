@@ -1,0 +1,23 @@
+direction: down
+cls: "class Player (the plan)" {
+  grid-columns: 1
+  d: "data: int runs, int balls"
+  f: "code, stored once: play(int r)"
+}
+mem: "Memory: two objects, 8 bytes each" {
+  direction: right
+  k: "kohli" {
+    grid-columns: 2
+    r: "runs\n10"
+    b: "balls\n2"
+  }
+  r: "rohit" {
+    grid-columns: 2
+    r: "runs\n1"
+    b: "balls\n1"
+  }
+}
+cls -> mem.k: "Player kohli;"
+cls -> mem.r: "Player rohit;"
+p: "Player* p = &kohli" {shape: text}
+p -> mem.k: "p->runs is 10" {style.stroke-dash: 3}

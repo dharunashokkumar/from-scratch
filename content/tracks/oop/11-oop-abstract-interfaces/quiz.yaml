@@ -1,0 +1,86 @@
+questions:
+  - type: mcq
+    q: "What makes a C++ class abstract?"
+    options:
+      - "The keyword abstract"
+      - "At least one pure virtual function"
+      - "A private constructor"
+      - "Only virtual functions with bodies"
+    answer: 1
+    explain: "abstract is a Java keyword. In C++ the sign = 0 on one function is enough."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class A {
+      public:
+          virtual void f() = 0;
+          virtual ~A() {}
+      };
+      int main() {
+          A* p = nullptr;
+          cout << (p == nullptr);
+      }
+    options:
+      - "It does not compile: A is abstract"
+      - "It crashes when it runs"
+      - "1"
+      - "0"
+    answer: 2
+    explain: "Pointers to an abstract class are allowed. Only objects of it are not."
+  - type: short
+    q: |
+      What does this print?
+      class Base {
+      public:
+          Base() { cout << "1"; }
+          virtual int num() const = 0;
+          virtual ~Base() {}
+      };
+      class Kid : public Base {
+      public:
+          Kid() { cout << "2"; }
+          int num() const override { return 3; }
+      };
+      int main() {
+          Kid k;
+          const Base& b = k;
+          cout << b.num();
+      }
+    answer: "123"
+    explain: "An abstract class has a constructor, and it runs first. Then num() of the real object is used."
+  - type: mcq
+    q: "Which sentence about interfaces and abstract classes is right?"
+    options:
+      - "An abstract class can hold data and finished functions"
+      - "An interface can make objects"
+      - "A Java class can extend several abstract classes"
+      - "An abstract class must have only pure virtual functions"
+    answer: 0
+    explain: "One pure virtual function is enough to be abstract. The rest may be finished."
+  - type: mcq
+    q: "A class Bird and a class Plane share no data and no code, but both can fly. What fits best?"
+    options:
+      - "Plane inherits from Bird"
+      - "Copy the function fly() into main()"
+      - "A common base class with weight, wings and feathers"
+      - "An interface Flyable that both implement"
+    answer: 3
+    explain: "Only the ability is common, so only a promise is needed."
+  - type: mcq
+    q: "Which destructor should an interface-style class in C++ have?"
+    options:
+      - "None, it has no data"
+      - "A private one"
+      - "A virtual one"
+      - "A static one"
+    answer: 2
+    explain: "Objects are often deleted through a pointer to the interface, so the real destructor must be found."
+  - type: mcq
+    q: "Since Java 8, what may a Java interface contain besides abstract methods?"
+    options:
+      - "Constructors"
+      - "Default and static methods with a body"
+      - "Ordinary changeable fields"
+      - "Destructors"
+    answer: 1
+    explain: "Fields in a Java interface are constants, and constructors are not allowed."

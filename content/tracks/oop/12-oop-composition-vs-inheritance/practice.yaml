@@ -1,0 +1,66 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each relation to the food stall."
+    pairs: [["composition", "the stove goes with the stall"], ["aggregation", "the shared delivery boy"], ["inheritance", "being somebody's child"], ["delegation", "passing the order to the cook"]]
+    explain: "You can hire another cook in a day, but you cannot change your parents."
+  - after: "has-a: an object inside an object"
+    type: order
+    q: "A Car has an Engine member. Put the events in order."
+    options: ["Body of the Car destructor", "Engine constructor", "Engine destructor", "Body of the Car constructor"]
+    answer: [1, 3, 0, 2]
+    explain: "The part must be ready before the whole starts, and it stays until the whole is done."
+  - after: "The inheritance that hurts"
+    type: mcq
+    q: "What goes wrong with class Stack : public vector<int>?"
+    options: ["It does not compile", "It is too slow", "Users can also call insert and clear", "It cannot store numbers"]
+    answer: 2
+    explain: "Public inheritance opens every public function of the parent, also those that break the rule."
+  - after: "Owning or only knowing"
+    type: mcq
+    q: "A Library object ends, but the Member objects live on. What is the relation between them?"
+    options: ["Aggregation", "Composition", "Inheritance", "Overriding"]
+    answer: 0
+    explain: "The part has its own life, so the whole only knows it."
+  - after: "Own a part through unique_ptr"
+    type: truefalse
+    q: "You must write delete for the object inside a unique_ptr."
+    answer: false
+    explain: "The unique_ptr deletes it in its own destructor. A second delete would be a mistake."
+  - after: "Change the behaviour while it runs"
+    type: output
+    q: "What does this print?"
+    code: |
+      class Mode { public: virtual int fee() const = 0; virtual ~Mode() {} };
+      class Day : public Mode { public: int fee() const override { return 10; } };
+      class Night : public Mode { public: int fee() const override { return 25; } };
+      class Gate {
+          const Mode* m;
+      public:
+          Gate(const Mode* x) : m(x) {}
+          void use(const Mode* x) { m = x; }
+          int fee() const { return m->fee(); }
+      };
+      int main() {
+          Day d;
+          Night n;
+          Gate g(&d);
+          int a = g.fee();
+          g.use(&n);
+          cout << a + g.fee();
+      }
+    options: ["20", "35", "50", "25"]
+    answer: 1
+    explain: "First 10 by day. Then the member is swapped, and the same gate asks for 25."
+  - after: "Too many classes"
+    type: mcq
+    q: "A pizza has 3 sizes and 4 toppings. How many classes do you need if you make one subclass per combination?"
+    options: ["7", "4", "3", "12"]
+    answer: 3
+    explain: "3 x 4 = 12, and a new size adds 4 more. Members would only add up."
+  - after: "How to choose"
+    type: fill
+    q: "A red car behaves like any other car. So the colour should be a ___."
+    options: ["subclass", "data member", "virtual function"]
+    answer: 1
+    explain: "Only a value is different. A class is worth it only if the behaviour differs."

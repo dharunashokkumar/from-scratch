@@ -1,0 +1,57 @@
+exercises:
+  - after: see
+    type: truefalse
+    q: "In the picture, the diamond problem means that Sara has two personal cards that may disagree."
+    answer: true
+    explain: "Each office keeps its own copy. A change in one copy does not reach the other."
+  - after: "Five shapes and their names"
+    type: match
+    q: "Match each type to its shape."
+    pairs: [["multilevel", "grandparent, parent, child"], ["hierarchical", "one parent, several children"], ["multiple", "one child, two parents"], ["single", "one parent, one child"]]
+    explain: "Multilevel is a chain downwards. Multiple has two parents side by side."
+  - after: "A chain of three"
+    type: order
+    q: "C is a child of B, and B is a child of A. A C object is destroyed. In which order do the destructors run?"
+    options: ["~A", "~C", "~B"]
+    answer: [1, 2, 0]
+    explain: "The top floor goes first, so the reverse of the building order."
+  - after: "Two parents at once"
+    type: mcq
+    q: "Camera and Phone both have on(). What does s.on() do for class SmartPhone : public Camera, public Phone?"
+    options: ["It calls Camera::on(), the first in the list", "It calls both", "It does not compile", "It calls Phone::on(), the last in the list"]
+    answer: 2
+    explain: "The call is ambiguous. The order of the list decides only who is built first."
+  - after: "The diamond problem"
+    type: output
+    q: "What does this print?"
+    code: |
+      class A { public: int x = 1; };
+      class B : public A {};
+      class C : public A {};
+      class D : public B, public C {};
+      int main() {
+          D d;
+          d.B::x = 5;
+          cout << d.B::x + d.C::x;
+      }
+    options: ["6", "10", "2", "5"]
+    answer: 0
+    explain: "There are two copies of x. Only the one in the B part became 5, the other is still 1."
+  - after: "virtual inheritance: one shared top"
+    type: fill
+    q: "class Student : ___ public Person {}; lets the Person part be shared."
+    options: ["static", "virtual", "friend", "const"]
+    answer: 1
+    explain: "The word goes on the middle classes, so that they agree to share."
+  - after: "Who builds the shared part?"
+    type: mcq
+    q: "Assistant inherits from Student and Teacher, which share a virtual Person. Who calls the constructor of Person for an Assistant?"
+    options: ["Student", "Teacher", "Student and Teacher, one after the other", "Assistant"]
+    answer: 3
+    explain: "The most derived class does it, exactly once. The calls in the middle classes are skipped."
+  - after: "Why Java says no, and what to do"
+    type: mcq
+    q: "What may a Java class have?"
+    options: ["Many parent classes and one interface", "One parent class and many interfaces", "Many of both", "One of each"]
+    answer: 1
+    explain: "extends takes one class. implements takes a list of interfaces."

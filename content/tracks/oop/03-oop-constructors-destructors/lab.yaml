@@ -1,0 +1,70 @@
+id: oop-constructors-destructors-lab
+title: Hostel room log
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Write the three constructors with initializer lists: no details means Guest for 1 day, only a name means 1 day, name and days as given. Each one prints 'in <name> <days>'."
+    hint: "Set the members after the colon, then print in the body."
+  - prompt: "Write the destructor: print 'out <name>'."
+    hint: "The name starts with ~ and there are no parameters. You never call it yourself."
+  - prompt: "Complete visit(): make one Room for the visitor that lives only while the function runs, and print 'talking' while it exists."
+    hint: "A local object is enough. Do not use new."
+io: |
+  Input: q, then q lines, one command each:
+    walkin          a visitor without details
+    name N          a visitor with a name
+    stay N D        a visitor with a name and a number of days
+  Every command makes a room, prints "talking", and the room ends before the next command.
+  main() also has one warden's room that lives for the whole program.
+  Output: in / talking / out lines in the exact order they happen.
+tests:
+  - name: sample
+    input: |
+      2
+      name Anu
+      stay Ravi 3
+    expected: |
+      in Warden 365
+      in Anu 1
+      talking
+      out Anu
+      in Ravi 3
+      talking
+      out Ravi
+      out Warden
+  - name: no visitors
+    input: |
+      0
+    expected: |
+      in Warden 365
+      out Warden
+  - name: a walk-in gets the standard values
+    input: |
+      1
+      walkin
+    expected: |
+      in Warden 365
+      in Guest 1
+      talking
+      out Guest
+      out Warden
+  - name: all three kinds
+    input: |
+      3
+      stay Kumar 10
+      walkin
+      name Meena
+    expected: |
+      in Warden 365
+      in Kumar 10
+      talking
+      out Kumar
+      in Guest 1
+      talking
+      out Guest
+      in Meena 1
+      talking
+      out Meena
+      out Warden

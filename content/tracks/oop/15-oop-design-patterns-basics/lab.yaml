@@ -1,0 +1,93 @@
+id: oop-design-patterns-basics-lab
+title: Live cricket score
+kind: cpp
+env: cpp:g++-14
+compile: "g++ -std=c++20 -O2 -Wall -o main main.cpp"
+starter: main.cpp
+steps:
+  - prompt: "Write the three displays that implement Display. Score prints 'score: R/W', Rate prints 'rate: X' (runs per over, rounded down), Alert prints 'alert: wicket!' only when the number of wickets went up."
+    hint: "Rate: runs * 6 / balls. Alert must remember the wickets of the last update in a member that starts at 0."
+  - prompt: "Complete the factory makeDisplay(kind): 'score', 'rate' or 'alert'. Return nullptr for any other word."
+    hint: "make_unique<Score>() can be returned as unique_ptr<Display>."
+  - prompt: "Complete Match::ball(runs, out): change the numbers first, then notify all displays in the order in which they joined."
+    hint: "Use a loop over displays and call update(runs, wickets, balls)."
+  - prompt: "Complete Match::leave(kind): remove the first display with this name. Return false when there is none."
+    hint: "Compare displays[i]->name() with kind, then erase(displays.begin() + i)."
+io: |
+  Input: q, then q commands:
+    join K     add a display of kind K
+    leave K    remove the first display of kind K
+    run N      a ball with N runs
+    wicket     a ball with a wicket and no runs
+  Output:
+    join       "unknown display: K" when the kind does not exist, otherwise nothing
+    leave      "no such display: K" when there is none, otherwise nothing
+    run, wicket   the lines of all displays
+tests:
+  - name: sample
+    input: |
+      5
+      join score
+      join alert
+      run 4
+      wicket
+      run 1
+    expected: |
+      score: 4/0
+      score: 4/1
+      alert: wicket!
+      score: 5/1
+  - name: rate per over
+    input: |
+      5
+      join rate
+      run 4
+      run 0
+      run 1
+      wicket
+    expected: |
+      rate: 24
+      rate: 12
+      rate: 10
+      rate: 7
+  - name: leaving stops the messages
+    input: |
+      7
+      join score
+      join rate
+      run 6
+      leave score
+      run 6
+      leave score
+      run 0
+    expected: |
+      score: 6/0
+      rate: 36
+      rate: 36
+      no such display: score
+      rate: 24
+  - name: unknown kinds and no displays
+    input: |
+      4
+      join radio
+      run 4
+      join score
+      run 2
+    expected: |
+      unknown display: radio
+      score: 6/0
+  - name: two displays of the same kind, order of joining
+    input: |
+      6
+      join alert
+      join score
+      join score
+      wicket
+      leave score
+      wicket
+    expected: |
+      alert: wicket!
+      score: 0/1
+      score: 0/1
+      alert: wicket!
+      score: 0/2

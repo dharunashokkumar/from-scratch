@@ -1,0 +1,77 @@
+questions:
+  - type: mcq
+    q: "Which pair is a true is-a relation?"
+    options: ["Kitchen and House", "Wheel and Bicycle", "SavingsAccount and Account", "Author and Book"]
+    answer: 2
+    explain: "A savings account is an account. The others are parts or partners."
+  - type: mcq
+    q: "What is the difference between composition and aggregation?"
+    options:
+      - "Composition uses pointers, aggregation does not"
+      - "In composition the whole owns the part, in aggregation the part lives on its own"
+      - "Aggregation is a kind of inheritance"
+      - "Composition works only with one part"
+    answer: 1
+    explain: "Ask who destroys the part. Pointers may be used for both."
+  - type: short
+    q: |
+      What does this print?
+      class P {
+      public:
+          P() { cout << "p"; }
+          ~P() { cout << "P"; }
+      };
+      class W {
+          P part;
+      public:
+          W() { cout << "w"; }
+          ~W() { cout << "W"; }
+      };
+      int main() {
+          W x;
+      }
+    answer: "pwWP"
+    explain: "The member is built first and destroyed last."
+  - type: mcq
+    q: "Why does composition make later changes easier?"
+    options:
+      - "The part is private, so users of the class do not depend on it"
+      - "It needs no constructors"
+      - "All members become public"
+      - "The compiler skips type checks"
+    answer: 0
+    explain: "Nobody outside sees the member, so you can replace it freely."
+  - type: mcq
+    q: |
+      What happens with this program?
+      class Toy {};
+      int main() {
+          unique_ptr<Toy> a = make_unique<Toy>();
+          unique_ptr<Toy> b = a;
+          cout << "ok";
+      }
+    options:
+      - "It prints ok, both own the toy"
+      - "It prints ok, a is empty"
+      - "It crashes with a double free"
+      - "It does not compile: unique_ptr cannot be copied"
+    answer: 3
+    explain: "One object, one owner. To hand it over you must write move(a)."
+  - type: mcq
+    q: "Your game has walking, flying and swimming units. A unit can learn to fly during the game. Which design fits?"
+    options:
+      - "class FlyingUnit : public WalkingUnit"
+      - "A big if-else in main()"
+      - "Unit has a member that points to a Movement interface"
+      - "Three copies of the class Unit"
+    answer: 2
+    explain: "A member can be exchanged while the program runs. A class cannot."
+  - type: mcq
+    q: "What is the fragile base class problem?"
+    options:
+      - "A change in the base class can break its children"
+      - "Base classes use too much memory"
+      - "A base class without a constructor"
+      - "Objects that are deleted twice"
+    answer: 0
+    explain: "Children depend on details of the parent, often without knowing it."

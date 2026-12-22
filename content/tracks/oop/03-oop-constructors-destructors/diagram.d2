@@ -1,0 +1,16 @@
+direction: right
+a: "1. memory is reserved"
+b: "2. constructor runs\nRoom(\"Anu\")\nfirst values are set"
+c: "3. the object works\nr.show()"
+d: "4. destructor runs\n~Room()\ncleans up"
+e: "5. memory is returned"
+a -> b: "Room r(\"Anu\");"
+b -> c
+c -> d: "closing brace }\nor delete"
+d -> e
+order: "Several local objects" {
+  direction: right
+  up: "made:   Ravi, Anu, Kumar"
+  down: "removed: Kumar, Anu, Ravi"
+  up -> down: "reverse order"
+}

@@ -1,0 +1,67 @@
+questions:
+  - type: mcq
+    q: "Vehicle <- Car <- SportsCar. Which type of inheritance is this?"
+    options: ["Multiple", "Hierarchical", "Multilevel", "Hybrid"]
+    answer: 2
+    explain: "It is a chain over three levels."
+  - type: mcq
+    q: "What are the two effects of the diamond problem without virtual inheritance?"
+    options:
+      - "The base exists twice, and its names are ambiguous"
+      - "The program is slower and does not link"
+      - "The base is missing, and its names are private"
+      - "The destructors never run"
+    answer: 0
+    explain: "Both middle classes bring their own copy of the top class."
+  - type: short
+    q: |
+      What does this print?
+      class A { public: A() { cout << "A"; } };
+      class B : virtual public A { public: B() { cout << "B"; } };
+      class C : virtual public A { public: C() { cout << "C"; } };
+      class D : public B, public C { public: D() { cout << "D"; } };
+      int main() {
+          D d;
+      }
+    answer: "ABCD"
+    explain: "The shared A is built once and first, then B and C in list order, then D."
+  - type: mcq
+    q: |
+      What does this print?
+      class A { public: A() { cout << "A"; } };
+      class B : public A { public: B() { cout << "B"; } };
+      class C : public A { public: C() { cout << "C"; } };
+      class D : public B, public C { public: D() { cout << "D"; } };
+      int main() {
+          D d;
+      }
+    options: ["ABCD", "ABACD", "AABCD", "DBCA"]
+    answer: 1
+    explain: "No virtual, so B and C each build their own A first."
+  - type: mcq
+    q: "In the diamond A, B, C, D (A on top, D at the bottom), where must the word virtual be written?"
+    options:
+      - "On A"
+      - "On D only"
+      - "On every member function of A"
+      - "On B and C, where they inherit from A"
+    answer: 3
+    explain: "The middle classes must agree to share the top."
+  - type: mcq
+    q: "class C : public A, public B {}; In which order are the parents built?"
+    options:
+      - "A, then B: the order of the list"
+      - "B, then A"
+      - "By alphabet"
+      - "The order is not fixed"
+    answer: 0
+    explain: "The list after the colon decides, not the order in the initializer list."
+  - type: mcq
+    q: "Why do several interfaces cause less trouble than several parent classes?"
+    options:
+      - "Interfaces are private"
+      - "Interfaces hold no data, so nothing can exist twice"
+      - "Interfaces are checked at run time"
+      - "They are only comments"
+    answer: 1
+    explain: "Two promises of the same function are fulfilled by one function."
