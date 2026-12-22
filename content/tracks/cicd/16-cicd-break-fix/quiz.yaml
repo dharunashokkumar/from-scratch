@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "A red step has 400 lines. Where do you start to read?"
+    options:
+      - "At the last line, it contains the cause"
+      - "At the first line, to read all of it"
+      - "At the first error message, then the lines around it"
+      - "Nowhere, press re-run first"
+    answer: 2
+    explain: "Later errors often follow from the first one. The last line only says that it failed."
+  - type: short
+    q: "Which exit code does the shell give when it cannot find the command?"
+    answer: "127"
+    explain: "Look for a typing mistake or a program that is not installed on the runner."
+  - type: mcq
+    q: "make test is green on your laptop and red in CI with: No such file or directory. What do you check first?"
+    options:
+      - "Whether the file is committed"
+      - "Whether the runner has enough memory"
+      - "Whether the secret is right"
+      - "Whether GitHub has a failure"
+    answer: 0
+    explain: "The runner gets only what is in the repository. A fresh clone at home shows the same error."
+  - type: mcq
+    q: "A step runs: make test | tee test.log, with the shell option -e only. The tests fail. What color has the step?"
+    options:
+      - "Red, because make failed"
+      - "Yellow, because of a warning"
+      - "It is skipped"
+      - "Green, because tee was successful"
+    answer: 3
+    explain: "Without pipefail only the last command of the chain counts. So failing tests stay hidden."
+  - type: mcq
+    q: "Which sentence describes a flaky test?"
+    options:
+      - "It is red since the last commit"
+      - "It is sometimes red and sometimes green with the same code"
+      - "It is slow"
+      - "It tests more than one function"
+    answer: 1
+    explain: "The cause is something that changes between runs: order, time, chance, neighbours, or network."
+  - type: order
+    q: "main is red and blocks the whole team. The cause is not clear. Put the steps in order."
+    options:
+      - "Find the cause on a branch"
+      - "Merge the repaired change again"
+      - "Take the change back with git revert"
+      - "See which commit made main red"
+    answer: [3, 2, 0, 1]
+    explain: "First the team can work again. Then you search without pressure."

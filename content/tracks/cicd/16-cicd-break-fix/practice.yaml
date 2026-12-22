@@ -1,0 +1,55 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each sign to the place where you look first."
+    pairs:
+      - ["no run at all", "trigger and branch name"]
+      - ["red at once, no job", "the message about the workflow file"]
+      - ["one red step", "the first error in its log"]
+      - ["green, but the app is broken", "what was really executed"]
+    explain: "The sign already excludes most causes. So look at it before you open a log."
+  - after: "Read the log from the first error"
+    type: output
+    q: "Which line names the cause?"
+    code: "1  Compiling ...\n2  ERROR price.py line 4: invalid syntax\n3  FAILED test_total\n4  FAILED test_menu\n5  Error: Process completed with exit code 1."
+    options: ["Line 5", "Line 2", "Line 3"]
+    answer: 1
+    explain: "The tests fail because the file cannot be read. Lines 3 to 5 are results of line 2."
+  - after: "What the exit code tells you"
+    type: match
+    q: "Match each exit code to its usual meaning."
+    pairs:
+      - ["126", "found, but not executable"]
+      - ["127", "command not found"]
+      - ["137", "killed with signal 9"]
+    explain: "137 is 128 plus 9. A process that needs too much memory often ends like this."
+  - after: "Works on my machine"
+    type: mcq
+    q: "The code reads Menu.csv, the file in Git is called menu.csv. It works on a Windows laptop and fails on the Linux runner. Why?"
+    options: ["Linux cannot read CSV files", "On Linux these are two different names", "The runner has no right to read"]
+    answer: 1
+    explain: "Windows usually does not care about upper and lower case, Linux does."
+  - after: "The workflow does not start, or is invalid"
+    type: output
+    q: "You push to main. What happens?"
+    code: "on:\n  push:\n    branches: [master]"
+    options: ["The workflow runs", "The run is red", "There is no run"]
+    answer: 2
+    explain: "The filter does not fit, so nothing starts. There is no error message either."
+  - after: "Green, but wrong"
+    type: mcq
+    q: "How do you find out if the pipeline really notices failing tests?"
+    options: ["Break a test on purpose on a branch", "Look at the green sign", "Run the pipeline twice"]
+    answer: 0
+    explain: "Only a run that must become red proves it."
+  - after: "Flaky tests"
+    type: truefalse
+    q: "A loop that repeats a flaky test until it is green repairs the fault."
+    answer: false
+    explain: "It hides the fault. The cause stays, and it may be in the app itself."
+  - after: "Repair in small steps"
+    type: fill
+    q: "main is red and everybody waits. To get back quickly, take the change back with git ___."
+    options: ["revert", "stash", "blame"]
+    answer: 0
+    explain: "revert makes a new commit that undoes the change. After that there is time to search."
