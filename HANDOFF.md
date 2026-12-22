@@ -29,7 +29,7 @@ No AI runs on the server and nothing is paid by it.
 ## Still open
 
 1. **Exercises:** tracks without `practice.yaml` still learn from cards and the quiz only: dsa, go-backend,
-   interview-rounds, kubernetes, networking, os, system-design, a few lessons in aptitude and dbms.
+   interview-rounds, kubernetes, networking, os, system-design.
    List them: `python3 .claude/scripts/practice_check.py <track> --require`.
 2. **DSA lessons that print lab answers:** 08, 10, 12, 13, 14, 15, 17. Decide per lesson: take the function
    out like in 20, or change what the lab asks for.

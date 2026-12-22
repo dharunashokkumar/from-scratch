@@ -1,0 +1,67 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match the test to the cricket innings."
+    pairs:
+      - ["total time", "the overs you have"]
+      - ["a question you skip", "a ball you leave alone"]
+      - ["a wrong answer with negative marking", "a wicket"]
+      - ["the error log", "the scorecard you study afterwards"]
+    explain: "You have limited overs. Take the easy runs first and do not swing at every ball."
+  - after: "What the real test looks like"
+    type: truefalse
+    q: "In every online test you can return to an earlier section if time is left."
+    answer: false
+    explain: "Many tests lock a section when its time ends. The instructions screen tells you which kind you have."
+  - after: "Before you start (the first 2 minutes of the day)"
+    type: output
+    q: "The test starts at 0:00 with these sections. At which minute must section C be finished?"
+    code: "A  12 min\nB  15 min\nC   8 min"
+    options: ["8", "27", "35", "23"]
+    answer: 2
+    explain: "Add the times: 12 + 15 + 8 = 35. Write the finish times on the rough sheet before you begin."
+  - after: "Section order when you can choose"
+    type: mcq
+    q: "You may choose the order. Which section do you take first?"
+    options: ["The hardest one, to have it behind you", "Your strongest one", "The one with the most text"]
+    answer: 1
+    explain: "Early marks calm you down, and you collect the safe ones while you are fresh."
+  - after: "The two-pass method inside a section"
+    type: order
+    q: "Put the two-pass method in order."
+    options: ["Decide the guesses in the last 30 seconds", "Go back to the marked questions, the most promising first", "Answer what you can finish in 2 minutes and mark the rest"]
+    answer: [2, 1, 0]
+    explain: "Quick marks first, then the marked questions, and guesses at the very end."
+  - after: "Negative marking: when to guess"
+    type: mcq
+    q: "Marking is +1 and -0.25. There are 4 options and you can rule out one. What is a guess worth on average?"
+    options: ["0.33 - 0.17, about +0.17", "Exactly 0", "0.25 - 0.19, about +0.06"]
+    answer: 0
+    explain: "The chance is now 1 in 3. 1/3 x 1 minus 2/3 x 0.25 is about 0.17, so the guess pays."
+  - after: "Tactics by section"
+    type: match
+    q: "Match each section to its tactic."
+    pairs:
+      - ["Quant", "write the formula before the numbers"]
+      - ["Logical reasoning", "draw the diagram"]
+      - ["Data interpretation", "compute the column totals first"]
+      - ["Para-jumbles", "find the opener, then one pair"]
+    explain: "Each kind of question has one first move that saves time. Then you do not start from nothing."
+  - after: "Scoring yourself"
+    type: output
+    q: "Marking is +1 and -0.25. What is the score?"
+    code: "total      20\nattempted  16\ncorrect    12"
+    options: ["12", "11", "10", "8"]
+    answer: 1
+    explain: "16 - 12 = 4 wrong answers cost 4 x 0.25 = 1. So 12 - 1 = 11. The 4 skipped ones cost nothing."
+  - after: "The error log (the most important 20 minutes)"
+    type: fill
+    q: "The question said \"at least two\", but you solved for \"exactly two\". This error is a ___."
+    options: ["concept gap", "time problem", "misread"]
+    answer: 2
+    explain: "You could do the maths, but you answered another question. Underline words like \"at least\" and \"not\"."
+  - after: "A two-week mock routine"
+    type: truefalse
+    q: "If your score rises when you take the same mock a second time, it proves that you learned that much."
+    answer: false
+    explain: "You also remember some answers. The same mock is good for timing; a new one shows what you know."
