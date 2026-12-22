@@ -1,0 +1,47 @@
+exercises:
+  - after: see
+    type: match
+    q: "Match each word to the cupboard."
+    pairs:
+      - ["key", "the label on a drawer"]
+      - ["value", "what lies in the drawer"]
+      - ["list", "a numbered stack in a drawer"]
+      - ["indentation", "how deep you reached in"]
+    explain: "A drawer can hold another small cupboard. That is a nested map."
+  - after: "Maps: a label and a value"
+    type: output
+    q: "What is the path to the value 8080 in this file?"
+    code: "app: shop\nserver:\n  web:\n    port: 8080"
+    options: ["server.port", "server.web.port", "app.server.web.port"]
+    answer: 1
+    explain: "port is inside web, and web is inside server. app is a neighbour of server, not its parent."
+  - after: "Lists, and lists of maps"
+    type: output
+    q: "How many steps does the parser see?"
+    code: "steps:\n  - name: Check\n  - run: make lint\n  - run: make test"
+    options: ["Three", "Two", "One"]
+    answer: 0
+    explain: "Each dash starts a new item. The name does not belong to make lint here."
+  - after: "Text, number or true and false"
+    type: fill
+    q: "To get exactly the text 1.20, write: version: ___"
+    options: ["1.20", "text 1.20", "\"1.20\""]
+    answer: 2
+    explain: "Without quotes it becomes the number 1.2. With the word text it would be another text."
+  - after: "Several lines of text: | and >"
+    type: mcq
+    q: "You wrote two commands under run: > and the job fails strangely. What did the shell get?"
+    options: ["Both commands joined on one line", "Only the first command", "Two commands on two lines"]
+    answer: 0
+    explain: "> folds the line break into a space. A script needs |."
+  - after: "The classic mistakes"
+    type: truefalse
+    q: "Every mistake in a YAML file leads to an error message of the parser."
+    answer: false
+    explain: "A missing space after a colon or a dash too many can still be valid YAML with another meaning."
+  - after: "Correct YAML can still be wrong"
+    type: mcq
+    q: "A file loads without an error, but GitHub reports an unknown key runs_on. What is wrong?"
+    options: ["The file has a tab", "The YAML is fine, but the tool knows only runs-on", "The key needs quotes"]
+    answer: 1
+    explain: "The parser checks the grammar. The words must fit the documentation of the tool."

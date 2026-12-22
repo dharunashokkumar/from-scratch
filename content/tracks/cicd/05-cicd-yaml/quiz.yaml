@@ -1,0 +1,50 @@
+questions:
+  - type: mcq
+    q: "A workflow file says python-version: 3.10 and the wrong Python is requested. Why?"
+    options:
+      - "The colon is wrong"
+      - "Without quotes it is a number, and 3.10 is the same number as 3.1"
+      - "Python 3.10 does not exist"
+      - "YAML cannot store versions"
+    answer: 1
+    explain: "Quotes make it a text and keep the zero: \"3.10\"."
+  - type: mcq
+    q: "What decides which key belongs to which map in the normal form with one key per line?"
+    options:
+      - "The order of the alphabet"
+      - "Empty lines"
+      - "The length of the key"
+      - "The spaces at the start of the line"
+    answer: 3
+    explain: "Keys of the same map begin in the same column. Deeper means further to the right."
+  - type: mcq
+    q: "Which sign do you use for a script of several commands?"
+    options:
+      - "| because it keeps the line breaks"
+      - "> because it folds the lines into one"
+      - "# because it is ignored"
+      - "- because each command is a map"
+    answer: 0
+    explain: "The shell needs each command on its own line. > would join them."
+  - type: short
+    q: "Which character is not allowed for the indentation of a YAML file? One word."
+    answer: "tab"
+    explain: "Use spaces, usually two per level. Most editors can insert spaces when you press the key."
+  - type: mcq
+    q: "The line port:8080 has no space after the colon. What does the parser make of it, if it is the only line?"
+    options:
+      - "The key port with the number 8080"
+      - "An error about a missing space"
+      - "One text: port:8080"
+      - "An empty file"
+    answer: 2
+    explain: "Only a colon followed by a space or a line end separates key and value."
+  - type: order
+    q: "Put these steps for a red run with a YAML mistake into a sensible order."
+    options:
+      - "Repair one mistake"
+      - "Read the line and column in the first error message"
+      - "Push the repaired file"
+      - "Parse the file again on your laptop"
+    answer: [1, 0, 3, 2]
+    explain: "The first error comes first, because later ones are often caused by it. A local parser is faster than a push."

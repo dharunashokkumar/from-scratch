@@ -1,0 +1,8 @@
+- {step: 1, name: seats as text, pass: false, do: "printf 'name: Chai Corner\\naddress:\\n  street: Main Road 5\\n  city: Pune\\nseats: \"12\"\\n' > /lab/yaml/shop.yaml"}
+- {step: 1, name: brackets, pass: true, do: "echo '{name: Chai Corner, address: {street: Main Road 5, city: Pune}, seats: 12}' > /lab/yaml/shop.yaml"}
+- {step: 2, name: dash before both, pass: false, do: "printf 'menu:\\n- item: tea\\n- price: 12\\n- item: coffee\\n- price: 20\\n- item: samosa\\n- price: 15\\n' > /lab/yaml/menu.yaml"}
+- {step: 3, name: quotes everywhere, pass: false, do: "cd /lab/yaml; sed -i -E 's/^([a-z]+): (.*)$/\\1: \"\\2\"/' settings.yaml"}
+- {step: 3, name: single quotes, pass: true, do: "cd /lab/yaml; sed -i -E \"s/^(python|country|pin|opens): (.*)/\\1: '\\2'/\" settings.yaml"}
+- {step: 4, name: sentence on one line, pass: false, do: "printf 'script: |\\n  cd /tmp\\n  echo one > job.txt\\n  echo two >> job.txt\\nabout: This job writes a file and is only an example\\n' > /lab/yaml/job.yaml"}
+- {step: 4, name: folded script, pass: false, do: "printf 'script: >\\n  cd /tmp\\n  echo one > job.txt\\n  echo two >> job.txt\\nabout: >\\n  This job writes a file\\n  and is only an example.\\n' > /lab/yaml/job.yaml"}
+- {step: 5, name: silent mistake left, pass: false, do: "cd /lab/yaml; sed -i -e 's/^message: \\(.*\\)$/message: \"\\1\"/' -e 's/^port:8080/port: 8080/' broken.yaml"}

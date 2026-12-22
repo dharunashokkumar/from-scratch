@@ -1,0 +1,61 @@
+# 1. Maps: a label and a value
+%mkdir ~/yaml; cd ~/yaml
+%file ~/yaml/show.py
+import json, sys, yaml
+print(json.dumps(yaml.safe_load(open(sys.argv[1])), indent=2))
+%end
+%file ~/yaml/app.yaml
+name: tea-app
+server:
+  host: shop.example.com
+  port: 8080
+%end
+cat app.yaml
+python3 show.py app.yaml
+# 2. Lists, and lists of maps
+%file ~/yaml/steps.yaml
+branches: [main, dev]
+steps:
+  - name: Check
+    run: make lint
+  - name: Tests
+    run: make test
+%end
+cat steps.yaml
+python3 show.py steps.yaml
+# 3. Text, number or true and false
+%file ~/yaml/types.yaml
+python: 3.10
+quoted: "3.10"
+country: no
+switch: on
+code: 007
+time: "08:30"
+%end
+cat types.yaml
+python3 show.py types.yaml
+# 4. Several lines of text: | and >
+%file ~/yaml/text.yaml
+run: |
+  make lint
+  make test
+note: >
+  This job checks
+  every pull request.
+%end
+cat text.yaml
+python3 show.py text.yaml
+# 5. The classic mistakes
+%printf 'job:\n\tname: test\n' > tab.yaml
+%printf 'message: Note: closed on Sunday\n' > colon.yaml
+%printf 'port:8080\n' > space.yaml
+%printf 'run: make test\nrun: make build\n' > twice.yaml
+cat -T tab.yaml
+python3 show.py tab.yaml 2>&1 | tail -n 3
+cat colon.yaml
+python3 show.py colon.yaml 2>&1 | tail -n 3
+cat space.yaml
+python3 show.py space.yaml
+cat twice.yaml
+python3 show.py twice.yaml
+# 6. Correct YAML can still be wrong

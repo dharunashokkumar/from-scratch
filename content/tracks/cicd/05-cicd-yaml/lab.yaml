@@ -1,0 +1,96 @@
+id: cicd-yaml-lab
+title: Write YAML that means what you think
+kind: terminal
+env: docker:ubuntu-24.04
+setup: |
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 python3-yaml less nano >/dev/null
+  rm -rf /lab/yaml && mkdir -p /lab/yaml && cd /lab/yaml
+  cat > show.py <<'END'
+  # Usage: python3 show.py FILE   prints what the parser understood
+  import json, sys, yaml
+  print(json.dumps(yaml.safe_load(open(sys.argv[1])), indent=2))
+  END
+  cat > settings.yaml <<'END'
+  # Four of these values get the wrong type.
+  app: tea-app
+  python: 3.10
+  country: no
+  pin: 0042
+  opens: 2026-01-15
+  port: 8080
+  debug: false
+  END
+  cat > broken.yaml <<'END'
+  # The plan for the shop. It should mean:
+  #   name    Shop checks
+  #   message Note: closed on Sunday
+  #   port    the number 8080
+  #   steps   two steps: "Check" runs make lint, "Tests" runs make test
+  name: Shop checks
+  message: Note: closed on Sunday
+  port:8080
+  steps:
+    - name: Check
+      run: make lint
+    - name: Tests
+    - run: make test
+  END
+steps:
+  - prompt: "Write /lab/yaml/shop.yaml for this description. The shop has a name, which is Chai Corner, and an address. The address has a street, which is Main Road 5, and a city, which is Pune. The shop has seats, the number 12. Use the keys name, address, street, city and seats."
+    hint: "address is a map inside the map: write address: alone on a line, and its two keys below it with two spaces in front. python3 show.py shop.yaml shows the result."
+    check: |
+      cd /lab/yaml && python3 -c '
+      import yaml
+      assert yaml.safe_load(open("shop.yaml")) == {"name": "Chai Corner", "address": {"street": "Main Road 5", "city": "Pune"}, "seats": 12}' 2>/dev/null
+    solution: |
+      cd /lab/yaml
+      printf 'name: Chai Corner\naddress:\n  street: Main Road 5\n  city: Pune\nseats: 12\n' > shop.yaml
+      python3 show.py shop.yaml
+  - prompt: "Write /lab/yaml/menu.yaml. It has one key, menu. Its value is a list of three things, in this order: tea for 12, coffee for 20, samosa for 15. Each item is a map with the keys item and price. The prices are numbers."
+    hint: "One dash for each thing on the menu, three in total. item and price of one thing begin in the same column."
+    check: |
+      cd /lab/yaml && python3 -c '
+      import yaml
+      assert yaml.safe_load(open("menu.yaml")) == {"menu": [{"item": "tea", "price": 12}, {"item": "coffee", "price": 20}, {"item": "samosa", "price": 15}]}' 2>/dev/null
+    solution: |
+      cd /lab/yaml
+      printf 'menu:\n  - item: tea\n    price: 12\n  - item: coffee\n    price: 20\n  - item: samosa\n    price: 15\n' > menu.yaml
+      python3 show.py menu.yaml
+  - prompt: "Run python3 show.py settings.yaml in /lab/yaml. Four values do not arrive as the text that stands in the file (one of them even crashes show.py, because it becomes a date). Repair settings.yaml: python, country, pin and opens must be texts, exactly as you read them there. The other values keep their types."
+    hint: "Quotes make a text. Do not put quotes around the port or debug."
+    check: |
+      cd /lab/yaml && python3 -c '
+      import yaml
+      d = yaml.safe_load(open("settings.yaml"))
+      assert d == {"app": "tea-app", "python": "3.10", "country": "no", "pin": "0042", "opens": "2026-01-15", "port": 8080, "debug": False}
+      assert type(d["debug"]) is bool and type(d["port"]) is int' 2>/dev/null
+    solution: |
+      cd /lab/yaml
+      sed -i -E 's/^(python|country|pin|opens): (.*)$/\1: "\2"/' settings.yaml
+      python3 show.py settings.yaml
+  - prompt: "Write /lab/yaml/job.yaml with two keys. script holds a shell script of three lines: cd /tmp, then echo one > job.txt, then echo two >> job.txt. Each command must arrive on its own line. about holds the sentence: This job writes a file and is only an example. In the file, split this sentence over at least two lines, but the parser must read it as one line."
+    hint: "One of the two needs |, the other one >. Try the script: python3 -c 'import yaml; print(yaml.safe_load(open(\"job.yaml\"))[\"script\"])' | bash"
+    check: |
+      cd /lab/yaml && python3 -c '
+      import yaml
+      raw = open("job.yaml").read()
+      d = yaml.safe_load(raw)
+      assert set(d) == {"script", "about"}
+      assert [l.strip() for l in d["script"].strip().split("\n")] == ["cd /tmp", "echo one > job.txt", "echo two >> job.txt"]
+      about = "This job writes a file and is only an example"
+      assert d["about"].strip().rstrip(".") == about and "\n" not in d["about"].strip()
+      assert about not in raw' 2>/dev/null
+    solution: |
+      cd /lab/yaml
+      printf 'script: |\n  cd /tmp\n  echo one > job.txt\n  echo two >> job.txt\nabout: >\n  This job writes a file\n  and is only an example.\n' > job.yaml
+      python3 show.py job.yaml
+  - prompt: "broken.yaml has three mistakes. The comment at its top says what the file should mean. Repair it. Take care: one of the mistakes gives no error message, you see it only in the output of show.py."
+    hint: "Read the first error, repair it, run show.py again. At the end count the steps: there must be two."
+    check: |
+      cd /lab/yaml && python3 -c '
+      import yaml
+      assert yaml.safe_load(open("broken.yaml")) == {"name": "Shop checks", "message": "Note: closed on Sunday", "port": 8080, "steps": [{"name": "Check", "run": "make lint"}, {"name": "Tests", "run": "make test"}]}' 2>/dev/null
+    solution: |
+      cd /lab/yaml
+      sed -i -e 's/^message: \(.*\)$/message: "\1"/' -e 's/^port:8080/port: 8080/' -e 's/^  - run: make test/    run: make test/' broken.yaml
+      python3 show.py broken.yaml

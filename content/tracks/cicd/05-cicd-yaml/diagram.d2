@@ -1,0 +1,19 @@
+direction: right
+
+file: "YAML file\nspaces show the levels" {style.fill: "#e7f5ff"}
+parser: "Parser\nguesses the types" {style.fill: "#fff3bf"}
+data: "Data in the tool" {
+  style.fill: "#d8f3dc"
+  map: "map\nkey: value"
+  list: "list\n- item"
+  text: "text, number,\ntrue or false"
+  map -> list: "can hold"
+  list -> text: "can hold"
+}
+err: "Error message\ntab, wrong column" {style.fill: "#ffe3e3"}
+silent: "No error, wrong meaning\n3.10 is 3.1" {style.fill: "#ffe3e3"}
+
+file -> parser
+parser -> data: "understood"
+parser -> err: "not YAML"
+parser -> silent: "YAML, but not\nwhat you meant" {style.stroke-dash: 3}
