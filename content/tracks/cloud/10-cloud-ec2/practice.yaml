@@ -1,0 +1,65 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each EC2 word to the car rental."
+    pairs:
+      - ["AMI", "the car model with its fittings"]
+      - ["instance type", "the car size"]
+      - ["user data", "a note for the attendant, done once"]
+      - ["terminate", "returning the car for good"]
+    explain: "Model and size are chosen first, the note is done at handover, and a returned car is gone."
+  - after: "Finding the right AMI"
+    type: truefalse
+    q: "You can boot an x86_64 AMI on a Graviton (ARM) server."
+    answer: false
+    explain: "The image and the processor must be of the same kind. An x86 system cannot run on ARM hardware."
+  - after: "Instance types: reading the name"
+    type: mcq
+    q: "A database keeps a lot of data in memory. Which type fits?"
+    options: ["m7i.large", "c7i.large", "r7i.large"]
+    answer: 2
+    explain: "All three have 2 vCPUs, but the r family has the most memory for each one: 16 GiB here."
+  - after: "Key pairs and SSH"
+    type: mcq
+    q: "SSH says \"UNPROTECTED PRIVATE KEY FILE!\". What do you do?"
+    options: ["Create the server again", "Run chmod 600 on the key file", "Open port 22 to everyone"]
+    answer: 1
+    explain: "SSH refuses a private key that other users could read. chmod 600 leaves it readable only by you."
+  - after: "Launch, worked example"
+    type: mcq
+    q: "Which choice decides the zone your new server runs in?"
+    options: ["The subnet", "The key pair", "The AMI"]
+    answer: 0
+    explain: "Each subnet lives in exactly one zone, so choosing the subnet chooses the zone."
+  - after: "User data and cloud-init"
+    type: mcq
+    q: "Your boot script needs the database password. Why not put it in user data?"
+    options: ["User data cannot hold text", "Others can read user data", "Scripts run too early for passwords"]
+    answer: 1
+    explain: "Anyone allowed to describe the server can read it, and so can any process on it."
+  - after: "Stop, resize, start"
+    type: order
+    q: "Change web-1 to a bigger type. Put the steps in order."
+    options: ["Stop the instance", "Change the type", "Wait until it is stopped", "Start it again"]
+    answer: [0, 2, 1, 3]
+    explain: "Real AWS refuses to change the type of a running server, and stopping takes some seconds."
+  - after: "The metadata service and IMDSv2"
+    type: fill
+    q: "With IMDSv2 a program must first fetch a ___, then ask its question."
+    options: ["token", "password", "key pair"]
+    answer: 0
+    explain: "Most \"fetch this URL\" bugs can only send a plain GET, so they cannot get the token or the role's keys."
+  - after: "Terminate and what happens to disks"
+    type: mcq
+    q: "You attached an extra volume and then terminate the server. What happens to that volume?"
+    options: ["It becomes the root disk of another server", "It is deleted with the server", "It stays and keeps billing"]
+    answer: 2
+    explain: "Only the root disk is deleted by default. Forgotten extra disks are a common money leak."
+  - after: "Paying for it"
+    type: match
+    q: "Match each workload to the way of paying."
+    pairs:
+      - ["a server running all year", "Savings Plan"]
+      - ["image jobs you can retry", "Spot"]
+      - ["a test for two days", "on-demand"]
+    explain: "A promise earns a discount, work that may be interrupted earns a bigger one, and short use needs no promise."

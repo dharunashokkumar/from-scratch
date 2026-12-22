@@ -1,0 +1,62 @@
+exercises:
+  - after: "see"
+    type: match
+    q: "Match each network word to the township."
+    pairs:
+      - ["VPC", "the whole gated township"]
+      - ["subnet", "one block with its own house numbers"]
+      - ["Availability Zone", "one area of the city"]
+      - ["reserved IPs", "5 numbers kept by the society office"]
+    explain: "The township is in one city, each block sits in one area, and the office keeps 5 numbers per block."
+  - after: "What a VPC is"
+    type: truefalse
+    q: "A brand-new VPC can reach the internet straight away."
+    answer: false
+    explain: "A new VPC is sealed. Its only route says \"stay inside\", so you must add a way out yourself."
+  - after: "CIDR planning in one page"
+    type: mcq
+    q: "Why does Ravi take a big /16 for the VPC though he has only four subnets?"
+    options: ["Unused addresses are free, running out hurts", "A /16 makes the network faster", "AWS refuses anything smaller"]
+    answer: 0
+    explain: "The main range cannot be changed later. Spare numbers cost nothing, but running out means a rebuild."
+  - after: "Subnets and Availability Zones"
+    type: mcq
+    q: "Ravi wants the app tier to survive one zone failing. What does he build?"
+    options: ["Two subnets in the same zone", "One app subnet in each of two zones", "One subnet stretched over two zones"]
+    answer: 1
+    explain: "A subnet cannot stretch over zones. So the same tier is repeated in a second subnet elsewhere."
+  - after: "The 5 reserved addresses"
+    type: fill
+    q: "In every subnet AWS keeps ___ addresses for itself."
+    options: ["2", "10", "5"]
+    answer: 2
+    explain: "Network, router, DNS, one spare and the last one. That is why a /24 gives 251, not 256."
+  - after: "Walkthrough: build shop-vpc"
+    type: order
+    q: "Put the steps for building shop-vpc in order."
+    options: ["Create the VPC with a Name tag", "Look up its id by the tag", "List the subnets to check", "Create a subnet in a chosen zone"]
+    answer: [0, 1, 3, 2]
+    explain: "A subnet needs the VPC's id, and the id is random, so you look it up instead of copying it."
+  - after: "Public vs private: a first look"
+    type: mcq
+    q: "A server has a public IP, but its subnet has no route to an internet gateway. Can the internet reach it?"
+    options: ["Yes, if the subnet is named public", "No, it needs both", "Yes, a public IP is enough"]
+    answer: 1
+    explain: "The address without a road is useless, and the road without an address is too."
+  - after: "Overlap: the mistake you cannot undo"
+    type: mcq
+    q: "Shop and notes both use 10.0.0.0/16. Later you want to join them. What happens?"
+    options: ["AWS refuses, the ranges overlap", "It works, but slowly", "AWS renumbers one of them for you"]
+    answer: 0
+    explain: "The same house number would exist twice, so no router could know where to deliver."
+  - after: "The default VPC"
+    type: mcq
+    q: "Why is the default VPC a bad home for a production database?"
+    options: ["It cannot hold a database", "It costs more than your own VPC", "All its subnets are public"]
+    answer: 2
+    explain: "It is made for quick tests. Every subnet in it hands out public addresses and faces the internet."
+  - after: "Same idea in other clouds"
+    type: truefalse
+    q: "In GCP you must create one subnet per zone, just like in AWS."
+    answer: false
+    explain: "A GCP subnet covers a whole region with all its zones. \"One subnet per zone\" is an AWS habit."
